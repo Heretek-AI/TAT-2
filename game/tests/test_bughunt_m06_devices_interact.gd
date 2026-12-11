@@ -162,6 +162,16 @@ func _test_368_vault_lockout(base: Vector3) -> void:
 		"#368 authored vault Close SFX fires on completion %s" % str(cues),
 		"#368 vault Close SFX not fired on completion (cues=%s)" % str(cues)
 	)
+	# W-2 RELABEL: TatDump BP_VaultDoor_Sliding was EXECUTED -- TimelineLength
+	# 8.0 is authored and already bound (get_timelines); the Close-fire site
+	# (seat-open reuse) and the leaves-only frame policy stay
+	# STILL_UNVERIFIED with named closers. No PORT_DECISION may remain.
+	var vault_src: String = FileAccess.get_file_as_string(VAULT_SCRIPT)
+	_check(
+		vault_src.find("STILL_UNVERIFIED") >= 0 and vault_src.find("PORT_DECISION") < 0,
+		"#368 vault_door.gd labelled STILL_UNVERIFIED (no PORT_DECISION)",
+		"vault_door STILL_UNVERIFIED label missing / PORT_DECISION present"
+	)
 	_gs.set("stolen_keys", saved_keys)
 	vault.free()
 

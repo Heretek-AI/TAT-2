@@ -61,7 +61,9 @@ const SENSE_VISION_GUARD := "vision_guard"
 ## semantically are listed; the authored range replaces the emitter's hand
 ## tuned metre value for these tags.
 ##   takedown          player blackjack takedown          -> Takedown 2.5 m
-##   bottle            thrown-bottle impact (APPROX 10 m) -> ImpactGeo 10 m
+##   bottle            thrown-bottle impact -> ProjectileImpact 15 m
+##                     (DT_HearingStimProperties ProjectileImpact 1500 cm;
+##                     emitter thrown_bottle.gd:16 H-H25 IMPACT_NOISE_M=15.0)
 ##   door/lock         door swing / lock mechanism        -> OpeningCreak 5 m
 ##   lockpick          working pick tick                  -> LockPicking.Picked 3 m
 ##   lockpick_jammed   pick failure / jam                 -> LockPicking.Jammed 10 m
@@ -76,7 +78,7 @@ const SENSE_VISION_GUARD := "vision_guard"
 ## its own Takedown stim, and a one-shot KO would otherwise be heard at 10 m.
 const PORT_TAG_TO_STIM: Dictionary = {
 	"takedown": "AI.Stim.Hearing.Takedown",
-	"bottle": "AI.Stim.Hearing.ImpactGeo",
+	"bottle": "AI.Stim.Hearing.ProjectileImpact",
 	"door": "AI.Stim.Hearing.OpeningCreak",
 	"lock": "AI.Stim.Hearing.OpeningCreak",
 	"lockpick": "AI.Stim.Hearing.LockPicking.Picked",

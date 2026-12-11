@@ -39,9 +39,9 @@ invocation only; with neither set, behaviour is exactly the historical
 `evidence.dir` (the serial `final/` directory) and every other invocation
 (serial, `make gate-ratchet`, poststamp wrapper, hosted CI) is unchanged.
 The checker ALSO binds the parallel runner (C3-P1-8): it parses the runner's
-own `--list` enumeration (124 tasks pinned) and requires every task bound in
+own `--list` enumeration (125 tasks pinned) and requires every task bound in
 `PARALLEL_BINDINGS` — a deleted task, a deleted binding, or a count drift
-fails closed. The serial binding is kept intact (73 gates); both runners bound.
+fails closed. The serial binding is kept intact (74 gates); both runners bound.
 
 `report` names the report that must quote the floors, the coverage and the
 `measured_on` commit, so a stale report cannot claim a green gate. The default is
@@ -761,6 +761,42 @@ LOG_GATES = {
     # contradictions/unresident/wrong_object are exact-zero pins. Fail-closed:
     # while the live dump is absent the script emits an UNRESIDENT FAIL line
     # that cannot match this pattern. Parallel py shard only.
+    # GATE PURGE (Cycle-4 consumer wiring): the three pytest-bridged files
+    # and the script-style niagara_events test get NUMERIC floors measured
+    # live (producer_re 8 passed / ai_graphs 12 / gas 6 / niagara_events 72
+    # checks, each executed this lane). `passed`/`checks` are floors (a new
+    # test may add, never silently drop); a zero-collected pytest run exits
+    # 5 and prints "no tests ran", matching no pattern (fail-closed).
+    "test_parse_producer_re": {
+        "command": "python3 tools/test_parse_producer_re.py",
+        "pattern": lambda g: r"(\d+) passed",
+        "minimums": [(1, "passed")],
+        "passes_key": None,
+    },
+    "test_parse_ai_graphs": {
+        "command": "python3 tools/test_parse_ai_graphs.py",
+        "pattern": lambda g: r"(\d+) passed",
+        "minimums": [(1, "passed")],
+        "passes_key": None,
+    },
+    "test_parse_gas": {
+        "command": "python3 tools/test_parse_gas.py",
+        "pattern": lambda g: r"(\d+) passed",
+        "minimums": [(1, "passed")],
+        "passes_key": None,
+    },
+    "test_parse_niagara_events": {
+        "command": "python3 tools/test_parse_niagara_events.py",
+        "pattern": lambda g: r"ALL PASS \((\d+) checks\)",
+        "minimums": [(1, "checks")],
+        "passes_key": None,
+    },
+    "test_a5_vo_rows_pytest": {
+        "command": "python3 tools/test_a5_vo_rows_pytest.py",
+        "pattern": lambda g: r"(\d+) passed",
+        "minimums": [(1, "passed")],
+        "passes_key": None,
+    },
     "oracle_gate": {
         "command": "python3 build/qa/oracle_gate.py",
         "pattern": lambda g: (
@@ -839,6 +875,43 @@ LOG_GATES = {
             r"(?m)^MIRROR_DATA_SUMMARY: fails=0 checks=(\d+) mode=geometry$"
         ),
         "minimums": [(1, "checks")],
+        "passes_key": None,
+    },
+    # Cycle-4 gdUnit4 pilot (docs/loop/cycle4_correctness/gdunit_pilot.md):
+    # headless cmdline over res://tests/gdunit. `test_cases` is a floor
+    # (a new suite may add cases, never drop them); errors/failures are
+    # exact-zero pins, not a bare Statistics marker.
+    "gdunit_pilot": {
+        "command": (
+            "tools/godot --headless --path game "
+            "--script res://addons/gdUnit4/bin/GdUnitCmdTool.gd "
+            "-a res://tests/gdunit"
+        ),
+        # ANSI colour codes sit between `Statistics:` and the counts in the
+        # emitted line (measured via godot_locked pilot run), hence `.*?`.
+        "pattern": lambda g: (
+            r"Statistics:.*?(\d+) test cases \| (\d+) errors \| (\d+) failures"
+        ),
+        "minimums": [(1, "test_cases")],
+        "zero_groups": (
+            (2, "errors"),
+            (3, "failures"),
+        ),
+        "passes_key": None,
+    },
+    # Cycle-4 VIS-1TO1 visual gate (visual_fidelity_v2.md): the runner task
+    # is the deterministic --self-test (synthesises captures from tracked
+    # refs; no GPU, no on-disk captures needed). Full pilot scoring is
+    # manual/integrator-run per visual_parity_plan.md §8 pilot phase and
+    # exits 2 (NOREF=FAIL) until fresh HEAD captures exist - it must never
+    # be the CI-bound form. `checks` is a floor; `fails` is an exact-zero pin.
+    "visual_gate": {
+        "command": "python3 build/qa/visual_gate.py --self-test",
+        "pattern": lambda g: (
+            r"VISUAL_GATE_SELFTEST (?:PASS|FAIL) checks=(\d+) fails=(\d+)"
+        ),
+        "minimums": [(1, "checks")],
+        "zero_groups": ((2, "fails"),),
         "passes_key": None,
     },
 }
@@ -999,15 +1072,21 @@ PROBE_GATES = {
 # and the in-run gate is enforced by its exit code.
 # Raised 67 -> 70 for W2-A (#205/#206/#242): test_check_nav_census,
 # test_analyze_counts, test_e2e_errscan_min_tamper (marker-only gates).
-EXPECTED_RUNNER_GATE_COUNT = 73
+EXPECTED_RUNNER_GATE_COUNT = 74
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 PARALLEL_RUNNER_PATH = ROOT / "build" / "qa" / "run_gates_parallel.sh"
-# Pinned parallel census (C3-4/5/6, re-derived live via --list): 124 tasks
-# (py 60 / godot 55 / smoke 1 / tail 8; +2 Cycle-4 Lane G py tasks:
-# test_anti_vacuity, oracle_gate). A new tools/test_*.py is globbed by
-# the runner and therefore raises this count — bump the pin AND add its
-# binding in the same commit, never silently.
-EXPECTED_PARALLEL_TASK_COUNT = 124
+# Pinned parallel census (C3-4/5/6, re-derived live via --list): 142 tasks
+# (py 77 / godot 56 / smoke 1 / tail 8). History: 126 at 6f1c4879 (py 61),
+# +16 tools/test_*.py glob tasks landed since (anim_meta_a1, clues_a1,
+# devices_breakable, locres, loot, materials_determinism_a1,
+# niagara_events, niagara_overrides_a1, settings_keptratio_a1,
+# tables_ability_tags_a1, vfx_fxparse, wwise_actions_a1 + pytest-bridged
+# producer_re/ai_graphs/gas/a5_vo_rows_pytest) -> 142. A new
+# tools/test_*.py is globbed by the runner and therefore raises this count
+# -- bump the pin AND add its binding in the same commit, never silently.
+# Re-derived live at the GATE PURGE lane (tasks=142, py 77 / godot 56 /
+# smoke 1 / tail 8).
+EXPECTED_PARALLEL_TASK_COUNT = 142
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
     "compile": ("compile",),
@@ -1082,17 +1161,24 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_den_script_leak": ("probe_den_script_leak",),
     "probe_scene_variant_overrides": ("probe_scene_variant_overrides",),
     "gate_ratchet": (),
+    "gdunit_pilot": ("gdunit_pilot",),
 }
 # Parallel-runner bindings (C3-P1-8): every task `run_gates_parallel.sh --list`
-# enumerates must appear here. Partition of the 124 live tasks (re-derived
-# at 6f1c4879, +2 Cycle-4 Lane G exact bindings): 62 exact (name == ratchet key) + 5 alias (probe_collision_
-# authored -> probe_collision/probe_collision_maps, probe_lock_inventory ->
+# enumerates must appear here. Partition of the 142 live tasks (re-derived
+# live at the GATE PURGE lane by exact/alias/serial-only/parallel-only
+# census of the binding dicts): 69 exact (name == ratchet key: 64 prior +
+# 5 numeric-marker glob keys (producer_re, ai_graphs, gas, a5_vo_rows_pytest,
+# niagara_events)) + 5 alias (probe_collision_authored ->
+# probe_collision/probe_collision_maps, probe_lock_inventory ->
 # lock_inventory, test_beam_geometry -> beam_geometry,
 # probe_collision_authored_aabb -> probe_collision_aabb, p0b_manifest_validate
 # -> p0b_capture) + 8 serial marker-only () (incl. gate_ratchet, bound via
-# STATIC_BINDINGS) + 49 parallel-only () (46 tools/test_*.py glob + test_parse_nav
-# + test_fetch_vgmstream + probe_leak_env; exit-code/marker is their whole
-# contract, mirroring the serial () precedent). 62+5+8+49 = 124.
+# STATIC_BINDINGS) + 60 parallel-only () (57 tools/test_*.py glob still
+# marker-none + test_parse_nav + test_fetch_vgmstream + probe_leak_env;
+# exit-code/marker is their whole contract, mirroring the serial ()
+# precedent; the 5 numeric-marker glob tasks -- producer_re, ai_graphs,
+# gas, a5_vo_rows_pytest, niagara_events -- carry exact LOG_GATES bindings
+# below instead). 69+5+8+60 = 142.
 PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
     {
         "probe_leak_env",
@@ -1134,6 +1220,17 @@ PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
         "test_parse_tables_lockdown_ambient_262",
         "test_parse_tables_require_variant",
         "test_parse_umg",
+        "test_parse_anim_meta_a1",
+        "test_parse_clues_a1",
+        "test_parse_devices_breakable",
+        "test_parse_locres",
+        "test_parse_loot",
+        "test_parse_materials_determinism_a1",
+        "test_parse_niagara_overrides_a1",
+        "test_parse_settings_keptratio_a1",
+        "test_parse_tables_ability_tags_a1",
+        "test_parse_vfx_fxparse",
+        "test_parse_wwise_actions_a1",
         "test_producer_cli",
         "test_stealthball_array",
         "test_toolchain_pins",
@@ -1149,6 +1246,11 @@ PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
 PARALLEL_BINDINGS: dict[str, tuple[str, ...]] = {
     "test_anti_vacuity": ("test_anti_vacuity",),
     "oracle_gate": ("oracle_gate",),
+    "test_parse_producer_re": ("test_parse_producer_re",),
+    "test_parse_ai_graphs": ("test_parse_ai_graphs",),
+    "test_parse_gas": ("test_parse_gas",),
+    "test_parse_niagara_events": ("test_parse_niagara_events",),
+    "test_a5_vo_rows_pytest": ("test_a5_vo_rows_pytest",),
     "test_anim_consumer_pins": (),
     "test_bughunt_m11_ini_progression": (),
     "test_build_port_copy_table": (),
@@ -1185,6 +1287,17 @@ PARALLEL_BINDINGS: dict[str, tuple[str, ...]] = {
     "test_parse_tables_lockdown_ambient_262": (),
     "test_parse_tables_require_variant": (),
     "test_parse_umg": (),
+    "test_parse_anim_meta_a1": (),
+    "test_parse_clues_a1": (),
+    "test_parse_devices_breakable": (),
+    "test_parse_locres": (),
+    "test_parse_loot": (),
+    "test_parse_materials_determinism_a1": (),
+    "test_parse_niagara_overrides_a1": (),
+    "test_parse_settings_keptratio_a1": (),
+    "test_parse_tables_ability_tags_a1": (),
+    "test_parse_vfx_fxparse": (),
+    "test_parse_wwise_actions_a1": (),
     "test_producer_cli": (),
     "test_stealthball_array": (),
     "test_toolchain_pins": (),
@@ -1271,6 +1384,8 @@ PARALLEL_BINDINGS: dict[str, tuple[str, ...]] = {
     "texture_cap": ("texture_cap",),
     "p0b_capture_dry_run": ("p0b_capture_dry_run",),
     "p0b_capture_self_test": ("p0b_capture_self_test",),
+    "gdunit_pilot": ("gdunit_pilot",),
+    "visual_gate": ("visual_gate",),
 }
 # Ratchet keys that are deliberately bound to a static tracked log instead of a
 # runner gate's `$OUT` log.
@@ -1297,6 +1412,35 @@ PARALLEL_ONLY_BINDINGS: dict[str, str] = {
     "oracle_gate": (
         "parallel py-shard task oracle_gate (gate_hardening_plan.md G2); "
         "no serial gate, fail-closed UNRESIDENT while the live dump is absent"
+    ),
+    "visual_gate": (
+        "parallel py-shard task visual_gate (VIS-1TO1, visual_fidelity_v2.md); "
+        "no serial gate. CI-bound form is --self-test only; full pilot "
+        "scoring is manual until fresh HEAD captures exist (NOREF=FAIL)"
+    ),
+    "test_parse_producer_re": (
+        "parallel py-shard task test_parse_producer_re (__main__ pytest "
+        "bridge; numeric marker R:[0-9]+ passed, floor 8 collected -- a "
+        "zero-collected run exits 5 and matches no marker); no serial gate "
+        "beyond qa_producer_tests folding it into producer_tests"
+    ),
+    "test_parse_ai_graphs": (
+        "parallel py-shard task test_parse_ai_graphs (__main__ pytest bridge; "
+        "floor 12 collected); no serial gate beyond producer_tests fold"
+    ),
+    "test_parse_gas": (
+        "parallel py-shard task test_parse_gas (__main__ pytest bridge; "
+        "floor 6 collected); no serial gate beyond producer_tests fold"
+    ),
+    "test_a5_vo_rows_pytest": (
+        "parallel py-shard task test_a5_vo_rows_pytest (__main__ pytest "
+        "bridge; floor 3 collected, measured live); no serial gate beyond "
+        "producer_tests fold"
+    ),
+    "test_parse_niagara_events": (
+        "parallel py-shard task test_parse_niagara_events (script-style with "
+        "__main__; numeric marker R:ALL PASS \\([0-9]+ checks\\), floor 72 "
+        "checks measured live); no serial gate beyond producer_tests fold"
     ),
 }
 

@@ -33,6 +33,8 @@ signal power_state_changed(on: bool)
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
 const CUE_TRIP: String = "lightbeam_trip"
+## UE-AUDIO: sustained beam hum (LOOP_CUES pin Play_Obj_LightBeam_Beam_Loop).
+const CUE_HUM: String = "lightbeam_hum"
 ## Authored centre line is 0.015 m thick (MI_LightBeam_SM Center Line
 ## Thickness), so the fallback cylinder's radius is half of it. The authored
 ## card core mesh is 0.014 m across.
@@ -252,6 +254,7 @@ func _sync_card() -> void:
 ## cylinder. Both follow power; only the stand-in is distance-culled with the
 ## device (the authored card is level geometry and stays visible at range).
 func _update_visual() -> void:
+	_sync_hum_loop()
 	var dark: bool = (not alive) or (power_required and not _powered)
 	if _visual != null:
 		_visual.visible = awake and not dark and not has_beam_card()
@@ -327,6 +330,22 @@ func tick(delta: float) -> void:
 
 func is_player_inside() -> bool:
 	return _inside
+
+
+## UE-AUDIO: the beam hum sounds exactly while the beam is live and powered
+## (can_trigger()); it stops on power loss, awake-off, teardown and death.
+func _sync_hum_loop() -> void:
+	if AudioManager == null or not AudioManager.has_method("play_cue"):
+		return
+	if can_trigger():
+		AudioManager.call("play_cue", CUE_HUM, global_position)
+	elif AudioManager.has_method("stop_cue"):
+		AudioManager.call("stop_cue", CUE_HUM, global_position)
+
+
+func _exit_tree() -> void:
+	if AudioManager != null and AudioManager.has_method("stop_cue"):
+		AudioManager.call("stop_cue", CUE_HUM, global_position)
 
 
 func _fire() -> void:

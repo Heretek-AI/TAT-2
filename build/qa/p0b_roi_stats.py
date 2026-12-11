@@ -173,13 +173,14 @@ def load_rgb(path: Path) -> tuple[bytes, tuple[int, int]]:
             check=True,
             capture_output=True,
             text=True,
+            timeout=60,  # B8-08
         ).stdout.strip()
         native = tuple(int(v) for v in size.split("x")) if "x" in size else (0, 0)
         cmd = [MAGICK, str(path)]
         if native != (W, H):
             cmd += ["-resize", f"{W}x{H}!"]
         cmd += ["-depth", "8", "rgb:-"]
-        raw = subprocess.run(cmd, check=True, capture_output=True).stdout
+        raw = subprocess.run(cmd, check=True, capture_output=True, timeout=180).stdout  # B8-08
         if len(raw) != W * H * 3:
             raise ValueError(f"{path}: got {len(raw)} bytes, want {W * H * 3}")
         return raw, native

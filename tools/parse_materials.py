@@ -102,11 +102,59 @@ def _short_mat_name(value: str) -> str:
     return str(value).replace("\\", "/").rsplit("/", 1)[-1].split(".")[0]
 
 
+def build_tex_by_stem(ex_assets: Path) -> dict:
+    """stem.lower() -> res:// path for every PNG under ex_assets.
+
+    A1-L1-04: scan is sorted() so first-wins on colliding stems (80 live)
+    is lexicographic and checkout-independent, not filesystem-order.
+    """
+    tex_by_stem = {}
+    for png in sorted(ex_assets.rglob("*.png")):
+        rel = png.relative_to(ex_assets)
+        s = str(rel)
+        res = (
+            ("res://assets/ue/Content/" + s[len("TAT/Content/") :])
+            if s.startswith("TAT/Content/")
+            else ("res://assets/ue/Raw/" + s)
+        )
+        tex_by_stem.setdefault(png.stem.lower(), res)
+    return tex_by_stem
+
+
 def _norm_mat_name(value: str) -> str:
     name = _short_mat_name(value).lower()
     while "." in name and name.rsplit(".", 1)[-1].isdigit():
         name = name.rsplit(".", 1)[0]
     return name
+
+
+def _resolve_glb_slot_materials(
+    glb_names: list, sidecar_paths_by_name: dict, sidecar_index: dict
+) -> list:
+    """Map each GLB primitive material name to its authored sidecar path.
+
+    glTF flattens a material reference to its leaf name, so two authored
+    materials that share a leaf but live in different folders arrive on the
+    primitives as identical names. SK_VistaraDiamond is the canonical case:
+    slot 0 is ThirdParty/GemShader/Materials/MI_VistaraDiamond (gem) and slot 1
+    is Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond (tongs). A name-keyed
+    index keeps only the first path, so the second primitive re-bound the gem
+    and the authored tongs slot was shadowed (A2-WHITE saw the same collapse
+    on s1). Consume same-name authored paths in slot order so ordinal identity
+    survives the flattening; unique names keep the previous single-path map.
+    """
+    cursor: dict = {}
+    resolved: list = []
+    for gname in glb_names:
+        key = _norm_mat_name(gname)
+        candidates = sidecar_paths_by_name.get(key) or []
+        idx = cursor.get(key, 0)
+        if idx < len(candidates):
+            resolved.append(candidates[idx])
+            cursor[key] = idx + 1
+        else:
+            resolved.append(sidecar_index.get(key, ""))
+    return resolved
 
 
 def _find_glb_for_ue_mesh(ue_mesh: str):
@@ -1244,16 +1292,7 @@ def _run(GEN_DIR: Path) -> int:
     out_path = GEN_DIR / "materials.json"
     out_mesh_mats_path = GEN_DIR / "mesh_materials.json"
     out_prov_path = GEN_DIR / "mesh_materials_provenance.json"
-    tex_by_stem = {}
-    for png in EX_ASSETS.rglob("*.png"):
-        rel = png.relative_to(EX_ASSETS)
-        s = str(rel)
-        res = (
-            ("res://assets/ue/Content/" + s[len("TAT/Content/") :])
-            if s.startswith("TAT/Content/")
-            else ("res://assets/ue/Raw/" + s)
-        )
-        tex_by_stem.setdefault(png.stem.lower(), res)
+    tex_by_stem = build_tex_by_stem(EX_ASSETS)
 
     # The extractor writes an explicit index of material packages. When present
     # it is authoritative: parse exactly those dumps and never mistake a level
@@ -1279,7 +1318,7 @@ def _run(GEN_DIR: Path) -> int:
     raw_mats = {}
     skipped_corrupt: list[str] = []
     skipped_no_exp = 0
-    for jf in EX_JSON.rglob("*.json"):
+    for jf in sorted(EX_JSON.rglob("*.json")):
         if material_index is not None:
             if str(jf.relative_to(EX_JSON)).replace("\\", "/") not in material_index:
                 continue
@@ -2036,7 +2075,7 @@ def _run(GEN_DIR: Path) -> int:
                 f"{src} albedos grew to {n_src} (cap {cap}); new guessing crept in"
             )
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(out, indent=2))
+    out_path.write_text(json.dumps(out, indent=2, sort_keys=True))
     n_params = sum(
         1 for v in out.values() if v["params"] or v["vectors"] or v["switches"]
     )
@@ -2049,7 +2088,7 @@ def _run(GEN_DIR: Path) -> int:
     mesh_mats_prov: dict = {}
     glb_ordered = 0
     sidecar_fallback = 0
-    for mf in EX_ASSETS.rglob("*.materials.json"):
+    for mf in sorted(EX_ASSETS.rglob("*.materials.json")):
         rel = str(mf.relative_to(EX_ASSETS)).replace(".materials.json", "")
         rel = rel.removeprefix("TAT/Content/")
         ue_mesh = "/Game/" + rel
@@ -2063,12 +2102,19 @@ def _run(GEN_DIR: Path) -> int:
             (s.get("material") or "").split(".")[0] for s in sidecar_list
         ]
         sidecar_index: dict = {}
+        # Same-leaf materials in different folders (SK_VistaraDiamond slots
+        # 0/1) need their authored paths kept in slot order; the name-keyed
+        # index alone collapses them to the first path.
+        sidecar_paths_by_name: dict = {}
         for s in sidecar_list:
             full = (s.get("material") or "").split(".")[0]
             if not full:
                 continue
             key = _norm_mat_name(full)
-            if key and key not in sidecar_index:
+            if not key:
+                continue
+            sidecar_paths_by_name.setdefault(key, []).append(full)
+            if key not in sidecar_index:
                 sidecar_index[key] = full
         glb_names, glb_detail = _glb_primitive_material_names(
             _find_glb_for_ue_mesh(ue_mesh)
@@ -2087,9 +2133,9 @@ def _run(GEN_DIR: Path) -> int:
         if glb_detail.get("glb_parse_error"):
             prov["glb_parse_error"] = True
         if glb_names is not None:
-            resolved: list = []
-            for gname in glb_names:
-                resolved.append(sidecar_index.get(_norm_mat_name(gname), ""))
+            resolved: list = _resolve_glb_slot_materials(
+                glb_names, sidecar_paths_by_name, sidecar_index
+            )
             # Authored-slot -> GLB-surface identity map. Match by material
             # path (not by position) so a dropped/degenerate primitive or a
             # reordered GLB cannot shift later slots.
@@ -2236,7 +2282,7 @@ def _run(GEN_DIR: Path) -> int:
             prov["dropped_authored"] = []
             sidecar_fallback += 1
         mesh_mats_prov[ue_mesh] = prov
-    out_mesh_mats_path.write_text(json.dumps(mesh_mats, indent=2))
+    out_mesh_mats_path.write_text(json.dumps(mesh_mats, indent=2, sort_keys=True))
     print(
         f"Mapped {len(mesh_mats)} mesh material slot lists "
         f"({glb_ordered} GLB-ordered, {sidecar_fallback} sidecar-fallback) -> {out_mesh_mats_path}"
@@ -2252,7 +2298,7 @@ def _run(GEN_DIR: Path) -> int:
     for ue_mesh in sorted(mesh_mats_prov):
         if mesh_mats_prov[ue_mesh]["slot_order_source"] == "sidecar":
             print(f"[slot-order-sidecar] {ue_mesh}")
-    out_prov_path.write_text(json.dumps(mesh_mats_prov, indent=2))
+    out_prov_path.write_text(json.dumps(mesh_mats_prov, indent=2, sort_keys=True))
     print(
         f"wrote slot-order provenance ({len(mesh_mats_prov)} entries) -> {out_prov_path}"
     )

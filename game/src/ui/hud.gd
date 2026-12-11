@@ -346,6 +346,10 @@ var slot_count_lbls: Array[Label] = []
 var disguise_vignette: TextureRect
 var thief_vision_overlay: ColorRect
 var clue_toast_lbl: Label
+## A5-16: HUD subtitle surface for AudioManager.subtitle_shown (functional VO
+## descriptor labels; no authored dialogue text exists). Bottom-center,
+## styled like the clue-toast label above it.
+var subtitle_lbl: Label
 ## H-H15: token arming the cancellable clue-toast hide (see _arm_clue_toast_hide).
 var _clue_toast_token: int = 0
 var downed_lbl: Label
@@ -1218,6 +1222,22 @@ func _ready() -> void:
 	clue_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clue_toast_lbl.visible = false
 	_root.add_child(clue_toast_lbl)
+
+	# A5-16 subtitle label (bottom-center; driven by subtitle_shown).
+	subtitle_lbl = Label.new()
+	subtitle_lbl.name = "SubtitleLabel"
+	subtitle_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	subtitle_lbl.offset_left = -320.0
+	subtitle_lbl.offset_top = -96.0
+	subtitle_lbl.offset_right = 320.0
+	subtitle_lbl.offset_bottom = -56.0
+	subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_lbl.add_theme_font_size_override("font_size", 15)
+	subtitle_lbl.add_theme_color_override("font_color", Color(0.65, 0.92, 1.0))
+	subtitle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_lbl.visible = false
+	_root.add_child(subtitle_lbl)
+	_bind_subtitle_signal()
 
 	# Downed countdown label.
 	downed_lbl = Label.new()
@@ -3519,6 +3539,25 @@ func set_steal_prompt(text: String) -> void:
 	_set_prompt(text)
 
 
+## A5-16: subscribe to the functional VO subtitle signal (was emitted to zero
+## listeners). Rebinds defensively: disconnects any stale callable first.
+func _bind_subtitle_signal() -> void:
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am == null or not am.has_signal("subtitle_shown"):
+		return
+	var cb: Callable = Callable(self, "_on_subtitle_shown")
+	if am.is_connected("subtitle_shown", cb):
+		am.disconnect("subtitle_shown", cb)
+	am.connect("subtitle_shown", cb)
+
+
+func _on_subtitle_shown(text: String) -> void:
+	if subtitle_lbl == null:
+		return
+	subtitle_lbl.text = text
+	subtitle_lbl.visible = not text.strip_edges().is_empty()
+
+
 func show_toast(text: String) -> void:
 	# Generic banner (loot prompts, KO/objective lines): full text, no
 	# truncation, on the shared cancellable toast token so it never races a
@@ -4078,12 +4117,17 @@ func _arm_clue_toast_hide() -> void:
 	var token: int = _clue_toast_token
 	if not is_inside_tree():
 		return
+	# A4-06: a lambda's first statement reads captured self's token, which is
+	# itself the freed access when the mission scene (and this HUD) is freed
+	# inside the 5.5 s window — SceneTreeTimer outlives the scene. Route the
+	# fire through a WeakRef-bound method instead (hud.gd:1740 pattern): a
+	# freed HUD resolves to null and the hide stands down silently.
+	var hud_ref: WeakRef = weakref(self)
 	get_tree().create_timer(5.5).timeout.connect(func() -> void:
-		if token != _clue_toast_token:
+		var hud: Variant = hud_ref.get_ref()
+		if hud == null or not is_instance_valid(hud):
 			return
-		if not is_inside_tree() or not is_instance_valid(clue_toast_lbl):
-			return
-		clue_toast_lbl.visible = false
+		(hud as Node).call("_hide_clue_toast_if_current", token)
 	)
 
 
@@ -4905,6 +4949,14 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_set_paused(not get_tree().paused)
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		# B2-21: desktop focus loss releases every held action (a release
+		# edge lost while unfocused froze sprint/crank/dodge mid-gesture).
+		# Mobile additionally pauses, as before. No authored focus-loss
+		# behaviour exists in the dumps (mobile-only pause was the shipped
+		# shape); release-all is the minimal safe desktop leg.
+		var ic: Node = get_node_or_null("/root/InputContext")
+		if ic != null and ic.has_method("on_focus_lost"):
+			ic.call("on_focus_lost")
 		if MobileProfile.is_mobile() and GameState.state == "playing" and not get_tree().paused:
 			_set_paused(true)
 
@@ -4926,6 +4978,8 @@ func _process(delta: float) -> void:
 	# INF-C01: a mission teardown can poison the shared theme fonts mid-session.
 	# Heal before any label shapes text this frame.
 	_heal_theme_fonts()
+	# A5-16: keep the subtitle subscription live across AudioManager rebuilds.
+	_bind_subtitle_signal()
 	if fps_overlay_enabled:
 		_fps_refresh += delta
 		if _fps_refresh >= 0.25:
@@ -5122,10 +5176,14 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 
 
 ## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
-## PORT_DECISION: the extracted escape markers carry positions, not route keys,
-## so there is no authored marker->route-key join; the readout prefers the
-## active (summoned, unexpired) gate -- including basement gates -- and falls
-## back per map to authored ST_EscapeNames rows (Guildhall pins GH.secondfloor).
+## DATA (Cycle-4 W-1, S-A6): the extracted escape markers carry positions,
+## not route keys, so there is no authored marker->route-key join; the
+## readout prefers the active (summoned, unexpired) gate -- including
+## basement gates -- and falls back per map to authored ST_EscapeNames rows
+## (extracted/json/StringTables/ST_EscapeNames.json:11-24 — GH.secondfloor
+## "2nd Floor Exit" :24, GH.Basement :22, GH.FirstFloor :23, GH.ParadeSQ
+## :21, OM.* :11-20; mirrored in the generated table). The marker->route-key
+## census leg stays open (positions-only markers).
 func _endgame_escape_name() -> String:
 	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
 	if mission != null and mission.has_method("active_escape_gate_name"):
@@ -6638,13 +6696,21 @@ func pause_return_scene_path() -> String:
 
 
 ## Leaving a live run for the Den is an abandonment: carried loot is lost, the
-## stashed haul is kept (authored kept_on_capture = 0.0). Every failure path owes
+## stashed haul is kept (kept_on_capture is STILL_UNVERIFIED — no dump source;
+## loot_inventory.gd KEPT_ON_CAPTURE fallback, closer: native payout leg).
+## Every failure path owes
 ## a payout (AGENTS.md), so settle once through the shared payout outbox before
 ## the scene change. save_system owns the bank; this only calls it.
 func _settle_run_for_exit() -> Dictionary:
-	# Hub exits (Den, contract order <= 1) have no run to settle; a live mission
-	# always owes exactly one payout.
-	if _payout_applied or GameState.state != "playing" or int(GameState.active_contract_order) <= 1:
+	# Hub exits have no run to settle. The hub is identified by MAP (Den =
+	# thieves_den), not by contract order: order 1 is a REAL contract (the
+	# default PLAY order) and order 0 is FTUE — both are live missions that
+	# owe exactly one payout on abandon (A4-04). The `state != "playing"`
+	# clause already covers the pre-run hub case; conflating order<=1 with
+	# the hub silently lost every Contract-1/FTUE abandon payout.
+	if _payout_applied or GameState.state != "playing":
+		return { "applied": false, "banked": 0 }
+	if str(GameState.active_map_id) == "thieves_den":
 		return { "applied": false, "banked": 0 }
 	var payout: Dictionary = LootInventoryScript.build_payout(
 		"capture",
@@ -6654,9 +6720,22 @@ func _settle_run_for_exit() -> Dictionary:
 		{ "objectives_complete": false, "match_id": GameState.loot_run_id },
 	)
 	var res: Dictionary = SaveSystem.bank_payout(payout)
-	_payout_applied = true
+	# A4-09: only a bank that actually applied (or was already ledgered as a
+	# duplicate by the other settler) may latch exactly-once; a failed write
+	# must not silently mark the run settled while the UI claims "banked".
+	_payout_applied = bool(res.get("applied", false)) or str(res.get("reason", "")) == "duplicate"
 	GameState.resolve_phase()
-	return { "applied": bool(res.get("applied", false)), "banked": int(res.get("banked", 0)) }
+	var out: Dictionary = {
+		"applied": bool(res.get("applied", false)),
+		"banked": int(res.get("banked", 0)),
+		"persisted": bool(res.get("persisted", true)),
+		"write_error": int(res.get("write_error", OK)),
+		"outbox_error": int(res.get("outbox_error", OK)),
+	}
+	if not bool(out["persisted"]):
+		push_error("[hud] abandon settle did not persist (write_error=%d outbox_error=%d); payout stays staged for next load" % [
+			int(out["write_error"]), int(out["outbox_error"])])
+	return out
 
 
 func _pause_return_to_den() -> void:

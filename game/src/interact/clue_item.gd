@@ -7,6 +7,7 @@ signal clue_collected(title: String, body: String)
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
 
 @export var clue_title: String = "Contract Clue"
 @export var clue_body: String = "Check the guard patrol schedule near the courtyard."
@@ -31,6 +32,10 @@ var label: Label3D
 
 func _ready() -> void:
 	add_to_group("interactables")
+	# A5-01: BP_ReadableClueActor_Base authors LootGlint_GEN_VARIABLE =
+	# NS_LootGlint (NiagaraComponent, bAutoActivate=false in niagara_params
+	# EVENT_GATED); the glint switches on when this clue spawns in the world.
+	_VfxManager.request_niagara_system("NS_LootGlint", self, global_position)
 	add_to_group("thief_vision_highlight")
 	add_to_group("xray_target")
 

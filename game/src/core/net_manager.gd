@@ -335,11 +335,14 @@ func _host_accept_run_request(outcome: String, sender: int) -> bool:
 ## run_resolved. A client caller gets false (the host is the only authority).
 func broadcast_run_resolved(outcome: String, payout: Dictionary) -> bool:
 	if not is_host():
+		run_resolved_reject_count += 1
 		return false
 	if not RUN_OUTCOMES.has(outcome):
+		run_resolved_reject_count += 1
 		return false
 	var payout_json: String = JSON.stringify(payout)
 	if payout_json.length() > MAX_PAYOUT_JSON_LEN:
+		run_resolved_reject_count += 1
 		return false
 	run_resolved_send_count += 1
 	if multiplayer.multiplayer_peer != null:

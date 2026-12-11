@@ -30,8 +30,39 @@ const Governance := preload("res://src/core/parity_governance.gd")
 const SCHEMA: String = "tat2.input_actions/1"
 ## The three shipping IMCs. The producer's per-context `shipping` flag is
 ## authoritative; this list is the fallback and documents what "shipping" means.
-## The two `*_ClimbTest` / `*_Testing` dev contexts are skipped and counted.
+## B2-01 CORRECTION (audit2): IMC_Character_ClimbTest/_Testing are NOT
+## dev-only-unreferenced — BP_Player_Base CDO lists _Testing in
+## AvailableBaseInputMappingContexts and ClimbTest at Items priority
+## (extracted/json/Character/Player/BP_Player_Base.json:1588-1619), and both
+## .uassets ship (Steam Manifest_UFSFiles_Win64.txt:13693,15068). The port
+## still binds only the Character (Default) versions — PORT_DECISION: the
+## Items-context runtime push is not resolvable from dumps, so modelling it
+## is a recorded spec, not implemented behaviour. The two contexts remain
+## skipped-and-counted below (146 rows); only the rationale changed.
 const SHIPPING_CONTEXTS: Array[String] = ["IMC_Character", "IMC_Radial", "IMC_MapTool"]
+## B2-07: authored Enhanced Input context priorities (OSECore_enums.hpp:164-173
+## Default=0, Items=1, Blueprint_0=90). Recorded, not simulated: the port
+## flattens the shipping IMCs into one always-live InputMap; the enforced
+## collision-safe subset is documented in input_context.gd (CONTEXT_PRIORITY,
+## modal gates). MapTool attaches at Items priority via BP_Map_Tool.
+const CONTEXT_PRIORITIES: Dictionary = {
+	"IMC_Character": 0,
+	"IMC_Character_ClimbTest": 1,
+	"IMC_MapTool": 1,
+	"IMC_Radial": 90,
+	"IMC_Character_Testing": 0,
+}
+## B2-03: port ids deliberately unbound (no granted-set consumer in the
+## dumps — see PORT_ID_FOR_IA / PORT_NOTES). apply_to_input_map erases any
+## stale project.godot fallback events for these at boot rebuild.
+const UNBOUND_PORT_IDS: Dictionary = {
+	"attack": "IA_Ability_Attack", "block": "IA_Ability_Block",
+	"ranged_attack": "IA_Ability_RangedAttack", "ranged_reload": "IA_Ability_RangedReload",
+	"traversal": "IA_Ability_Traversal", "melee_toggle": "IA_Ability_MeleeToggle",
+	"mission_panel": "IA_MissionPanelToggle",
+	"display_input_cycle": "IA_DisplayInputCycle", "display_input_debug": "IA_DisplayInputDebug",
+	"secondary_interact": "IA_Secondary_Interact",
+}
 const DEVICE_KB: String = "kb"
 const DEVICE_PAD: String = "pad"
 ## Authored deadzones (IMC subobjects InputModifierDeadZone_0/_2).
@@ -224,26 +255,35 @@ const PORT_ID_FOR_IA: Dictionary = {
 	"IA_Movement_Jump": "jump", "IA_Movement_Crouch": "crouch",
 	"IA_Movement_CrouchHold": "crouch_hold", "IA_Movement_Run": "sprint",
 	"IA_Ability_RunToggle": "sprint", "IA_Movement_Dodge": "dodge",
-	"IA_Interact": "interact", "IA_Ability_MeleeToggle": "melee_toggle",
+	"IA_Interact": "interact",
+	# B2-03: IA_Ability_MeleeToggle deliberately ABSENT — its only consumer is
+	# the Den-hub BP_TATThievesDenPlayerController debug handler (no granted
+	# ability-set binding); binding it silently did nothing. Unbound with
+	# evidence (see PORT_NOTES). Same for traversal/mission_panel below.
 	"IA_PreventLookGamepad": "prevent_look_gamepad",
 	"IA_PreventMoveGamepad": "prevent_move_gamepad",
-	"IA_LookMouseKeyboard": "look_mouse", "IA_MissionPanelToggle": "mission_panel",
-	"IA_Ability_Traversal": "traversal",
+	"IA_LookMouseKeyboard": "look_mouse",
+	# B2-03: IA_MissionPanelToggle / IA_Ability_Traversal ABSENT — no granted
+	# AbilitySet binds them (DA_EnhancedAbilityInputActions has no entries;
+	# AbilitySet_Player_*/Traversal/Combat dumps carry no such inputCommand)
+	# and no BP delegate binds them in shipped play. E stays lean_right.
 	"IA_Ability03": "tool_1", "IA_Ability04": "tool_2", "IA_Ability05": "tool_3",
 	"IA_Ability07": "tool_5",
 	"IA_ControllerLeftShoulder": "input_chord_lb",
 	"IA_ToolSelect_EquipNextWeapon": "tool_select_next",
 	"IA_ToolSelect_EquipPreviousWeapon": "tool_select_prev",
 	"IA_Ability_Lean_Left": "lean_left", "IA_Ability_Lean_Right": "lean_right",
-	"IA_LookGamepad": "look_gamepad", "IA_Ability_Attack": "attack",
-	"IA_Ability_Block": "block", "IA_Ability_RangedAttack": "ranged_attack",
-	"IA_Secondary_Interact": "secondary_interact",
-	"IA_Ability_RangedReload": "ranged_reload",
+	"IA_LookGamepad": "look_gamepad",
+	# B2-03: IA_Ability_Attack/Block/RangedAttack/RangedReload ABSENT —
+	# DA_EnhancedAbilityInputActions maps them but NO granted AbilitySet
+	# (Player_Base/Tools/Combat/Traversal dumps) binds those inputCommands;
+	# AbilitySet_Combat carries only GA_Melee_DealDamage (bBindToInput=false).
+	# IA_Secondary_Interact ABSENT for the same reason (debug-only Den
+	# handler). IA_DisplayInputDebug/Cycle ABSENT — consumed only by
+	# BP_InputDebugComponent (debug) and the empty BP_Player_Base handlers.
 	"IA_Ability_OpenRadial": "ping_menu", "IA_ToolSelect_EquipMap": "map_toggle",
 	"IA_Ability_OpenThiefsignRadial": "ability",
 	"IA_ChangeInputMapping": "change_input_mapping",
-	"IA_DisplayInputDebug": "display_input_debug",
-	"IA_DisplayInputCycle": "display_input_cycle",
 	"IA_ToolSelect_EquipVistaraDiamond": "tool_4",
 }
 ## file:line that polls each 1:1 port action ("" = bound for coverage/rebind but
@@ -268,13 +308,23 @@ const PORT_CONSUMERS: Dictionary = {
 ## for id rows and by authored IA for coverage rows.
 const PORT_NOTES: Dictionary = {
 	"ability": "EXPANSION: the port's per-thief signature ability takes the authored thiefsign slot (X); the shipped radial menu is unimplemented",
-	"crouch_hold": "no port consumer (crouch is a toggle); recorded",
-	"dodge": "no port consumer; the authored row double-binds L3 with IA_Ability_RunToggle",
-	"look_gamepad": "authored deadzone 0.12 Axial, turn 90/52 deg/s, edge boost curve above the modifier threshold",
-	"prevent_look_gamepad": "authored LB chord suppresses pad look while the chord is held",
-	"prevent_move_gamepad": "authored LB chord suppresses pad move while the chord is held",
-	"tool_select_next": "wheel up comes from the authored OSEEnhancedInputModifierRequireSign Positive (the IMC has no signed wheel key name)",
-	"tool_select_prev": "wheel down comes from OSEEnhancedInputModifierRequireSign with the Negative default",
+	"crouch_hold": "B2-26: consumer wired — GA_Traversal_CrouchHold_C (AbilitySet_Traversal) via thief_character.gd _unhandled_input; hold composes with the Ctrl toggle",
+	"dodge": "consumer: thief_character.gd (tap-vs-sprint disambiguation, PORT_DECISION); the authored row double-binds L3 with IA_Ability_RunToggle",
+	"look_gamepad": "authored deadzone 0.12 Axial, turn 90/52 deg/s, edge boost curve above the modifier threshold (consumer: _tick_gamepad_look, B2-23)",
+	"prevent_look_gamepad": "B2-06: authored LB chord suppresses pad look while engaged (InputContext._tick_chords; this row documents the authored IA, the pad rows are what is gated)",
+	"prevent_move_gamepad": "B2-06: authored LB chord suppresses pad move while engaged (InputContext._tick_chords)",
+	"tool_select_next": "B2-03: consumer wired — GA_CycleEquippedTool_Next_C (AbilitySet_Player_Tools) via thief_character.cycle_tool(); wheel up comes from the authored OSEEnhancedInputModifierRequireSign Positive (the IMC has no signed wheel key name)",
+	"tool_select_prev": "B2-03: consumer wired — GA_CycleEquippedTool_Prev_C (AbilitySet_Player_Tools) via thief_character.cycle_tool(); wheel down comes from OSEEnhancedInputModifierRequireSign with the Negative default",
+	"IA_Ability_Traversal": "B2-03 UNBOUND with evidence: no granted AbilitySet binds it (DA_EnhancedAbilityInputActions has no entry; Player_*/Traversal dumps carry no such inputCommand); E remains lean_right",
+	"IA_MissionPanelToggle": "B2-03 UNBOUND with evidence: no granted AbilitySet or BP delegate binds it in shipped play (CapsLock/View had no consumer)",
+	"IA_Ability_MeleeToggle": "B2-03 UNBOUND with evidence: only consumer is the Den-hub debug handler; no granted-set binding",
+	"IA_Ability_Attack": "B2-03 UNBOUND with evidence: DA maps it but no granted AbilitySet binds AbilityAttack (Combat set: GA_Melee_DealDamage bBindToInput=false)",
+	"IA_Ability_Block": "B2-03 UNBOUND with evidence: no granted AbilitySet binds AbilityBlock",
+	"IA_Ability_RangedAttack": "B2-03 UNBOUND with evidence: no granted AbilitySet binds AbilityRangedAttack (debug component only)",
+	"IA_Ability_RangedReload": "B2-03 UNBOUND with evidence: no granted AbilitySet binds AbilityRangedReload (debug component only)",
+	"IA_Secondary_Interact": "B2-03 UNBOUND with evidence: only consumer is the Den-hub debug handler; no granted-set binding (Ability_14 ungranted)",
+	"IA_DisplayInputCycle": "B2-03 UNBOUND: consumed only by BP_InputDebugComponent (debug build)",
+	"IA_DisplayInputDebug": "B2-03 UNBOUND: BP_Player_Base handlers are empty (Triggered/Completed stubs); debug-only",
 	"IA_Ability06": "Four is authored on both IA_Ability06 and the Vistara action; the port's tool_4 binds Vistara",
 	"IA_Ability07": "H-M12: authored slot 5 (Five, keyboard-only) equips the dash burst (thief_character.gd:1312); the dash hint shows the primary_action burst key (thief_character.gd:1662)", "IA_Ability08": "no consumer and no port slot",
 	"IA_Ability09": "no consumer and no port slot", "IA_Ability10": "no consumer and no port slot",
@@ -582,8 +632,9 @@ static func _load_once() -> Dictionary:
 
 
 ## Adapts the producer schema (`contexts[*].mappings`) to the consumer rows.
-## Shipping contexts only; the two `*_ClimbTest` / `*_Testing` dev contexts are
-## skipped and counted (they hold the other 146 mapping rows and only add
+## Shipping contexts only; the two shipped-referenced `*_ClimbTest` /
+## `*_Testing` contexts (B2-01 correction above) are skipped and counted
+## (they hold the other 146 mapping rows and only add
 ## `IA_AbilityLoadout_01` / `IA_Ability_SpecialAttack`, which no shipping context
 ## binds). The producer's `shipping` flag wins; the name list is the fallback.
 static func _adapt_generated(doc: Dictionary) -> Dictionary:
@@ -1029,6 +1080,49 @@ static func gamepad_look_edge_boost(stick_magnitude: float, seconds_at_edge: flo
 	)
 
 
+## Authored move stick response (B2-22): OSEInputModifierResponseCurveAbsolute
+## on the IA_Move Gamepad_Left2D row -> Curve_GamepadMoveThumbstickResponse
+## keys (0,0), (0.25,0.1), (0.5,0.2), (1,1) (`input_actions.json:618` modifier,
+## curve table under tables/Gameplay/Input/Character/). Strong mid-range
+## dampening: 50% deflection -> 0.2 output. Applied to the stick MAGNITUDE
+## after the authored 0.18 deadzone rescale (Godot get_vector already
+## deadzones), before the GamepadMoveSensitivity ladder. Falls back to the
+## authored key table when the curve index is unreadable (producer-less
+## boot), so the shaping never silently disappears.
+const MOVE_RESPONSE_CURVE: String = "Curve_GamepadMoveThumbstickResponse"
+const MOVE_RESPONSE_KEYS: Array = [[0.0, 0.0], [0.25, 0.1], [0.5, 0.2], [1.0, 1.0]]
+
+
+static func gamepad_move_response(magnitude: float) -> float:
+	var mag: float = clampf(absf(magnitude), 0.0, 1.0)
+	var gd: Node = _game_data_node()
+	if gd != null and gd.has_method("eval_standalone_curve"):
+		var got: float = float(gd.call("eval_standalone_curve", MOVE_RESPONSE_CURVE, mag, "Value", NAN))
+		if not is_nan(got):
+			return clampf(got, 0.0, 1.0)
+	# Fallback: the authored key table, linear between keys.
+	for i: int in range(MOVE_RESPONSE_KEYS.size() - 1):
+		var a: Array = MOVE_RESPONSE_KEYS[i] as Array
+		var b: Array = MOVE_RESPONSE_KEYS[i + 1] as Array
+		var t0: float = float(a[0])
+		var t1: float = float(b[0])
+		if mag <= t1:
+			var f: float = 0.0 if is_equal_approx(t1, t0) else (mag - t0) / (t1 - t0)
+			return clampf(lerpf(float(a[1]), float(b[1]), clampf(f, 0.0, 1.0)), 0.0, 1.0)
+	return 1.0
+
+
+## C10-1 wire-or-remove verdict: WIRE. `ReducedCameraBounce`
+## (`DefaultGameUserSettings.ini:3` `ReducedCameraBounce=False`) is an
+## authored, surfaced toggle; the port's bob seam is the honest
+## amplitude-scale semantics (kills the placebo: the thief rig consumes
+## this scaled amplitude, `thief_character.gd` bob block). Damping is
+## 50% and never zeroes the bob; off returns the full authored
+## amplitude unchanged.
+static func fp_bob_amplitude(full_amplitude: float, reduced: bool) -> float:
+	return full_amplitude * 0.5 if reduced else full_amplitude
+
+
 static func _game_data_node() -> Node:
 	if _game_data != null and is_instance_valid(_game_data):
 		return _game_data
@@ -1148,6 +1242,13 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 	# build cannot silently rebind the shipped thiefsign slot.
 	var parity_only: bool = Governance.enabled()
 	var seen: Dictionary = {}
+	# B2-03: IA names deliberately without a port id (UNBOUND notes in
+	# PORT_NOTES) must have any stale project.godot fallback events erased,
+	# or the fallback keeps the dead action live after the boot rebuild.
+	# The port ids themselves are erased here too (attack/block/...).
+	for dead_id: Variant in UNBOUND_PORT_IDS.keys():
+		if InputMap.has_action(str(dead_id)):
+			InputMap.action_erase_events(str(dead_id))
 	for v: Variant in use_rows:
 		var r: Dictionary = v as Dictionary
 		var id: String = str(r.get("id", ""))

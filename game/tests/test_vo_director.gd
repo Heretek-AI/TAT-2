@@ -333,13 +333,19 @@ func _test_guard_beats(director: VoDirector) -> void:
 	# genuinely missing subsystem or a beat that is unwired at an existing path
 	# (the KO gloat's attribution -- nearest hunting guard, guard damage only --
 	# is a labelled PORT_DECISION in mission_controller, not a missing system).
+	# A5-19 (cycle4): +250 closable lines wired (noise/broken/exertion-react/
+	# smoke/slip/hauntable reactions/private-zone/near-guard/chase-result/wake
+	# rows) — 307 -> 557 mapped, 338 -> 88 unmapped. Remaining 88: NonSpoken
+	# DSP beds (59), Idle-bark variants without a port trigger, HighSeverity
+	# (non-searching) rows, Hauntstable private-zone-too-long variants,
+	# InsultFairy one-off — spec'd in the A5 report, not silently mapped.
 	var mapped: int = director.mapped_events().size()
-	_check(mapped == 307,
-		"VO4.7 the director maps 307 authored lines (249 W11-A + 39 exertion + 19 KO gloat)",
-		"VO4.7 mapped=%d (want 307)" % mapped)
-	_check(645 - mapped == 338,
-		"VO4.7 338 authored lines stay unmapped and counted (was 357 before the KO gloat)",
-		"VO4.7 unmapped=%d (want 338)" % (645 - mapped))
+	_check(mapped == 557,
+		"VO4.7 the director maps 557 authored lines (307 pre-A5 + 250 A5-19 closable rows)",
+		"VO4.7 mapped=%d (want 557)" % mapped)
+	_check(645 - mapped == 88,
+		"VO4.7 88 authored lines stay unmapped and counted (was 338 before A5-19)",
+		"VO4.7 unmapped=%d (want 88)" % (645 - mapped))
 
 
 ## 3c. Issue #103: the KO gloat voiced by the guard that downed the player.

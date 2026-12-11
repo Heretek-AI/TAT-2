@@ -331,9 +331,10 @@ def main() -> int:
         check=True,
     ).stdout
     real_tasks = cgr.parse_parallel_tasks(list_text)
+    _pin = cgr.EXPECTED_PARALLEL_TASK_COUNT
     check(
-        len(real_tasks) == cgr.EXPECTED_PARALLEL_TASK_COUNT == 122,
-        "parallel --list census pinned at 122 tasks (got=%d)" % len(real_tasks),
+        len(real_tasks) == _pin,
+        "parallel --list census pinned at %d tasks (got=%d)" % (_pin, len(real_tasks)),
     )
     check(
         set(real_tasks) <= set(cgr.PARALLEL_BINDINGS),
@@ -347,8 +348,9 @@ def main() -> int:
     _rows = list_text.splitlines()
     _tampered_tasks = cgr.parse_parallel_tasks("\n".join([_rows[0]] + _rows[2:]) + "\n")
     check(
-        len(_tampered_tasks) == 121 and _parallel_fails(tasks=_tampered_tasks) != [],
-        "delete-task tamper (121 tasks) fails the parallel binding check",
+        len(_tampered_tasks) == _pin - 1
+        and _parallel_fails(tasks=_tampered_tasks) != [],
+        "delete-task tamper (%d tasks) fails the parallel binding check" % (_pin - 1),
     )
     _shrunk = dict(cgr.PARALLEL_BINDINGS)
     _victim = next(iter(real_tasks))
@@ -358,8 +360,9 @@ def main() -> int:
         f"deleted-binding tamper ({_victim}) fails the parallel binding check",
     )
     check(
-        _parallel_fails(expected_count=121) != [],
-        "count-pin mismatch tamper (pin 121 vs 122 tasks) fails closed",
+        _parallel_fails(expected_count=_pin - 1) != [],
+        "count-pin mismatch tamper (pin %d vs %d tasks) fails closed"
+        % (_pin - 1, _pin),
     )
     _dup = _rows[0] + "\n" + _rows[1] + "\n" + _rows[1] + "\n"
     try:

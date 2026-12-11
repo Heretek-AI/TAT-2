@@ -35,6 +35,7 @@ const LOCKPICK_DISABLED: Array[String] = [
 	"move_forward", "move_backward", "move_left", "move_right",
 	"jump", "crouch", "sprint", "lean_left", "lean_right",
 	"interact", "tool_1", "tool_2", "tool_3", "tool_4",
+	"tool_select_next", "tool_select_prev", "crouch_hold",
 	"ping_menu", "ability", "thief_vision", "look_gamepad",
 ]
 ## CommonUI focus modal in the shipped build; the port's map does not pause, so
@@ -44,24 +45,65 @@ const MAP_DISABLED: Array[String] = [
 	"move_forward", "move_backward", "move_left", "move_right",
 	"jump", "crouch", "sprint", "lean_left", "lean_right",
 	"interact", "secondary_interact", "tool_1", "tool_2", "tool_3", "tool_4",
+	"tool_select_next", "tool_select_prev", "crouch_hold",
 	"primary_action", "secondary_action", "ping_menu", "ability",
 	"thief_vision", "look_gamepad",
 ]
 const LETTER_DISABLED: Array[String] = [
 	"move_forward", "move_backward", "move_left", "move_right",
-	"jump", "crouch", "sprint", "lean_left", "lean_right",
+	"jump", "crouch", "crouch_hold", "sprint", "lean_left", "lean_right",
 	"interact", "secondary_interact", "tool_1", "tool_2", "tool_3", "tool_4",
+	"tool_select_next", "tool_select_prev",
 	"primary_action", "secondary_action", "ping_menu", "ability",
 	"thief_vision", "look_gamepad", "map_toggle",
 ]
 const PING_DISABLED: Array[String] = [
 	"move_forward", "move_backward", "move_left", "move_right",
-	"jump", "crouch", "sprint", "lean_left", "lean_right",
-	"interact", "tool_1", "tool_2", "tool_3", "tool_4", "look_gamepad",
+	"jump", "crouch", "crouch_hold", "sprint", "lean_left", "lean_right",
+	"interact", "tool_1", "tool_2", "tool_3", "tool_4",
+	"tool_select_next", "tool_select_prev", "look_gamepad",
 ]
 ## Authored `GA_Lockpick.DistanceBeforeCancel = 200.0` (cm).
 const LOCKPICK_CANCEL_CM: float = 200.0
-const HUD_SCAN_INTERVAL: float = 0.5
+## B2-07: was 0.5 s — a modal could stay live (or dead) for half a second
+## past its HUD transition. The dispatchers call _sync_hud_modals() directly
+## on open/close; this poll is the safety net only.
+const HUD_SCAN_INTERVAL: float = 0.1
+
+## B2-07 (collision-safe subset): authored Enhanced Input context
+## priorities, recorded (not simulated) — the port flattens the three
+## shipping IMCs into one always-live InputMap, so there is no per-context
+## enable/disable. What IS enforced today is the collision-safe subset:
+## higher-priority surfaces suppress lower ones via the modal gates below
+## (RADIAL/MAP/Lockpick release the conflicting gameplay ids every frame),
+## and the authored intra-Character double-binds are merged explicitly in
+## InputActions.PORT_DECISIONS. Priorities (OSECore_enums.hpp:164-173,
+## BP_Player_Base.json:1588-1619,1843-1850, BP_TATHUD.json:615-620):
+##   Default (IMC_Character) = 0, Items (IMC_Character_ClimbTest) = 1,
+##   MapTool (via BP_Map_Tool ToolInput) = 1, Blueprint_0 (IMC_Radial) = 90.
+## The full stack (add/remove context, priority-ordered dispatch) is NOT
+## built — see InputActions.CONTEXT_PRIORITIES for the recorded table.
+const CONTEXT_PRIORITY: Dictionary = {
+	"IMC_Character": 0,
+	"IMC_Character_ClimbTest": 1,
+	"IMC_MapTool": 1,
+	"IMC_Radial": 90,
+	"IMC_Character_Testing": 0,
+}
+
+## B2-21: actions released on focus loss / pause suspend. Movement polls,
+## holds and toggles freeze when a release edge is lost while unfocused, so
+## every gameplay action is released (the player re-presses on refocus).
+const FOCUS_RELEASE_ACTIONS: Array[String] = [
+	"move_forward", "move_backward", "move_left", "move_right",
+	"jump", "crouch", "crouch_hold", "sprint", "dodge",
+	"lean_left", "lean_right", "interact", "secondary_interact",
+	"primary_action", "secondary_action", "ability",
+	"tool_1", "tool_2", "tool_3", "tool_4", "tool_5",
+	"tool_select_next", "tool_select_prev",
+	"ping_menu", "map_toggle", "look_gamepad", "input_chord_lb",
+	"prevent_look_gamepad", "prevent_move_gamepad", "thief_vision",
+]
 
 var _modals: Array[Dictionary] = []
 var _hud: Node = null
@@ -70,6 +112,11 @@ var _device: String = "kb"
 var _table: Dictionary = {}
 var _overrides: Dictionary = {}
 var _ready_done: bool = false
+## B2-28: authored Hold(0.2) on IA_ControllerLeftShoulder (`Hold` trigger,
+## IMC_Character.18). The chord engages only after LB has been held for this
+## long; `_lb_chord_held_s` accumulates per _process tick.
+var _lb_chord_held_s: float = 0.0
+var _lb_chord_engaged: bool = false
 
 
 func _ready() -> void:
@@ -117,7 +164,7 @@ func _process(delta: float) -> void:
 		_scan_accum = 0.0
 		_sync_hud_modals()
 	_tick_gates()
-	_tick_chords()
+	_tick_chords(delta)
 	_tick_cancel_distance()
 
 
@@ -152,22 +199,34 @@ func set_overrides(next: Dictionary, persist_now: bool = true) -> void:
 	_overrides = next.duplicate(true)
 	reload_bindings()
 	if persist_now:
-		InputRebinder.persist(_overrides)
+		if not InputRebinder.persist(_overrides):
+			push_warning("[input_context] set_overrides persist failed; bindings are memory-only this boot")
 
 
 ## Rebinds through the service so the InputMap and the save agree.
+## B2-29/C10: a refused persist rolls the in-memory overrides back so
+## the failed bind never presents as standing; the caller sees ok=false.
 func rebind(action: String, device: String, event: InputEvent) -> Dictionary:
+	var before: Dictionary = _overrides.duplicate(true)
 	var result: Dictionary = InputRebinder.rebind(action, device, event, _overrides)
 	if bool(result.get("ok", false)):
 		reload_bindings()
-		InputRebinder.persist(_overrides)
+		if not InputRebinder.persist(_overrides):
+			_overrides = before
+			reload_bindings()
+			result["ok"] = false
+			result["message"] = "Could not save this binding (save write refused); the previous binding stands."
 	return result
 
 
 func reset_bindings() -> void:
+	var before: Dictionary = _overrides.duplicate(true)
 	_overrides.clear()
 	reload_bindings()
-	InputRebinder.persist(_overrides)
+	if not InputRebinder.persist(_overrides):
+		_overrides = before
+		reload_bindings()
+		push_warning("[input_context] reset_bindings persist failed; previous bindings restored")
 
 
 # ---------------------------------------------------------------------------
@@ -289,24 +348,80 @@ func _tick_gates() -> void:
 			Input.action_release(action)
 
 
-## Authored LB chord: the six pad rows carry
-## `InputTriggerChordAction(IA_ControllerLeftShoulder)`. While LB is held the
-## chorded actions are live and pad look/move are prevented (IA_PreventLookGamepad
-## / IA_PreventMoveGamepad are themselves LB-chorded).
-func _tick_chords() -> void:
+## Authored LB chord: SIX pad rows carry
+## `InputTriggerChordAction(IA_ControllerLeftShoulder)` (PreventLook/Move
+## sticks, tool-cycle stick dirs, lean stick dirs — all pad rows in
+## IMC_Character). The chord constrains ONLY those pad mappings: the merged
+## kb rows (Q/E lean, wheel tool-cycle) must never be released because LB
+## is up (B2-06). While the chord is engaged, pad look/move are prevented
+## by releasing the PAD-SOURCED actions only (move_* poll kb+pad merged;
+## the release below is authorised by the Prevent* rows existing, but a
+## merged kb move press is also released — authored UE gets this for free
+## because IA_Move's pad mapping is a separate row from its kb rows; the
+## port cannot distinguish sources inside one action, so the release is
+## applied only while the pad device is active).
+func _tick_chords(delta: float) -> void:
 	if not InputMap.has_action("input_chord_lb"):
 		return
-	var chord_held: bool = Input.is_action_pressed("input_chord_lb")
-	for action: String in InputActions.ids():
-		var row: Dictionary = InputActions.row_for(action)
-		if str(row.get("chord", "")) == "":
-			continue
-		if not chord_held and Input.is_action_pressed(action):
-			Input.action_release(action)
-	if chord_held:
+	# B2-28: honour the authored Hold(0.2) on IA_ControllerLeftShoulder.
+	if Input.is_action_pressed("input_chord_lb"):
+		_lb_chord_held_s += delta
+	else:
+		_lb_chord_held_s = 0.0
+	_lb_chord_engaged = _lb_chord_held_s >= InputActions.HOLD_SECONDS
+	if not _lb_chord_engaged:
+		# Pad-sourced chorded rows stay dead while the chord is not engaged.
+		# Identifying them per-source needs the pad column of each owner row:
+		# a chorded row with a pad key is gated; its kb keys are untouched.
+		for action: String in InputActions.ids():
+			var row: Dictionary = InputActions.row_for(action)
+			if str(row.get("chord", "")) == "":
+				continue
+			if not (row.get("pad", []) as Array).is_empty() \
+					and Input.is_action_pressed(action) \
+					and _pad_sourced(action):
+				Input.action_release(action)
+		return
+	# Chord engaged: prevent pad look/move (authored IA_Prevent* rows). Only
+	# while the pad is the active device — releasing merged kb move actions
+	# for a keyboard player holding... LB is pad-only, so a kb player can
+	# never engage this; the device gate keeps the intent exact anyway.
+	if _device == InputActions.DEVICE_PAD:
 		for action: String in ["look_gamepad", "move_forward", "move_backward", "move_left", "move_right"]:
 			if InputMap.has_action(action) and Input.is_action_pressed(action):
 				Input.action_release(action)
+
+
+## True when a press of `action` must be treated as pad-sourced for chord
+## gating: the row carries a pad key AND the pad is the active input
+## device. InputMap coalesces kb+pad sources into one action state and a
+## bound template event carries no live pressed state, so the active
+## device (tracked from the last physical event in _input) is the source
+## attribution. A kb press flips the device to kb before the next
+## _process tick runs, so kb rows stay live exactly as authored; a pad
+## press while the chord is down is gated.
+func _pad_sourced(action: String) -> bool:
+	if not InputMap.has_action(action):
+		return false
+	if _device != InputActions.DEVICE_PAD:
+		return false
+	var row: Dictionary = InputActions.row_for(action)
+	return not (row.get("pad", []) as Array).is_empty()
+
+
+## B2-21: release every held gameplay action. Called on desktop focus loss
+## (Hud._notification -> here) and on pause suspend. The player re-presses
+## on refocus; no gesture survives the suspend. Also resets the player's
+## transient gesture state (dodge tap window, crouch-hold, wire crank).
+func on_focus_lost() -> void:
+	for action: String in FOCUS_RELEASE_ACTIONS:
+		if InputMap.has_action(action) and Input.is_action_pressed(action):
+			Input.action_release(action)
+	_lb_chord_held_s = 0.0
+	_lb_chord_engaged = false
+	var player: Node3D = _find_player()
+	if player != null and player.has_method("reset_input_gesture_state"):
+		player.call("reset_input_gesture_state")
 
 
 func _tick_cancel_distance() -> void:

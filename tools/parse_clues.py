@@ -37,6 +37,7 @@ from __future__ import annotations
 import csv
 import glob
 import json
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -82,8 +83,14 @@ def rel(path: Path) -> str:
 
 
 def load_json(path: Path):
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    # B8-15: fail closed with a counted, named error instead of an aborting
+    # traceback — `make normalize` already exits on the non-zero code.
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {rel(path)}: cannot parse JSON ({exc})", file=sys.stderr)
+        raise SystemExit(1) from exc
 
 
 def list_records(data) -> list[dict]:
@@ -151,13 +158,25 @@ class LocTable:
     def __init__(self) -> None:
         self.rows: dict[str, str] = {}
         self.uses = 0
-        if LOC_CSV.is_file():
-            with open(LOC_CSV, "r", encoding="utf-8", newline="") as f:
-                reader = csv.reader(f)
-                next(reader, None)
-                for row in reader:
-                    if len(row) >= 2 and row[0]:
-                        self.rows[row[0]] = row[1]
+        # A1-L2-02: fail closed on missing/empty en.csv (mirror
+        # parse_quests). Pre-fix this silently yielded empty rows and
+        # clues shipped facts_without_text under validation.ok=true.
+        if not LOC_CSV.is_file():
+            raise SystemExit(
+                f"parse_clues: REFUSING to run without localization CSV "
+                f"{LOC_CSV} (missing en.csv); run tools/parse_locres.py first"
+            )
+        with open(LOC_CSV, "r", encoding="utf-8", newline="") as f:
+            reader = csv.reader(f)
+            next(reader, None)
+            for row in reader:
+                if len(row) >= 2 and row[0]:
+                    self.rows[row[0]] = row[1]
+        if not self.rows:
+            raise SystemExit(
+                f"parse_clues: REFUSING to run with empty localization CSV "
+                f"{LOC_CSV} (en.csv has no rows)"
+            )
 
     def lookup(self, table: str, namespace: str, key: str) -> tuple[str, str]:
         """Return (text, lookup key used) or ("", "")."""
@@ -1099,6 +1118,16 @@ def _run(OUT: Path) -> int:
         "warnings": sorted(warnings),
     }
 
+    # A1-L2-03 (C2-01-011 pattern, cf parse_quests): validate BEFORE write.
+    # A failed run must not persist clues.json — the consumer serves the
+    # file on disk, so writing first would ship the rejected payload.
+    for warning in sorted(warnings):
+        print(f"WARN: {warning}")
+    if failures:
+        for failure in sorted(failures):
+            print(f"FAIL: {failure}")
+        raise SystemExit(1)
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(output, f, indent=2, ensure_ascii=False, sort_keys=False)
@@ -1107,12 +1136,6 @@ def _run(OUT: Path) -> int:
     print(
         "clues: " + ", ".join(f"{k}={stats[k]}" for k in STAT_KEYS) + f" -> {rel(OUT)}"
     )
-    for warning in sorted(warnings):
-        print(f"WARN: {warning}")
-    if failures:
-        for failure in sorted(failures):
-            print(f"FAIL: {failure}")
-        raise SystemExit(1)
     return 0
 
 

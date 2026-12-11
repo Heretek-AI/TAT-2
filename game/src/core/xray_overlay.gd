@@ -43,7 +43,7 @@ const CATEGORIES: Dictionary = {
 ## untouched.
 const BELT_KEY_COLOR := Color(0.98, 0.18, 0.22)
 const BELT_KEY_TEXTURES: Array = [
-	"res://assets/ue/Raw/Art/UI/Icons/T_LootableKeys_SecretChestKey_Wide.png",
+	"res://assets/ue/Raw/Art/UI/Icons/Rewards/Misc/T_LootableKeys_SecretChestKey_Wide.png",
 	"res://assets/ue/Raw/Art/UI/Icons/T_Glyph_MajorLoot.png",
 ]
 const GUARD_SILHOUETTE_COLOR := Color(0.18, 0.95, 0.45, 0.45)

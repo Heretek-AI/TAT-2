@@ -79,6 +79,12 @@ var _shop_glow: OmniLight3D
 var _menu_rain: Node3D = null
 var _sway_t: float = 0.0
 var selected_order: int = 1
+## A4-08: re-entry latch for the launch chain. The PLAY button stays live
+## across the preload-overlay awaits (3 process frames); without the latch
+## a second press queued a second deferred scene change, reloading the
+## freshly loading mission. Set on entry, cleared only by the deferred
+## scene change itself (a failed/aborted launch must re-arm).
+var _launching: bool = false
 ## W10-A INV-1b.4/1b.5/1b.8/1b.9: the menu column is the focus root a closing
 ## modal re-installs before `FocusNav.restore()`. It used to be a local in
 ## `_build_ui`, so the handlers had nothing to hand back to.
@@ -1003,21 +1009,36 @@ func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	# runtime-smoke scan rejects that engine error).
 	get_tree().root.add_child.call_deferred(loading)
 	await get_tree().process_frame
+	# A4-08/A4-13: this coroutine can outlive the menu (autostart/second
+	# launch frees it): re-check self and the root-level overlay before
+	# every deref; a freed overlay is never touched again.
+	if not is_instance_valid(self) or not is_instance_valid(loading):
+		return
 	if loading.has_method("_watch_for_mission_ready"):
 		loading.call("_watch_for_mission_ready")
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_instance_valid(loading):
+		return
 	if loading.has_method("start_loading"):
 		loading.call("start_loading", title, clue, map_id)
 	if loading.has_method("set_progress"):
 		loading.call("set_progress", 0.05, "")
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_instance_valid(loading):
+		return
 
 
 func _change_to_mission_deferred() -> void:
+	# A4-08: deferred calls onto the SceneTree itself are never dropped on
+	# free; the _launching latch (not the free) is what guarantees exactly
+	# one queued scene change per launch entry.
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
 
 
 func _start_tutorial_mission() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameState.active_contract_order = 0
 	GameState.end_free_play()
 	GameState.end_cleanout()
@@ -1028,6 +1049,8 @@ func _start_tutorial_mission() -> void:
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
 	await _show_preload_overlay("", "", "ftue")
+	if not is_instance_valid(self):
+		return
 	_change_to_mission_deferred()
 
 
@@ -1035,6 +1058,9 @@ func _start_tutorial_mission() -> void:
 ## difficulty, thief, and co-op deploy live only in the Den map table, which
 ## threads active_mission_id + active_mission_mode across reset_run (T7).
 func _launch() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameState.active_contract_order = selected_order
 	GameState.end_free_play()
 	GameState.end_cleanout()
@@ -1051,6 +1077,8 @@ func _launch() -> void:
 		str(info.get("description", "")),
 		map_id,
 	)
+	if not is_instance_valid(self):
+		return
 	_change_to_mission_deferred()
 
 

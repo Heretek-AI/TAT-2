@@ -53,6 +53,11 @@ const NavSteering := preload("res://src/ai/nav_steering.gd")
 ## Standalone prop material binding (W10-A2): the civilian GLBs ship no images,
 ## so an unbound body/head renders the glTF default white.
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+## C7-2 sight-ray mask (mirrors guard_ai.SIGHT_MASK): layer 1 world +
+## layers 2/4 bodies + layer 32 QueryOnly geometry (HidingSpot hedges,
+## level_loader QUERY_ONLY_LAYER=32). Civilians must not see through
+## authored hedges either.
+const SIGHT_MASK: int = 1 | 2 | 4 | 32
 ## Authored: BP_NPC_Base CharMoveComp.MaxWalkSpeed = 200 cm/s = 2.0 m/s.
 const WALK_SPEED_M_S: float = 2.0
 ## Authored: BP_NPC_Base CharMoveComp sprint = 200 + 225 + 0 = 425 cm/s = 4.25 m/s.
@@ -109,6 +114,13 @@ enum Mode {
 ## two-frame aim poses, not locomotion idles.
 const IDLE_CLIP: String = "MM_Unarmed_IdleBreak_Fidget"
 const WALK_CLIP: String = "MM_Unarmed_Walk_Fwd"
+# UE-ANIM (Depth-1): authored CivMale state clips (dump-named, in
+# anims_manifest 995 entries + anims_meta lengths: knockdown 1.666667 s,
+# cower 6.0 s, flee 3.9 s, revive 4.133333 s). DOWNED/COWER previously
+# played the upright generic idle (wrong pose, census §6).
+const DOWNED_CLIP: String = "AN_CivMale_Knockdown_Prone__Situp_Idle"
+const COWER_CLIP: String = "AN_CivMale_Cower_Standing_Idle"
+const FLEE_CLIP: String = "AN_CivMale_Flee_F"
 
 ## Navmesh queries before the first map sync log an engine ERROR
 ## ("navigation map query failed ... before first map synchronization").
@@ -297,7 +309,7 @@ func _enter_downed() -> void:
 	mode_timer = CIVILIAN_KNOCKOUT_S
 	_set_escalation("Drowsy")
 	velocity = Vector3.ZERO
-	_play_role("idle")
+	_play_role("downed" if _anim_player != null and _anim_player.has_animation("downed") else "idle")
 
 
 func _wake_from_downed() -> void:
@@ -464,7 +476,10 @@ func _setup_civilian_anims() -> void:
 		return
 	var idle_anim: Animation = lib._retarget_general(IDLE_CLIP, false, true)
 	var walk_anim: Animation = lib._retarget_general(WALK_CLIP, true, true)
-	if idle_anim == null and walk_anim == null:
+	var downed_anim: Animation = lib._retarget_general(DOWNED_CLIP, false, true)
+	var cower_anim: Animation = lib._retarget_general(COWER_CLIP, false, true)
+	var flee_anim: Animation = lib._retarget_general(FLEE_CLIP, true, true)
+	if idle_anim == null and walk_anim == null and downed_anim == null:
 		return
 	var skel_parent := _skel.get_parent() as Node
 	if skel_parent == null:
@@ -478,6 +493,12 @@ func _setup_civilian_anims() -> void:
 		lib_anim.add_animation("idle", idle_anim)
 	if walk_anim != null:
 		lib_anim.add_animation("walk", walk_anim)
+	if downed_anim != null:
+		lib_anim.add_animation("downed", downed_anim)
+	if cower_anim != null:
+		lib_anim.add_animation("cower", cower_anim)
+	if flee_anim != null:
+		lib_anim.add_animation("flee", flee_anim)
 	_anim_player.add_animation_library("", lib_anim)
 	_has_anims = true
 	_anim_player.play("idle" if lib_anim.has_animation("idle") else "walk")
@@ -528,12 +549,12 @@ func _physics_process(delta: float) -> void:
 			if mode_timer <= 0.0:
 				mode = Mode.COWER
 				mode_timer = COWER_SECONDS
-				_play_role("idle")
+				_play_role("cower" if _anim_player.has_animation("cower") else "idle")
 		Mode.COWER:
 			mode_timer -= delta
 			velocity.x = 0.0
 			velocity.z = 0.0
-			_play_role("idle")
+			_play_role("cower" if _anim_player.has_animation("cower") else "idle")
 			_rest_bob(delta)
 			if mode_timer <= 0.0:
 				mode = Mode.WANDER
@@ -583,7 +604,7 @@ func _do_flee(delta: float) -> void:
 		away = global_transform.basis.z
 	var target: Vector3 = global_position + away.normalized() * 4.0
 	_face_and_move(_nav.step_towards(target), FLEE_SPEED_M_S, delta)
-	_play_role("walk")
+	_play_role("flee" if _anim_player.has_animation("flee") else "walk")
 
 
 func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
@@ -661,7 +682,7 @@ func _can_see(player: CharacterBody3D) -> bool:
 	# blocked a player 4 m in front. The ray leaves the model head, same
 	# contract as guard_ai.
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		SightModel.head_position(self), SightModel.target_point(player), 1 | 2 | 4, [get_rid(), player.get_rid()])
+		SightModel.head_position(self), SightModel.target_point(player), SIGHT_MASK, [get_rid(), player.get_rid()])
 	if not world.direct_space_state.intersect_ray(q).is_empty():
 		return false
 	last_sight_distance_m = global_position.distance_to(player.global_position)

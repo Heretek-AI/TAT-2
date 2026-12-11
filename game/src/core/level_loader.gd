@@ -12,6 +12,7 @@ const AuthoredCollision: GDScript = preload("res://src/core/collision/authored_c
 const NiagaraParams: GDScript = preload("res://src/core/vfx/niagara_params.gd")
 const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
 const NiagaraCuller: GDScript = preload("res://src/core/vfx/level_niagara_culler.gd")
+const MaterialGraphEvaluator: GDScript = preload("res://src/core/material_graph_evaluator.gd")
 const LANDSCAPE_SHADER: Shader = preload("res://src/core/tat_landscape.gdshader")
 const EMISSIVE_CPD_SHADER: Shader = preload("res://src/core/tat_emissive_cpd.gdshader")
 const GLASS_SHADER: Shader = preload("res://src/core/tat_glass.gdshader")
@@ -368,9 +369,14 @@ const MAX_TOTAL_SHAPES: int = 32_000
 ## peak. MAX_TOTAL_SHAPES stays 32,000 and the `run_tests` invariant
 ## (`col_shapes < 32000`) is unchanged. The FTUE map keeps its own pair below.
 const MAX_BUILDING_SHAPES: int = 31_400
-# FTUE is a whole-city tutorial map: 34,201 authored meshes against the 31,400
-# default. Raising the budget for this map (logged, never silent) keeps every
-# gameplay collider and the safe-room start instead of dropping 6,201 shapes.
+# FTUE is a whole-city tutorial map (measured, probe_collision_authored.log
+# COL_MAP map=ftue): 37,630 shapes emitted (34,680 placed instances, 549
+# placed meshes, coverage 0.869, dropped=0) — under the raised 40,000 building
+# cap with ~2,370 building shapes of headroom. The default 31,400/32,000 pair
+# cannot hold that demand, so the raise is per-map (logged at the split site,
+# "/FTUE/" path match) and keeps every gameplay collider. (The earlier
+# "34,201 authored meshes / dropping 6,201 shapes" rationale conflated the
+# mesh count with shape demand; shapes are the budgeted unit.)
 const MAX_BUILDING_SHAPES_FTUE: int = 40_000
 const MAX_TOTAL_SHAPES_FTUE: int = 44_000
 const MAX_CURB_SHAPES: int = 600
@@ -741,7 +747,10 @@ func _resolve_texture_budget() -> int:
 	var env_cap: String = OS.get_environment("TAT2_TEX_CAP")
 	if env_cap.is_valid_int():
 		return maxi(0, int(env_cap))
-	return TEX_BUDGET_MAX_DIM
+	# B5-02: on mobile the cap follows the quality tier (512/1024/2048);
+	# desktop texture_cap() returns the measured TEX_BUDGET_MAX_DIM, so this
+	# is a no-op there. The env override above always wins (QA A/B runs).
+	return MobileProfile.texture_cap()
 
 
 ## W1p: PeripheryA HLOD test range. 0/absent keeps the current draw distance;
@@ -2024,6 +2033,9 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		return dmat
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 0.78
+	var _graph_r: Dictionary = MaterialGraphEvaluator.apply_to_standard(mat, info)
+	if bool(_graph_r.get("is_graph", false)) and info.get("tint", null) != null:
+		mat.albedo_color = _graph_r["albedo_color"] as Color
 	_apply_ue_pbr_params(mat, info)
 	_apply_ue_render_flags(mat, info)
 	var texs: Dictionary = info.get("texs", {})
@@ -2469,6 +2481,16 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 		for s_var: Variant in (out["shapes"] as Array):
 			if s_var is Shape3D:
 				(s_var as Shape3D).set_meta("ue_mesh", ue_path)
+	# B3-24: same profile stamp on Shape3D fallbacks (the shared resource
+	# carries it for every instance; `_add_collider` stamps the node meta).
+	var ue_profile: String = AuthoredCollision.collision_profile_for(ue_path)
+	if ue_profile != "":
+		if out.get("shape") is Shape3D:
+			(out["shape"] as Shape3D).set_meta("ue_profile", ue_profile)
+		if out.has("shapes"):
+			for s_var2: Variant in (out["shapes"] as Array):
+				if s_var2 is Shape3D:
+					(s_var2 as Shape3D).set_meta("ue_profile", ue_profile)
 	_mesh_res_cache[ue_path] = out
 	return out
 
@@ -6150,6 +6172,13 @@ func _add_collider(
 	cs.shape = shape
 	if label != "":
 		cs.set_meta("ue_mesh", label)
+		# B3-24: stamp the authored UE collision profile so profile-filtered
+		# sight rays (`SurfaceResolver.ray_blocked`) can pass through proven
+		# Visibility-transparent geometry (SemiSolidWall etc.). Consumer
+		# read only — "" when the producer emitted no collision_profile.
+		var ue_profile: String = AuthoredCollision.collision_profile_for(label)
+		if ue_profile != "":
+			cs.set_meta("ue_profile", ue_profile)
 	var sc: Vector3 = tr.basis.get_scale()
 	cs.transform = Transform3D(tr.basis.orthonormalized(), tr * shape_offset)
 	if bake_scale:
@@ -9730,6 +9759,71 @@ static func _level_key_from_res(json_path: String) -> String:
 ## sits at the level's own origin (~220 m away for the FTUE jewelry store), and
 ## the mesh dedupe cannot collapse them because the transforms differ.
 ## The empty case is detected without a JSON parse so ordinary maps pay nothing.
+## Key-only extraction of the `level_instances` string array (audit3_streaming
+## §1.3): the prescan previously ran a full `JSON.parse_string` over every
+## supplied file with non-empty level_instances — incl. FTUE_Geometry
+## 11,981,151 B — and the real parse then re-read the same file, so those
+## payloads were parsed twice synchronously. This scans only the array's
+## string literals. Returns {"ok": bool, "keys": Array[String]}; ok=false on
+## any unexpected shape so the caller can fall back to the full parse (which
+## keeps the result identical to the pre-change behaviour).
+static func _extract_level_instance_keys(txt: String) -> Dictionary:
+	var keys: Array[String] = []
+	var ki: int = txt.find("\"level_instances\"")
+	if ki < 0:
+		return {"ok": true, "keys": keys}
+	var colon: int = txt.find(":", ki)
+	if colon < 0:
+		return {"ok": false, "keys": keys}
+	var bracket: int = txt.find("[", colon)
+	if bracket < 0:
+		return {"ok": false, "keys": keys}
+	var i: int = bracket + 1
+	var n: int = txt.length()
+	while i < n:
+		var c: String = txt.substr(i, 1)
+		if c == " " or c == "\t" or c == "\r" or c == "\n":
+			i += 1
+			continue
+		if c == "]":
+			return {"ok": true, "keys": keys}
+		if c == ",":
+			i += 1
+			continue
+		if c != "\"":
+			return {"ok": false, "keys": keys}
+		i += 1
+		var buf: String = ""
+		var closed: bool = false
+		while i < n:
+			var sc: String = txt.substr(i, 1)
+			if sc == "\\":
+				if i + 1 >= n:
+					return {"ok": false, "keys": keys}
+				var esc: String = txt.substr(i + 1, 1)
+				match esc:
+					"n":
+						buf += "\n"
+					"t":
+						buf += "\t"
+					"r":
+						buf += "\r"
+					_:
+						buf += esc
+				i += 2
+				continue
+			if sc == "\"":
+				closed = true
+				i += 1
+				break
+			buf += sc
+			i += 1
+		if not closed:
+			return {"ok": false, "keys": keys}
+		keys.append(buf)
+	return {"ok": false, "keys": keys}
+
+
 func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
 	var merged: Dictionary = {}
 	for jp_var: Variant in json_paths:
@@ -9739,6 +9833,13 @@ func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
 		var txt: String = FileAccess.get_file_as_string(jp)
 		if txt == "" or txt.find("\"level_instances\": []") >= 0:
 			continue
+		var extracted: Dictionary = _extract_level_instance_keys(txt)
+		if bool(extracted.get("ok", false)):
+			for key_var: Variant in (extracted["keys"] as Array):
+				merged[str(key_var)] = true
+			continue
+		# Malformed/unexpected array shape: full parse fallback (the exact
+		# pre-change behaviour) so the merged set can never shrink silently.
 		var parsed: Variant = JSON.parse_string(txt)
 		if not (parsed is Dictionary):
 			continue

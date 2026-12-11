@@ -11,8 +11,9 @@ extends SceneTree
 ##      `material_overlay` / `material_override` (including a pre-set non-null
 ##      overlay) and leave no `_xray_on` / `_xray_prev_overlay` meta behind.
 ##   2. `TAT2_NAV` resolution through `nav_runtime.is_enabled()` / `setup()`:
-##      unset and every unknown spelling resolve off (setup refuses and reports
-##      `disabled`); only the documented truthy spellings enable it.
+##      absent/empty resolves ON (audit_navmesh.md §7 default-on); explicit
+##      off spellings and unknown values resolve off (setup refuses and reports
+##      `disabled`); the documented truthy spellings enable it.
 ##   3. `TAT2_ROUGH_BAKE` resolution through `level_loader`: unset keeps the
 ##      full-resolution L8 `low + g * (high - low)` bake; `off` is the
 ##      documented `rough_high` scalar fallback with NO roughness texture and
@@ -144,18 +145,27 @@ func _check_nav() -> void:
 	if nav == null:
 		return
 
-	# Default: the feature must be OFF with no variable set, and the consumer
-	# must refuse to build anything (state `disabled`).
+	# Default (audit_navmesh.md §7): absent/empty resolves ON. This instance is
+	# not inside the tree, so an enabled setup() fails closed at the missing
+	# world nav map (`bad_asset`) and never builds — the hermetic proof that
+	# the default is on, without depending on generated assets.
 	OS.unset_environment("TAT2_NAV")
-	_check(not bool(nav.call("is_enabled")), "unset TAT2_NAV resolves off")
+	_check(bool(nav.call("is_enabled")), "unset TAT2_NAV resolves ON (default-on)")
+	var setup_default: bool = bool(nav.call("setup", "guildhall"))
+	_check(not setup_default and str(nav.get("_state")) == "bad_asset",
+		"unset TAT2_NAV: setup() proceeds past the gate (off-tree fails closed at bad_asset)",
+		"setup=%s state=%s" % [str(setup_default), str(nav.get("_state"))])
+	OS.set_environment("TAT2_NAV", "")
+	_check(bool(nav.call("is_enabled")), "empty TAT2_NAV resolves ON (absent-equivalent)")
+
+	# Explicit off spellings (escape hatch, §7).
+	for off_spelling: String in ["off", "0", "false", "no"]:
+		OS.set_environment("TAT2_NAV", off_spelling)
+		_check(not bool(nav.call("is_enabled")), "TAT2_NAV=%s resolves off" % off_spelling)
 	var setup_off: bool = bool(nav.call("setup", "guildhall"))
 	_check(not setup_off and str(nav.get("_state")) == "disabled",
-		"unset TAT2_NAV: setup() refuses and state=disabled",
+		"TAT2_NAV=off: setup() refuses and state=disabled",
 		"setup=%s state=%s" % [str(setup_off), str(nav.get("_state"))])
-
-	# Explicit off.
-	OS.set_environment("TAT2_NAV", "off")
-	_check(not bool(nav.call("is_enabled")), "TAT2_NAV=off resolves off")
 
 	# The documented truthy spellings only.
 	for truthy: String in ["on", "1", "true", "yes", "  ON  "]:
@@ -164,7 +174,7 @@ func _check_nav() -> void:
 
 	# Unknown values fail closed: the resolver is false AND the consumer keeps
 	# the straight-line-steering degradation.
-	for unknown: String in ["banana", "onn", "2", "patrol", "offf", "no"]:
+	for unknown: String in ["banana", "onn", "2", "patrol", "offf"]:
 		OS.set_environment("TAT2_NAV", unknown)
 		_check(
 			not bool(nav.call("is_enabled")),

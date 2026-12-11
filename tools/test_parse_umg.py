@@ -31,7 +31,9 @@ def main() -> int:
             continue
         proc = subprocess.run(
             [sys.executable, str(PARSER), "--widget", str(src), "--out", str(OUT)],
-            cwd=str(ROOT), capture_output=True, text=True,
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
         )
         if proc.returncode != 0:
             failures.append(f"parse_umg failed on {rel}: {proc.stderr}")
@@ -51,8 +53,7 @@ def main() -> int:
         "Settings/BPUI_Settings_Audio.json": lambda d: isinstance(d.get("tree"), dict),
         "Progression/BPUI_Ledger.json": lambda d: isinstance(d.get("tree"), dict),
         "HUD/BPUI_HUD.json": lambda d: (
-            isinstance(d.get("tree"), dict)
-            and len(d["tree"].get("children", [])) >= 1
+            isinstance(d.get("tree"), dict) and len(d["tree"].get("children", [])) >= 1
         ),
     }
     for rel_out, pred in checks.items():
@@ -75,6 +76,7 @@ def main() -> int:
         p = OUT / rel_out
         if p.is_file():
             d = json.loads(p.read_text(encoding="utf-8"))
+
             # walk tree and ensure unknown_fields, when present, is a list
             def walk(n):
                 if not isinstance(n, dict):
@@ -85,32 +87,115 @@ def main() -> int:
                     walk(c)
                 if isinstance(n.get("slot"), dict) and "unknown_fields" in n["slot"]:
                     assert isinstance(n["slot"]["unknown_fields"], list)
+
             try:
                 walk(d.get("tree") or {})
             except AssertionError as exc:
                 failures.append(f"unknown_fields not list in {rel_out}: {exc}")
+
             # extracted fields must not leak into unknown_fields
             def walk2(n):
                 if not isinstance(n, dict):
                     return
                 uf = n.get("unknown_fields") or []
-                for f in ("Cursor", "FlowDirectionPreference", "Navigation", "Clipping"):
+                for f in (
+                    "Cursor",
+                    "FlowDirectionPreference",
+                    "Navigation",
+                    "Clipping",
+                ):
                     if f in uf:
                         failures.append(f"{f} leaked to unknown_fields in {rel_out}")
                 for c in n.get("children", []) or []:
                     walk2(c)
+
             walk2(d.get("tree") or {})
+
             # shadow_color, when present, must have non-null RGBA
             def walk3(n):
                 if not isinstance(n, dict):
                     return
                 sc = n.get("shadow_color")
                 if isinstance(sc, dict) and "r" in sc:
-                    if sc.get("r") is None and sc.get("g") is None and sc.get("b") is None:
+                    if (
+                        sc.get("r") is None
+                        and sc.get("g") is None
+                        and sc.get("b") is None
+                    ):
                         failures.append(f"all-null shadow_color in {rel_out}")
                 for c in n.get("children", []) or []:
                     walk3(c)
+
             walk3(d.get("tree") or {})
+
+    # ---- A1-L3-12: unknown-field census in dispositions (counted) ----
+    dispo_path = OUT / "layout_dispositions.json"
+    # --check run writes layouts under OUT; dispositions sit beside them.
+    import importlib.util as _ilu
+
+    _spec = _ilu.spec_from_file_location("parse_umg_a1", PARSER)
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    census = _mod.unknown_field_census
+    synthetic = {
+        "type": "TextBlock",
+        "name": "T",
+        "unknown_fields": ["FooField"],
+        "children": [
+            {
+                "type": "Image",
+                "name": "I",
+                "slot": {"type": "CanvasPanelSlot", "unknown_fields": ["BarField"]},
+                "children": [],
+            }
+        ],
+    }
+    got = census(synthetic)
+    if got != {"FooField": 1, "BarField": 1}:
+        failures.append(f"A1-L3-12: unknown_field_census wrong: {got}")
+    # Producer-side dispositions leg: full-mode run into a temp tree with
+    # ONE representative widget must write layout_dispositions.json carrying
+    # census.unknown_fields (the --widget single mode exits before census).
+    import tempfile as _tf
+
+    with _tf.TemporaryDirectory() as _td:
+        _ex = Path(_td) / "extracted"
+        _ui = _ex / "json" / "UI" / "HUD"
+        _ui.mkdir(parents=True)
+        _src = ROOT / "extracted/json/UI/HUD/BPUI_HUD.json"
+        if _src.is_file():
+            (_ui / "BPUI_HUD.json").write_bytes(_src.read_bytes())
+            _proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(PARSER),
+                    "--extracted",
+                    str(_ex),
+                    "--out",
+                    str(Path(_td) / "layouts"),
+                ],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+            )
+            _dp = Path(_td) / "layout_dispositions.json"
+            if _proc.returncode != 0 or not _dp.is_file():
+                failures.append(
+                    f"A1-L3-12: full-mode dispositions missing (rc={_proc.returncode} {_proc.stderr[-200:]})"
+                )
+            else:
+                _doc = json.loads(_dp.read_text(encoding="utf-8"))
+                _unk = _doc.get("census", {}).get("unknown_fields")
+                if not isinstance(_unk, dict):
+                    failures.append(
+                        "A1-L3-12: full-mode census lacks unknown_fields dict"
+                    )
+                else:
+                    print(
+                        f"A1-L3-12 unknown_fields census keys={len(_unk)} total={sum(_unk.values())}"
+                    )
+        else:
+            failures.append("A1-L3-12: BPUI_HUD source missing for full-mode leg")
 
     if failures:
         for f in failures:

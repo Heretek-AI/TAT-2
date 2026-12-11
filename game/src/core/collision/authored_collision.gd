@@ -117,6 +117,21 @@ const PLANAR_PATH_REPORT_MAX: int = 32
 
 ## Compact DB: ue_path -> {enabled:int, complex:bool, elements:Array[Dictionary]}.
 static var _records: Dictionary = {}
+## B3-24: ue_path -> authored `collision_profile` (producer field on the
+## mesh record; "" when the producer emitted none). The loader stamps it
+## as the `ue_profile` meta so sight rays can pass through proven
+## Visibility-transparent geometry — fail-closed when absent.
+static var _profiles: Dictionary = {}
+## B3-26: mesh_materials.json (ue_path -> [material paths]) joined through
+## materials.json `phys_material` -> surface-type name. Read lazily on
+## first `phys_material_for_mesh` call; a mesh whose materials carry no
+## `phys_material` resolves "" (never invented).
+const MESH_MATERIALS_PATH: String = "res://data/generated/mesh_materials.json"
+const MATERIALS_PATH: String = "res://data/generated/materials.json"
+static var _mesh_materials: Dictionary = {}
+static var _materials: Dictionary = {}
+static var _phys_cache: Dictionary = {}
+static var _phys_loaded: bool = false
 ## `no_simple_collision` map: ue_path -> {"kind": String, "reason": String}.
 ## These packages have a BodySetup dump and no AggGeom; `resolve()` needs them to
 ## tell an authored complex-as-simple mesh from a package with no record at all.
@@ -250,6 +265,56 @@ static func is_loaded() -> bool:
 	return _loaded
 
 
+## Authored UE collision profile for one mesh ("BlockAll", "SemiSolidWall",
+## ...), "" when the producer emitted no `collision_profile` for the path.
+## Consumer side of the B3-24 stamp: the loader copies this onto each
+## created CollisionShape3D as the `ue_profile` meta.
+static func collision_profile_for(ue_path: String) -> String:
+	_ensure_loaded()
+	return str(_profiles.get(ue_path, ""))
+
+
+## B3-26 mesh -> material -> physmat join: the authored physical-material
+## (DA_LoudnessModifiers surface) name for a UE mesh path. Joins
+## mesh_materials.json slot materials through materials.json
+## `phys_material`; the FIRST material (GLB slot order) carrying one wins
+## — the scaffolding pin (`SM_Scaffolding_6x6`: trim-metal material first)
+## resolves MetalSheet. Returns "" when no material carries a physmat or
+## the DBs are absent; never guesses from the mesh name.
+static func phys_material_for_mesh(ue_path: String) -> String:
+	_ensure_phys_loaded()
+	if _phys_cache.has(ue_path):
+		return str(_phys_cache[ue_path])
+	var out: String = ""
+	var mats_v: Variant = _mesh_materials.get(ue_path)
+	if mats_v is Array:
+		for m_v: Variant in (mats_v as Array):
+			var rec_v: Variant = _materials.get(str(m_v))
+			if rec_v is Dictionary:
+				var p: String = str((rec_v as Dictionary).get("phys_material", ""))
+				if p != "":
+					out = p
+					break
+	_phys_cache[ue_path] = out
+	return out
+
+
+static func _ensure_phys_loaded() -> void:
+	if _phys_loaded:
+		return
+	_phys_loaded = true
+	var mm_txt: String = FileAccess.get_file_as_string(MESH_MATERIALS_PATH)
+	var mm_parsed: Variant = JSON.parse_string(mm_txt) if not mm_txt.is_empty() else null
+	mm_txt = ""
+	if mm_parsed is Dictionary:
+		_mesh_materials = mm_parsed as Dictionary
+	var mat_txt: String = FileAccess.get_file_as_string(MATERIALS_PATH)
+	var mat_parsed: Variant = JSON.parse_string(mat_txt) if not mat_txt.is_empty() else null
+	mat_txt = ""
+	if mat_parsed is Dictionary:
+		_materials = mat_parsed as Dictionary
+
+
 ## Resolve one UE package path to its Godot collision encoding.
 ##
 ## Returns:
@@ -290,6 +355,7 @@ static func resolve(ue_path: String, instances: int = 1) -> Dictionary:
 		"elements": 0,
 		"reduced": false,
 		"enabled": "QueryAndPhysics",
+		"collision_profile": str(_profiles.get(ue_path, "")),
 		"planar_convex_skipped": 0,
 		# W10-A investigation field name, kept so the red proof reads the same
 		# number after the D7 correction (coplanar convex is the only class that
@@ -516,6 +582,8 @@ static func _ensure_loaded() -> void:
 			"complex": bool(rec.get("complex_as_simple", false)),
 			"elements": els_out,
 		}
+		if rec.has("collision_profile"):
+			_profiles[ue_path] = str(rec.get("collision_profile", ""))
 	_mesh_count = _records.size()
 	# BodySetups with no AggGeom: the producer resolves complex-as-simple vs
 	# authored no-collision, so a package with no record is never guessed.
@@ -526,6 +594,8 @@ static func _ensure_loaded() -> void:
 			"kind": str(ns_rec.get("kind", "")),
 			"reason": str(ns_rec.get("reason", "")),
 		}
+		if ns_rec.has("collision_profile"):
+			_profiles[str(ns_key)] = str(ns_rec.get("collision_profile", ""))
 	parsed = null
 	meshes = {}
 	_json_ms = Time.get_ticks_msec() - t0

@@ -59,6 +59,19 @@ def main() -> int:
     mod = load_producer()
     move = char_move(mod)
 
+    # ---- B3-01 (V5): gravity = authored DefaultGravityZ -1500 cm/s^2 ----
+    cm_doc = mod.build_character_movement()
+    check(
+        cm_doc["player"]["gravity_m_s2"] == 15.0,
+        "B3-01 gravity_m_s2 = 15.0 (DefaultEngine.ini:654 DefaultGravityZ=-1500)",
+        str(cm_doc["player"].get("gravity_m_s2")),
+    )
+    check(
+        "DefaultGravityZ=-1500" in cm_doc["sources"]["gravity"],
+        "B3-01 gravity source cites INI (former 'UE default 980' claim deleted)",
+        str(cm_doc["sources"].get("gravity")),
+    )
+
     # ---- #125: scramble/ledge fragment ----
     scr = mod.build_scramble_ledge(move)
     check(scr["scramble_enabled"] is True, "scramble_enabled authored true")

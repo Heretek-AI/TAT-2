@@ -23,7 +23,10 @@ extends Node3D
 ## (`SM_WallLightB` + `MI_LightsSetB` at -13.3649, 28.3694, 78.842). The
 ## briefing backdrop (KF13) is the live safe-room view, not a separate asset.
 ##
-## PLACEMENT: composition is a PORT_DECISION, every number is authored-cited.
+## PLACEMENT: composition is STILL_UNVERIFIED, every number is authored-cited.
+## Census EXECUTED (W-2): Guildhall authors 14 BP_EscapePoint markers and
+## 0 in Guildhall_PeripheryA (tatlevel census, pinned in probe_p1_safe);
+## named closer for the composition leg: frame-diff KF14.
 ## The extract authors no BP_EscapePoint and no BP_ToggleableLanternA instance
 ## in this room (the 14 Guildhall escape markers sit in the vault/basement,
 ## nearest (44.4686, 28.0349, -53.5376); the four PeripheryA lanterns sit at x

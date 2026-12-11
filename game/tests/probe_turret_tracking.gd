@@ -366,7 +366,7 @@ func _run() -> void:
 
 	# 12. Death darkens the lamp and kills the spot energy.
 	var shots_pre: int = int(turret.get("shots_fired"))
-	turret.call("take_damage", 150.0)
+	turret.call("take_damage", 10.0) # C8 authored Defense_Small 10.0 (pre-C8 150)
 	turret.call("tick", 0.1)
 	var dead_ok: bool = not bool(turret.get("alive"))
 	var dark_ok: bool = dead_ok and int(turret.get("shots_fired")) == shots_pre

@@ -1,7 +1,7 @@
 extends SceneTree
 ## NAV_DELTA — headless `TAT2_NAV=off` vs `on` trajectory delta (Phase 3 §3B.2).
 ##
-## The port's authored navmesh is behind `TAT2_NAV=off|on` (default off) and the
+## The port's authored navmesh is behind `TAT2_NAV=off|on` (default on) and the
 ## default must not flip on a claim. This probe measures the same scripted route
 ## twice on the authored Guildhall asset — once through the navigation map
 ## (`on`) and once as the existing straight-line `nav_steering` degradation
@@ -92,15 +92,15 @@ func _run() -> void:
 	OS.set_environment("TAT2_NAV", "on")
 	OS.set_environment("TAT2_NAV_DIR", nav_dir)
 
-	# Default resolution must stay off and fail closed; the harness flips it
-	# only inside this process.
+	# Default resolution is ON (audit_navmesh.md §7); unknown fails closed.
+	# The harness flips the variable only inside this process.
 	OS.unset_environment("TAT2_NAV")
-	_check(not NavRuntimeScript.is_enabled(), "TAT2_NAV default (unset) resolves to off")
+	_check(NavRuntimeScript.is_enabled(), "TAT2_NAV default (unset) resolves ON")
 	OS.set_environment("TAT2_NAV", "banana")
 	_check(not NavRuntimeScript.is_enabled(), "TAT2_NAV unknown value fails closed to off")
 	OS.set_environment("TAT2_NAV", "on")
 	_check(NavRuntimeScript.is_enabled(), "TAT2_NAV=on is the only enabling path used here")
-	print("NAV_DELTA_DEFAULT default=off unknown=fail_closed")
+	print("NAV_DELTA_DEFAULT default=on unknown=fail_closed")
 
 	var doc := _read_json(LEVEL)
 	_check(not doc.is_empty(), "authored Guildhall level record reads")

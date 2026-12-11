@@ -207,6 +207,23 @@ const RULES: Array[Dictionary] = [
 ]
 ## Meta keys an author/test may set on a collider or its shape owner.
 const OVERRIDE_META_KEYS: Array[String] = ["surface_type", "ue_surface", "surface", "surface_name"]
+## B3-24: authored UE collision profiles whose `Visibility` channel is
+## `ECR_Ignore` in the shipped ini (DefaultEngine.ini, verified live):
+## BlockAllExceptVision (:725) + BlockAllExceptVisionDynamic (:727),
+## SemiSolidWall (:728) + SemiSolidWallDynamic (:729) — sight/sound/AOE
+## travel through them; HidingSpot (:708) deliberately absent (it blocks
+## visibility). `ray_blocked` passes through ONLY these profiles and blocks
+## on every other/unknown/unstamped profile (fail-closed for sight).
+const VISIBILITY_TRANSPARENT_PROFILES: Array[String] = [
+	"BlockAllExceptVision",
+	"BlockAllExceptVisionDynamic",
+	"SemiSolidWall",
+	"SemiSolidWallDynamic",
+]
+## Iteration ceiling for the pass-through loop; exhaustion fails closed
+## (blocked=true) rather than silently reporting a clear ray.
+const RAY_BLOCKED_MAX_ITERATIONS: int = 16
+const RAY_BLOCKED_EPSILON_M: float = 0.001
 
 
 ## True iff `surface` (authored name, audio token, or name text) has an authored
@@ -440,6 +457,101 @@ static func surface_detail_for_hit(hit: Dictionary) -> Dictionary:
 	if node_surface != "":
 		return { "surface": node_surface, "known": has_da_row(node_surface) }
 	return { "surface": SURFACE_FALLBACK, "known": false }
+
+
+## Authored UE collision profile of a hit's shape (CollisionShape3D
+## `ue_profile` meta, stamped by the level loader from the generated
+## `collision_profile` field), "" when unstamped/unknown. Falls back to
+## the collider body meta so a test/author may stamp either node. Pure
+## read (get_meta default "") — never invents a mapping when absent.
+static func profile_for_hit(hit: Dictionary) -> String:
+	if hit.is_empty():
+		return ""
+	var collider_v: Variant = hit.get("collider")
+	if not (collider_v is Node):
+		return ""
+	var collider: Node = collider_v as Node
+	if not is_instance_valid(collider):
+		return ""
+	var co: CollisionObject3D = collider as CollisionObject3D
+	if co != null:
+		var idx: int = int(hit.get("shape", -1))
+		if idx >= 0:
+			var owner_id: int = co.shape_find_owner(idx)
+			if owner_id >= 0:
+				var owner_obj: Object = co.shape_owner_get_owner(owner_id)
+				if owner_obj != null and owner_obj.has_meta("ue_profile"):
+					return str(owner_obj.get_meta("ue_profile", ""))
+	if collider.has_meta("ue_profile"):
+		return str(collider.get_meta("ue_profile", ""))
+	return ""
+
+
+## B3-24 profile-filtered occlusion: true when a non-transparent collider
+## blocks the ray. Iteratively re-casts from just past each hit whose
+## `ue_profile` is proven Visibility-transparent (see
+## VISIBILITY_TRANSPARENT_PROFILES; callers may pass their own list);
+## every other/unknown/unstamped profile blocks (fail-closed for sight),
+## as does exhaustion of RAY_BLOCKED_MAX_ITERATIONS. A hit repeated after
+## the epsilon step (e.g. starting inside a transparent volume) excludes
+## that RID once; a still-repeated hit blocks. `exclude` RIDs and `mask`
+## are passed through unchanged (guard SIGHT_MASK semantics: layer 32
+## QueryOnly hedges keep blocking).
+static func ray_blocked(
+	space: PhysicsDirectSpaceState3D,
+	from: Vector3,
+	to: Vector3,
+	exclude: Array = [],
+	mask: int = 1,
+	transparent_profiles: Array = [],
+) -> bool:
+	if space == null:
+		return true
+	var transparent: Dictionary = {}
+	var source: Array = transparent_profiles \
+		if not transparent_profiles.is_empty() else VISIBILITY_TRANSPARENT_PROFILES
+	for p_v: Variant in source:
+		transparent[str(p_v)] = true
+	var excluded: Array[RID] = []
+	for rid_v: Variant in exclude:
+		if rid_v is RID:
+			excluded.append(rid_v as RID)
+	var cursor: Vector3 = from
+	var dir: Vector3 = to - from
+	var total: float = dir.length()
+	if total <= 0.0:
+		return false
+	var step_dir: Vector3 = dir / total
+	var last_rid: RID = RID()
+	for _i: int in range(RAY_BLOCKED_MAX_ITERATIONS):
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			cursor, to, mask, excluded)
+		var hit: Dictionary = space.intersect_ray(q)
+		if hit.is_empty():
+			return false
+		var profile: String = profile_for_hit(hit)
+		if not transparent.has(profile):
+			return true
+		var hit_pos: Vector3 = hit.get("position", cursor) as Vector3
+		var advanced: float = (hit_pos - cursor).dot(step_dir) + RAY_BLOCKED_EPSILON_M
+		var hit_rid: RID = hit.get("rid", RID()) as RID
+		if advanced <= RAY_BLOCKED_EPSILON_M * 0.5:
+			# Started inside the transparent volume: step past its far
+			# side by excluding the body once (shipped bodies bucket up
+			# to 384 shapes per cell, so a body-level exclude can also
+			# skip a blocking sibling shape — bounded by the next cast:
+			# an immediate repeat of the same non-transparent hit still
+			# blocks below, and exhaustion fails closed).
+			if hit_rid == last_rid or excluded.has(hit_rid):
+				return true
+			excluded.append(hit_rid)
+			last_rid = hit_rid
+			cursor = hit_pos + step_dir * RAY_BLOCKED_EPSILON_M
+			continue
+		cursor = hit_pos + step_dir * RAY_BLOCKED_EPSILON_M
+		if cursor.distance_squared_to(to) < RAY_BLOCKED_EPSILON_M * RAY_BLOCKED_EPSILON_M:
+			return false
+	return true
 
 
 ## Full resolution for a ray: surface name, audio token and the raw hit.

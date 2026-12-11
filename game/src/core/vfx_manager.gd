@@ -62,6 +62,8 @@ static var _persistent_vfx_total: int = 0
 static var _material_loader: Node = null
 static var last_vfx_request: String = ""
 static var vfx_requests: Array = []
+## A5-01/A5-10: count of request_niagara_system calls (dynamic legs).
+static var niagara_dynamic_requests: int = 0
 
 
 ## Real UE extents (BP_SmokeBomb_WorldActor BoxExtent {250, 250, 200} cm):
@@ -1568,6 +1570,24 @@ static func record_vfx_request(system: String) -> void:
 	if vfx_requests.size() >= 64:
 		vfx_requests.pop_front()
 	vfx_requests.append(system)
+
+
+## A5-01/A5-10: dynamic Niagara request seam. Records the request (so probes
+## still see it) AND switches the placed system on through the culler when one
+## is registered; with no culler the request is recorded and counted so the
+## missing emission is visible, never silent. `parent`/`pos` anchor future
+## per-instance spawning; placed systems ignore them.
+static func request_niagara_system(
+	system: String,
+	parent: Node = null,
+	pos: Vector3 = Vector3.ZERO,
+	source_actor: String = "",
+) -> int:
+	record_vfx_request(system)
+	niagara_dynamic_requests += 1
+	if source_actor.strip_edges() != "":
+		return set_niagara_system_active_for_actor(system, source_actor, true)
+	return set_niagara_system_active(system, true)
 
 
 static func last_vfx() -> String:

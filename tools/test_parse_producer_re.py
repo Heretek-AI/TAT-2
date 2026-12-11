@@ -403,3 +403,96 @@ def test_weather_sun_height_inherited_and_absent(tmp_path, monkeypatch):
     pw, weather_dir = _weather_fixture(tmp_path, monkeypatch)
     clear = pw.parse_preset(weather_dir / "BP_WeatherPreset_Clear.json")
     assert clear["sky"]["sun_height"] == 0.25, clear["sky"]
+
+
+def test_weather_cdo_extras_emitted(tmp_path, monkeypatch):
+    """A1-L3-05: formerly allowlist-dropped CDO fields must emit.
+
+    Live CDO union (16 presets) carried Lightning*, ChimneySmokeColor,
+    Aurora/airship/spotlight visibility, RTPC refs, WeatherAkEvent,
+    TrackNearbyPhysicalSurfaceTypes+MaxDistance, Cloud speed, LayerHeight,
+    Sun / Moon Position, WindStrengthTurbulence, WetSurfacesOnly — all
+    dropped pre-fix (consumer grep = 0). UberGraphFrame {} stays excluded.
+    """
+    pw, weather_dir = _weather_fixture(tmp_path, monkeypatch)
+    gloomy_path = weather_dir / "BP_WeatherPreset_Gloomy.json"
+    exports = json.loads(gloomy_path.read_text())
+    for e in exports:
+        if str(e.get("Name", "")).startswith("Default__"):
+            e["Properties"].update(
+                {
+                    "LightningDelay": 2.0,
+                    "LightningIntensity": 0.5,
+                    "DelayNextLightning": 10.0,
+                    "LightningColor": {"R": 0.98, "G": 1.0, "B": 0.92, "A": 1.0},
+                    "ChimneySmokeColor": {"R": 0.03, "G": 0.06, "B": 0.36, "A": 0.2},
+                    "AuroraBorealisVisibility": True,
+                    "GuardAirshipsVisibility": False,
+                    "SkysearchSpotlightsVisibility": True,
+                    "Cloud speed": 1.5,
+                    "LayerHeight": 8.0,
+                    "LayerBottomAltitude": 1.0,
+                    "Sun / Moon Position": -0.225,
+                    "WeatherAkEvent": _ref(
+                        "AkAudioEvent'Play_Amb_Weather_Ext'",
+                        "/Game/Audio/Events/Weather/Play_Amb_Weather_Ext.0",
+                    ),
+                    "RainIntensityRTPC": _ref(
+                        "AkRtpc'Weather_Rain_Intensity'",
+                        "/Game/Audio/GameParameters/Weather_Rain_Intensity.0",
+                    ),
+                    "WindIntensityRTPC": _ref(
+                        "AkRtpc'Weather_Wind_Intensity'",
+                        "/Game/Audio/GameParameters/Weather_Wind_Intensity.0",
+                    ),
+                    "MPC_WeatherParameters": _ref(
+                        "MaterialParameterCollection'MPC_WeatherParameters'",
+                        "/Game/Art/VFX/Environment/MPC_WeatherParameters.0",
+                    ),
+                    "TrackNearbyPhysicalSurfaceTypes": [
+                        _ref(
+                            "BP_TATPhysicalMaterial_C'MetalVehicle'",
+                            "/Game/Physics/MetalVehicle.0",
+                        )
+                    ],
+                    "MaxDistanceToNearbyPhysicalSurface": 2500.0,
+                    "WindStrengthTurbulence": {
+                        "Frequency": 0.5,
+                        "MinAmplitude": 0.5,
+                        "MaxAmplitude": 50.0,
+                    },
+                    "WetSurfacesOnly": True,
+                    "UberGraphFrame": {},
+                }
+            )
+    _write(gloomy_path, exports)
+    rec = pw.parse_preset(gloomy_path)
+    assert rec["lightning"]["delay_s"] == 2.0, rec["lightning"]
+    assert rec["lightning"]["intensity"] == 0.5
+    assert rec["lightning"]["delay_next_s"] == 10.0
+    assert rec["lightning"]["color"] == [0.98, 1.0, 0.92]  # _norm_color drops alpha=1.0
+    assert rec["effects"]["chimney_smoke_color"] == [
+        0.03,
+        0.06,
+        0.36,
+    ]  # alpha stripped by _norm_color
+    assert rec["effects"]["aurora_borealis_visible"] is True
+    assert rec["effects"]["guard_airships_visible"] is False
+    assert rec["effects"]["skysearch_spotlights_visible"] is True
+    assert rec["effects"]["weather_ak_event"].endswith("Play_Amb_Weather_Ext")
+    assert rec["effects"]["mpc_weather_parameters"].endswith("MPC_WeatherParameters")
+    assert rec["sky"]["cloud_speed"] == 1.5
+    assert rec["sky"]["layer_height"] == 8.0
+    assert rec["sky"]["layer_bottom_altitude"] == 1.0
+    assert rec["moon"]["position"] == -0.225
+    assert rec["rain"]["intensity_rtpc"].endswith("Weather_Rain_Intensity")
+    assert rec["rain"]["wet_surfaces_only"] is True
+    assert rec["wind"]["intensity_rtpc"].endswith("Weather_Wind_Intensity")
+    assert rec["wind"]["turbulence"]["max_amplitude"] == 50.0
+    assert rec["tracked_surfaces"]["max_distance_cm"] == 2500.0
+    assert "MetalVehicle" in rec["tracked_surfaces"]["surface_types"][0]
+    assert "UberGraphFrame" not in json.dumps(rec["effects"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

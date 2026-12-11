@@ -42,12 +42,14 @@ const MOVEMENT_SPEED_LIGHT_MAX_VALUE: float = 0.1 # C_MovementSpeedToMinimumLigh
 const LIGHT_ENERGY_TO_VISIBILITY: float = 0.9
 const LIGHT_VISIBILITY_MIN: float = 0.15
 const LIGHT_VISIBILITY_MAX: float = 0.9
-## H1/H3 seam: probe raycasts use the loader's physics layer (bodies are
-## created with collision_layer = 1 in level_loader._add_collider) and an
-## eye-height offset. Named consts so a layer or offset change is one edit
-## with a comment, not a silent mismatch. H3 stays HARD_LIMIT: layer 1 is
-## correct today and the 0.9 m offset is stealth balance (see ledger).
-const OCCLUSION_MASK: int = 1
+## H1/H3 seam: probe raycasts use the loader's physics layers (bodies are
+## created with collision_layer = 1 in level_loader._add_collider, and
+## QueryOnly/HidingSpot geometry on layer 32 -- level_loader.gd:561/6155)
+## and an eye-height offset. Named consts so a layer or offset change is
+## one edit with a comment, not a silent mismatch. C7-2: layer 32 hedges
+## occlude light probes too (UE QueryOnly answers traces); H3 stays
+## HARD_LIMIT on the 0.9 m offset only (stealth balance, see ledger).
+const OCCLUSION_MASK: int = 1 | 32
 const EYE_OFFSET_M: float = 0.9
 ## H1: directionals are occluded along their light axis, not free. The
 ## to-light direction is the moon basis +Z convention shared with

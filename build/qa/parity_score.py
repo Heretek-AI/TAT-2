@@ -52,7 +52,7 @@ def decode(path: Path, size: tuple[int, int]) -> bytes:
         "rgb24",
         "-",
     ]
-    out = subprocess.run(cmd, capture_output=True)
+    out = subprocess.run(cmd, capture_output=True, timeout=180)  # B8-08
     if out.returncode != 0:
         raise RuntimeError(f"ffmpeg failed for {path}: {out.stderr.decode()[:300]}")
     want = w * h * 3
@@ -105,11 +105,67 @@ def correlation(a: list[float], b: list[float]) -> float:
     return num / (da * db)
 
 
-def score(capture: Path, reference: Path, size: tuple[int, int]) -> dict:
+def parse_mask_out(spec: str) -> list[tuple[float, float, float, float]]:
+    """Parse 'x0:y0-x1:y1,...' normalised (0..1, top-left origin) rects.
+
+    VIS-1TO1 (gap G2, visual_parity_plan.md §4.3): masks exclude
+    authored-dynamic elements (timers, spinners, cursors) from the
+    composite. Rects are validated fail-closed; anything malformed raises.
+    """
+    rects: list[tuple[float, float, float, float]] = []
+    for part in spec.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            lo, hi = part.split("-", 1)
+            x0, y0 = (float(v) for v in lo.split(":"))
+            x1, y1 = (float(v) for v in hi.split(":"))
+        except ValueError as exc:
+            raise ValueError(f"bad --mask-out rect {part!r}: {exc}") from exc
+        if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
+            raise ValueError(f"--mask-out rect {part!r} outside 0..1 or inverted")
+        rects.append((x0, y0, x1, y1))
+    return rects
+
+
+def masked_luma(
+    lum: list[float],
+    size: tuple[int, int],
+    rects: list[tuple[float, float, float, float]],
+) -> list[float]:
+    """Luma plane with masked pixels dropped (score() stays mask-free by default)."""
+    if not rects:
+        return lum
+    w, h = size
+    keep: list[float] = []
+    for y in range(h):
+        ny = y / h
+        row_active = [r for r in rects if r[1] <= ny < r[3]]
+        base = y * w
+        if not row_active:
+            keep.extend(lum[base : base + w])
+            continue
+        for x in range(w):
+            nx = x / w
+            if any(r[0] <= nx < r[2] for r in row_active):
+                continue
+            keep.append(lum[base + x])
+    return keep
+
+
+def score(
+    capture: Path,
+    reference: Path,
+    size: tuple[int, int],
+    mask_out: list[tuple[float, float, float, float]] | None = None,
+) -> dict:
     ca = decode(capture, size)
     rb = decode(reference, size)
-    la = luma_planes(ca)
-    lb = luma_planes(rb)
+    la = masked_luma(luma_planes(ca), size, mask_out or [])
+    lb = masked_luma(luma_planes(rb), size, mask_out or [])
+    if len(la) < 16 or len(lb) < 16:
+        raise RuntimeError(f"mask-out {mask_out} leaves too few pixels to score")
     sa = stats(la)
     sb = stats(lb)
     hist = hist_intersection(histogram(la), histogram(lb))
@@ -173,6 +229,18 @@ SHOT_MAP: dict[str, str] = {
     "parity_guildhall_foyer.png": "KF074_15m45s_foyer_purple_lights.jpg",
     "parity_guildhall_street_clean.png": "KF046_06m05s_macneish_street_night.jpg",
     "parity_safe_room.png": "KF034_03m50s_saferoom_exit_alley.jpg",
+    # VIS-1TO1 pilot-10 extension (visual_pilot10_prep.md §3; pairing per
+    # visual_proof_boards.md §2). Prep pairing KF030/KF031 is unconfirmed by
+    # eye (scores differ <=0.02) — visual_gate.py manifest is the gate of
+    # record; this map keeps --batch comparable. Settings Controls tab has
+    # NO reference in any clip -> deliberately unmapped (NOREF=FAIL there).
+    "parity_thieves_den_wide.png": "KF004_00m05s_den_entry_moonshaft.jpg",
+    "parity_mission_prep_manor.png": "KF030_03m25s_mission_prep_vault_heist.jpg",
+    "parity_mission_prep_guildhall.png": "KF031_03m30s_mission_prep_countdown.jpg",
+    "parity_start_letter.png": "KF033_03m40s_briefing_warburg_effigy.jpg",
+    "parity_wardrobe.png": "KF018_02m00s_den_armoire_loadout.jpg",
+    "parity_ledger_journal.png": "KF012_01m10s_ledger_journal.jpg",
+    "parity_ledger_market.png": "KF013_01m15s_ledger_black_market_insult.jpg",
 }
 
 
@@ -234,8 +302,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--width", type=int, default=320)
     ap.add_argument("--height", type=int, default=180)
     ap.add_argument("--json")
+    ap.add_argument(
+        "--mask-out",
+        help="normalised rects to exclude, e.g. '0.4:0.45-0.6:0.55,0:0-0.1:0.1' (VIS-1TO1 G2)",
+    )
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--batch", help="score every capture in this directory using SHOT_MAP")
+    ap.add_argument(
+        "--batch", help="score every capture in this directory using SHOT_MAP"
+    )
     args = ap.parse_args(argv)
 
     if args.self_test:
@@ -250,7 +324,12 @@ def main(argv: list[str] | None = None) -> int:
         if not p.exists():
             print(f"PARITY_SCORE FAIL: missing {p}", file=sys.stderr)
             return 2
-    result = score(cap, ref, (args.width, args.height))
+    try:
+        mask_out = parse_mask_out(args.mask_out) if args.mask_out else []
+    except ValueError as exc:
+        print(f"PARITY_SCORE FAIL: {exc}", file=sys.stderr)
+        return 2
+    result = score(cap, ref, (args.width, args.height), mask_out or None)
     line = (
         f"PARITY_SCORE capture={cap.name} reference={ref.name} "
         f"score={result['score']:.3f} hist={result['hist_intersection']:.3f} "

@@ -6,6 +6,14 @@ extends Node3D
 ## the stimulus. A null keeps the family fallback 0.5 s instead of inventing a
 ## per-instance zero. The alarm then emits the authored 15 m Heavy hearing
 ## stimulus through NoiseBus, which guards already listen to.
+##
+## alarm_fired is DIAGNOSTIC-ONLY (C8 counted-drop spec): the guard/civilian
+## reaction leg runs entirely through NoiseBus (guard_ai._hear via
+## claim_hearing Heavy cap), so delivery needs no second listener. The
+## device layer connects a counting handler per noise alarm; every fired
+## alarm with zero external listeners increments the counted drop instead
+## of inventing a lockdown consumer (authored TATSecurityLockdownComponent
+## coverage is native-only, BLOCKER in audit3_devices.md §9).
 
 signal alarm_fired(source: Node)
 signal power_state_changed(on: bool)
@@ -13,6 +21,7 @@ signal power_state_changed(on: bool)
 const FALLBACK_TRIGGER_SECONDS: float = 0.5
 const STIM_LOUDNESS_M: float = 15.0
 const STIM_TAG: String = "noise_alarm"
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
 
 var device_id: String = ""
 var family: String = "noise_alarm"
@@ -121,5 +130,10 @@ func tick(delta: float) -> void:
 
 func _emit_alarm() -> void:
 	fires += 1
+	# A5-01: BP_Trap_Action_NoiseAlarm authors NS_NoiseAlarm_TargetEffect
+	# (NiagaraComponent, bAutoActivate=false in niagara_params EVENT_GATED)
+	# switched on at BP_OnAuthorityTriggeredBy -- this fire point.
+	_VfxManager.request_niagara_system(
+		"NS_NoiseAlarm_TargetEffect", self, global_position)
 	alarm_fired.emit(self)
 	NoiseBus.emit_noise(global_position, STIM_LOUDNESS_M, self, STIM_TAG)

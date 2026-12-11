@@ -28,9 +28,21 @@ Output
   <out-dir>/gameplay/input_actions.json
 
 Shipping policy is the one hand-authored fact here: IMC_Character, IMC_Radial
-and IMC_MapTool ship; IMC_Character_ClimbTest and IMC_Character_Testing are dev
-contexts. No shipped asset references the two dev contexts, so the dumps carry
-no machine-readable shipping flag. All counts are computed from the dumps.
+and IMC_MapTool are the contexts the port binds; IMC_Character_ClimbTest and
+IMC_Character_Testing are emitted with ``"shipping": false`` but are
+SHIPPED-REFERENCED (B2-01 correction, audit2): ``BP_Player_Base.json``
+lists ``IMC_Character_Testing`` in ``AvailableBaseInputMappingContexts``
+(:1588-1596) and ``IMC_Character_ClimbTest`` at Items priority (:1614-1619),
+and both ``.uasset``\\ s appear in the shipped Steam manifest
+(``Manifest_UFSFiles_Win64.txt:13693,15068``). The previous "dev context,
+nothing references them" rationale was false. Whether BP ubergraphs push
+the Items context at runtime is not resolvable from dumps, so the port
+binds only the Default (IMC_Character) versions — recorded as PORT_DECISION
+in the consumer, with the evidence emitted per context below
+(``shipped_referenced`` / ``context_priority``). All counts are computed
+from the dumps. NOTE: regenerating ``input_actions.json`` is a merge-time
+step (``make normalize``); this producer change ships its evidence fields
+additively and consumers ignore unknown keys.
 
 ``value_type``: the dump omits properties that equal the UE class default, so
 57 of 65 actions carry no ``ValueType``. UInputAction's engine default is
@@ -179,6 +191,18 @@ REL_SOURCE = "extracted/json/Gameplay/Input/**"
 
 # Hand-authored shipping policy (see module docstring).
 SHIPPING_CONTEXTS = frozenset({"IMC_Character", "IMC_Radial", "IMC_MapTool"})
+# B2-01: contexts referenced by shipped assets despite shipping=false, with
+# their authored EOSEEnhancedInputContextPriority (OSECore_enums.hpp:164-173).
+SHIPPED_REFERENCED_CONTEXTS = frozenset(
+    {"IMC_Character_ClimbTest", "IMC_Character_Testing"}
+)
+CONTEXT_PRIORITIES = {
+    "IMC_Character": 0,
+    "IMC_Character_ClimbTest": 1,
+    "IMC_Character_Testing": 0,
+    "IMC_MapTool": 1,
+    "IMC_Radial": 90,
+}
 EXPECTED_CONTEXTS = frozenset(
     {
         "IMC_Character",
@@ -846,6 +870,9 @@ def build(extracted: Path) -> dict[str, Any]:
         contexts[name] = {
             "asset": package,
             "shipping": name in SHIPPING_CONTEXTS,
+            # B2-01: additive evidence fields (consumers ignore unknown keys).
+            "shipped_referenced": name in SHIPPED_REFERENCED_CONTEXTS,
+            "context_priority": CONTEXT_PRIORITIES.get(name),
             "source": path.relative_to(extracted).as_posix(),
             "mappings": rows,
         }

@@ -136,6 +136,8 @@ func _load_world() -> void:
 	loader.name = "ReviewLevelLoader"
 	add_child(loader)
 	await get_tree().process_frame
+	if not is_instance_valid(self):
+		return
 
 	var index: int = 0
 	var existing: Array[String] = []
@@ -167,6 +169,12 @@ func _load_world() -> void:
 		MobileProfile.max_lights(),
 		true,
 	)
+	# A4-01: the load is the longest awaited call in game/src; a free/quit
+	# during it must abort before ANY self/container deref (mirrors the
+	# level_loader _async_parent_alive pattern). The loader already aborts
+	# its own work; the caller must not resume on the freed scene.
+	if not is_instance_valid(self) or not is_instance_valid(container):
+		return
 	if (load_res is Dictionary
 			and (bool((load_res as Dictionary).get("aborted", false)) or not bool((load_res as Dictionary).get("valid", true)))):
 		push_warning("REVIEW load aborted/invalid for map=%s" % map_id)
@@ -212,22 +220,34 @@ func _load_world() -> void:
 	)
 	if quit_after_load:
 		await get_tree().process_frame
+		if not is_instance_valid(self):
+			return
 		get_tree().quit()
 		return
 	if capture_dir != "":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		for i: int in range(_bookmarks.size()):
+			if not is_instance_valid(self):
+				return
 			_go_bookmark(i)
 			await get_tree().process_frame
+			if not is_instance_valid(self):
+				return
 			await get_tree().process_frame
+			if not is_instance_valid(self):
+				return
 			var bm: Dictionary = _bookmarks[i]
 			var label: String = str(bm.get("name", "bm%d" % i)).to_lower().replace(" ", "_")
 			var out: String = capture_dir.path_join("review_%s_%02d_%s.png" % [map_id, i + 1, label])
 			await _capture(out)
+			if not is_instance_valid(self):
+				return
 		if capture_quit:
 			get_tree().quit()
 	elif capture_path != "":
 		await _capture(capture_path)
+		if not is_instance_valid(self):
+			return
 		if capture_quit:
 			get_tree().quit()
 
@@ -355,7 +375,11 @@ func _capture(path: String) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	for _i: int in range(3):
 		await get_tree().process_frame
+		if not is_instance_valid(self):
+			return
 	await RenderingServer.frame_post_draw
+	if not is_instance_valid(self):
+		return
 	var img: Image = get_viewport().get_texture().get_image()
 	if img == null or img.is_empty():
 		print("REVIEW capture failed empty path=", path)

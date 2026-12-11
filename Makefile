@@ -82,26 +82,30 @@ extract: build-extractor cubemaps
 	# command has no mapping, and Opts.Parse does not read Make's USMAP --
 	# so `make extract USMAP=/custom` previously handed the mapping only
 	# to cubemaps/audio and stopped at `tables`.
-	$(EX) tables --usmap '$(USMAP)'
-	$(EX) levels --usmap '$(USMAP)'
+	$(EX) tables --usmap '$(USMAP)' --fail-on-error
+	$(EX) levels --usmap '$(USMAP)' --fail-on-error
 	# N-P0: decoded ARecastNavMesh tiles for the three navmesh maps only. The
 	# generated runtime asset is produced by tools/parse_nav.py in `normalize`.
 	# `$$` before the closing quote keeps that quote out of make's variable
 	# expansion (a single dollar plus quote is a one-character variable
 	# reference and leaves the shell with an unmatched quote).
-	$(EX) nav --overwrite --usmap '$(USMAP)' --filter 'Maps/(Guildhall|OldManor|FTUE)/.*\.umap$$'
+	$(EX) nav --overwrite --usmap '$(USMAP)' --filter 'Maps/(Guildhall|OldManor|FTUE)/.*\.umap$$' --fail-on-error
 	# meshes writes *.materials.json sidecars; materials consumes them to queue
 	# authored materials whose names don't start MI_/M_ (CobwebFogy, T_*).
 	# --overwrite keeps a changed material filter effective on an existing tree.
-	$(EX) meshes --usmap '$(USMAP)'
-	$(EX) materials --overwrite --usmap '$(USMAP)'
+	$(EX) meshes --usmap '$(USMAP)' --fail-on-error
+	$(EX) materials --overwrite --usmap '$(USMAP)' --fail-on-error
 	@if [ ! -f "$(USMAP)" ]; then \
 		echo "ERROR: no .usmap found at '$(USMAP)'; the audio pass cannot decode unversioned WwiseAudio packages. Set USMAP=/path/to/TAT-*.usmap (worktrees lack tools/ue4ss/output)" >&2; \
 		exit 2; \
 	fi
 	$(EX) audio --overwrite --usmap '$(USMAP)' --fail-on-error
-	$(EX) textures --usmap '$(USMAP)'
-	$(EX) anims --usmap '$(USMAP)'
+	$(EX) textures --usmap '$(USMAP)' --fail-on-error
+	$(EX) anims --usmap '$(USMAP)' --fail-on-error
+	# A1-L6-03: census stage in extract (was absent — stale census.json
+	# passed floors while fresh drops went unseen; --fail-on-error makes a
+	# missing AssetRegistry / reflection failure exit non-zero).
+	$(EX) census --fail-on-error
 
 # 3A.4/IBL: the three authored sky cubes are PF_FloatRGBA (~1.5e-3 linear
 # radiance). `--usmap` is REQUIRED and must be resolved here, not inherited from
@@ -129,7 +133,13 @@ anims: build-extractor
 # so a silently dropped parser cannot pass the gate. parse_anim_meta consumes
 # the raw AnimSequence/AnimMontage dumps written by `make extract`/`make anims`;
 # it runs last so a failed earlier producer cannot leave stale metadata.
-NORMALIZERS := parse_tables parse_curves parse_materials parse_gameplay \
+# A1-L1-03: parse_materials runs FIRST — parse_tables reads its
+# mesh_materials.json/materials.json (GLB slot remaps + content overrides,
+# parse_tables.py build_ue_to_glb_slot_map / extract_levels). Running tables
+# first shipped levels built against the PREVIOUS run's slot maps on a fresh
+# tree. parse_curves stays after parse_tables (shared tables/ tree ownership,
+# manifest_audit coupling note).
+NORMALIZERS := parse_materials parse_tables parse_curves parse_gameplay \
                parse_locres parse_quests parse_contracts parse_settings parse_clues \
                parse_devices parse_containers parse_interactables parse_loot \
                parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
@@ -140,6 +150,12 @@ NORMALIZERS := parse_tables parse_curves parse_materials parse_gameplay \
                parse_stealthball_array
 
 normalize:
+	@if [ -L game/data/generated ]; then \
+		echo "ERROR: refusing 'make normalize' in a worktree where game/data/generated is a symlink (-> $$(readlink game/data/generated))" >&2; \
+		echo "  Producers would mutate the MAIN checkout's generated data. Regenerate only at merged HEAD," >&2; \
+		echo "  or recreate this worktree with tools/setup_worktree.sh --private-data (copies game/data/generated)." >&2; \
+		exit 1; \
+	fi
 	@for t in $(NORMALIZERS); do \
 		if [ ! -f tools/$$t.py ]; then echo "ERROR: missing tools/$$t.py" >&2; exit 1; fi; \
 		echo "== $$t"; \
@@ -286,6 +302,11 @@ audit-bootstrap:
 # BETA-09: APPROVED_BY is mandatory and the refresh appends an attestation
 # entry; the commit itself still needs independent review (branch ruleset).
 audit-refresh-stamps:
+	@if [ -L game/data/generated ]; then \
+		echo "ERROR: refusing 'make audit-refresh-stamps' where game/data/generated is a symlink (-> $$(readlink game/data/generated))" >&2; \
+		echo "  Stamps must be refreshed against real (non-symlinked) generated data at merged HEAD." >&2; \
+		exit 1; \
+	fi
 	@if [ -z "$(REASON)" ]; then \
 		echo "ERROR: audit-refresh-stamps needs REASON='why this drift is accepted'" >&2; \
 		echo "  e.g. make audit-refresh-stamps REASON='parse_curves added; regenerated after make normalize'" >&2; \
@@ -329,6 +350,8 @@ gates-parallel:
 
 check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"
+	$(GODOT) --headless --path game --script "$(CURDIR)/build/qa/check_export_presets.gd"
+	$(GODOT) --headless --path game --script "$(CURDIR)/build/qa/check_export_presets.gd" -- --selftest
 	$(MAKE) test
 	$(MAKE) audit
 	$(MAKE) port-copy-check

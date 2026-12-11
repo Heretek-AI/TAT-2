@@ -55,6 +55,43 @@ def load_producer():
 def main() -> int:
     mod = load_producer()
 
+    # ---- A5-37/38: same-leaf materials in different folders ----
+    # SK_VistaraDiamond slot 0 is ThirdParty/GemShader/Materials/
+    # MI_VistaraDiamond (gem) and slot 1 is Art/Gameplay/Gear/VistaraDiamond/
+    # MI_VistaraDiamond (tongs). The GLB flattens both primitives to the same
+    # leaf name, so a name-keyed index re-bound the gem on slot 1 and shadowed
+    # the authored tongs albedo (M2.2 vistara=false). The resolver must consume
+    # same-name authored paths in slot order.
+    same_leaf = {
+        "mi_vistaradiamond": [
+            "/Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond",
+            "/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond",
+        ]
+    }
+    first_index = {"mi_vistaradiamond": same_leaf["mi_vistaradiamond"][0]}
+    resolved = mod._resolve_glb_slot_materials(
+        ["MI_VistaraDiamond", "MI_VistaraDiamond"], same_leaf, first_index
+    )
+    check(
+        resolved
+        == [
+            "/Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond",
+            "/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond",
+        ],
+        "duplicate-leaf material slots resolve in authored order (Vistara gem+tongs)",
+        str(resolved),
+    )
+    unique = mod._resolve_glb_slot_materials(
+        ["MI_Single"],
+        {"mi_single": ["/Game/A/MI_Single"]},
+        {"mi_single": "/Game/A/MI_Single"},
+    )
+    check(
+        unique == ["/Game/A/MI_Single"],
+        "unique-leaf material keeps the single-path map",
+        str(unique),
+    )
+
     # ---- real extracted data: RMA alias ----
     real_gen = ROOT / "game" / "data" / "generated"
     # C2-01-045: missing generated data is a FAILURE, never a skip.

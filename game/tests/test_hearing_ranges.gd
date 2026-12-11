@@ -239,8 +239,13 @@ func _test_weather_and_perception() -> void:
 
 
 func _test_tag_resolution() -> void:
+	# W6G.20 bottle pin flipped (AGENTS.md rule 3): the old expectation
+	# encoded the consumer mis-map (ImpactGeo 10 m). Authored ground truth
+	# is DT ProjectileImpact 1500 cm = 15 m, matching the emitter's
+	# IMPACT_NOISE_M=15.0 (thrown_bottle.gd:16 H-H25). C7-4 rebinds the
+	# central map; this pin now asserts the authored row.
 	_check(HearingData.resolve_port_tag("noise_alarm") == "AI.Stim.Hearing.Trap.NoiseAlarm" \
-		and HearingData.resolve_port_tag("bottle") == "AI.Stim.Hearing.ImpactGeo" \
+		and HearingData.resolve_port_tag("bottle") == "AI.Stim.Hearing.ProjectileImpact" \
 		and HearingData.resolve_port_tag("takedown") == "AI.Stim.Hearing.Takedown" \
 		and HearingData.resolve_port_tag("door") == "AI.Stim.Hearing.OpeningCreak",
 		"W6G.20 port tag map resolves device/tool tags to authored stims",
@@ -283,7 +288,18 @@ func _test_noise_bus_records() -> void:
 		legacy.append([l, t])
 	nb.connect("noise_record_emitted", rec_cb)
 	nb.connect("noise_emitted", old_cb)
-	nb.call("emit_noise", Vector3.ZERO, 8.0, null, "footstep", "Glass")
+	# W6G.27 staging (corrected): gait resolves ONLY from emitter flags
+	# (06-16 -- loudness bands are invented and removed in noise_bus.gd),
+	# so the sprint leg needs a source carrying is_sprinting=true; the
+	# old null-source emit relied on the deleted >=6m band.
+	var sprinter: Node3D = Node3D.new()
+	# Scriptless stub: set() on a bare Node3D stores no flag the bus can
+	# read via get(), so attach a tiny flag carrier script instead.
+	var flag_script: GDScript = GDScript.new()
+	flag_script.source_code = "extends Node3D\nvar is_sprinting: bool = true\nvar is_crouching: bool = false\n"
+	flag_script.reload()
+	sprinter.set_script(flag_script)
+	nb.call("emit_noise", Vector3.ZERO, 8.0, sprinter, "footstep", "Glass")
 	nb.call("emit_noise", Vector3.ZERO, 15.0, null, "noise_alarm")
 	nb.call("emit_noise", Vector3.ZERO, 14.0, null, "guard_alert")
 	nb.disconnect("noise_record_emitted", rec_cb)

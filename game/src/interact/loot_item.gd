@@ -5,6 +5,7 @@ const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
 
 static var _interactables: Dictionary = {}
 
@@ -42,6 +43,10 @@ static var _interactables: Dictionary = {}
 var prop_scale_kept_large: int = 0
 var clue_location_text: String = ""
 var objective_id: String = ""
+## C5-5: physical instance id of this world loot (stable across a KO drop
+## and re-collect, KF101). Empty = instance-less pickup (always counts
+## into gross-Original; see GameState.add_loot).
+var authored_instance_id: String = ""
 var loot_tag: String = ""
 ## Lane C2 (#336, KF109): items resting inside display cases need a deliberate
 ## [HOLD] TAKE instead of an instant grab (0.5 s floor even with no authored
@@ -75,6 +80,12 @@ func _ready() -> void:
 	if is_quest_item and personal_quest_id == "":
 		add_to_group("objectives")
 	set_meta("collected", false)
+	# A5-01: BP_LootActor_Base authors VFX_GEN_VARIABLE = NS_LootAura
+	# (NiagaraComponent, bAutoActivate=false in niagara_params EVENT_GATED);
+	# the placed aura switches on when this world item spawns. Personal-quest
+	# owl items are not loot actors -- excluded to match the BP owner class.
+	if personal_quest_id == "":
+		_VfxManager.request_niagara_system("NS_LootAura", self, global_position)
 
 	var col := CollisionShape3D.new()
 	var sph := SphereShape3D.new()

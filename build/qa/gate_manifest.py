@@ -43,6 +43,12 @@ GD_SCRIPT = re.compile(r'--script["\']?\s*,?\s*["\']?(res://tests/[^"\'\s]+\.gd)
 # same path does not match this list-literal form.
 GD_SUITE = re.compile(r'\[\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*"(res://tests/[^"]+\.gd)"\s*,')
 SH_SCRIPT = re.compile(r'--script[\s=]+["\']?(res://tests/[^"\'\s]+\.gd)["\']?')
+# gdUnit4 directory suites: `-a res://tests/gdunit` runs every suite under the
+# directory (the gdUnitCmdTool `-a` argument), so the directory is itself the
+# execution path for its `*.gd` children. A file argument (`-a res://x.gd`)
+# is handled by SH_GDUNIT_FILE below; only a directory arg fans out.
+SH_GDUNIT_DIR = re.compile(r"-a[\s=]+[\"']?(res://tests/[^\"'\s]+)[\"']?(?=[\s\\]|$)")
+SH_GDUNIT_FILE = re.compile(r"-a[\s=]+[\"']?(res://tests/[^\"'\s]+\.gd)[\"']?")
 # `$ROOT/build/qa/x.sh`, `build/qa/x.sh`; the leading group is just the path.
 SH_REF = re.compile(r"((?:\$ROOT/)?build/qa/[A-Za-z0-9_./-]+\.sh)")
 TEST_PREFIX = "game/tests/"
@@ -126,6 +132,13 @@ def refs_in(path: Path) -> tuple[set[str], list[str]]:
         text = strip_shell_comments(text)
         raw_refs |= {_normalize(m) for m in SH_SCRIPT.findall(text)}
         raw_refs |= set(SH_REF.findall(text))
+        # gdUnit4 `-a` suite arguments: a file arg is an ordinary --script
+        # style reference; a directory arg is a fan-out to every *.gd under
+        # it (resolved in main()).
+        raw_refs |= {_normalize(m) for m in SH_GDUNIT_FILE.findall(text)}
+        for m in SH_GDUNIT_DIR.findall(text):
+            if not m.endswith(".gd"):
+                raw_refs.add(_normalize(m))
     else:
         text = strip_gdscript_comments(text)
         for pattern in (GD_LOAD, GD_SCRIPT, GD_SUITE):
@@ -211,6 +224,17 @@ def main(argv: list[str] | None = None) -> int:
         for ref in refs:
             if ref.endswith(".gd") or ref.endswith(".sh"):
                 pending.append(ref)
+            elif ref.startswith(TEST_PREFIX):
+                # gdUnit directory suite: every *.gd under the directory is
+                # executed by the runner's `-a <dir>` argument.
+                try:
+                    dir_path = resolve(root, ref)
+                except ValueError:
+                    fail(f"reference escapes the repo root: {ref}")
+                    continue
+                if dir_path.is_dir():
+                    for child in sorted(dir_path.rglob("*.gd")):
+                        pending.append(child.relative_to(root).as_posix())
 
     # The manifest itself is not a test file; the entry points are.
     reachable_tests = {

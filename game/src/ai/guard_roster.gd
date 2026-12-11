@@ -48,7 +48,11 @@ const PATROL_SPEED_HAUNTSTABLE_M_S := 0.75
 const AUTHORED_BUCKETS: Dictionary = {
 	"DA_SpawnBucket_KeyHolder": {
 		"classes": ["/Game/Character/Guards/BP_GuardSecurity_KeyHolder.BP_GuardSecurity_KeyHolder_C"],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardSecurity_KeyHolder Super=BP_GuardEnforcer_Club_C
+		# (BP_GuardSecurity_KeyHolder.json:43-46); the parent declares
+		# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+		# -- inherited Bouncer sight (25/30 m), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_CLUB,
 		"model": MODEL_SECURITY,
 		"lantern": false,
@@ -64,7 +68,10 @@ const AUTHORED_BUCKETS: Dictionary = {
 	},
 	"DA_SpawnBucket_PrivateSecurity": {
 		"classes": ["/Game/Character/Guards/BP_GuardSecurity_Club.BP_GuardSecurity_Club_C"],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardSecurity_Club declares AIControllerClass=AIC_Bouncer_C
+		# (BP_GuardSecurity_Club.json:248-250) -- Bouncer sight (25/30 m,
+		# aspect 1.2, pitch -21), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_CLUB,
 		"model": MODEL_SECURITY,
 		"lantern": false,

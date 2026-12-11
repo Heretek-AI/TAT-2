@@ -327,13 +327,27 @@ static func build_config_line(tree: SceneTree, cfg: Dictionary = {}) -> String:
 	return "PERF_CONFIG " + JSON.stringify(line)
 
 
-## Build SHA for reports. `TAT_GIT_SHA` wins so an exported binary run from a
-## build directory can still record provenance; otherwise ask git in the
-## project directory. "unknown" is explicit, never fabricated.
+## Build SHA for reports (B8-02). Shipped builds must NOT shell to a bare
+## PATH-resolved `git`: provenance comes from the `TAT_GIT_SHA` env stamp
+## (export/CI sets it at build time) or the build-time embedded stamp file
+## only. The blocking git fallback runs solely under the explicit dev
+## opt-in `TAT_ALLOW_GIT_SHA=1`; otherwise "unknown" is returned — explicit,
+## never fabricated, and never via an inherited-PATH spawn.
 static func git_sha() -> String:
 	var env_sha: String = OS.get_environment("TAT_GIT_SHA").strip_edges()
 	if env_sha != "":
 		return env_sha
+	var stamp_path: String = ProjectSettings.globalize_path("res://git_sha.txt")
+	var stamp_file: FileAccess = FileAccess.open(
+		stamp_path,
+		FileAccess.READ,
+	) if FileAccess.file_exists(stamp_path) else null
+	if stamp_file != null:
+		var stamp_sha: String = stamp_file.get_as_text().strip_edges()
+		if stamp_sha != "":
+			return stamp_sha
+	if OS.get_environment("TAT_ALLOW_GIT_SHA").strip_edges() != "1":
+		return "unknown"
 	var output: Array = []
 	var args: PackedStringArray = PackedStringArray([
 		"-C", ProjectSettings.globalize_path("res://"), "rev-parse", "--short=12", "HEAD",

@@ -58,9 +58,19 @@ HELPER_NAME_RE = re.compile(r"(?i)(check|assert|expect|require|verify)")
 SUBSTRING_RE = re.compile(r"\.(find|findn|contains|begins_with|ends_with)\s*\(")
 DEF_RE = re.compile(r"^\s*(?:static\s+)?func\s+(_?\w+)\s*\(", re.MULTILINE)
 TALLY_RE = re.compile(r"\b(?:passed|fails|checks)\s*\+=")
-FAIL_PRINT_RE = re.compile(r"(?:print|printerr)\s*\([^\n]*FAIL")
+FAIL_PRINT_RE = re.compile(r"(?:print|printerr)\s*\(")
+FAIL_TOKEN_RE = re.compile(r"\bFAIL\b")
 QUIT1_RE = re.compile(r"\bquit\s*\(\s*1\s*\)")
 TERNARY_QUIT_RE = re.compile(r"quit\s*\(\s*0\s+if\b[^\n]*else\s+1\s*\)")
+# gdUnit4 framework assertions (assert_str/assert_float/assert_bool/
+# assert_that/assert_int/assert_vector/...). These are first-class failing
+# assertion sites in gdunit/ suites, not helper defs: every call counts,
+# and a gdUnit suite with zero of them cannot fail by construction.
+GDUNIT_ASSERT_RE = re.compile(
+    r"\bassert_(?:str|float|int|bool|vector\d*|rect\d*|array|dict|error|"
+    r"signal|that|object|callable|exception|file_exists|is_equal|"
+    r"begins_with|contains|not_equal|greater|less)\w*\s*\("
+)
 MOCK_CLASS_RE = re.compile(
     r"^\s*class\s+(\w*(?:Mock|Fake|Stub)\w*)\s*(?:extends|:)\s*$", re.MULTILINE
 )
@@ -208,24 +218,33 @@ def analyse(text: str, extra_names: list[str] | None = None) -> dict:
             substring += 1
         estimated += mults[line_of(s)]
     tally = len(TALLY_RE.findall(text))
+    # gdUnit4 framework assertions are real failing sites (gdunit/ dir).
+    gdunit_sites = len(GDUNIT_ASSERT_RE.findall(text))
     # FAIL-print-then-quit(1) exits and ternary PASS/FAIL quits are assertion
-    # sites too (probe_guard_positions / probe_door_walk idiom).
+    # sites too (probe_guard_positions / probe_door_walk idiom). The FAIL
+    # token may sit on a continuation line of a multi-line printerr( call
+    # (probe_npr / probe_viewmodel_truth idiom), so match the print/printerr
+    # opener and require the FAIL token anywhere within its argument span
+    # (25 lines back from the quit covers the longest shipped form) --
+    # widening the line window, never the token: a bare "FAIL" in a comment
+    # or string name without a preceding print stays uncounted.
     fail_exits = 0
     for i, ln in enumerate(lines):
         if QUIT1_RE.search(ln):
-            window = "\n".join(lines[max(0, i - 3) : i])
-            if FAIL_PRINT_RE.search(window) or FAIL_PRINT_RE.search(ln):
+            window = "\n".join(lines[max(0, i - 25) : i])
+            if FAIL_PRINT_RE.search(window) and FAIL_TOKEN_RE.search(window):
                 fail_exits += 1
         elif TERNARY_QUIT_RE.search(ln):
             fail_exits += 1
     sites = len(uniq)
     return {
         "helpers": helpers,
-        "sites": sites,
+        "sites": sites + gdunit_sites,
         "substring": substring,
-        "estimated": estimated + tally + fail_exits,
+        "estimated": estimated + tally + fail_exits + gdunit_sites,
         "tally": tally,
         "fail_exits": fail_exits,
+        "gdunit_sites": gdunit_sites,
     }
 
 

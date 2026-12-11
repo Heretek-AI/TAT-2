@@ -134,9 +134,20 @@ func _run_one(
 	if ap.has_animation(clip):
 		clip_len = ap.get_animation(clip).length
 	_check(clip_len > 0.0, "clip '" + clip + "' has positive length (" + str(clip_len) + ")")
+	# Authored wall-time: clip length at the UE montage RateScale (only
+	# mantle_300 deviates, 1.5 — AN_Mantle_300CM_Montage.json:535; see
+	# FP_ROLE_RATES in animation_library.gd). Body finishes with the arms.
+	var rate: float = 1.0
+	var lib2: Variant = player.get("_fp_anim_lib")
+	if lib2 != null and lib2.has_method("fp_role_rate"):
+		rate = float(lib2.call("fp_role_rate", role))
 	_check(
-		is_equal_approx(move_sec, clip_len),
-		"_mantle_move_sec (" + str(move_sec) + ") == clip length (" + str(clip_len) + ")",
+		absf(ap.speed_scale - rate) <= 0.002,
+		"speed_scale (" + str(ap.speed_scale) + ") == authored rate " + str(rate),
+	)
+	_check(
+		is_equal_approx(move_sec, clip_len / rate),
+		"_mantle_move_sec (" + str(move_sec) + ") == clip length/rate (" + str(clip_len / rate) + ")",
 	)
 
 

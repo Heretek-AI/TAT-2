@@ -24,6 +24,7 @@ const PORTAL_SHADER_PATH := "res://src/core/tat_escape_portal.gdshader"
 ## Authored UE intensity -> Godot energy, shared with the level loader so the
 ## portal's 30 lm light uses the same monotonic mapping as every authored light.
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
 ## Fallbacks mirror BP_EscapePoint (_escapeOpenDuration 240,
 ## _canBeUsedMultipleTimes true); the JSON above is authoritative.
 const FALLBACK_OPEN_DURATION_SEC := 240.0
@@ -233,6 +234,10 @@ func activate(duration_sec: float = -1.0) -> bool:
 		gate_rearmed.emit(rearm_count)
 	if not activated:
 		activated = true
+		# A5-01: BP_EscapePoint BP_OnSummonStateChanged / BP_OnStateChanged
+		# drives the authored NS_EscapePoint NiagaraComponent
+		# (bAutoActivate=false) when the gate is summoned.
+		_VfxManager.request_niagara_system("NS_EscapePoint", self, global_position)
 		gate_activated.emit()
 	active = true
 	open_elapsed = 0.0
@@ -241,7 +246,28 @@ func activate(duration_sec: float = -1.0) -> bool:
 	if portal_light != null:
 		portal_light.visible = true
 	set_process(true)
+	# A4-03: a player already parked inside the SummonBox fired body_entered
+	# while the gate was dormant and the edge was discarded; activation alone
+	# emits no new edge, so a stationary occupant would never extract.
+	# Re-seed the occupants now that the gate is available (deferred so a
+	# physics-flush caller sees settled pairs; get_overlapping_bodies is
+	# correct by then).
+	if is_inside_tree():
+		call_deferred("_seed_occupants")
 	return true
+
+
+## A4-03: re-check bodies already inside the SummonBox at activation time.
+## Runs through the normal _on_body_entered gate (player group, playing
+## state, available, endgame phase, objectives complete) so a dormant
+## occupant extracts exactly like a fresh entry.
+func _seed_occupants() -> void:
+	if not is_instance_valid(self) or not is_available():
+		return
+	for b_v: Variant in get_overlapping_bodies():
+		var b: Node = b_v as Node
+		if b != null and is_instance_valid(b):
+			_on_body_entered(b)
 
 
 ## Close one authored 240 s open cycle. Not terminal: the endgame summoner
@@ -256,6 +282,8 @@ func expire() -> void:
 	if portal_light != null:
 		portal_light.visible = false
 	set_process(false)
+	# A5-01 paired off: the summon ended with this open cycle.
+	_VfxManager.set_niagara_system_active("NS_EscapePoint", false)
 	gate_expired.emit()
 
 
@@ -273,6 +301,8 @@ func collapse() -> void:
 	if portal_light != null:
 		portal_light.visible = false
 	set_process(false)
+	# A5-01 paired off: terminal collapse ends the summon.
+	_VfxManager.set_niagara_system_active("NS_EscapePoint", false)
 	gate_collapsed.emit()
 
 
@@ -312,8 +342,11 @@ func begin_spectate() -> bool:
 
 
 ## Cycle the spectate target over the live player roster. Returns the new
-## index, or -1 when not spectating. PORT_DECISION: the roster is the live
-## player-node count (plus connected peers); no authored spectator roster ships.
+## index, or -1 when not spectating. STILL_UNVERIFIED: the roster is the
+## live player-node count (plus connected peers); no authored spectator
+## roster ships. Closer EXECUTED (W-2): TatDump BPUI_SpectatorFollowed-
+## PlayerInfo is only the followed-player display widget (no roster/cycle
+## graph). Named closer: TatDump spectate graph / live-read co-op spectate.
 func cycle_spectate(dir: int) -> int:
 	if not spectate_active:
 		return -1

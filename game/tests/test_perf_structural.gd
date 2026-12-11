@@ -28,6 +28,7 @@ func _initialize() -> void:
 	await _test_merge_single_material()
 	await _test_merge_multi_material()
 	await _test_merge_transparent_rejected()
+	await _test_texture_tiers()
 	_clear_env()
 	print("PERF_STRUCTURAL_SUMMARY: fails=", fails)
 	quit(0 if fails == 0 else 1)
@@ -39,6 +40,44 @@ func _check(ok: bool, msg: String) -> void:
 	else:
 		printerr("FAIL: ", msg)
 		fails += 1
+
+
+## B5-02: texture tiers. UE authors sg.TextureQuality at 4 levels with NO
+## [TextureQuality@N] sections (full pool, streaming); the port's measured
+## desktop cap is 1024 px (level_loader.gd PG-1). Mobile tiers must therefore
+## vary the runtime cap per tier instead of one flat 1024 everywhere:
+## PERFORMANCE 512 / BALANCED 1024 / QUALITY 2048. TAT2_TEX_CAP stays the
+## QA override on every tier (even 0 = off).
+func _test_texture_tiers() -> void:
+	var mp: GDScript = load("res://src/core/mobile_profile.gd") as GDScript
+	# Desktop (not mobile): the measured 1024 cap, tier-independent.
+	mp.call("set_force_mobile", false)
+	_check(int(mp.call("texture_cap")) == 1024,
+		"desktop texture cap is the measured 1024 px (TEX_BUDGET_MAX_DIM)")
+	mp.call("set_force_mobile", true)
+	var tiers: Array = [0, 1, 2]
+	var expected: Array = [512, 1024, 2048]
+	var got: Array = []
+	for t: int in tiers:
+		got.append(int(mp.call("texture_cap_for_tier", t)))
+	_check(got == expected,
+		"mobile texture caps vary per tier (512/1024/2048), got %s" % str(got))
+	# Loader honours the tier when TAT2_TEX_CAP is unset, and the env wins.
+	OS.set_environment("TAT2_TEX_CAP", "")
+	mp.call("set_tier_for_test", 0)
+	var ll := _new_loader()
+	_check(int(ll.call("_resolve_texture_budget")) == 512,
+		"loader uses PERFORMANCE tier cap 512 when TAT2_TEX_CAP is unset")
+	OS.set_environment("TAT2_TEX_CAP", "256")
+	_check(int(ll.call("_resolve_texture_budget")) == 256,
+		"TAT2_TEX_CAP overrides the tier cap")
+	OS.set_environment("TAT2_TEX_CAP", "")
+	# QA env is cleared so the next suite in this process is unaffected.
+	OS.set_environment("TAT2_TEX_CAP", "")
+	mp.call("set_force_mobile", false)
+	mp.call("reset_test_state")
+	ll.queue_free()
+	await process_frame
 
 
 func _clear_env() -> void:

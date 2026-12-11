@@ -149,6 +149,23 @@ func _test_config_line() -> void:
 			and int(shadow.get("max_distance", -1)) == 80 \
 			and str(shadow.get("applied_in", "")) == "mission_controller",
 		"PERF_CONFIG exposes effective directional shadow (on/4/80, applied by mission_controller)")
+	# B8-02: shipped builds must never shell to bare PATH `git`. Provenance
+	# comes from TAT_GIT_SHA or the build-time embedded stamp only; the git
+	# fallback requires the explicit TAT_ALLOW_GIT_SHA=1 dev opt-in. Without
+	# either source the honest value is "unknown" (never fabricated).
+	OS.set_environment("TAT_GIT_SHA", "")
+	OS.set_environment("TAT_ALLOW_GIT_SHA", "")
+	_check(str(obj.get("git_sha", "")) == "unknown",
+		"B8-02 no env stamp and no dev opt-in => git_sha stays unknown (no bare git spawn)")
+	OS.set_environment("TAT_GIT_SHA", "deadbeefcafe")
+	_check(PerfProfile.git_sha() == "deadbeefcafe",
+		"B8-02 TAT_GIT_SHA env stamp wins without spawning git")
+	OS.set_environment("TAT_GIT_SHA", "")
+	OS.set_environment("TAT_ALLOW_GIT_SHA", "1")
+	var dev_sha: String = PerfProfile.git_sha()
+	_check(dev_sha != "" and dev_sha != "unknown",
+		"B8-02 explicit TAT_ALLOW_GIT_SHA=1 dev opt-in may use the git fallback")
+	OS.set_environment("TAT_ALLOW_GIT_SHA", "")
 
 
 func _test_apply_viewport() -> void:

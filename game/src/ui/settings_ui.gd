@@ -61,6 +61,11 @@ var _rebind_buttons: Dictionary = {}
 var _rebind_status: Label
 var _device_btn: Button
 var _controls_device: String = InputActions.DEVICE_KB
+## B2-11(glyph): hardware device captured on open_settings; the manual
+## toggle inside Controls writes the global InputGlyphs static, so close
+## must restore this (authored BPUI_Setting_Input follows hardware via
+## HandleHardwareControlChanged — no manual global override leaks).
+var _device_on_open: String = InputActions.DEVICE_KB
 var _fov_slider: HSlider
 var _fov_val: Label
 var _vsync_check: CheckBox
@@ -203,9 +208,14 @@ func _label(key: String, fallback: String) -> String:
 
 
 func open_settings() -> void:
+	# B2-11(glyph): sync from the actual hardware device (a pad user must
+	# see pad bindings on open, not a fresh Keyboard/Mouse default).
+	_device_on_open = InputGlyphs.current_device()
+	_controls_device = _device_on_open
 	# Snapshot exactly as opened; Revert restores this (audit 02 row 26).
 	_open_snapshot = _settings().duplicate(true)
 	visible = true
+	_refresh_rebind_buttons()
 	_prev_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if AudioManager != null and AudioManager.has_method("play_ui"):
@@ -221,6 +231,9 @@ func close_settings() -> void:
 	# hidden modal; the opener can take it back.
 	FocusNavScript.release_if_inside(_modal_panel)
 	_apply_live(true)
+	# B2-11(glyph): restore the hardware glyph device — the Controls-tab
+	# manual swap writes the global static and must not leak past close.
+	InputGlyphs.set_device(_device_on_open)
 	closed.emit()
 	Input.mouse_mode = _prev_mouse_mode
 	queue_free()
@@ -273,7 +286,7 @@ func _ensure_settings() -> void:
 	if not s.has("gamepad_invert_y"):
 		s["gamepad_invert_y"] = false
 	if not s.has("sprint_toggle"):
-		s["sprint_toggle"] = false
+		s["sprint_toggle"] = true # C10-3: authored SprintToggle=True
 	if not s.has("reduced_camera_bounce"):
 		s["reduced_camera_bounce"] = false
 	if not s.has("fov"):
@@ -281,13 +294,13 @@ func _ensure_settings() -> void:
 	if not s.has("vsync"):
 		s["vsync"] = true
 	if not s.has("master_volume"):
-		s["master_volume"] = 0.8
+		s["master_volume"] = 1.0 # C10-3: authored 100 == 1.0
 	if not s.has("music_volume"):
-		s["music_volume"] = 0.8
+		s["music_volume"] = 1.0
 	if not s.has("sfx_volume"):
-		s["sfx_volume"] = 0.8
+		s["sfx_volume"] = 1.0
 	if not s.has("dialogue_volume"):
-		s["dialogue_volume"] = 0.8
+		s["dialogue_volume"] = 1.0
 	if not s.has("fullscreen"):
 		s["fullscreen"] = false
 	if not s.has("window_mode"):
@@ -318,14 +331,15 @@ func reset_defaults() -> void:
 	s["mouse_sensitivity"] = InputActions.mouse_rad_per_px("Normal")
 	s["invert_y"] = false
 	s["gamepad_invert_y"] = false
-	s["sprint_toggle"] = false
+	s["sprint_toggle"] = true # C10-3: authored SprintToggle=True
 	s["reduced_camera_bounce"] = false
 	s["fov"] = 54.54
 	s["vsync"] = true
-	s["master_volume"] = 0.8
-	s["music_volume"] = 0.8
-	s["sfx_volume"] = 0.8
-	s["dialogue_volume"] = 0.8
+	# C10-3: authored 100 (DefaultGameUserSettings.ini) == 1.0 linear.
+	s["master_volume"] = 1.0
+	s["music_volume"] = 1.0
+	s["sfx_volume"] = 1.0
+	s["dialogue_volume"] = 1.0
 	s["fullscreen"] = false
 	s["window_mode"] = "windowed_fullscreen"  # H3-8: save-system factory default
 	s["resolution"] = DEFAULT_RESOLUTION
@@ -385,7 +399,7 @@ func _load_from_save() -> void:
 	if _invert_check != null:
 		_invert_check.button_pressed = bool(s.get("invert_y", false))
 	if _sprint_check != null:
-		_sprint_check.button_pressed = bool(s.get("sprint_toggle", false))
+		_sprint_check.button_pressed = bool(s.get("sprint_toggle", true))
 	if _bounce_check != null:
 		_bounce_check.button_pressed = bool(s.get("reduced_camera_bounce", false))
 	if _fov_slider != null:
@@ -393,13 +407,13 @@ func _load_from_save() -> void:
 	if _vsync_check != null:
 		_vsync_check.button_pressed = bool(s.get("vsync", true))
 	if _vol_slider != null:
-		_vol_slider.value = clampf(float(s.get("master_volume", 0.8)), VOL_MIN, VOL_MAX)
+		_vol_slider.value = clampf(float(s.get("master_volume", 1.0)), VOL_MIN, VOL_MAX)
 	if _music_slider != null:
-		_music_slider.value = clampf(float(s.get("music_volume", 0.8)), VOL_MIN, VOL_MAX)
+		_music_slider.value = clampf(float(s.get("music_volume", 1.0)), VOL_MIN, VOL_MAX)
 	if _sfx_slider != null:
-		_sfx_slider.value = clampf(float(s.get("sfx_volume", 0.8)), VOL_MIN, VOL_MAX)
+		_sfx_slider.value = clampf(float(s.get("sfx_volume", 1.0)), VOL_MIN, VOL_MAX)
 	if _dlg_slider != null:
-		_dlg_slider.value = clampf(float(s.get("dialogue_volume", 0.8)), VOL_MIN, VOL_MAX)
+		_dlg_slider.value = clampf(float(s.get("dialogue_volume", 1.0)), VOL_MIN, VOL_MAX)
 	if _fullscreen_check != null:
 		_fullscreen_check.button_pressed = bool(s.get("fullscreen", false))
 	_select_option_key(_window_mode_option, _saved_window_mode(s), 0)
@@ -633,7 +647,9 @@ func _build_ui() -> void:
 	# Display Monitor / Motion Blur have no port setting behind them (out of
 	# scope); the standalone Fullscreen check is folded into Window Mode.
 	disp_vb.add_child(_make_option_row("window_mode", _label("Settings.Display.WindowMode", "Window Mode"), _window_mode_items()))
-	disp_vb.add_child(_make_option_row("resolution", _label("Settings.Display.Resolution", "Resolution"), _resolution_items()))
+	# C10-2b: the Resolution row only bites in Windowed mode (fullscreen
+	# keeps the display's native size), so the label says so honestly.
+	disp_vb.add_child(_make_option_row("resolution", _label("Settings.Display.Resolution", "Resolution (Windowed mode only)"), _resolution_items()))
 	disp_vb.add_child(_make_check_row("vsync", _label("Settings.Display.VSync", "V-Sync")))
 	disp_vb.add_child(_make_option_row("fps_limit", _label("Settings.FPSLimit", "FPS Limit"), _fps_items()))
 	disp_vb.add_child(_make_slider_row("fov", _label("Settings.Camera.FOV", "Field of View"), FOV_MIN, FOV_MAX, 0.01))
@@ -696,13 +712,19 @@ func _build_ui() -> void:
 	vbox.add_child(btn_row)
 	var reset_btn: Button = Button.new()
 	# Audit 02 row 26: this button restores the settings as opened (authored
-	# "Revert Changes"), not a factory reset; reset_defaults() stays callable
-	# but is no longer wired to it.
+	# "Revert Changes"), not a factory reset. C10-4: the factory reset gets
+	# its own honest button so reset_defaults() has a real caller.
 	reset_btn.text = _label("Settings.Changes.Revert", "Revert Changes").to_upper()
 	reset_btn.custom_minimum_size = Vector2(190, 42)
 	ThemeScript.style_button(reset_btn, false)
 	reset_btn.pressed.connect(_revert_changes)
 	btn_row.add_child(reset_btn)
+	var defaults_btn: Button = Button.new()
+	defaults_btn.text = "RESET DEFAULTS"
+	defaults_btn.custom_minimum_size = Vector2(190, 42)
+	ThemeScript.style_button(defaults_btn, false)
+	defaults_btn.pressed.connect(reset_defaults)
+	btn_row.add_child(defaults_btn)
 	var back_row: HBoxContainer = HBoxContainer.new()
 	back_row.add_theme_constant_override("separation", 6)
 	btn_row.add_child(back_row)
@@ -1211,18 +1233,29 @@ func _commit_rebind(event: InputEvent) -> void:
 	if ctx != null and ctx.has_method("rebind"):
 		result = ctx.call("rebind", action, device, event) as Dictionary
 	else:
-		var ov: Dictionary = _current_overrides()
+		var before: Dictionary = _current_overrides()
+		var ov: Dictionary = before.duplicate(true)
 		result = InputRebinder.rebind(action, device, event, ov)
 		if bool(result.get("ok", false)):
+			var prev_settings: Dictionary = _settings().duplicate(true)
 			InputRebinder.write_overrides(_settings(), ov)
 			InputRebinder.apply(ov)
+			if not InputRebinder.persist(ov, SaveSystem):
+				# B2-29: the bind did not persist — roll the stored
+				# bindings back so the failure cannot present as BOUND.
+				_settings().clear()
+				_settings().merge(prev_settings, true)
+				InputRebinder.apply(before)
+				result["ok"] = false
+				result["message"] = "Could not save this binding (save write refused); the previous binding stands."
 	_rebind_token = ""
 	if bool(result.get("ok", false)):
 		_status(UIStringsScript.loc("BOUND: ") + InputGlyphs.action_label(action) + "  →  " + InputGlyphs.key_label(str(result.get("key_name", "")))) ## PORT COPY (no authored row)
 	else:
 		_status(UIStringsScript.loc(str(result.get("message", "That input cannot be bound here.")))) ## PORT COPY (no authored row)
 	_refresh_rebind_buttons()
-	_save_quiet()
+	if bool(result.get("ok", false)):
+		_save_quiet()
 
 
 func _reset_rebind(action: String) -> void:
@@ -1271,7 +1304,13 @@ func _status(text: String) -> void:
 
 func _save_quiet() -> void:
 	if SaveSystem != null and SaveSystem.has_method("write_save"):
-		SaveSystem.write_save()
+		var err: Error = int(SaveSystem.call("write_save")) as Error
+		if err != OK:
+			# B2-29/C10: a refused write must surface, never hide behind
+			# a BOUND status. Count on the save node like the rebinder.
+			var failures: int = int(SaveSystem.get("settings_persist_failures")) + 1
+			SaveSystem.set("settings_persist_failures", failures)
+			_status("Could not save settings (write refused, %d failures); changes are memory-only this boot." % failures)
 
 
 func _make_slider_row(

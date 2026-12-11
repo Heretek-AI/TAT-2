@@ -351,6 +351,13 @@ func _gate_spectate_checks() -> void:
 		"B2.36 end_spectate parks the state")
 	_check(int(gate.call("cycle_spectate", 1)) == -1,
 		"B2.37 cycling while inactive returns -1")
+	# W-2 RELABEL: TatDump BPUI_SpectatorFollowedPlayerInfo was EXECUTED --
+	# it is only the followed-player display widget; no authored spectate
+	# roster/cycle graph shipped. Roster stays STILL_UNVERIFIED.
+	var gate_src: String = FileAccess.get_file_as_string(GATE_SCRIPT)
+	_check(gate_src.find("STILL_UNVERIFIED") >= 0 and gate_src.find("PORT_DECISION") < 0,
+		"B2.38 escape_gate.gd spectate roster labelled STILL_UNVERIFIED (no PORT_DECISION)",
+		"escape_gate STILL_UNVERIFIED label missing / PORT_DECISION present")
 	p1.queue_free()
 	p2.queue_free()
 	gate.queue_free()

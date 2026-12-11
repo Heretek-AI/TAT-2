@@ -223,9 +223,10 @@ class LocTable:
         # is missing or empty. An absent en.csv used to yield an empty table,
         # text records resolved present=False, and validate() still reported
         # ok=true — objective text silently missing from the shipped payload.
-        # NOTE for 09/merge: `make normalize` runs parse_quests BEFORE
-        # parse_locres; at merged-HEAD regen, run parse_locres first (or
-        # reorder NORMALIZERS) so en.csv exists when this fails closed.
+        # A1-L2-16: stale NOTE corrected — Makefile NORMALIZERS runs
+        # parse_locres BEFORE parse_quests (locres precedes quests), so
+        # en.csv exists in a full normalize; the fail-closed guard below
+        # only fires on standalone/pre-locres runs.
         if not LOC_CSV.is_file():
             raise SystemExit(
                 f"parse_quests: REFUSING to run without localization CSV "
@@ -286,6 +287,18 @@ def text_record(value, loc: LocTable) -> dict:
         rec["present"] = True
         rec["resolved_from"] = "en.csv:" + used
     return rec
+
+
+def journal_text_of(value, loc: LocTable) -> str:
+    """Journal entry text: unwrap DefaultJournalText, else plain text fields.
+
+    A1-L2-06: IntroJournalEntry/CompleteJournalEntry rows nest the authored
+    string under DefaultJournalText (a localized-string record); contracts
+    dropped both fields (nonempty 16/16) pre-fix.
+    """
+    if isinstance(value, dict) and isinstance(value.get("DefaultJournalText"), dict):
+        return ttext(value["DefaultJournalText"], loc)
+    return ttext(value, loc)
 
 
 def ttext(value, loc: LocTable) -> str:
@@ -478,6 +491,17 @@ def load_contracts(loc: LocTable, warnings: list[str]):
             "description": ttext(row.get("Description"), loc),
             "intro_text": intro["text"],
             "outro_text": outro["text"],
+            # A1-L2-06: authored contract journal/post-match/tag fields
+            # (all nonempty 16/16 on live data; dropped pre-fix).
+            "intro_journal_text": journal_text_of(row.get("IntroJournalEntry"), loc),
+            "complete_journal_text": journal_text_of(
+                row.get("CompleteJournalEntry"), loc
+            ),
+            "post_match_success_text": ttext(row.get("PostMatchSuccessText"), loc),
+            "objective_failed_encounter_text": ttext(
+                row.get("ObjectiveFailedEncounterText"), loc
+            ),
+            "quest_tag": tag_of(row.get("QuestTag")),
             "next_contract_in_chain": tag_of(row.get("NextContractInChain")),
             "outro_flow": str(row.get("OutroFlow") or ""),
             "rewards": rewards(row.get("Rewards")),
@@ -511,6 +535,11 @@ def load_missions(loc: LocTable, warnings: list[str]):
             "quest_graph": asset_stem(graph_ue) if graph_ue else "",
             "quest_graph_exists": graph_json is not None,
             "durations": durations(row),
+            # A1-L2-07: authored display image + quest tag (11/11 rows).
+            "objective_display_image": str(
+                (row.get("ObjectiveDisplayImage") or {}).get("AssetPathName") or ""
+            ),
+            "quest_tag": tag_of(row.get("QuestTag")),
             "title": ttext(row.get("Title"), loc),
             "description": ttext(row.get("Description"), loc),
             "post_match_success": success["text"],

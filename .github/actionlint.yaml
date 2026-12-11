@@ -1,9 +1,8 @@
 # actionlint configuration for Heretek-AI repositories
-self-hosted-runner:
-  labels:
-    - stx-halo
-    - rocm
-    - gfx1151
+# B7-10: no workflow in this repo uses self-hosted runners (all jobs are
+# ubuntu-24.04 or reusable-workflow calls), so the stale self-hosted label
+# allowlist (stx-halo/rocm/gfx1151) is removed; re-add labels only when a
+# workflow actually references them.
 
 config-variables:
   - LLM_PROVIDER

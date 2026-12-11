@@ -753,6 +753,36 @@ def main() -> int:
                 },
                 "e2e shipping flags",
             )
+            # B2-01: the two non-shipping contexts are shipped-referenced
+            # (BP_Player_Base CDO + Steam manifest); priorities are authored.
+            _eq(
+                {
+                    name: ctx.get("shipped_referenced")
+                    for name, ctx in payload["contexts"].items()
+                },
+                {
+                    "IMC_Character": False,
+                    "IMC_Character_ClimbTest": True,
+                    "IMC_Character_Testing": True,
+                    "IMC_MapTool": False,
+                    "IMC_Radial": False,
+                },
+                "e2e shipped-referenced flags (B2-01)",
+            )
+            _eq(
+                {
+                    name: ctx.get("context_priority")
+                    for name, ctx in payload["contexts"].items()
+                },
+                {
+                    "IMC_Character": 0,
+                    "IMC_Character_ClimbTest": 1,
+                    "IMC_Character_Testing": 0,
+                    "IMC_MapTool": 1,
+                    "IMC_Radial": 90,
+                },
+                "e2e context priorities (B2-01/B2-07)",
+            )
             _eq(
                 {
                     name: len(ctx["mappings"])

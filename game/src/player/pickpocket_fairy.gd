@@ -36,6 +36,9 @@ const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (%)
 
 var mark: Node3D = null
 var thief: Node = null
+## FX-PARSE F4: authored death system recorded by _fail (observable seam
+## for suites; the live leg requests it through VfxManager below).
+var last_death_system: String = ""
 var _age_s: float = 0.0
 var _arrived: bool = false
 var _failed: bool = false
@@ -126,6 +129,7 @@ func _arrive() -> void:
 	# no port actor sets the flag yet, so this stays inert for now).
 	var toggle_target: Node = _find_toggleable_by_fairy()
 	if toggle_target != null:
+		_play_pickpocket_cue("pickpocket_success")
 		if toggle_target.has_method("toggle"):
 			toggle_target.call("toggle")
 		elif toggle_target.has_method("interact") and thief != null:
@@ -157,8 +161,13 @@ func _arrive() -> void:
 			and mark.has_method("has_carried_item")
 			and mark.has_method("steal_carried_item")):
 		if bool(mark.call("has_carried_item")):
-			if not _try_loot_leg():
-				_try_key_leg()
+			var transferred: bool = _try_loot_leg()
+			if not transferred:
+				transferred = _try_key_leg()
+			if transferred:
+				_play_pickpocket_cue("pickpocket_success")
+			else:
+				_play_pickpocket_cue("pickpocket_fail")
 		queue_free()
 		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
@@ -176,6 +185,11 @@ func _arrive() -> void:
 		if roll <= chance or chance >= 100.0:
 			if stolen.has_method("interact") and thief != null:
 				stolen.call("interact", thief)
+				_play_pickpocket_cue("pickpocket_success")
+			else:
+				_play_pickpocket_cue("pickpocket_fail")
+		else:
+			_play_pickpocket_cue("pickpocket_fail")
 	queue_free()
 
 
@@ -242,8 +256,36 @@ func _find_mark_inventory_item() -> Node3D:
 	return null
 
 
+## UE-AUDIO pickpocket result cues (Play_PickpocketingTool_Success/Failure).
+## Fired at the exact authored outcomes: a transfer in _arrive (success) and
+## the _fail() terminal paths (blocked/lifetime/mark_freed). AudioManager is
+## an autoload lookup so isolated fixtures without it stay inert.
+func _play_pickpocket_cue(cue: String) -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	var am: Node = tree.root.get_node_or_null("AudioManager")
+	if am != null and am.has_method("play_cue"):
+		am.call("play_cue", cue, global_position)
+
+
 func _fail(reason: String) -> void:
 	_failed = true
+	_play_pickpocket_cue("pickpocket_fail")
+	# FX-PARSE F4: authored fairy death leg. BP_PickpocketFairy_FollowActor
+	# CDO binds FairyDeathSystem = NS_Pickpocket_Destroyed and
+	# PlayFairyDeath = Play_PickpocketingTool_Fairy_Death
+	# (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/
+	# BP_PickpocketFairy_FollowActor.json); both resolve in the generated
+	# catalogues (vfx/systems.json, audio_events.json).
+	last_death_system = "NS_Pickpocket_Destroyed"
+	if ClassDB.class_exists("VfxManager"):
+		VfxManager.request_niagara_system(last_death_system, self, global_position)
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var am: Node = tree.root.get_node_or_null("AudioManager")
+		if am != null and am.has_method("fire_event"):
+			am.call("fire_event", "Play_PickpocketingTool_Fairy_Death", global_position)
 	# 05-39: the invented 5.0 m / FAIRY_FAIL_RADIUS_M NoiseBus emit is
 	# DELETED -- no FailRadius/Noise property exists on the
 	# BP_PickpocketFairy_FollowActor or GA_Pickpocket_AcquireTarget CDOs

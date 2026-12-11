@@ -50,6 +50,9 @@ jobs:
     name: SonarCloud scan
     # Pinned major image (BETA-11): never ubuntu-latest.
     runs-on: ubuntu-24.04
+    # B7-08: bound the job instead of GitHub's 6h default; SonarCloud scans
+    # finish well inside this (covers cold analyzer download + full-history scan).
+    timeout-minutes: 60
     steps:
       # actions/checkout v4.4.0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -80,6 +83,8 @@ jobs:
     name: GDScript ratchet (non-Sonar)
     # Pinned major image (BETA-11): never ubuntu-latest.
     runs-on: ubuntu-24.04
+    # B7-08: py_compile + ratchet JSON checks are seconds of work; 15m is ample.
+    timeout-minutes: 15
     steps:
       # actions/checkout v4.4.0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

@@ -257,7 +257,7 @@ func _run() -> void:
 	_check(door.has_method("_on_lockpick_finished") and container.has_method("_on_lockpick_finished"),
 		"door and container expose the real cancel callback under test")
 
-	# --- No-HUD door fallback (headless): timed unlock, no damage ------------
+	# --- No-HUD door fallback (headless): fail-closed, no damage ------------
 	_check(get_nodes_in_group("mission").is_empty() and not hud.is_in_group("hud"),
 		"no HUD is discoverable for the headless door fallback")
 	door.set("locked", true)
@@ -282,30 +282,29 @@ func _run() -> void:
 	if nb_fb != null:
 		nb_fb.disconnect("noise_record_emitted", tick_cb)
 	var tick_rec: Dictionary = tick_records[0] as Dictionary if tick_records.size() > 0 else {}
-	_check(tick_records.size() == 1
-			and str(tick_rec.get("stim_tag", "")) == "AI.Stim.Hearing.LockPicking.Picked"
-			and is_equal_approx(float(tick_rec.get("base_loudness_m", -1.0)), 3.0),
-		"door lockpick tick emits authored LockPicked 3.0 m (DT MaxRange 300 cm)",
-		"tick records=%d stim=%s base=%.2f want Picked/3.0" % [
-			tick_records.size(), str(tick_rec.get("stim_tag", "")),
-			float(tick_rec.get("base_loudness_m", -1.0))])
+	# A2-I02: fail-closed interact emits NO tick at all (no HUD seam -> no
+	# session). The authored 3.0 m census below pins the remaining sites.
+	_check(tick_records.is_empty(),
+		"A2-I02: fail-closed no-HUD interact emits no lockpick tick (counted, never silent)",
+		"tick=%d" % tick_records.size())
 	# All three tick sites (HUD branch, headless fallback, off-tree) share
 	# the authored 3.0; census the source so no 4.0 site survives.
 	var door_src: String = FileAccess.get_file_as_string(DOOR_SCRIPT)
 	_check(door_src.count('emit_noise(global_position, 4.0, _noise_source(), "lockpick")') == 0
 			and door_src.count('emit_noise(global_position, 3.0, _noise_source(), "lockpick")') == 3,
-		"all swinging_door lockpick tick sites emit authored 3.0 m",
+		"all swinging_door lockpick tick sites emit authored 3.0 m (A2-I02: HUD + counted-bypass + off-tree)",
 		"4.0 sites=%d 3.0 sites=%d want 0/3" % [
 			door_src.count('emit_noise(global_position, 4.0, _noise_source(), "lockpick")'),
 			door_src.count('emit_noise(global_position, 3.0, _noise_source(), "lockpick")')])
-	_check(bool(door.get("is_lockpicking")), "headless door fallback starts its timed unlock",
-		"door did not enter the fallback branch")
-	await _wait(2) # let the fallback's SceneTreeTimer start
-	await create_timer(2.0).timeout # wall-clock 2.0 s > the clamped 1.2 s fallback
+	# A2-I02 (audit_gameplay §2.1 #2): the headless timed leg is deleted.
+	# No HUD seam -> no pick session -> door stays locked, no timer.
+	_check(not bool(door.get("is_lockpicking")), "headless door starts no timed-unlock session (fail-closed)",
+		"door entered the deleted timed fallback")
+	await create_timer(2.0).timeout # wall-clock: the old clamp was 1.2 s
 	await _wait(2)
 	print("JAM_DAMAGE fallback locked=%s health=%.1f" % [str(door.get("locked")), dummy.health])
-	_check(not bool(door.get("locked")),
-		"headless door fallback unlocks on its timer", "door still locked after 2 s")
+	_check(bool(door.get("locked")),
+		"headless door stays locked (fail-closed)", "door unlocked with no authored pick")
 	_check(is_equal_approx(dummy.health, fb_health),
 		"headless door fallback deals no damage", "health %.1f -> %.1f" % [fb_health, dummy.health])
 

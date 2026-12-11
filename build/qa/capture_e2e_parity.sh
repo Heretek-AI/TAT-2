@@ -9,9 +9,21 @@ XVFBLOG="$OUT_DIR/xvfb_e2e_parity.log"
 
 STRICT=0
 for arg in "$@"; do
-  if [ "$arg" = "--strict" ]; then
-    STRICT=1
-  fi
+  case "$arg" in
+  --strict) STRICT=1 ;;
+  -h | --help)
+    echo "Usage: $0 [--strict]"
+    echo "  Captures the 24 e2e-parity shots (720p, Xvfb :99 + Vulkan)."
+    echo "  --strict: also exit 1 when PARITY_CHECK FAIL lines appear."
+    exit 0
+    ;;
+  *)
+    # G10 (visual_pilot10_prep.md §0): unknown args must NOT fall through
+    # to a capture launch (--help previously started a real GPU run).
+    echo "ERROR: unknown argument: $arg (usage: $0 [--strict])" >&2
+    exit 2
+    ;;
+  esac
 done
 
 cd "$ROOT" || exit 1
@@ -20,7 +32,7 @@ mkdir -p "$OUT_DIR"
 pkill -f "Xvfb :99" 2>/dev/null || true
 sleep 1
 rm -f /tmp/.X99-lock
-Xvfb :99 -screen 0 1280x720x24 -nolisten tcp -ac > "$XVFBLOG" 2>&1 &
+Xvfb :99 -screen 0 1280x720x24 -nolisten tcp -ac >"$XVFBLOG" 2>&1 &
 XPID=$!
 sleep 1
 
@@ -35,7 +47,7 @@ trap cleanup EXIT
 
 env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:99 \
   "$ROOT/tools/godot" --path game --rendering-driver vulkan \
-  --script ../build/qa/capture_e2e_parity.gd > "$LOG" 2>&1
+  --script ../build/qa/capture_e2e_parity.gd >"$LOG" 2>&1
 ST=$?
 
 SHADER_ERR=$(grep -c "SHADER ERROR" "$LOG" || true)

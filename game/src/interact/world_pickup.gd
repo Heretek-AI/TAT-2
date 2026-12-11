@@ -22,8 +22,11 @@ const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 ## Distance at which pickup meshes are culled (matches TINY_PROP policy).
 const VISIBILITY_RANGE_END_M: float = 45.0
-## PORT_DECISION (07-74): cooked graphs carry no refill amounts
-## (BP_AmmoRefill_Pickup amounts unserialized), so ammo restores every tool
+## STILL_UNVERIFIED (07-74): cooked graphs carry no refill amounts
+## (BP_AmmoRefill_Pickup amounts unserialized). Closer EXECUTED (W-2):
+## TatDump BP_AmmoRefill_Pickup bytecode serializes no amounts (ubergraph
+## is jump scaffolding only). Named closer: TatDump/native refill graph
+## via the BP_AmmoRefill amount source. So ammo restores every tool
 ## charge key to its authored maximum (thief_character.gd SLITHERSAP_CHARGES
 ## :614 = 4, SMOKE_CHARGES :617 = 1, GRAPPLE_MAX_CHARGES :183 = 4).
 ## "pickpocket_fairy" is NOT a charge: thief PICKPOCKET_INFINITE_DISPLAY

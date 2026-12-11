@@ -252,8 +252,11 @@ def main() -> int:
                 isinstance(actions, list), f"{device_id}: actions must be a list"
             )
             check.expect("breakable" in device, f"{device_id}: breakable field missing")
+            # C8: authored breakable (was unconditional null pre-fix).
+            brk = device.get("breakable")
             check.expect(
-                device.get("breakable") is None, f"{device_id}: breakable must be null"
+                isinstance(brk, dict) and "max_health" in brk and "is_breakable" in brk,
+                f"{device_id}: breakable must be authored dict",
             )
 
     # ---- counts ----------------------------------------------------------

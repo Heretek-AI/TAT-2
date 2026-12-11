@@ -284,6 +284,14 @@ func _run() -> void:
 		if dropped > 0:
 			_fail("%s: dropped=%d colliders (budget overflow; encoding must fit)" % [map_id, dropped])
 			map_ok = false
+		# B5-05: shape-cap pin. dropped==0 alone would still pass a map that
+		# silently grew past the FTUE raised caps (40,000 building / 44,000
+		# total, level_loader.gd MAX_*_FTUE) and degraded coverage by
+		# truncation. FTUE measured 37,630 shapes; pin the total under the
+		# raised 44,000 so growth past the cap fails loudly instead.
+		if map_id == "ftue" and shapes > 44_000:
+			_fail("%s: shapes=%d exceeds the FTUE raised total cap 44000 (pin; measured 37630)" % [map_id, shapes])
+			map_ok = false
 		if int(res.get("col_deadline_hit", 0)) > 0:
 			_fail("%s: wall-clock deadline hit %d times (collider emission stopped; last path in COL_PROGRESS)" % [map_id, int(res.get("col_deadline_hit", 0))])
 			map_ok = false

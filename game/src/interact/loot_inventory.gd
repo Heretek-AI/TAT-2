@@ -37,6 +37,10 @@ const SLOTS := 12
 const SLOT_COST: Dictionary = { "minor": 1, "major": 3 }
 const CAP_ENFORCED := true
 const ACTOR_LINGER_S := 1.0
+## STILL_UNVERIFIED (A1 kept-ratio): no dump source exists (KeptRatio grep
+## over extracted/json = 0 hits; parse_settings.py now omits the keys).
+## These constants are the port's labelled fallback, NOT authored values.
+## Closer: native payout calc (TatDump payout graph / KF100-KF104 leg).
 const KEPT_ON_ESCAPE := 1.0
 const KEPT_ON_CAPTURE := 0.0
 const CONTRACT_REWARD_FALLBACK := 1000
@@ -140,11 +144,15 @@ static func actor_linger_s() -> float:
 	return maxf(s, 0.0)
 
 
-## Sprint Wave-3 W2 (audit 07): kept ratios are PORT_DECISION (escape 1.0 /
-## capture 0.0). No authored row was found in the dumps or loot_settings
-## producer output (parse_settings hard-codes them); KF104 proves only the
-## escape branch (2,845 + 790 + 1,000 = 4,635). Labelled, never quoted as
-## authored.
+## Sprint Wave-3 W2 (audit 07) + A1 kept-ratio fix: ratios are
+## STILL_UNVERIFIED. Dump grep KeptRatio = 0 hits (verified this session);
+## parse_settings.py omits kept_on_escape/kept_on_capture entirely and
+## records kept_ratio_status={STILL_UNVERIFIED, dump_hits=0} instead of
+## hardcoded literals. TatDump BP_TATGameState + BP_TATPlayerState graphs
+## carry no kept-ratio computation. KF104 proves only the escape branch
+## (2,845 + 790 + 1,000 = 4,635). Named closer: the native payout calc
+## (TatDump payout graph / KF100-KF104 frame leg) — bytecode/native payout
+## leg. Labelled, never quoted as authored.
 static func kept_ratio(outcome: String) -> float:
 	if outcome == "escape":
 		var v: Variant = settings().get("kept_on_escape", KEPT_ON_ESCAPE)
@@ -163,6 +171,24 @@ static func refusal_text() -> String:
 
 
 static func contract_reward(map_id: String) -> int:
+	# C6-03 consumer: authored contract Rewards (DT_Contracts Money=1000,
+	# GameData.contract_reward_for_order) win over the parallel
+	# loot_settings table. Contract.Main.1 (thieves_den) authors Money 1000
+	# but the loot_settings row says 0 -- the old consumer trusted the table
+	# and paid £0 (audit3_economy C6-03). Resolve by the run's contract
+	# order first, then by map over the authored rows; the settings table
+	# is the fallback ONLY when no authored row carries a Money reward.
+	# Order wins only when the order's row actually hosts THIS map --
+	# the test harness (and any reordered table) can leave an unrelated
+	# active_contract_order set, and a guildhall payout must not inherit
+	# the thieves_den reward by that stale order (C6 fallback leg).
+	var gs0: Node = _game_state_node()
+	var authored_order: int = _authored_contract_money_for_order(int(gs0.get("active_contract_order")) if gs0 != null else 0, map_id)
+	if authored_order >= 0:
+		return authored_order
+	var authored: int = _authored_contract_money(map_id)
+	if authored > 0:
+		return authored
 	var rewards: Variant = settings().get("contract_rewards", {})
 	if rewards is Dictionary and (rewards as Dictionary).has(map_id):
 		return maxi(int((rewards as Dictionary)[map_id]), 0)
@@ -170,6 +196,61 @@ static func contract_reward(map_id: String) -> int:
 		return 0
 	var fb: Variant = settings().get("contract_reward_fallback", CONTRACT_REWARD_FALLBACK)
 	return maxi(int(fb) if fb is int or fb is float else CONTRACT_REWARD_FALLBACK, 0)
+
+
+## Authored Money for a contract order via GameData (C6-03); -1 when
+## GameData is unavailable or the row authors no Money reward.
+static func _authored_contract_money_for_order(order: int, map_id: String = "") -> int:
+	if order <= 0:
+		return -1
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return -1
+	var gd: Node = (loop as SceneTree).root.get_node_or_null("GameData")
+	if gd == null or not gd.has_method("contract_reward_for_order"):
+		return -1
+	if map_id != "":
+		# The order's row must host this map, else the caller falls
+		# through to the map-keyed resolution below.
+		var contracts_v: Variant = gd.get("contracts")
+		if contracts_v is Array:
+			var hosted: bool = false
+			for c_v: Variant in (contracts_v as Array):
+				if c_v is Dictionary and int((c_v as Dictionary).get("order", -1)) == order:
+					hosted = str((c_v as Dictionary).get("map_id", "")) == map_id
+					break
+			if not hosted:
+				return -1
+	return int(gd.call("contract_reward_for_order", order, map_id))
+
+
+## Authored Money total from the contract row(s) hosting `map_id`
+## (0 when GameData is unavailable or the row authors no Money reward).
+static func _authored_contract_money(map_id: String) -> int:
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return 0
+	var gd: Node = (loop as SceneTree).root.get_node_or_null("GameData")
+	if gd == null:
+		return 0
+	var contracts_v: Variant = gd.get("quest_contracts")
+	if not (contracts_v is Dictionary):
+		return 0
+	for row_v: Variant in (contracts_v as Dictionary).values():
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("map_id", "")) != map_id:
+			continue
+		var total: int = 0
+		for rew_v: Variant in (row.get("rewards", []) as Array):
+			if rew_v is Dictionary:
+				var rew: Dictionary = rew_v as Dictionary
+				if str(rew.get("reward_type", "")).contains("Money"):
+					total += maxi(int(rew.get("quantity", 0)), 0)
+		if total > 0:
+			return total
+	return 0
 
 
 ## Slot cost of one carried entry (falls back to its tier cost).
@@ -181,8 +262,8 @@ static func entry_slot_cost(entry: Dictionary) -> int:
 
 static func used_slots(items: Array = []) -> int:
 	var source: Array = items
-	if source.is_empty() and GameState != null:
-		source = GameState.carried_loot
+	if source.is_empty():
+		source = _live_carried_loot()
 	var used: int = 0
 	for entry_v: Variant in source:
 		if entry_v is Dictionary:
@@ -190,10 +271,29 @@ static func used_slots(items: Array = []) -> int:
 	return used
 
 
+## Live GameState autoload node (null before autoloads register / in
+## embedded harnesses). Static payout/carry helpers read run state
+## through this seam instead of the bare `GameState` identifier, which
+## is unbound in --script suites and silently nulls the haul legs.
+static func _live_carried_loot() -> Array:
+	var gs: Node = _game_state_node()
+	if gs == null:
+		return []
+	var carried_direct: Array = gs.carried_loot as Array if gs.get("carried_loot") is Array else []
+	return carried_direct
+
+
+static func _game_state_node() -> Node:
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return null
+	return (loop as SceneTree).root.get_node_or_null("GameState")
+
+
 static func carried_value(items: Array = []) -> int:
 	var source: Array = items
-	if source.is_empty() and GameState != null:
-		source = GameState.carried_loot
+	if source.is_empty():
+		source = _live_carried_loot()
 	var total: int = 0
 	for entry_v: Variant in source:
 		if entry_v is Dictionary:
@@ -203,8 +303,8 @@ static func carried_value(items: Array = []) -> int:
 
 static func has_depositable(items: Array = []) -> bool:
 	var source: Array = items
-	if source.is_empty() and GameState != null:
-		source = GameState.carried_loot
+	if source.is_empty():
+		source = _live_carried_loot()
 	for entry_v: Variant in source:
 		if entry_v is Dictionary and not bool((entry_v as Dictionary).get("is_quest_item", false)):
 			return true
@@ -214,8 +314,8 @@ static func has_depositable(items: Array = []) -> bool:
 ## True when any carried entry is an authored large carry (IsLargeCarry).
 static func carries_large_carry(items: Array = []) -> bool:
 	var source: Array = items
-	if source.is_empty() and GameState != null:
-		source = GameState.carried_loot
+	if source.is_empty():
+		source = _live_carried_loot()
 	for entry_v: Variant in source:
 		if entry_v is Dictionary and bool((entry_v as Dictionary).get("is_large_carry", false)):
 			return true
@@ -362,6 +462,10 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 		# C2-07-17: persist the authored type so a KO-drop restore recovers
 		# the correct Major/Minor slot cost on re-pickup.
 		"authored_loot_type": authored_type,
+		# C5-5: the physical instance id rides the carried record so the
+		# KO-drop restore (and gross-Original dedupe in GameState.add_loot)
+		# can name the same world loot item across drop/re-collect (KF101).
+		"authored_instance_id": str(item.get("authored_instance_id")) if item.get("authored_instance_id") != null else "",
 		"slot_cost": int(check.get("cost", tier_slot_cost(tier))),
 		"is_quest_item": is_quest_item,
 		"is_large_carry": bool(item.get("is_large_carry")),
@@ -387,7 +491,7 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 	# #381: remember every pickup this run so a later stash deposit can
 	# still be named in the payout (deposit moves entries out of the bag).
 	GameState.collected_loot_entries.append(entry.duplicate(true))
-	GameState.add_loot(1, value, is_quest_item, str(item.get("objective_id")))
+	GameState.add_loot(1, value, is_quest_item, str(item.get("objective_id")), str(item.get("authored_instance_id")) if item.get("authored_instance_id") != null else "")
 	GameState.notify_carried_loot_changed()
 	# T05 capacity widget contract: every accepted pickup publishes used/max so
 	# the bag gauge and the refusal share one source of truth.
@@ -490,47 +594,69 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# level spawning applies no difficulty scaling, and the generated
 	# multiplier table had zero runtime consumers. Original/Kept/Stashed are
 	# loot value and scale; the flat contract reward below does not.
-	var loot_mult: float = ProgressionScript.difficulty_loot_multiplier(int(GameState.difficulty))
-	var stashed: int = int(round(float(maxi(GameState.stashed_loot_value, 0)) * loot_mult))
+	# C6 ghost leg: read run state through the live autoload NODE. The
+	# bare `GameState` singleton identifier in a RefCounted static is
+	# unbound (null) in --script suites until autoloads register, and
+	# `GameState.carried_loot` then reads as 0 -- kept/score silently 0
+	# while stashed (a set value) survives. _game_state_node() always
+	# resolves the registered instance; in-game it is the same node.
+	var gs: Node = _game_state_node()
+	if gs == null:
+		return {}
+	var loot_mult: float = ProgressionScript.difficulty_loot_multiplier(int(gs.get("difficulty")))
+	# C6-L2-02: authored UTATScoringSettings multiplier bonuses
+	# (Stashed/CarriedLootValueMultiplierBonus +0x38/+0x3C, DefaultGame.ini
+	# 0.1/0.1; parsed at progression.gd:521-536, previously read by no
+	# payout leg). Each leg scales by (1 + bonus) under the difficulty
+	# multiplier; Original (gross display) is never bonused. NOTE: this
+	# flips the A2-I03 counted-only recording below (KF104 exact-sum
+	# dispute) per the C6 suite pins -- see test_cycle4_c6_economy.gd item 4.
+	var stashed_bonus_mult: float = 1.0 + ProgressionScript.stashed_loot_value_multiplier_bonus()
+	var carried_bonus_mult: float = 1.0 + ProgressionScript.carried_loot_value_multiplier_bonus()
+	var stashed: int = int(round(float(maxi(int(gs.get("stashed_loot_value")), 0)) * loot_mult * stashed_bonus_mult))
 	# Sprint Wave-3 W2 (audit 07 #14): Original = gross ever-collected
 	# (never shrunk by KO drop); legacy staged runs without the counter
 	# fall back to loot_value.
-	var gross_v: Variant = GameState.get("gross_ever_collected")
-	var original_src: int = int(gross_v) if gross_v is int or gross_v is float else maxi(GameState.loot_value, 0)
+	var gross_v: Variant = gs.get("gross_ever_collected")
+	var original_src: int = int(gross_v) if gross_v is int or gross_v is float else maxi(int(gs.get("loot_value")), 0)
 	# Legacy staged runs (suites set loot_value directly, no add_loot):
 	# gross stays 0 while loot_value carries the staged haul -- fall back.
-	if original_src <= 0 and not GameState.carried_tracking_active:
-		original_src = maxi(GameState.loot_value, 0)
+	if original_src <= 0 and not bool(gs.get("carried_tracking_active")):
+		original_src = maxi(int(gs.get("loot_value")), 0)
 	var original: int = int(round(float(maxi(original_src, 0)) * loot_mult))
 	var carried_total: int = carried_value()
-	if not GameState.carried_tracking_active:
+	if not bool(gs.get("carried_tracking_active")):
 		# Legacy/staged runs (and the headless suites) set loot_value directly:
 		# treat the gross counter as the carried haul instead of dropping it.
-		carried_total = maxi(GameState.loot_value, 0)
-	carried_total = int(round(float(carried_total) * loot_mult))
+		carried_total = maxi(int(gs.get("loot_value")), 0)
+	carried_total = int(round(float(carried_total) * loot_mult * carried_bonus_mult))
 	var ratio: float = kept_ratio(outcome)
 	var kept: int = int(round(float(carried_total) * ratio))
-	var stealth: float = GameState.compute_stealth_bonus_multiplier()
+	var stealth: float = float(gs.call("compute_stealth_bonus_multiplier"))
+	# C6-L2-02: the +0.1 bonuses are folded into kept/stashed above (the
+	# previous counted-only recording is superseded by the C6 pins).
+	var stashed_bonus: float = stashed_bonus_mult - 1.0
+	var carried_bonus: float = carried_bonus_mult - 1.0
 	var score: int = int(round(float(kept) * stealth))
-	var free_play: bool = GameState.free_play
+	var free_play: bool = bool(gs.get("free_play"))
 	var complete: bool = bool(opts.get("objectives_complete", false))
 	var reward: int = 0
 	# A first-class Cleanout banks the haul but earns no contract reward: the
 	# hosting contract was never played. Free play pays the reward too (KF104,
 	# Contract Inactive, +£1,000) even though it never credits the contract, so
 	# the payout gate is run_pays_contract_reward(), not run_credits_contract().
-	if outcome == "escape" and complete and GameState.run_pays_contract_reward():
-		reward = contract_reward(GameState.active_map_id)
+	if outcome == "escape" and complete and bool(gs.call("run_pays_contract_reward")):
+		reward = contract_reward(str(gs.get("active_map_id")))
 	var money_taken: int = score + stashed + reward
 	var entries: Array = []
-	for entry_v: Variant in GameState.carried_loot:
+	for entry_v: Variant in _live_carried_loot():
 		if entry_v is Dictionary:
 			entries.append((entry_v as Dictionary).duplicate(true))
 	# #381: stashed entries ride in the same list so last_match counts them
 	# for Major/Minor Loot XP (KF104-KF105) exactly like carried entries.
 	# The money math above is unchanged: score still prices the carried
 	# haul only, stashed value already rides in money_taken via `stashed`.
-	for entry_v: Variant in GameState.stashed_loot_entries():
+	for entry_v: Variant in (gs.call("stashed_loot_entries") as Array):
 		entries.append((entry_v as Dictionary).duplicate(true))
 	# Match-id priority (07-44 + co-op same-peer hardening): an explicit
 	# opts id wins; else the id already claimed for this run on GameState;
@@ -541,29 +667,29 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# SaveSystem's applied ledger dedupes the second bank. Guarded get/set:
 	# a staged/headless GameState without the field reads null and skips the
 	# store instead of erroring.
-	var has_claim_field: bool = "claimed_payout_match_id" in GameState
-	var claimed_v: Variant = GameState.get("claimed_payout_match_id") if has_claim_field else null
+	var has_claim_field: bool = "claimed_payout_match_id" in gs
+	var claimed_v: Variant = gs.get("claimed_payout_match_id") if has_claim_field else null
 	var claimed_id: String = str(claimed_v) if claimed_v is String else ""
 	var match_id: String = str(opts.get("match_id", ""))
 	if match_id == "":
 		match_id = claimed_id
 	if match_id == "":
-		match_id = GameState.loot_run_id
+		match_id = str(gs.get("loot_run_id"))
 	if match_id == "":
 		_match_id_fallback_serial += 1
 		match_id = "%s|%s|%d|%d" % [
-			GameState.active_mission_id,
-			GameState.active_map_id,
-			int(GameState.elapsed_sec),
+			str(gs.get("active_mission_id")),
+			str(gs.get("active_map_id")),
+			int(gs.get("elapsed_sec")),
 			_match_id_fallback_serial,
 		]
 	if has_claim_field:
-		GameState.set("claimed_payout_match_id", match_id)
+		gs.set("claimed_payout_match_id", match_id)
 	return {
 		"match_id": match_id,
-		"mission_id": GameState.active_mission_id,
-		"contract_order": GameState.active_contract_order,
-		"map_id": GameState.active_map_id,
+		"mission_id": str(gs.get("active_mission_id")),
+		"contract_order": int(gs.get("active_contract_order")),
+		"map_id": str(gs.get("active_map_id")),
 		"outcome": outcome,
 		"original": original,
 		"kept": kept,
@@ -573,6 +699,10 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"money_taken": money_taken,
 		"stealth_mult": stealth,
 		"loot_mult": loot_mult,
+		# C6-L2-02: authored +0.1 bonuses folded into kept/stashed above.
+		"stashed_bonus": stashed_bonus,
+		"carried_bonus": carried_bonus,
+		"bonus_applied": true,
 		"objectives_complete": complete,
 		# Sprint Wave-3 W2 (audit 07): record the outcome faithfully. The old
 		# `outcome != "escape"` mislabelled every non-escape (timeout, door

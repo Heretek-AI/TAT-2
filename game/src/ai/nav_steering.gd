@@ -34,7 +34,7 @@ const AGENT_RADIUS_M := 0.45
 const AGENT_HEIGHT_M := 2.0
 const PATH_DESIRED_DISTANCE_M := 0.6
 ## Issue #89 fail-closed steering. When no navigation map is baked (the shipped
-## `TAT2_NAV=off` default) the helper degrades to straight-line steering, which
+## `TAT2_NAV=off` opts out) the helper degrades to straight-line steering, which
 ## aimed through walls and closed doors. Those blockers are all world-statics
 ## on layer 1 (walls, closed `SwingingDoor` leaves, `blocking_volume` bodies),
 ## so a chest-height ray on the world mask is the authored-intent hold signal:

@@ -91,6 +91,14 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# author true, turret/vault author false. See
 	# tests/test_devices_power_defaults.gd.
 	power_required = bool(req_v) if req_v is bool else false
+	var src_v2: Variant = power.get("source", null)
+	# C8 (audit3_devices.md §6 P1, mirror of security_beam H2-1): plates author
+	# require=true census-wide; the ONE sourceless placement
+	# (OldManor_PickUps:..._C_0, 1/581) must fail CLOSED like the 3 foyer
+	# beams, never fail open with _powered=true (it damaged + stimmed with no
+	# source). No source id is invented; a live source powers it later.
+	if power_required and (src_v2 == null or str(src_v2) == ""):
+		_powered = false
 	if _built:
 		_apply_geometry()
 	else:

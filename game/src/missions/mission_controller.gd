@@ -84,7 +84,7 @@ const FOYER_STATUS_ICON_SECONDS: float = 8.0
 
 var light_probe: Node
 var level_loader: Node
-## N-P1 authored navmesh runtime; null when `TAT2_NAV` is off (default).
+## N-P1 authored navmesh runtime; null when `TAT2_NAV` opts out (off spellings).
 ## Untyped on purpose: the node's script is preloaded, and the dynamic calls
 ## keep this file compilable when the nav lane is absent from an older tree.
 var nav_runtime = null
@@ -1421,6 +1421,12 @@ func start_contract(order: int) -> void:
 	if AudioManager != null:
 		if AudioManager.has_method("play_bed_scene"):
 			AudioManager.play_bed_scene(map_id)
+		# A5-17: authored music kind for this mission begin (mission/tutorial);
+		# no-ops for the Den/free-play surfaces with no authored loop.
+		if AudioManager.has_method("start_music_for_state"):
+			AudioManager.call(
+				"start_music_for_state",
+				"tutorial_begin" if map_id == "ftue" else "mission_begin")
 		if not _is_thieves_den:
 			if AudioManager.has_method("play_vo_after_loading"):
 				AudioManager.play_vo_after_loading("fairy_intro")
@@ -5989,7 +5995,7 @@ func _spawn_loot_containers(stats: Dictionary) -> void:
 	print("TAT-2 loot containers: ", order)
 
 
-## N-P1: build the authored navmesh region (TAT2_NAV=off by default) and wait
+## N-P1: build the authored navmesh region (TAT2_NAV on by default) and wait
 ## for the navigation server to commit it. A missing/failed asset is logged and
 ## leaves `nav_steering` on its documented straight-line fallback; it never
 ## blocks the mission.
@@ -6913,6 +6919,8 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 			objectives_done,
 		)
 		GameState.state = "victory" if objectives_done else "escaped"
+		if objectives_done:
+			_mark_ftue_complete_if_tutorial()
 		_begin_escape_spectate()
 	else:
 		GameState.state = "failed"
@@ -6941,6 +6949,25 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 			and NetManager.has_method("broadcast_run_resolved")
 			and NetManager.is_host()):
 		NetManager.broadcast_run_resolved(outcome, GameState.last_payout)
+
+
+## B1 (cycle4 audit2_save_load): a victorious FTUE-map run completes the
+## tutorial (DA_Tutorial_ThievesDen action 31:
+## TATTutorialAction_SetSavedFtueState NewState=Complete). Without this the
+## persisted ftue_state stays Unstarted=0 forever and the main-menu
+## UpdatePlayButtonVisibility predicate (shipped flags False/False) keeps
+## PLAY collapsed on a fresh profile. Only the authored identity counts:
+## map "ftue" (main_menu._start_tutorial_mission) or the staged tutorial
+## mission row, and only on the victory axis (escape + objectives_done) --
+## capture / incomplete escape never mark it. SetSavedFtueState carries no
+## OnlyIfLower in the asset, so the write is unconditional on this path.
+func _mark_ftue_complete_if_tutorial() -> void:
+	var is_tutorial: bool = str(GameState.active_map_id) == "ftue" \
+		or str(GameState.active_mission_id) == "Mission.Tutorial.Single"
+	if not is_tutorial:
+		return
+	if SaveSystem != null and SaveSystem.has_method("set_ftue_state"):
+		SaveSystem.call("set_ftue_state", 2)
 
 
 ## Lane B2 (#335): live extraction -> spectate handoff. The first available gate
@@ -7028,9 +7055,14 @@ const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 ## re-collected, KF101) and opens the hold-to-respawn window at the safe room
 ## (KF055, blocked while an enemy is inside the safe room, KF068). The run only
 ## fails on timeout / door collapse; `_finish_run("capture")` stays available
-## for those explicit failure paths. PORT_DECISION: hold duration.
+## for those explicit failure paths. DATA (Cycle-4 W-1, S-A5): the hold window
+## is the authored GA_RespawnRitual_SafeRoom.HoldDuration (2.0 s,
+## extracted/json/Gameplay/Tools/PrimaryTools/AstralProjection/Abilities/
+## RespawnRitual/GA_RespawnRitual_SafeRoom.json:477; base CDO authors 5.0 at
+## GA_RespawnRitual_SingleCharacter_Base.json:963, overridden to 2.0 by the
+## SafeRoom ability).
 const RESPAWN_COUNTDOWN_S: float = 5.0 ## Steam `Time Until Respawn: 0:04..0:00` (S18/S22).
-const RESPAWN_HOLD_S: float = 2.0 ## Authored GA_RespawnRitual_SafeRoom.HoldDuration (swarm #45).
+const RESPAWN_HOLD_S: float = 2.0 ## Authored GA_RespawnRitual_SafeRoom.HoldDuration 2.0 (:477, S-A5).
 const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
 ## H-H20: the 8 m check must not reach through a wall or down a storey. Guards
 ## on a different floor are never an "enemy inside the safe room" (KF068).

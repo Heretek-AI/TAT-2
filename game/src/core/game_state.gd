@@ -119,12 +119,15 @@ var loot_needed: int = 0 # LEGACY compat for loot_changed/snapshots only; the li
 ## re-collect must not double-count into Original).
 var loot_value: int = 0
 ## Gross ever-collected value this run (post-match Original field).
-## Monotonically increasing: never subtracted by stash or KO drop.
-## Re-collecting a dropped entry ADDS again here is wrong by definition --
-## add_loot only advances it for entries not already counted... see
-## add_loot: the KO drop removes entries from collected history, so a
-## re-collect re-adds the value (matching KF101 gather-after-KO).
+## Monotonically increasing: never subtracted by stash or KO drop, and
+## per-instance idempotent -- KF101 re-collects the SAME physical loot
+## after a KO drop (KF100), so a re-pickup of an already-counted instance
+## must NOT advance gross again (pinned by
+## tests/test_cycle4_c5_gross_original.gd). `gross_counted_instances`
+## holds every authored instance id already folded into gross this run;
+## instance-less pickups (guard pickpocket path) always count.
 var gross_ever_collected: int = 0
+var gross_counted_instances: Array[String] = []
 var loot_goal: int = 0
 ## Carried loot (W7S-S2): one entry per carried item, written by
 ## src/interact/loot_inventory.gd. Slots are 12 (authored
@@ -385,6 +388,7 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	loot_needed = 0
 	loot_value = 0
 	gross_ever_collected = 0
+	gross_counted_instances = []
 	loot_goal = 0
 	carried_loot = []
 	collected_loot_entries = []
@@ -655,10 +659,16 @@ func is_resolved_phase() -> bool:
 	return phase == PHASE_RESOLVED
 
 
-## #446: single owner for the sourceless 480 s door window. MissionController's
+## #446: single owner for the 480 s door window. MissionController's
 ## ENDGAME_FALLBACK_SEC referenced this value in a comment only; both sites now
-## read this constant, so the pair cannot drift. PORT_DECISION (H3-2): the value
-## itself remains sourceless (see the precedence cite at begin_endgame).
+## read this constant, so the pair cannot drift. DATA (Cycle-4 W-1 census):
+## 480.0 is authored as the QG EndgameDuration node value in 7 of 8 shipped
+## quest graphs — QG_OldManor.json:856, QG_OldManor_Set.json:1107,
+## QG_OldManor_LootTheRoom.json:592, QG_Guildhall_LootTheRoom.json:941,
+## QG_Guildhall_Set.json:1106, QG_FTUE_Single.json:135,
+## QG_ThievesDen_Intro.json:118 (the 8th, QG_Guildhall.json:335, authors
+## 300.0 for the VaultHeist). The 480 s fallback still binds only the
+## mission-less path where no QG node resolved (see begin_endgame).
 const ENDGAME_FALLBACK_SEC: float = 480.0
 
 
@@ -671,13 +681,16 @@ func begin_endgame(seconds_override: float = -1.0) -> bool:
 	if seconds_override > 0.0:
 		endgame_time_limit = seconds_override
 	if endgame_time_limit <= 0.0:
-		# PORT_DECISION (H3-2, Wave-3): sourceless 480 s door window, reachable
-		# only when every authored source missed. Precedence (game_data.gd
+		# DATA (Cycle-4 W-1 census, H3-2): 480 s door window, reachable only
+		# when every authored source missed. Precedence (game_data.gd
 		# get_mission_endgame_seconds): KF13 briefing override 1200 > authored
-		# difficulty ladder [1200/600/300] > QG EndgameDuration (480/300) >
-		# this fallback. No authored row carries 480 as a mission-less default;
-		# the value mirrors mission_controller ENDGAME_FALLBACK_SEC and must
-		# not drift from it. Pinned in tests/test_endgame_precedence.gd.
+		# difficulty ladder [1200/600/300] > QG EndgameDuration (480 in 7 of
+		# the 8 shipped quest graphs — QG_OldManor.json:856 et al.; 300 in
+		# QG_Guildhall.json:335) > this fallback. The value equals the
+		# authored QG census mode (480.0) and mirrors mission_controller
+		# ENDGAME_FALLBACK_SEC; the pair must not drift. No authored row
+		# carries 480 as a mission-less default — that path stays a census
+		# bound, not a row bind. Pinned in tests/test_endgame_precedence.gd.
 		endgame_time_limit = ENDGAME_FALLBACK_SEC
 	endgame_elapsed = 0.0
 	phase = PHASE_ENDGAME
@@ -1189,10 +1202,18 @@ func add_loot(
 	value: int,
 	is_quest_item: bool = false,
 	objective_id: String = "",
+	instance_id: String = "",
 ) -> void:
 	loot_collected += amount
 	loot_value += value
-	gross_ever_collected += maxi(value, 0)
+	# C5-5 gross-Original idempotence (KF100/KF101): an authored instance
+	# folds into gross exactly once per run; re-collecting a KO drop of the
+	# same instance restores carried value (loot_value above) without
+	# double-counting Original. Instance-less pickups always count.
+	if instance_id == "" or not gross_counted_instances.has(instance_id):
+		gross_ever_collected += maxi(value, 0)
+		if instance_id != "":
+			gross_counted_instances.append(instance_id)
 	var obj_dirty: bool = false
 	var should_emit_complete: bool = false
 	if loot_goal > 0:
@@ -1304,16 +1325,18 @@ func difficulty_curve_x() -> float:
 
 
 ## Sprint Wave-3 W2 (audit 07): the Ghost 1.25 / Shadow 1.10 stealth
-## multipliers are PORT_DECISION -- no authored row was found for them in
-## the dumps (ST_PostMatch authors only the XP breakdown categories; KF104
-## proves the escape haul arithmetic, not a stealth multiplier). Labelled,
-## never quoted as authored.
+## multipliers are STILL_UNVERIFIED -- no authored row was found for them
+## in the dumps (ST_PostMatch authors only the XP breakdown categories;
+## DefaultGame.ini TATLootSettings carries no stealth-bonus field; TatDump
+## BP_TATGameState/BP_TATPlayerState show no multiplier graph; KF104
+## proves the escape haul arithmetic, not a stealth multiplier). Named
+## closer: TatDump payout calc. Labelled, never quoted as authored.
 func compute_stealth_bonus_multiplier() -> float:
 	var mult := 1.0
 	if not ever_spotted:
-		mult += 0.25 # Ghost (PORT_DECISION, see header)
+		mult += 0.25 # Ghost (STILL_UNVERIFIED, see header)
 	elif not ever_chased:
-		mult += 0.10 # Shadow (PORT_DECISION, see header)
+		mult += 0.10 # Shadow (STILL_UNVERIFIED, see header)
 	return mult
 
 

@@ -542,11 +542,25 @@ def parse_events(objects, nodes, dumps, bank_event_hashes, bus_ids, attenuation_
         if max_radius == 0.0:
             counts["events_2d"] += 1
 
+        # A1-L5-16: authored action list (type + referenced id) in authored
+        # order. Pre-fix collapsed to the Play bool + first-Play routing;
+        # Stop/SetGameParameter/Seek/... vanished (927/4313 live actions).
+        event_actions = []
+        for action in present:
+            adata = action.get("Data") or {}
+            atype = adata.get("EventActionType")
+            if isinstance(atype, str) and atype:
+                entry = {"type": atype, "referenced_id": adata.get("ReferencedId")}
+                param = adata.get("Parameter")
+                if isinstance(param, dict) and param:
+                    entry["parameter"] = param
+                event_actions.append(entry)
         events.append(
             {
                 "name": dump["name"] if dump else None,
                 "id": event_id,
                 "play": play,
+                "actions": event_actions,
                 "bus": bus,
                 "attenuation": attenuation,
                 "max_radius_cm": _round(max_radius, 3),
@@ -1412,6 +1426,18 @@ def _warnings(
     if event_stats["hash_mismatches"]:
         warnings.append(
             f"{event_stats['hash_mismatches']} event dumps do not repeat their bank soundbank hash."
+        )
+    # A1-L5-17: surface event_stats counters that were computed but never
+    # emitted (missing_actions was tallied by parse_events, invisible here).
+    if event_stats.get("missing_actions"):
+        warnings.append(
+            f"{event_stats['missing_actions']} EventActionIds referenced by events are absent "
+            "from the bank (missing_actions); those actions are omitted from per-event actions."
+        )
+    if event_stats.get("dangling_attenuations"):
+        warnings.append(
+            f"{event_stats['dangling_attenuations']} events reference attenuation id(s) outside "
+            "the emitted attenuation set (dangling_attenuations)."
         )
     return sorted(set(warnings))
 

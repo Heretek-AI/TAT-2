@@ -1,5 +1,5 @@
 extends Node3D
-## N-P1: authored Recast navmesh runtime (behind `TAT2_NAV=off|on`, default off).
+## N-P1: authored Recast navmesh runtime (behind `TAT2_NAV=off|on`, default on).
 ##
 ## The shipped game carries a cooked `ARecastNavMesh` per map; `tools/parse_nav.py`
 ## turns the extractor's decoded tiles into `game/data/generated/nav/<map>.nav.bin`
@@ -101,11 +101,29 @@ var _last_warning: String = ""
 var _warned_assets: bool = false
 
 
-## `TAT2_NAV` is the documented switch. Anything except the four accepted
-## truthy spellings keeps the feature off, including an absent variable.
+## `TAT2_NAV` resolution (audit_navmesh.md §7, line 114): the authored
+## navmesh is ON by default — an absent (or empty) variable resolves on, so
+## the shipped UE 5.5 `ARecastNavMesh` (present for all 3 Steam maps) is used
+## unless the operator opts out. Explicit `off|0|false|no` is the escape
+## hatch; unknown values fail closed to off, with one warning per process.
+## `setup()` still fails closed (logged, straight-line fallback) when the
+## generated `.nav.bin` is missing or malformed, and mission_controller
+## keeps its thieves_den skip.
+static var _unknown_warned: bool = false
+
+
 static func is_enabled() -> bool:
 	var v := OS.get_environment("TAT2_NAV").strip_edges().to_lower()
-	return v == "on" or v == "1" or v == "true" or v == "yes"
+	if v == "":
+		return true
+	if v == "off" or v == "0" or v == "false" or v == "no":
+		return false
+	if v == "on" or v == "1" or v == "true" or v == "yes":
+		return true
+	if not _unknown_warned:
+		_unknown_warned = true
+		push_warning("[nav_runtime] unknown TAT2_NAV='%s'; navmesh off (fail closed)" % v)
+	return false
 
 
 func setup(map_id: String) -> bool:
@@ -227,6 +245,11 @@ func wait_ready(max_frames: int = READY_MAX_FRAMES) -> bool:
 	var started := Time.get_ticks_msec()
 	for i in range(max_frames):
 		await get_tree().physics_frame
+		# A4-02: teardown may free this node while parked on the await
+		# (mission_controller frees the runtime on exit-tree); stop before
+		# any member write or get_tree() re-evaluation on the freed instance.
+		if not is_instance_valid(self):
+			return false
 		_ready_frames = i + 1
 		if NavigationServer3D.map_get_iteration_id(map_rid) == 0:
 			continue

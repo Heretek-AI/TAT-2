@@ -133,7 +133,25 @@ def main() -> None:
                     "Map": {
                         "AssetPathName": "/Game/Maps/Guildhall/Guildhall_Contract_02.Guildhall_Contract_02"
                     },
-                }
+                    # A1-L3-01 regression: the contract row itself authors a
+                    # Money reward (live DT: 16/16 rows Money=1000). The
+                    # fixture mission rows author no Rewards, so the old
+                    # map-substitution emitted 0 here.
+                    "Rewards": [
+                        {
+                            "RewardType": {
+                                "ObjectName": "Class'TATQuestRewardType_Money'"
+                            },
+                            "Quantity": 1000,
+                        }
+                    ],
+                },
+                "Contract.Main.3": {
+                    "ContractOrder": 3,
+                    "Map": {
+                        "AssetPathName": "/Game/Maps/Guildhall/Guildhall_Contract_03.Guildhall_Contract_03"
+                    },
+                },
             },
         )
         mod.CONTRACTS_FALLBACK = tmp_path / "CDT_Contracts.json"
@@ -171,6 +189,24 @@ def main() -> None:
             doc["mission_rewards"]["guildhall"]["source_row"]
             == "Mission.Guildhall.VaultHeist",
             "Cleanout does not overwrite the map reward row",
+        )
+        by_id = {c["id"]: c for c in doc["contracts"]}
+        check(
+            by_id["Contract.Main.2"]["reward_money"] == 1000,
+            "A1-L3-01: contract emits its authored Money reward (1000), not the map substitute (0)",
+            str(by_id["Contract.Main.2"].get("reward_money")),
+        )
+        check(
+            by_id["Contract.Main.2"]["reward_source"].endswith(
+                "DT_Contracts_1_to_16.json"
+            ),
+            "A1-L3-01: reward_source names the contract table for authored rewards",
+            by_id["Contract.Main.2"]["reward_source"],
+        )
+        check(
+            by_id["Contract.Main.3"]["reward_money"] == 0,
+            "A1-L3-01: row without authored Rewards falls back to map mission reward (0 here)",
+            str(by_id["Contract.Main.3"].get("reward_money")),
         )
 
     # 5. Positive against the real extracted table when it is available.

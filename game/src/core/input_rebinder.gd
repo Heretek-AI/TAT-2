@@ -96,9 +96,21 @@ static func persist(overrides: Dictionary, save_node: Node = null) -> bool:
 	var data: Dictionary = data_v as Dictionary
 	if not (data.get("settings") is Dictionary):
 		data["settings"] = {}
+	var prev_settings: Dictionary = (data["settings"] as Dictionary).duplicate(true)
 	write_overrides(data["settings"] as Dictionary, overrides)
 	if ss.has_method("write_save"):
-		ss.call("write_save")
+		var err: Error = int(ss.call("write_save")) as Error
+		if err != OK:
+			# B2-29: roll the stored bindings back so a failed persist
+			# leaves the settings dict exactly as it stood.
+			data["settings"] = prev_settings
+			# B2-29: never claim a rebind persisted when write_save
+			# refused (corrupt-save gate). Count it on the save node;
+			# the settings UI surfaces the count instead of BOUND.
+			var failures: int = int(ss.get("settings_persist_failures")) + 1
+			ss.set("settings_persist_failures", failures)
+			push_warning("[input_rebinder] persist failed (%s); rebind is memory-only this boot (failures=%d)" % [error_string(err), failures])
+			return false
 		return true
 	return false
 

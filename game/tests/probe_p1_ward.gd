@@ -325,6 +325,14 @@ func _run() -> void:
 		"cone=%.2f range=%.3f" % [cone, alarm_range])
 	alarm.call("trigger_alarm")
 	await process_frame
+	# W-2 RELABEL: TatDump BP_MagicAlarm was EXECUTED -- authored rows are
+	# SwivelResetTime 2.0/1.0/1.0 + AlarmStimRepeatDelay 10.0; no 6.0 s
+	# lockdown-hold row exists. Hold stays STILL_UNVERIFIED (closer:
+	# TatDump hold-timer graph / KF29 frame leg).
+	var alarm_src: String = FileAccess.get_file_as_string("res://src/devices/alarm_eye.gd")
+	_check(alarm_src.find("STILL_UNVERIFIED") >= 0 and alarm_src.find("PORT_DECISION") < 0,
+		"W2 alarm_eye.gd lockdown hold labelled STILL_UNVERIFIED (no PORT_DECISION)",
+		"alarm_eye STILL_UNVERIFIED label missing / PORT_DECISION present")
 	var spot: SpotLight3D = alarm.get_node_or_null("CrimsonAlarmSpot") as SpotLight3D
 	_check(spot != null, "alarm spawns the crimson spotlight node (V1-07)",
 		"no CrimsonAlarmSpot under the authored stairwell alarm eye")

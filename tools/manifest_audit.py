@@ -365,7 +365,9 @@ PRODUCERS = (
     Producer(
         "tools/parse_vfx.py",
         "python3 tools/parse_vfx.py",
-        ("gen:vfx",),
+        # A1-L5-22: per-file digests (was the whole gen:vfx directory, whose
+        # digest included niagara_overrides.json owned by the next producer).
+        ("gen:vfx/systems.json", "gen:vfx/catalogue.md"),
     ),
     # RE Wave 2 (issue #245): 225 BPUI_* widget layouts, one JSON per widget.
     # The producer is in NORMALIZERS; the directory digest covers the whole
@@ -375,9 +377,10 @@ PRODUCERS = (
         "python3 tools/parse_umg.py",
         ("gen:ui/layouts",),
     ),
-    # BETA-08: versioned Niagara override parameters for the runtime. Shares
-    # gen:vfx with parse_vfx.py (the directory digest covers both outputs, like
-    # the parse_tables/parse_curves coupling): a refresh must regenerate both.
+    # BETA-08: versioned Niagara override parameters for the runtime.
+    # A1-L5-22: per-file digest — parse_vfx no longer claims the whole
+    # gen:vfx directory, so regenerating one producer cannot move the
+    # other's stamp (false credit / churn). Baseline restamp at merge.
     Producer(
         "tools/parse_niagara_overrides.py",
         "python3 tools/parse_niagara_overrides.py",

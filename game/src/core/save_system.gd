@@ -120,6 +120,18 @@ const STARTER_COSMETICS: Array[String] = [
 ## Tools the shipped profile owns (KF08: Zipwire and Smoke Bomb checked). The
 ## other catalog tools are gate-locked; blackjack is a built-in, not a row.
 const STARTER_TOOLS: Array[String] = ["zipwire", "smoke_bomb"]
+## C6-L3-03 (audit3_economy.md §3a): authored loadout categories in save
+## ids — DA_CharactersMetadata ToolLoadoutConfig is 1 PrimaryTool +
+## 2 SecondaryTool (MovementAbility seat ships empty); port-behaved set
+## mirrors thief_character LOADOUT_PRIMARY_TOOLS / LOADOUT_SECONDARY_TOOLS
+## (DT_GearMetadata slot categories, save-id spellings).
+const LOADOUT_PRIMARY_SAVE_IDS: Array[String] = ["zipwire", "blackjack", "glamour", "vistara_diamond"]
+const LOADOUT_SECONDARY_SAVE_IDS: Array[String] = ["smoke_bomb", "slither_sap", "pickpocket_fairy", "dash"]
+## Rows always owned without a purchase: £0 no-gate catalog tools
+## (zipwire/glamour/vistara_diamond — unlocks.json, KF08), the blackjack
+## built-in (unlocks.json catalog.built_ins), and dash (thief
+## STARTER_TOOLS; DT_GearMetadata SecondaryTool, no shop row).
+const LOADOUT_ALWAYS_OWNED_SAVE_IDS: Array[String] = ["zipwire", "glamour", "vistara_diamond", "blackjack", "dash"]
 const STARTER_PERKS: Array[String] = [
 	"novice_difficulty", "guildhall", "old_manor", "spider",
 ]
@@ -187,6 +199,12 @@ var load_failure: Dictionary = {}
 
 signal load_failed(reason: String, backup_path: String)
 
+## C10/B2-29: counted settings-persist refusals (corrupt-save write
+## gate). InputRebinder.persist() bumps this instead of claiming
+## success; the settings UI surfaces it. Public var (not `_`-prefixed)
+## because the rebinder reads it by name across the seam.
+var settings_persist_failures: int = 0
+
 ## Test seam: when non-empty, every read/write/rename/quarantine path uses this
 ## path instead of SAVE_PATH, so a suite can exercise load, write and the payout
 ## outbox on a throwaway file without touching the developer save. Production
@@ -226,6 +244,71 @@ var _carried_truncated_last: int = 0
 ## never dedupe, so banking it would double-pay on every call. Query with
 ## blank_match_id_reject_detail().
 var _blank_match_id_rejects: int = 0
+## A4-09: both-write bank failures (stage + apply writes both failed) are
+## counted, never silent; the in-memory apply is rolled back and the staged
+## pending record kept. Query get_bank_write_failures().
+var _bank_write_failures: int = 0
+var _currency_before_bank: int = -1
+var _ledger_before_bank: Array = []
+var _last_match_before_bank: Dictionary = {}
+## A4-10: XP/contract-row write outcomes are counted and returned.
+## record_contract_complete() used to discard write_save()'s result: a
+## failed XP write after the money bank left XP permanently lost with no
+## signal. Query get_xp_write_failures()/get_xp_write_count().
+var _xp_write_failures: int = 0
+var _xp_write_count: int = 0
+## A4-11: quarantined-backup restore state. After a corrupt load the bytes
+## live at `<path>.corrupt-<ts>`; the NEXT boot used to mint a fresh profile
+## at save_path() and orphan the backup forever. has_unacknowledged_backup()
+## surfaces the conflict and install_backup_as_save() restores the bytes.
+var _pending_backup: String = ""
+
+
+func get_bank_write_failures() -> int:
+	return _bank_write_failures
+
+
+func get_xp_write_failures() -> int:
+	return _xp_write_failures
+
+
+func get_xp_write_count() -> int:
+	return _xp_write_count
+
+
+## A4-11: true when this instance's save_path() was quarantined on a previous
+## load and the backup has not been restored or acknowledged. A caller that
+## offers restore must check this before any fresh mint.
+func has_unacknowledged_backup() -> bool:
+	if _pending_backup == "" or not FileAccess.file_exists(_pending_backup):
+		return false
+	return not FileAccess.file_exists(save_path())
+
+
+## A4-11: restore the quarantined bytes to save_path() and acknowledge the
+## backup (the backup file is consumed by the rename). Returns false when no
+## unacknowledged backup exists. After restore, writes are unblocked and a
+## fresh load re-runs the normal fail-closed quarantine on the restored
+## (still corrupt) bytes.
+func install_backup_as_save() -> bool:
+	if not has_unacknowledged_backup():
+		return false
+	var target: String = save_path()
+	var err: Error = DirAccess.rename_absolute(
+		ProjectSettings.globalize_path(_pending_backup),
+		ProjectSettings.globalize_path(target))
+	if err != OK:
+		err = DirAccess.copy_absolute(
+			ProjectSettings.globalize_path(_pending_backup),
+			ProjectSettings.globalize_path(target))
+		if err != OK or not FileAccess.file_exists(target):
+			push_warning("[save_system] could not restore quarantined save from %s" % _pending_backup)
+			return false
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_pending_backup))
+	_pending_backup = ""
+	_load_failed = false
+	load_failure = {}
+	return true
 
 
 ## Path this instance reads/writes. The only place SAVE_PATH is resolved.
@@ -286,9 +369,11 @@ func get_settings() -> Dictionary:
 
 func apply_saved_settings() -> void:
 	var s: Dictionary = get_settings()
-	var vol: float = clampf(float(s.get("master_volume", 0.8)), 0.0, 1.0)
-	var music_vol: float = clampf(float(s.get("music_volume", 0.8)), 0.0, 1.0)
-	var sfx_vol: float = clampf(float(s.get("sfx_volume", 0.8)), 0.0, 1.0)
+	# C10-3: authored defaults are 100 on the UE 0-100 scale
+	# (DefaultGameUserSettings.ini [Settings.Audio]) == 1.0 linear.
+	var vol: float = clampf(float(s.get("master_volume", 1.0)), 0.0, 1.0)
+	var music_vol: float = clampf(float(s.get("music_volume", 1.0)), 0.0, 1.0)
+	var sfx_vol: float = clampf(float(s.get("sfx_volume", 1.0)), 0.0, 1.0)
 	var ambience_vol: float = clampf(float(s.get("ambience_volume", sfx_vol)), 0.0, 1.0)
 	var ui_vol: float = clampf(float(s.get("ui_volume", sfx_vol)), 0.0, 1.0)
 	var dialogue_vol: float = clampf(float(s.get("dialogue_volume", sfx_vol)), 0.0, 1.0)
@@ -476,17 +561,18 @@ func _defaults() -> Dictionary:
 		"settings": {
 			"mouse_sensitivity": 0.0025,
 			"invert_y": false,
-			"sprint_toggle": false,
+			"sprint_toggle": true, # C10-3: authored SprintToggle=True (DefaultGameUserSettings.ini:2)
 			"reduced_camera_bounce": false,
 			"fov": AUTHORED_FOV_DEG,
 			"fov_migrated": false,
 			"vsync": true,
-			"master_volume": 0.8,
-			"music_volume": 0.8,
-			"sfx_volume": 0.8,
-			"ambience_volume": 0.8,
-			"ui_volume": 0.8,
-			"dialogue_volume": 0.8,
+			# C10-3: authored 100 (DefaultGameUserSettings.ini:17-20) == 1.0.
+			"master_volume": 1.0,
+			"music_volume": 1.0,
+			"sfx_volume": 1.0,
+			"ambience_volume": 1.0,
+			"ui_volume": 1.0,
+			"dialogue_volume": 1.0,
 			"fullscreen": false,
 			"window_mode": "windowed_fullscreen",
 			# H-M06: authored ST_Settings rows with no extracted backing values.
@@ -496,7 +582,7 @@ func _defaults() -> Dictionary:
 			# is accepted and persisted but has no Godot 4 renderer effect to
 			# drive, so it stays a documented no-op until a port effect exists.
 			"display_monitor": -1,
-			"motion_blur": false,
+			"motion_blur": true, # C10-3: authored MotionBlur=True; honest no-op key (no Godot 4 renderer effect, no UI row presents it as working)
 			"gamepad_sensitivity": 0.0025,
 			"gamepad_invert_y": false,
 			"render_scale": 1.0,
@@ -538,8 +624,48 @@ func set_loadout(thief_id: String, loadout: Dictionary) -> void:
 	var eq: Dictionary = data["equipped_loadout"] as Dictionary
 	var entry: Dictionary = _default_loadout()
 	entry.merge(loadout, true)
+	# C6-L3-03 (audit3_economy.md §3a): enforce the authored loadout below
+	# the wardrobe press handlers before persisting — the old blind merge
+	# seated any id a caller handed in (including the unpurchased
+	# slither_sap, and a Secondary in the Primary seat). Each seat must
+	# name a tool of its own category (LOADOUT_*_SAVE_IDS) that the profile
+	# owns (unlocked_tools, or an always-owned row); a refused seat falls
+	# back to that seat's authored default (signature Primary, smoke_bomb
+	# Secondary-A, empty Secondary-B). tools[3] is the fixed Vistara
+	# overlay seat, never a swappable tool.
+	var tools_v: Variant = entry.get("tools", [])
+	if tools_v is Array:
+		var tools: Array = (tools_v as Array).duplicate()
+		var unlocked_v: Variant = data.get("unlocked_tools", [])
+		var unlocked: Array = unlocked_v as Array if unlocked_v is Array else []
+		if tools.size() > 0:
+			var primary_id: String = str(tools[0])
+			if (not LOADOUT_PRIMARY_SAVE_IDS.has(primary_id)
+					or not _loadout_tool_owned(primary_id, unlocked)):
+				tools[0] = "glamour" if thief_id == "chameleon" else "zipwire"
+		if tools.size() > 1:
+			var seat_a: String = str(tools[1])
+			if (not LOADOUT_SECONDARY_SAVE_IDS.has(seat_a)
+					or not _loadout_tool_owned(seat_a, unlocked)):
+				tools[1] = "smoke_bomb"
+		if tools.size() > 2:
+			var seat_b: String = str(tools[2])
+			if seat_b != "" and (not LOADOUT_SECONDARY_SAVE_IDS.has(seat_b)
+					or not _loadout_tool_owned(seat_b, unlocked)
+					or seat_b == str(tools[1])):
+				tools[2] = ""
+		if tools.size() > 3:
+			tools[3] = "vistara_diamond"
+		entry["tools"] = tools
 	eq[thief_id] = entry
 	data["equipped_loadout"] = eq
+
+
+## C6-L3-03 ownership leg of set_loadout sanitisation: always-owned rows
+## (free/signature/built-in, LOADOUT_ALWAYS_OWNED_SAVE_IDS) or the
+## profile's unlocked_tools.
+func _loadout_tool_owned(save_id: String, unlocked: Array) -> bool:
+	return LOADOUT_ALWAYS_OWNED_SAVE_IDS.has(save_id) or unlocked.has(save_id)
 
 
 ## Recursive type-checked merge. Only known keys with compatible types are
@@ -829,7 +955,7 @@ func _ensure_defaults() -> void:
 	# Backfill the PG-6 bus volumes on old saves that predate them.
 	if data.has("settings") and data["settings"] is Dictionary:
 		var s: Dictionary = data["settings"] as Dictionary
-		var fallback_vol: float = clampf(float(s.get("sfx_volume", 0.8)), 0.0, 1.0)
+		var fallback_vol: float = clampf(float(s.get("sfx_volume", 1.0)), 0.0, 1.0)
 		for bus_key: String in ["ambience_volume", "ui_volume", "dialogue_volume"]:
 			if not s.has(bus_key):
 				s[bus_key] = fallback_vol
@@ -1210,6 +1336,22 @@ func load_save() -> void:
 	_load_failed = false
 	load_failure = {}
 	var path: String = save_path()
+	# A4-11: a previous boot quarantined this path. Surface the pending
+	# backup instead of silently minting a fresh profile over the orphaned
+	# bytes: remember the newest quarantine file for this path and refuse
+	# writes (via _load_failed below) until install_backup_as_save() runs.
+	_pending_backup = _find_pending_backup(path)
+	if _pending_backup != "" and not FileAccess.file_exists(path):
+		_load_failed = true
+		load_failure = {
+			"reason": "unacknowledged_backup",
+			"path": path,
+			"backup_path": _pending_backup,
+			"error": "previous boot quarantined this save; restore it with install_backup_as_save() before playing",
+		}
+		_ensure_defaults()
+		_sync_level_from_xp()
+		return
 	if not FileAccess.file_exists(path):
 		_ensure_defaults()
 		_sync_level_from_xp()
@@ -1276,6 +1418,7 @@ func load_save() -> void:
 ## original bytes are preserved under a new name before anything else happens.
 func _report_load_failure(path: String, reason: String, error_text: String) -> void:
 	var backup: String = _quarantine_bad_save(path)
+	_pending_backup = backup
 	_load_failed = true
 	load_failure = {
 		"reason": reason,
@@ -1327,6 +1470,24 @@ func _quarantine_bad_save(path: String) -> String:
 	if not FileAccess.file_exists(target):
 		return ""
 	return target
+
+
+## A4-11: newest `<path>.corrupt-*` sibling of `path`, or "" when none. The
+## quarantine stamp is a unix timestamp, so lexicographic max is the newest.
+func _find_pending_backup(path: String) -> String:
+	var dir_path: String = path.get_base_dir()
+	var base: String = path.get_file()
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return ""
+	var best: String = ""
+	for name: String in dir.get_files():
+		if name.begins_with(base + ".corrupt-"):
+			var cand: String = dir_path.path_join(name) if dir_path != "" else name
+			if cand > best:
+				best = cand
+	dir.list_dir_end()
+	return best
 
 
 ## Persist `data` atomically: write <save>.tmp, read it back, require the
@@ -1472,7 +1633,7 @@ func record_contract_complete(
 	ghost: bool,
 	elapsed_sec: float = 0.0,
 	objectives_complete: bool = true,
-) -> void:
+) -> Dictionary:
 	var gs: Node = get_node_or_null("/root/GameState")
 	var no_contract: bool = false
 	if gs != null:
@@ -1485,7 +1646,7 @@ func record_contract_complete(
 					no_contract = true
 				else:
 					_record_no_xp(_no_credit_reason(gs))
-					return
+					return { "persisted": true, "write_error": OK, "credited": false }
 		elif bool(gs.get("free_play")):
 			# Defensive pre-3B.5 shape (no run_credits_contract method).
 			no_contract = true
@@ -1579,7 +1740,23 @@ func record_contract_complete(
 		"level_after": level_for_xp(xp_after),
 	}
 	_sync_level_from_xp()
-	write_save()
+	# A4-10: the money bank above already cleared pending_payout, so a failed
+	# XP write loses XP/row permanently unless it is surfaced. Count and
+	# return the verdict (callers may ignore the Dictionary; GDScript does
+	# not error on an ignored return value). A full atomic XP outbox
+	# (pending_xp staged before the money bank) is the BLOCKER-tracked
+	# follow-up — see cycle4 audit A4-10.
+	var xp_err: Error = write_save()
+	_xp_write_count += 1
+	if xp_err != OK:
+		_xp_write_failures += 1
+		push_error("[save_system] record_contract_complete XP write failed (%s); XP/row are memory-only this boot and will be lost on exit" % error_string(xp_err))
+	return {
+		"persisted": xp_err == OK,
+		"write_error": int(xp_err),
+		"credited": true,
+		"awarded": xp_after - xp_before,
+	}
 
 
 ## Lane B2 (#335): authored loot-tier XP for the XP breakdown record. Counts
@@ -1846,6 +2023,10 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	var outbox_err: int = int(staged.get("outbox_error", OK))
 	p["banked"] = bank
 	p["applied"] = true
+	_currency_before_bank = int(data.get("currency", 0))
+	_ledger_before_bank = (data.get("applied_matches") as Array).duplicate()
+	_last_match_before_bank = (data.get("last_match") as Dictionary).duplicate(true) \
+		if data.get("last_match") is Dictionary else {}
 	data["currency"] = maxi(int(data.get("currency", 0)), 0) + bank
 	_ledger_append(match_id)
 	data["last_match"] = p
@@ -1853,6 +2034,35 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	# Write #2: the applied profile. If it fails, the staged record is still on
 	# disk and settles on the next load; the profile is already updated here.
 	var write_err: Error = write_save()
+	if write_err != OK and outbox_err != OK:
+		# A4-09: BOTH writes failed — nothing reached disk. The old code
+		# applied in memory only and every caller treated applied=true as
+		# "banked", so a crash lost the payout entirely while the UI showed
+		# it banked. Roll the in-memory apply back, keep the staged pending
+		# record live (data["pending_payout"] currently holds the default
+		# cleared record; restore the staged one), and report the failure
+		# counted so the caller can surface it. Money is banked exactly
+		# once on the next successful settle of the staged record.
+		data["currency"] = _currency_before_bank
+		data["applied_matches"] = _ledger_before_bank
+		data["last_match"] = _last_match_before_bank
+		data["pending_payout"] = staged.duplicate(true)
+		data["pending_payout"].erase("outbox_error")
+		_bank_write_failures += 1
+		push_error("[save_system] bank_payout %s: both writes failed (stage=%s apply=%s); in-memory apply rolled back, staged pending kept for next load" % [
+			match_id, error_string(outbox_err as Error), error_string(write_err)])
+		_currency_before_bank = -1
+		return _bank_result(
+			false,
+			"write_failed",
+			match_id,
+			int(p.get("money_taken", 0)),
+			0,
+			false,
+			write_err,
+			outbox_err,
+		)
+	_currency_before_bank = -1
 	return _bank_result(
 		true,
 		"banked",

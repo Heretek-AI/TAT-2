@@ -22,6 +22,10 @@ const PickpocketFairyScript := preload("res://src/player/pickpocket_fairy.gd")
 const SurfaceResolver := preload("res://src/stealth/surface_resolver.gd")
 const AnimNotify = preload("res://src/player/anim_notify.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
+# UE-GAS slice (Depth-1): gate the cooldown on the GAS cooldown GE
+# instance so Cooldown.Dash ownership, not a bare float, blocks re-dash.
+# Falls back to the float path when gas.json is absent (REGEN-AT-MERGE).
+const AbilitySystemScript := preload("res://src/core/gas/ability_system.gd")
 # Real ThiefNisha meshes (BP_Player_Thief_Spider skeletal components -> GLB;
 # sources in extracted/json/Character/Player/BP_Player_Thief_Spider.json).
 const THIEF_3P_BODY_GLB: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/Dyn/SK_ThiefNisha_Dyn__Body_NoPostProcABP.glb"
@@ -52,16 +56,19 @@ const CROUCH_HEAD_HEIGHT: float = 0.88875
 ## Authored Spider capsule: BP_Player_Thief_Spider CollisionCylinder
 ## CapsuleHalfHeight 89.0 cm (32 cm radius = 1.78 m total), corroborated by
 ## generated character_movement.json (capsule_half_height_m 0.89 / height
-## 1.78). The Base BP 91 cm half-height is superseded for the shipped Spider
-## body (eye heights already use the 89 cm authority). The origin stays at
-## the feet, so the authored eye height above the floor is unchanged.
+## 1.78). The Base BP 91 cm half-height is NOT superseded globally (B3-02):
+## it stays authoritative for every thief with no capsule override
+## (Chameleon inherits Base 91 — see _variant_capsule_params). The origin
+## stays at the feet, so the authored eye height above the floor is
+## unchanged.
 const CAPSULE_HALF_HEIGHT_M: float = 0.89
 const CAPSULE_RADIUS_M: float = 0.32
 ## Authored capsule heights used by crouch and by the device body-segment
-## checks (security_beam.gd / ward_zone.gd). Standing is the built Spider
-## capsule height (1.78 m, 89 cm half-height per above); crouch is the
-## authored 1.0 m crouched capsule. body_height_m() reports the built
-## capsule, matching the body the devices are really testing.
+## checks (security_beam.gd / ward_zone.gd). Standing is the built
+## per-variant capsule (`_capsule_half_height_m * 2.0` via body_height_m():
+## Spider 1.78 m, Chameleon/Base 1.82 m); crouch is the authored 1.0 m
+## crouched capsule. This const stays the shipped Spider default for
+## script-constant readers; live bodies report the variant value.
 const BODY_HEIGHT_STANDING: float = 1.78
 const BODY_HEIGHT_CROUCH: float = 1.0
 ## Ward blocker collision bit (bit 4, value 16). Only the thief's mask gains
@@ -153,6 +160,11 @@ const HOLD_INTERACT_SEC: float = 0.45
 ## W6b: co-op transform cadence (20 Hz). NetManager also rate-limits the RPC,
 ## so this local accumulator only avoids touching the transport every tick.
 const COOP_BROADCAST_INTERVAL_SEC: float = 0.05
+## C3: authored asymmetric live-pitch limits, DefaultGame.ini:637
+## _playerParams ViewPitchMin=-75.000000 / ViewPitchMax=85.000000.
+## The separate downed-spectator -35/+65 clamp below is a different path.
+const PITCH_MIN_RAD: float = deg_to_rad(-75)
+const PITCH_MAX_RAD: float = deg_to_rad(85)
 const CAMERA_FOV: float = UE_FP_FOV_VERTICAL_16X9_DEG # UE 85 horizontal -> 54.54 vertical at 16:9
 const CAMERA_FOV_SPRINT: float = CAMERA_FOV + 4.0 # retained +4 velocity-feedback shape (58.54)
 const CAMERA_FOV_MIN: float = 50.0 # settings slider/user floor; explicit values clamp consistently
@@ -245,7 +257,10 @@ const MANTLE_MOVE_SEC_BY_BAND: Dictionary = {
 	"mantle_150": 1.166667,
 	"mantle_200": 1.75,
 	"mantle_250": 2.25,
-	"mantle_300": 2.583333,
+	# AN_Mantle_300CM sequence 2.583333 s at the authored montage RateScale 1.5
+	# (AN_Mantle_300CM_Montage.json:535) = 1.722222 s wall-time; every other band
+	# authors no RateScale (== 1.0) — see FP_ROLE_RATES in animation_library.gd.
+	"mantle_300": 1.722222,
 	"climb_to_mantle": 2.066667,
 	"vault": 0.9,
 }
@@ -295,8 +310,31 @@ signal speed_multiplier_changed(multiplier: float)
 @export var sprint_speed: float = 5.4
 @export var crouch_speed: float = 1.8
 @export var jump_velocity: float = 5.5
-@export var gravity: float = 9.8
-@export var mouse_sens: float = 0.0024
+## B3-01: authored DefaultGravityZ=-1500 cm/s^2 = 15.0 m/s^2
+## (extracted/raw/TAT/Config/DefaultEngine.ini:654, [/Script/Engine.
+## PhysicsSettings]). CharMoveComp[133] carries no GravityScale, so the
+## INI value governs; the former 9.8 "UE default" claim was false.
+## Caveat: a native OSE PhysFalling override is unsearched
+## (Ghidra-blocked) — this binds the INI value, not full CMC parity.
+@export var gravity: float = 15.0
+## B2-32: was 0.0024 (a stale third default). The authored Normal step is
+## `MOUSE_RAD_PER_PX_BASE * 1.125` (see InputActions); apply_saved_settings
+## rewrites this from the saved step on every frame, so the export is only
+## the pre-first-apply value.
+@export var mouse_sens: float = 0.0028125
+
+## B3-04: generated character_movement.json binding (see
+## `_bind_character_movement`): sprint increments (SprintSpeedIncrementBase /
+## SprintSpeedIncrementForward, BP_Player_Base.json:10686-10687), counted
+## JSON fallbacks, and the live per-variant capsule members below. Fallbacks
+## are the authored literals; a missing/unreadable row warns once per key.
+var _sprint_inc_base_m_s: float = 0.9
+var _sprint_inc_fwd_m_s: float = 0.9
+var _movement_binding_fallbacks: int = 0
+var _capsule_half_height_m: float = CAPSULE_HALF_HEIGHT_M
+var _capsule_radius_m: float = CAPSULE_RADIUS_M
+var _stand_head_m: float = STAND_HEAD_HEIGHT
+var _crouch_head_h: float = CROUCH_HEAD_HEIGHT
 
 var max_health: float = 300.0
 var health: float = 300.0
@@ -330,6 +368,7 @@ const HEALTH_BLOCKS_FALLBACK: Array = [25, 25, 25, 25] # Spider row
 ## the producer; the generated character_movement.json now carries them and
 ## these fallbacks (the extracted values) apply only when it is unreadable.
 const CHARACTER_MOVEMENT_PATH := "res://data/generated/gameplay/character_movement.json"
+const PLAYER_TOOLS_PATH := "res://data/generated/gameplay/player_tools.json" # tools/parse_gameplay.py zipwire row
 const WALL_CLIMB_ONLY_ON_SURFACES_FALLBACK: bool = true # BP_Player_Base._allowWallClimbOnlyOnSomeSurfaces
 const WALL_CLIMBABLE_SURFACES_FALLBACK: Array = [
 	"SurfaceType12",
@@ -355,16 +394,32 @@ const WALL_CLIMB_SURFACE_FALLBACK: Dictionary = { # _surfaceWallClimbSettingOver
 const SCRAMBLE_SPEED_FALLBACK_M_S: float = 1.0 # _scrambleSettings.ScrambleSpeed 100cm/s
 const SCRAMBLE_DURATION_FALLBACK_S: float = 0.25 # _scrambleSettings.duration
 const SCRAMBLE_MAX_ANGLE_FACING_FALLBACK_DEG: float = 40.0 # _scrambleSettings.MaxAngleFacing
-const SCRAMBLE_SURFACE_FALLBACK: Dictionary = { # _surfaceScrambleSettingOverrides
+const SCRAMBLE_SURFACE_FALLBACK: Dictionary = { # _surfaceScrambleSettingOverrides (full authored rows)
 	"Lattice": { # SurfaceType12
+		"min_start_speed_m_s": -8.0,
+		"min_stop_speed_m_s": 1.0,
+		"min_ceiling_clearance_m": 2.25,
 		"scramble_speed_m_s": 2.5, # ScrambleSpeed 250cm/s
+		"scramble_speed_base_ratio": 0.0,
+		"start_boost_height_m": 0.0,
 		"duration_s": 120.0,
+		"expiration_delay_s": 0.05,
 		"max_angle_facing_deg": 40.0,
+		"max_camera_pitch_deg": -30.0,
+		"jump_enabled": false,
 	},
 	"Ivy": { # SurfaceType13
+		"min_start_speed_m_s": -8.0,
+		"min_stop_speed_m_s": 1.0,
+		"min_ceiling_clearance_m": 2.25,
 		"scramble_speed_m_s": 1.25, # ScrambleSpeed 125cm/s
+		"scramble_speed_base_ratio": 0.0,
+		"start_boost_height_m": 0.0,
 		"duration_s": 120.0,
+		"expiration_delay_s": 0.05,
 		"max_angle_facing_deg": 40.0,
+		"max_camera_pitch_deg": -30.0,
+		"jump_enabled": false,
 	},
 }
 ## Issue #92: torso-core probe for the mantle path sweep (radius, metres). The
@@ -400,6 +455,29 @@ var _health_block_data: Dictionary = {}
 ## measures the current climb so the authored 0.1 s dash window applies; it resets
 ## on every fresh attach (was_climbing false -> 0).
 var _traversal_data: Dictionary = {}
+## C4 (B3-15/16/17): mantle/ledge/wire bindings resolved from generated rows
+## in _load_traversal_tuning/_load_wire_tuning. Initializers are the authored
+## extracted fallbacks (counted: _load_* push_warning when the JSON row is
+## absent); the MANTLE_MAX_*/WIRE_* consts stay as the fallback source.
+var _mantle_max_height_m: float = MANTLE_MAX_HEIGHT_M
+var _mantle_max_angle_deg: float = MANTLE_MAX_ANGLE_DEG
+var _allow_mantle_from_crouch: bool = true
+var _ledge_climb_max_m: float = 2.5 # _ledgeSettings.ClimbHeight.max 250cm fallback
+var _wall_climb_accel_m_s2: float = WALL_CLIMB_ACCEL
+var _wire_range_m: float = WIRE_RANGE
+var _wire_pull_speed_m_s: float = WIRE_PULL_SPEED
+var _wire_max_charges: float = float(GRAPPLE_MAX_CHARGES)
+var _wire_length_m: float = 10.0 # CT_WireLength rank-0 datum (1000cm) fallback
+var _wire_data: Dictionary = {}
+## C4 ledge-grab hang (B3-15): authored _ledgeSettings.ClimbHeight.max band.
+var is_ledge_grabbing: bool = false
+var _ledge_grab_top: Vector3 = Vector3.ZERO
+var _ledge_grab_wall: Vector3 = Vector3.ZERO
+## C4 ClimbDownPoint descent state (B3-22): authored placed points carry
+## IntermediatePoint/FinalPoint (BP_ClimbDownPoint_Base transforms).
+var _cdp_intermediate_pos: Vector3 = Vector3.ZERO
+var _cdp_final_pos: Vector3 = Vector3.ZERO
+var _cdp_point_active: bool = false
 var _wall_climb_elapsed: float = 0.0
 ## Cycle-4: the climb/scramble clock is per-surface -- switching the resolved
 ## climb surface re-arms the dash+scramble windows (scramble settings differ
@@ -423,6 +501,17 @@ var gamepad_look_scale: float = 1.0
 var gamepad_look_invert: bool = false
 var gamepad_move_scale: float = 1.0
 var _input_ctx: Node = null
+## B2-23: seconds the pad look stick has spent past the authored edge
+## threshold (0 = below threshold). Feeds InputActions.gamepad_look_edge_boost.
+var _pad_look_edge_seconds: float = 0.0
+## B2-26: true while the authored hold-to-crouch key (LeftAlt /
+## IA_Movement_CrouchHold -> GA_Traversal_CrouchHold_C, bound in
+## AbilitySet_Traversal) is held. `_crouch_toggled` is the toggle-key state;
+## the two compose: crouched = toggled OR hold-active (stand is headroom-
+## gated). `_crouch_toggled` is re-synced after every toggle press so a
+## direct `is_crouching` fixture write cannot desync the next release.
+var _crouch_hold_active: bool = false
+var _crouch_toggled: bool = false
 var lean_dir: float = 0.0
 var thief_vision_on: bool = false
 var thief_vision: bool = false
@@ -553,7 +642,7 @@ const LOADOUT_SECONDARY_TOOLS: Array[String] = ["smoke_bomb", "slithersap", "fai
 
 var _loadout_primary: String = "zipwire"
 var _loadout_secondary_a: String = "smoke_bomb"
-var _loadout_secondary_b: String = "slithersap"
+var _loadout_secondary_b: String = "" # DA DefaultLoadout length 2: seat ships EMPTY (C6-L3-03)
 var disguise_active: bool = false
 var disguise_integrity: float = 100.0
 var disguise_ttl: float = 0.0
@@ -639,6 +728,11 @@ var _step_up_guard: float = 0.0
 ## M2 (PORT_DECISION): coyote + jump-buffer timers. No Coyote/JumpBuffer
 ## fields exist in the UE dumps (CharMoveComp[133] has neither); 0.10 s
 ## windows match the traversal feel of the authored jump. See _fresh_05 M2.
+## B3-05 STILL_UNVERIFIED: re-checked live — grep Coyote in
+## extracted/json/Character/Player + CXX headers = 0 hits, and the
+## 28-key CharMoveComp[133] list carries neither field. Values stay
+## 0.10 s as an honest PORT_DECISION, never authored. Closer:
+## bytecode/Ghidra dump of the native jump path.
 const COYOTE_SEC: float = 0.10
 const JUMP_BUFFER_SEC: float = 0.10
 var _coyote_t: float = 0.0
@@ -800,6 +894,7 @@ func _ready() -> void:
 	_ensure_dash_binding()
 	_input_ctx = get_node_or_null("/root/InputContext")
 	_apply_tuning()
+	_apply_variant_capsule()
 	_build_body()
 	# A fresh spawn is never downed. This also clears a stale Downed left on
 	# the authored control plane by a previous run (fail-closed when the plane
@@ -826,13 +921,19 @@ func _ready() -> void:
 ## tool_1..4, so the port still registers tool_5 at runtime from the same
 ## table shape instead of editing the shipped input map.
 func _ensure_dash_binding() -> void:
+	# B2-10(map): the generated table binds tool_5 (IA_Ability07 -> Five);
+	# this fallback only fires when the generated table is missing, which is
+	# exactly the fail-closed case — warn instead of silently inventing a key.
 	if InputMap.has_action("tool_5"):
 		return
+	push_warning("[thief] tool_5 unbound: generated input table missing (no transcription fallback)")
 	InputMap.add_action("tool_5")
 	InputMap.action_set_deadzone("tool_5", 0.2)
-	var ev := InputEventKey.new()
-	ev.physical_keycode = KEY_5
-	InputMap.action_add_event("tool_5", ev)
+	# B2-09: register the port-only manual-senses action so the touch button
+	# and the toggle branch have a real action (no shipped key binds it).
+	if not InputMap.has_action("thief_vision"):
+		InputMap.add_action("thief_vision")
+		InputMap.action_set_deadzone("thief_vision", 0.2)
 
 
 func _exit_tree() -> void:
@@ -863,6 +964,36 @@ static func _gameplay_tool_id(raw: String) -> String:
 	return str(_SAVE_TOOL_TO_GAMEPLAY.get(raw.strip_edges().to_lower(), ""))
 
 
+## Reverse bridge for ownership checks (C6-L3-03): gameplay id -> save id
+## as stored in unlocked_tools (fairy -> pickpocket_fairy, disguise ->
+## glamour, slithersap -> slither_sap). The old apply-path check compared
+## the gameplay id against save ids, refusing legitimately owned fairy.
+const _GAMEPLAY_TO_SAVE_TOOL: Dictionary = {
+	"disguise": "glamour", "glamour": "glamour",
+	"zipwire": "zipwire", "blackjack": "blackjack",
+	"smoke_bomb": "smoke_bomb",
+	"slithersap": "slither_sap", "slither_sap": "slither_sap",
+	"fairy": "pickpocket_fairy", "pickpocket_fairy": "pickpocket_fairy",
+	"dash": "dash", "vistara_diamond": "vistara_diamond",
+}
+
+
+## Ownership at the apply path (C6-L3-03): starters and free/built-in rows
+## are always owned (smoke_bomb/dash thief STARTER_TOOLS; zipwire/glamour
+## £0 no-gate catalog rows; blackjack unlocks.json built-in). Purchasables
+## (slithersap, fairy) are owned iff their SAVE id is in the profile's
+## unlocked_tools on SaveSystem.
+func _tool_owned_at_apply(gameplay_id: String, ss: Node) -> bool:
+	if gameplay_id in ["smoke_bomb", "dash", "zipwire", "blackjack", "disguise"]:
+		return true
+	var save_id: String = str(_GAMEPLAY_TO_SAVE_TOOL.get(gameplay_id, gameplay_id))
+	var data_v: Variant = ss.get("data")
+	if not (data_v is Dictionary):
+		return false
+	var unlocked: Variant = (data_v as Dictionary).get("unlocked_tools", [])
+	return unlocked is Array and ((unlocked as Array).has(save_id) or (unlocked as Array).has(gameplay_id))
+
+
 ## 05-46: seats come from SaveSystem.get_loadout(thief_id).tools[0..2]
 ## (empty secondary allowed, per DA DefaultLoadout length 2) instead of the
 ## hardcoded trio; roster-validated so a stale save cannot seat an
@@ -879,11 +1010,27 @@ func _apply_save_loadout_seats() -> void:
 	var primary: String = _gameplay_tool_id(str(tools[0])) if tools.size() > 0 else ""
 	var seat_a: String = _gameplay_tool_id(str(tools[1])) if tools.size() > 1 else ""
 	var seat_b: String = _gameplay_tool_id(str(tools[2])) if tools.size() > 2 else ""
-	if primary != "" and is_tool_available(primary):
-		_loadout_primary = primary
-	if seat_a != "" and is_tool_available(seat_a):
+	# C6-L3-03 (audit3_economy.md §3a): seat by CATEGORY + OWNERSHIP, not
+	# roster alone. is_tool_available() accepts any rostered tool in any
+	# seat, so a hand-edited/stale save could seat a Secondary as Primary
+	# (smoke_bomb in tools[0]) or a Primary in a Secondary seat, and an
+	# unowned purchasable (slithersap/fairy on a fresh profile) in either
+	# Secondary seat. Primary is enforced by the per-thief DA
+	# AvailableLoadout roster (Spider zipwire/blackjack; Chameleon
+	# disguise/blackjack) — every rostered primary is a £0 no-gate row or
+	# the blackjack built-in, so ownership never refuses one. Secondaries
+	# must be LOADOUT_SECONDARY_TOOLS and owned (_tool_owned_at_apply).
+	# A refused seat keeps the authored default preset by _apply_tuning
+	# (signature Primary, smoke_bomb, empty). Vistara (tools[3]) stays an
+	# overlay, never a seat.
+	if primary != "":
+		var roster: Array[String] = ROSTER_CHAMELEON_PRIMARY if str(GameState.thief_id) == "chameleon" else ROSTER_SPIDER_PRIMARY
+		if roster.has(primary):
+			_loadout_primary = primary
+	if seat_a != "" and LOADOUT_SECONDARY_TOOLS.has(seat_a) and _tool_owned_at_apply(seat_a, ss):
 		_loadout_secondary_a = seat_a
-	if seat_b == "" or is_tool_available(seat_b):
+	if seat_b != "" and LOADOUT_SECONDARY_TOOLS.has(seat_b) and seat_b != _loadout_secondary_a \
+			and _tool_owned_at_apply(seat_b, ss):
 		_loadout_secondary_b = seat_b
 
 
@@ -955,6 +1102,117 @@ func _load_combat_tuning() -> void:
 ## is missing or unreadable.
 func _load_traversal_tuning() -> void:
 	_traversal_data = _read_generated_json(CHARACTER_MOVEMENT_PATH)
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	if player.is_empty():
+		push_warning("[thief] character_movement.json player row missing; mantle/ledge bindings use authored fallbacks (counted)")
+	_mantle_max_height_m = float(player.get("mantle_max_height_m", MANTLE_MAX_HEIGHT_M))
+	_mantle_max_angle_deg = float(player.get("mantle_max_angle_deg", MANTLE_MAX_ANGLE_DEG))
+	_allow_mantle_from_crouch = bool(player.get("allow_mantle_from_crouch", true))
+	_ledge_climb_max_m = float(player.get("ledge_climb_height_max_m", 2.5))
+	_wall_climb_accel_m_s2 = float(player.get("wall_climb_accel_m_s2", WALL_CLIMB_ACCEL))
+	_load_wire_tuning()
+
+
+## C4 (B3-17): authored zipwire bindings from generated player_tools.json
+## (DA_StandardToolSettings Hotwire Range 2000 / Speed 2300; BP_Hotwire_Tool
+## MaxAmmo 4) plus the CT_WireLength rank-0 datum. Fallbacks are the same
+## extracted constants; a missing row warns (counted fallback, never silent).
+func _load_wire_tuning() -> void:
+	_wire_data = _read_generated_json(PLAYER_TOOLS_PATH)
+	var zw: Dictionary = (_wire_data.get("zipwire", {}) as Dictionary) if _wire_data is Dictionary else {}
+	if zw.is_empty():
+		push_warning("[thief] player_tools.json zipwire row missing; wire bindings use authored fallbacks (counted)")
+	_wire_range_m = float(zw.get("range_m", WIRE_RANGE))
+	_wire_pull_speed_m_s = float(zw.get("pull_speed_m_s", WIRE_PULL_SPEED))
+	_wire_max_charges = float(zw.get("charges", GRAPPLE_MAX_CHARGES))
+	_wire_length_m = wire_length_for_rank(0)
+	if charges.has("grapple"):
+		charges["grapple"] = int(_wire_max_charges)
+
+
+## CT_WireLength rank curve (extracted CT_WireLength.json: Keys
+## (0.0->1000.0), (2.0->1600.0) cm, RCIM_Linear, RCCE_Constant clamp on both
+## ends, so rank>=2 pins at 16.0 m). Rank is the authored curve time axis.
+func wire_length_for_rank(rank: int) -> float:
+	if GameData == null:
+		return 10.0
+	var cm: float = GameData.eval_curve("CT_WireLength", "WireLength", float(maxi(rank, 0)), 1000.0)
+	return cm / 100.0
+	_bind_character_movement(_traversal_data.get("player", {}) as Dictionary)
+
+
+## B3-02/B3-04: authored movement exports bound from the generated
+## character_movement.json `player` row where a row exists; missing rows
+## keep the authored literal fallback and count once in
+## `_movement_binding_fallbacks` with a warning (never silent drift).
+## One stale-row guard: a `gravity_m_s2` of 9.8 is the pre-normalize
+## producer value contradicted by DefaultEngine.ini:654 (-1500 cm/s^2),
+## so it falls back to the authored 15.0 (counted) until `make normalize`
+## regenerates the row at merge.
+func _bind_character_movement(row: Dictionary) -> void:
+	_movement_binding_fallbacks = 0
+	walk_speed = _bound_float(row, "max_walk_m_s", walk_speed)
+	crouch_speed = _bound_float(row, "max_walk_crouched_m_s", crouch_speed)
+	jump_velocity = _bound_float(row, "jump_z_velocity_m_s", jump_velocity)
+	_sprint_inc_base_m_s = _bound_float(row, "sprint_increment_base_m_s", _sprint_inc_base_m_s)
+	_sprint_inc_fwd_m_s = _bound_float(row, "sprint_increment_forward_m_s", _sprint_inc_fwd_m_s)
+	# B3-03 STILL_UNVERIFIED semantics: SprintSpeedIncrementBase /
+	# SprintSpeedIncrementForward values (90.0 each) are dump-proven
+	# (BP_Player_Base.json:10686-10687), but whether sprint =
+	# walk + base + forward in every direction vs forward-only is
+	# unproven — no bytecode/live read in the dumps proves the sum
+	# (V5). The applied sprint_speed (5.4) is UNCHANGED pending native
+	# evidence; closer: bytecode/Ghidra or a live read of the sprint path.
+	sprint_speed = _bound_float(row, "sprint_speed_m_s", sprint_speed)
+	var grav_v: Variant = row.get("gravity_m_s2")
+	if grav_v is int or grav_v is float:
+		if is_equal_approx(float(grav_v), 9.8):
+			gravity = 15.0
+			_movement_binding_fallbacks += 1
+			push_warning("[thief] character_movement gravity_m_s2=9.8 is stale (DefaultEngine.ini:654 -1500); using authored 15.0 until normalize")
+		else:
+			gravity = float(grav_v)
+	else:
+		_movement_binding_fallbacks += 1
+		push_warning("[thief] character_movement gravity_m_s2 missing; using authored fallback %.4f" % gravity)
+
+
+func _bound_float(row: Dictionary, key: String, fallback: float) -> float:
+	var v: Variant = row.get(key)
+	if v is int or v is float:
+		return float(v)
+	_movement_binding_fallbacks += 1
+	push_warning("[thief] character_movement %s missing; using authored fallback %.4f" % [key, fallback])
+	return fallback
+
+
+## B3-02: per-variant authored capsule/eye authority from the dumps.
+## Spider (BP_Player_Thief_Spider.json[1]/[2]): CapsuleHalfHeight 89.0 cm,
+## BaseEyeHeight 77.875, CrouchedEyeHeight 38.875 -> stand head
+## 0.89+0.77875 = 1.66875, crouch head 0.50+0.38875 = 0.88875.
+## Chameleon (BP_Player_Thief_Chameleon.json): NO capsule/eye override
+## (empty CollisionCylinder/CharMoveComp) -> inherits Base
+## (BP_Player_Base.json[2]/[3]): half-height 91.0 cm, eyes 79.625/38.625
+## -> stand head 0.91+0.79625 = 1.70625, crouch head 0.50+0.38625 =
+## 0.88625. Any other thief id has no authored row: Spider fallback +
+## STILL_UNVERIFIED warning, never invented dims.
+func _variant_capsule_params() -> Dictionary:
+	match str(GameState.thief_id):
+		"spider":
+			return {"half_height_m": 0.89, "radius_m": 0.32, "stand_head_m": 1.66875, "crouch_head_m": 0.88875}
+		"chameleon":
+			return {"half_height_m": 0.91, "radius_m": 0.32, "stand_head_m": 1.70625, "crouch_head_m": 0.88625}
+	push_warning("[thief] STILL_UNVERIFIED capsule for thief_id=%s; using Spider authority" % str(GameState.thief_id))
+	return {"half_height_m": 0.89, "radius_m": 0.32, "stand_head_m": 1.66875, "crouch_head_m": 0.88875}
+
+
+func _apply_variant_capsule() -> void:
+	var p: Dictionary = _variant_capsule_params()
+	_capsule_half_height_m = float(p.get("half_height_m", CAPSULE_HALF_HEIGHT_M))
+	_capsule_radius_m = float(p.get("radius_m", CAPSULE_RADIUS_M))
+	_stand_head_m = float(p.get("stand_head_m", STAND_HEAD_HEIGHT))
+	_crouch_head_h = float(p.get("crouch_head_m", CROUCH_HEAD_HEIGHT))
+	_head_base_y = _stand_head_m
 
 
 ## Lower-case, punctuation-free form (mirrors SurfaceResolver._norm so gate
@@ -1062,11 +1320,13 @@ func _scramble_settings(surface: String) -> Dictionary:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var base_v: Variant = player.get("scramble", {})
 	var base: Dictionary = base_v if base_v is Dictionary else {}
-	var out: Dictionary = {
-		"scramble_speed_m_s": float(base.get("scramble_speed_m_s", SCRAMBLE_SPEED_FALLBACK_M_S)),
-		"duration_s": float(base.get("duration_s", SCRAMBLE_DURATION_FALLBACK_S)),
-		"max_angle_facing_deg": float(base.get("max_angle_facing_deg", SCRAMBLE_MAX_ANGLE_FACING_FALLBACK_DEG)),
-	}
+	# C4 (B3-13): carry the FULL authored row (ceiling/pitch/expiry/velocity
+	# windows/boost/jump), not just speed/duration/angle. Base row first,
+	# surface override wins; fallback dict supplies the extracted rows when
+	# the generated JSON is absent.
+	var out: Dictionary = {}
+	for k_v: Variant in base.keys():
+		out[k_v] = base[k_v]
 	var by_name_v: Variant = player.get("surface_scramble_by_name", {})
 	var by_name: Dictionary = by_name_v if by_name_v is Dictionary else {}
 	var rec_v: Variant = by_name.get(surface, {})
@@ -1076,19 +1336,23 @@ func _scramble_settings(surface: String) -> Dictionary:
 		var fb: Dictionary = fb_v if fb_v is Dictionary else {}
 		if not fb.is_empty():
 			rec = fb
-	if not rec.is_empty():
-		out["scramble_speed_m_s"] = float(rec.get("scramble_speed_m_s", out["scramble_speed_m_s"]))
-		out["duration_s"] = float(rec.get("duration_s", out["duration_s"]))
-		out["max_angle_facing_deg"] = float(rec.get("max_angle_facing_deg", out["max_angle_facing_deg"]))
+	for k_v: Variant in rec.keys():
+		out[k_v] = rec[k_v]
+	if not out.has("scramble_speed_m_s"):
+		out["scramble_speed_m_s"] = SCRAMBLE_SPEED_FALLBACK_M_S
+	if not out.has("duration_s"):
+		out["duration_s"] = SCRAMBLE_DURATION_FALLBACK_S
+	if not out.has("max_angle_facing_deg"):
+		out["max_angle_facing_deg"] = SCRAMBLE_MAX_ANGLE_FACING_FALLBACK_DEG
 	return out
 
 
 ## Dash + sustained climb speeds datum for a resolved surface name. Base is
 ## the authored 250 cm/s dash for the authored 0.1 s window; only surfaces
 ## with an authored _surfaceWallClimbSettingOverrides entry (shipped: Ivy
-## 125 cm/s) carry a sustained speed. Since Cycle-4 the vertical climb
-## velocity is governed by `_scramble_settings()`; this datum is retained
-## for the M2 pinning surface and never drives velocity.
+## 125 cm/s) carry a sustained speed. C4 (B3-12): for override surfaces this
+## datum DRIVES the climb velocity (dash speed in the dash window, sustained
+## face after); other surfaces keep the `_scramble_settings()` path.
 func _wall_climb_speeds(surface: String) -> Dictionary:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var by_name_v: Variant = player.get("surface_wall_climb_by_name", {})
@@ -1512,12 +1776,13 @@ func revive() -> void:
 func _build_body() -> void:
 	col_shape = CollisionShape3D.new()
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	# Authored Spider capsule: half-height 89 cm, radius 32 cm (centre y =
-	# 0.89, origin at the feet) per the CAPSULE_HALF_HEIGHT_M authority above.
-	cap.radius = CAPSULE_RADIUS_M
-	cap.height = CAPSULE_HALF_HEIGHT_M * 2.0
+	# Authored per-variant capsule (B3-02): Spider half-height 89 cm /
+	# Chameleon-Base 91 cm, radius 32 cm (centre y = half-height, origin at
+	# the feet) per `_apply_variant_capsule` above.
+	cap.radius = _capsule_radius_m
+	cap.height = _capsule_half_height_m * 2.0
 	col_shape.shape = cap
-	col_shape.position = Vector3(0, CAPSULE_HALF_HEIGHT_M, 0)
+	col_shape.position = Vector3(0, _capsule_half_height_m, 0)
 	add_child(col_shape)
 	floor_max_angle = deg_to_rad(FLOOR_MAX_ANGLE_DEG)
 	floor_snap_length = FLOOR_SNAP_LENGTH
@@ -1559,7 +1824,7 @@ func _build_body() -> void:
 	mesh_root.visible = false
 
 	head = Node3D.new()
-	head.position = Vector3(0, STAND_HEAD_HEIGHT, 0)
+	head.position = Vector3(0, _stand_head_m, 0)
 	add_child(head)
 
 	spring_arm = SpringArm3D.new()
@@ -1618,6 +1883,14 @@ func apply_saved_settings(sync_cam: bool = false) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	_ensure_dash_binding() # H-M12: keep slot 5 registered across rebinder rebuilds.
+	# B2-20: Enhanced Input has no echo concept — every authored toggle row
+	# (IA_Movement_Crouch, IA_Movement_Run/RunToggle) is press-edge only, so an
+	# OS key-repeat must never re-fire a toggle or reset the dodge tap window.
+	# Godot 4.7's is_action_pressed already excludes echo (probe-verified), but
+	# event.is_action() does not, and the dodge branch below reads the raw
+	# event; the explicit guard keeps the contract local and engine-proof.
+	if event is InputEventKey and (event as InputEventKey).echo:
+		return
 	# C1 debug toggles (F6 NPR ink, F7 SNN painterly). Defaults stay off;
 	# the authored MPC_Painterly Effect Intensity is 0.0.
 	if (event is InputEventKey
@@ -1659,8 +1932,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sens)
 		head.rotation.x = clampf(
 			head.rotation.x + event.relative.y * mouse_sens * y_dir,
-			deg_to_rad(-80),
-			deg_to_rad(80),
+			PITCH_MIN_RAD,
+			PITCH_MAX_RAD,
 		)
 		return
 	# #254: releasing primary_action while staggered or in a modal must still
@@ -1678,29 +1951,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		# gates engagement on stamina > 0.0); disengaging is free and
 		# recovery never auto-sprints (emptying clears the toggle in physics).
 		_sprint_toggled = not _sprint_toggled
+	# B2-26: authored hold-to-crouch (IA_Movement_CrouchHold, GA_Traversal_
+	# CrouchHold_C in AbilitySet_Traversal). While held the thief stays
+	# crouched regardless of the toggle; the release handler below stands
+	# back up only when the toggle itself is off.
+	if event.is_action_pressed("crouch_hold"):
+		_crouch_hold_active = true
+		_set_crouching(true)
+	elif event.is_action_released("crouch_hold"):
+		_crouch_hold_active = false
+		if not _crouch_toggled:
+			_set_crouching(false)
 	if event.is_action_pressed("crouch"):
 		# H-M13: GA_ClimbDown. Crouch on a wall face starts a controlled
 		# descent instead of toggling crouch (the climb tick refuses crouched
 		# climbing, so a plain toggle would just detach and drop).
-		if is_wall_climbing and not climb_down_active:
-			_try_climb_down()
+		if is_ledge_grabbing:
+			_release_ledge_grab()
+		elif is_wall_climbing and not climb_down_active:
+			if not _try_climb_down_point():
+				_try_climb_down()
 		else:
 			# M1 (05-32leg): standing up must fit the standing capsule (1.78 m
 			# vs 1.0 m crouched); headroom-ray like the step-up destination
-			# check. Blocked -> stay crouched.
+			# check. Blocked -> stay crouched. B2-26: the hold key owns the
+			# pose while held, so the toggle cannot stand up under it.
 			var _stand_blocked: bool = false
 			if is_crouching and get_world_3d() != null:
 				var _from: Vector3 = global_position + Vector3.UP * 0.02
-				var _to: Vector3 = global_position + Vector3.UP * (CAPSULE_HALF_HEIGHT_M * 2.0)
+				var _to: Vector3 = global_position + Vector3.UP * (_capsule_half_height_m * 2.0)
 				var _hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(
 					PhysicsRayQueryParameters3D.create(_from, _to, 1, [get_rid()]))
 				_stand_blocked = not _hit.is_empty()
+			if is_crouching and _crouch_hold_active:
+				_stand_blocked = true
 			if not _stand_blocked:
-				is_crouching = not is_crouching
-		var cap: CapsuleShape3D = col_shape.shape as CapsuleShape3D
-		if cap != null:
-			cap.height = BODY_HEIGHT_CROUCH if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
-			col_shape.position.y = cap.height * 0.5
+				_set_crouching(not is_crouching)
+			else:
+				_crouch_toggled = is_crouching
 	elif event.is_action_pressed("interact"):
 		# Defer when a genuine F-hold secondary is offered; otherwise interact on
 		# press. INF-H10: the carried-prop DROP prompt is bound to secondary_action
@@ -1753,6 +2041,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_perform_hold_action()
 			else:
 				_try_interact()
+	elif event.is_action_pressed("tool_select_next"):
+		# B2-03: authored GA_CycleEquippedTool_Next (AbilitySet_Player_Tools).
+		cycle_tool(1)
+	elif event.is_action_pressed("tool_select_prev"):
+		# B2-03: authored GA_CycleEquippedTool_Prev (AbilitySet_Player_Tools).
+		cycle_tool(-1)
 	elif event.is_action_pressed("ability"):
 		_trigger_thief_ability()
 	elif event.is_action_pressed("tool_1"):
@@ -1829,12 +2123,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_detach_wire_hang()
 		elif _is_cranking:
 			_end_wire_crank(false)
-	elif InputMap.has_action("thief_vision") and event.is_action_pressed("thief_vision"):
-		# Port-only manual senses toggle, unbound by default: the authored build
-		# has no manual senses key (sight comes from equipping the Vistara
-		# Diamond, tool_4). H-M13 wires GA_HeightenedSenses here so the ability
-		# has a gameplay path: one key toggles both the manual vision hook and
-		# the authored Listening audio state for accessibility/debug.
+	elif event.is_action_pressed("thief_vision"):
+		# B2-09: `thief_vision` is a registered port action (mobile touch +
+		# rebind API) with NO authored key — the shipped build has no manual
+		# senses key (sight comes from equipping the Vistara Diamond, tool_4).
+		# H-M13 wires GA_HeightenedSenses here so the ability has a gameplay
+		# path: one press toggles both the manual vision hook and the authored
+		# Listening audio state for accessibility/debug. InputMap.has_action
+		# gates the dead branch when the action was never registered.
 		_manual_vision_active = not _manual_vision_active
 		_toggle_heightened_senses()
 		_sync_thief_vision()
@@ -1845,6 +2141,20 @@ func _unhandled_input(event: InputEvent) -> void:
 ## OSEInputModifierGamepadLookSpeed(90 / 52 deg per s) and the authored
 ## GamepadLookSensitivity step. Delta-based (not per-event) so a 60 Hz physics
 ## tick and a 144 Hz display turn at the same authored degrees-per-second.
+## B2-22: pad move shaping — authored response curve (magnitude) then the
+## GamepadMoveSensitivity ladder, magnitude-preserving. Keyboard input
+## passes through untouched (the curve binds only the Gamepad_Left2D row).
+func shaped_move_input(inp: Vector2, on_pad: bool) -> Vector2:
+	if not on_pad:
+		return inp
+	var mag: float = clampf(inp.length(), 0.0, 1.0)
+	if mag <= 0.0001:
+		return Vector2.ZERO
+	var shaped_mag: float = clampf(
+		InputActions.gamepad_move_response(mag) * gamepad_move_scale, 0.0, 1.0)
+	return inp * (shaped_mag / inp.length())
+
+
 func _tick_gamepad_look(delta: float) -> void:
 	if head == null:
 		return
@@ -1859,12 +2169,21 @@ func _tick_gamepad_look(delta: float) -> void:
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	var stick := Vector2(_axi_deadzone(raw.x), _axi_deadzone(raw.y))
 	if is_zero_approx(stick.x) and is_zero_approx(stick.y):
+		_pad_look_edge_seconds = 0.0
 		return
+	# B2-23: authored OSEEnhancedInputGamepadEdgeAcceleration — sustained
+	# full-deflection look ramps 1.0x -> 1.5x over Curve_GamepadLookEdgeBoost
+	# (0..0.4 s past the 0.95 threshold). The reader ships in InputActions.
+	var boost: float = InputActions.gamepad_look_edge_boost(raw.length(), _pad_look_edge_seconds)
+	if raw.length() > InputActions.gamepad_look_edge_threshold():
+		_pad_look_edge_seconds += delta
+	else:
+		_pad_look_edge_seconds = 0.0
 	var y_dir: float = 1.0 if gamepad_look_invert else -1.0
-	rotate_y(-stick.x * deg_to_rad(InputActions.PAD_TURN_H_DEG_S) * gamepad_look_scale * delta)
+	rotate_y(-stick.x * deg_to_rad(InputActions.PAD_TURN_H_DEG_S) * gamepad_look_scale * boost * delta)
 	head.rotation.x = clampf(
-		head.rotation.x + stick.y * deg_to_rad(InputActions.PAD_TURN_V_DEG_S) * gamepad_look_scale * y_dir * delta,
-		deg_to_rad(-80), deg_to_rad(80))
+		head.rotation.x + stick.y * deg_to_rad(InputActions.PAD_TURN_V_DEG_S) * gamepad_look_scale * boost * y_dir * delta,
+		PITCH_MIN_RAD, PITCH_MAX_RAD)
 
 
 ## Authored axial deadzone: rescale each axis independently from the 0.12 floor
@@ -1879,6 +2198,41 @@ static func _axi_deadzone(value: float) -> float:
 		1.0,
 	)
 	return signf(value) * norm
+
+
+## B2-26: single crouch-pose writer (toggle key, hold key). Keeps
+## `is_crouching`, the toggle flag, and the capsule in agreement; the M1
+## headroom gate lives at the toggle call site.
+func _set_crouching(value: bool) -> void:
+	is_crouching = value
+	_crouch_toggled = value and not _crouch_hold_active
+	var cap: CapsuleShape3D = col_shape.shape as CapsuleShape3D if col_shape != null else null
+	if cap != null:
+		cap.height = BODY_HEIGHT_CROUCH if is_crouching else _capsule_half_height_m * 2.0
+		col_shape.position.y = cap.height * 0.5
+
+
+## B2-03: authored tool cycling (IA_ToolSelect_EquipNextWeapon /
+## _EquipPreviousWeapon -> GA_CycleEquippedTool_Next_C / _Prev_C, granted in
+## AbilitySet_Player_Tools on every thief BP). Cycles the three authored
+## seats (Primary, Secondary-A, Secondary-B) the same way keys 1/2/3 select
+## them; empty secondary seats are skipped and Vistara is never a seat.
+## Slug leg B2-03; tested via synthetic InputEventKey presses in
+## test_cycle4_input_audit2.gd.
+func cycle_tool(direction: int) -> void:
+	var seats: Array[String] = [_loadout_primary, _loadout_secondary_a, _loadout_secondary_b]
+	var filled: Array[String] = []
+	for s: String in seats:
+		if s != "" and not filled.has(s):
+			filled.append(s)
+	if filled.is_empty():
+		return
+	var idx: int = filled.find(equipped_tool)
+	if idx < 0:
+		idx = 0
+	else:
+		idx = (idx + (1 if direction >= 0 else -1) + filled.size()) % filled.size()
+	equip_tool(filled[idx])
 
 
 func _slot_for_tool(tool_id: String) -> int:
@@ -2377,8 +2731,8 @@ func add_look_pixel_delta(delta_px: Vector2) -> void:
 	if head != null:
 		head.rotation.x = clampf(
 			head.rotation.x + delta_px.y * mouse_sens * y_dir,
-			deg_to_rad(-80),
-			deg_to_rad(80),
+			PITCH_MIN_RAD,
+			PITCH_MAX_RAD,
 		)
 
 
@@ -2404,6 +2758,21 @@ func _tick_coop_broadcast(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# C10-2: authored hold-to-crouch poll (GA_Traversal_CrouchHold). The
+	# _unhandled_input edge sets the pose; this poll keeps it true while
+	# held and restores on release (UnCrouchWhenCancelled) unless the
+	# toggle key owns the pose. Runs before the modal gate so a release
+	# under a modal still stands the thief back up instead of stranding
+	# the capsule crouched.
+	if InputMap.has_action("crouch_hold"):
+		if Input.is_action_pressed("crouch_hold"):
+			if not _crouch_hold_active:
+				_crouch_hold_active = true
+				_set_crouching(true)
+		elif _crouch_hold_active:
+			_crouch_hold_active = false
+			if not _crouch_toggled:
+				_set_crouching(false)
 	if GameState.state != "playing":
 		_update_zipwire_cable()
 		return
@@ -2416,6 +2785,8 @@ func _physics_process(delta: float) -> void:
 	disguise_cooldown = maxf(0.0, disguise_cooldown - delta)
 	pickpocket_cooldown = maxf(0.0, pickpocket_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if _gas != null:
+		_gas.call("tick", delta) # UE-GAS: Cooldown.Dash tag expiry
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
 	if dash_active:
 		dash_timer = maxf(0.0, dash_timer - delta)
@@ -2488,7 +2859,7 @@ func _physics_process(delta: float) -> void:
 		0.0,
 		clampf(delta * STEP_CAMERA_SMOOTH_RATE, 0.0, 1.0),
 	)
-	var target_head_h: float = CROUCH_HEAD_HEIGHT if is_crouching else STAND_HEAD_HEIGHT
+	var target_head_h: float = _crouch_head_h if is_crouching else _stand_head_m
 	_head_base_y = lerpf(_head_base_y, target_head_h, delta * 10.0)
 	head.position.y = _head_base_y - _step_camera_offset
 
@@ -2550,11 +2921,30 @@ func _physics_process(delta: float) -> void:
 		_update_zipwire_cable()
 		return
 
+	# C4 ledge-grab hang: held with no gravity/steering (AN_Climb_Ledge_Idle).
+	# Jump hands off to the mantle probe from the hang; crouch drops.
+	if is_ledge_grabbing:
+		_clear_jump_windows() # C2-05-14: hang entry kills stale coyote/buffer
+		if Input.is_action_just_pressed("jump"):
+			_release_ledge_grab()
+			try_auto_mantle()
+		elif Input.is_action_just_pressed("crouch"):
+			_release_ledge_grab()
+		else:
+			velocity = Vector3.ZERO
+			_fall_peak_y = global_position.y
+			_tick_sustained_systems(delta)
+			_update_zipwire_cable()
+			return
+		_tick_sustained_systems(delta)
+		_update_zipwire_cable()
+		return
+
 	# Spider grapple pull override (smooth winch ramp toward the anchor, then
 	# preserve momentum and vault upward on arrival/release).
 	if is_grappling:
 		_clear_jump_windows() # C2-05-14: winch entry kills stale coyote/buffer
-		var wire_speed: float = WIRE_PULL_SPEED
+		var wire_speed: float = _wire_pull_speed_m_s
 		grapple_time += delta
 		var to_anchor: Vector3 = grapple_target - global_position
 		var anchor_dist: float = to_anchor.length()
@@ -2594,12 +2984,13 @@ func _physics_process(delta: float) -> void:
 	# Movement & Stamina
 	apply_saved_settings()
 	var inp: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
-	# Authored OSEEnhancedInputModifierGamepadMoveSensitivity: the 5-step
-	# GamepadMoveSensitivity ladder scales the stick, never the keyboard.
-	if (_input_ctx != null
-			and _input_ctx.has_method("device")
-			and str(_input_ctx.call("device")) == InputActions.DEVICE_PAD):
-		inp = (inp * gamepad_move_scale).limit_length(1.0)
+	# B2-22: authored Curve_GamepadMoveThumbstickResponse (keys
+	# (0,0),(0.25,0.1),(0.5,0.2),(1,1)) shapes the pad stick before the
+	# GamepadMoveSensitivity ladder; keyboard input is never curved.
+	var on_pad: bool = (_input_ctx != null
+		and _input_ctx.has_method("device")
+		and str(_input_ctx.call("device")) == InputActions.DEVICE_PAD)
+	inp = shaped_move_input(inp, on_pad)
 	var wish: Vector3 = (transform.basis * Vector3(inp.x, 0.0, inp.y)).normalized()
 	var was_sprinting: bool = is_sprinting
 	if sprint_toggle_mode:
@@ -2637,7 +3028,10 @@ func _physics_process(delta: float) -> void:
 	# 05-35: the same GE carries Status.SprintingDisabled, so a carrying
 	# sprint caps at the walk cap first (3.6 x 0.6 = 2.16, not 5.4 x 0.6).
 	speed = effective_speed(speed, is_sprinting)
-	if is_sprinting:
+	# B3-06: GE_CarryingLargeCarryLoot grants Status.SprintingDisabled, so a
+	# carry-capped sprint is not a sprint for stamina either (speed leg above
+	# already caps at walk x 0.6); only a free sprint drains.
+	if _sprint_drain_allowed(is_sprinting, LootInventoryScript.carry_speed_multiplier()):
 		# P2 absf sign check: CT_StaminaSystem.Sprint stores a drain (<= 0).
 		# absf would silently turn a future positive regen row into a drain.
 		var raw_drain: float = GameData.eval_curve(
@@ -2746,9 +3140,16 @@ func _physics_process(delta: float) -> void:
 	# allowed to cancel it on the same frame.
 	if (not _step_rise_this_frame
 			and not is_mantling
+			and not is_ledge_grabbing
 			and (not is_on_floor() or is_on_wall())
 			and (Input.is_action_pressed("jump") or wish.length() > 0.1)):
-		try_auto_mantle()
+		# C4: airborne arrival above the ledge-climb max catches a hang
+		# first; grounded/crest arrivals keep the direct mantle.
+		var grabbed: bool = false
+		if not is_on_floor() and _climb_crest_grace <= 0.0:
+			grabbed = _try_ledge_grab()
+		if not grabbed:
+			try_auto_mantle()
 
 	# Footstep cadence timer while moving on floor.
 	var planar_speed: float = Vector2(velocity.x, velocity.z).length()
@@ -2914,8 +3315,15 @@ func _tick_ward_slow(delta: float) -> void:
 
 
 ## Authored body height used by the device layer's detector/ward geometry.
+## B3-02: the built per-variant capsule (Spider 1.78 / Chameleon-Base 1.82).
 func body_height_m() -> float:
-	return BODY_HEIGHT_CROUCH if is_crouching else BODY_HEIGHT_STANDING
+	return BODY_HEIGHT_CROUCH if is_crouching else _capsule_half_height_m * 2.0
+
+
+## B3-06: GE_CarryingLargeCarryLoot (SprintingDisabled) blocks the sprint
+## stamina drain while capped; a free sprint drains as authored.
+func _sprint_drain_allowed(sprinting: bool, carry_mult: float) -> bool:
+	return sprinting and carry_mult >= 1.0
 
 
 ## Test/QA seam: effective locomotion speed after the ward and carry multipliers.
@@ -3023,6 +3431,9 @@ func _begin_wire_hang() -> void:
 		return
 	if not is_grappling and _wire_arrival_grace <= 0.0:
 		return
+	# UE-AUDIO zipwire_attach pin (Play_Ability_Hotwire_Attach).
+	if AudioManager != null and AudioManager.has_method("play_cue"):
+		AudioManager.call("play_cue", "zipwire_attach", global_position)
 	is_grappling = false
 	is_wire_hanging = true
 	_wire_arrival_grace = 0.0
@@ -3068,6 +3479,9 @@ func _begin_wire_crank() -> void:
 		crank_progress = 0.0
 	_test_keep_wire_hang = false
 	_is_cranking = true
+	# UE-AUDIO zipwire_crank pin (Play_Ability_Hotwire_Crank_Loop sustained cue).
+	if AudioManager != null and AudioManager.has_method("play_cue"):
+		AudioManager.call("play_cue", "zipwire_crank", global_position)
 	_set_fp_tool_swing_suppressed(true)
 	fp_swing_t = 0.0
 	_play_wire_crank_clip()
@@ -3145,7 +3559,7 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 			# 05-53: crank clears the wire cooldown only — no shared
 			# ability_cooldown, and never disguise_cooldown (separate GEs).
 			wire_cooldown = 0.0
-			charges["grapple"] = mini(GRAPPLE_MAX_CHARGES, int(charges.get("grapple", 0)) + 1)
+			charges["grapple"] = mini(int(_wire_max_charges), int(charges.get("grapple", 0)) + 1)
 			tool_used.emit("zipwire_crank", int(charges["grapple"]))
 		_tp_crank_stop()
 		_is_cranking = false
@@ -3199,6 +3613,9 @@ func _finish_wire_hang_arrival() -> void:
 ## apply. Used by both the input-event path and the polled physics path so a
 ## real release can never strand the player.
 func _detach_wire_hang() -> void:
+	# UE-AUDIO zipwire_detach pin (Play_Ability_Hotwire_Detach).
+	if AudioManager != null and AudioManager.has_method("play_cue"):
+		AudioManager.call("play_cue", "zipwire_detach", global_position)
 	_tp_crank_stop()
 	_set_fp_tool_swing_suppressed(false)
 	_is_cranking = false
@@ -3389,7 +3806,7 @@ func _try_step_up(planar_velocity: Vector3) -> float:
 	# W6M destination headroom: the capsule will stand with its feet at
 	# floor_y and its centre over the probe point, so clearance must exist for
 	# the body the controller actually builds (1.78 m standing, 1.0 m crouched).
-	var body_h: float = BODY_HEIGHT_CROUCH if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
+	var body_h: float = BODY_HEIGHT_CROUCH if is_crouching else _capsule_half_height_m * 2.0
 	var head_from: Vector3 = Vector3(probe_xy.x, floor_y + STEP_UP_SKIN_M, probe_xy.z)
 	var head_to: Vector3 = head_from + Vector3.UP * (body_h - STEP_UP_SKIN_M)
 	var head_hit: Dictionary = w3d.direct_space_state.intersect_ray(
@@ -3489,7 +3906,10 @@ func _is_blocking_volume_collider(collider_v: Variant) -> bool:
 
 
 func try_auto_mantle() -> bool:
-	if not can_act() or is_grappling or is_wire_hanging or is_mantling or not is_inside_tree():
+	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or not is_inside_tree():
+		return false
+	# C4 (B3-15): authored _allowMantleFromCrouch (generated row, fallback true).
+	if is_crouching and not _allow_mantle_from_crouch:
 		return false
 	var w3d := get_world_3d()
 	if w3d == null:
@@ -3523,7 +3943,7 @@ func try_auto_mantle() -> bool:
 	var wall_in: Vector3 = Vector3(-wn.x, 0.0, -wn.z)
 	if wall_in.length() < 0.05:
 		return false
-	if rad_to_deg(wall_in.normalized().angle_to(fwd)) > MANTLE_MAX_ANGLE_DEG:
+	if rad_to_deg(wall_in.normalized().angle_to(fwd)) > _mantle_max_angle_deg:
 		return false
 	var wp: Vector3 = wall_hit["position"] as Vector3
 	# W5A: only mantle a wall the body is actually against. The 0.85 m wall probe
@@ -3543,7 +3963,7 @@ func try_auto_mantle() -> bool:
 	var ledge_probe_m: float = CAPSULE_RADIUS_M * 0.5
 	var top_from: Vector3 = Vector3(
 		wp.x + fwd.x * ledge_probe_m,
-		global_position.y + MANTLE_MAX_HEIGHT_M + 0.25,
+		global_position.y + _mantle_max_height_m + 0.25,
 		wp.z + fwd.z * ledge_probe_m,
 	)
 	var top_to: Vector3 = Vector3(top_from.x, global_position.y + 0.45, top_from.z)
@@ -3558,7 +3978,7 @@ func try_auto_mantle() -> bool:
 		return false
 	var ledge_pos: Vector3 = top_hit["position"] as Vector3
 	var ledge_h: float = ledge_pos.y - global_position.y
-	if ledge_h < 0.45 or ledge_h > MANTLE_MAX_HEIGHT_M:
+	if ledge_h < 0.45 or ledge_h > _mantle_max_height_m:
 		return false
 	# W5A mantle gate: an obstacle inside step height is a walk. Without this a
 	# 25 cm riser started the 0.3 s auto-mantle, which cancelled the step assist
@@ -3566,7 +3986,7 @@ func try_auto_mantle() -> bool:
 	# that band (GE_Traversal_AutoMantle is a jump-triggered montage).
 	if ledge_h <= STEP_UP_MAX_M + MANTLE_STEP_GUARD_M and not Input.is_action_pressed("jump"):
 		return false
-	var need_h: float = 1.05 if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
+	var need_h: float = 1.05 if is_crouching else _capsule_half_height_m * 2.0
 	var head_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(ledge_pos + Vector3.UP * 0.1, ledge_pos + Vector3.UP * need_h, 1, excl))
 	if not head_hit.is_empty():
 		return false
@@ -3602,8 +4022,8 @@ func try_auto_mantle() -> bool:
 	# the hit sits within one capsule radius of the validated ledge top (the
 	# 4 m T1-10-J wall grazes 2 cm under the edge). A far face, a second wall,
 	# or a blocking volume anywhere on the path rejects the mantle.
-	var core_from: Vector3 = m_start + Vector3.UP * CAPSULE_HALF_HEIGHT_M
-	var core_to: Vector3 = m_end + Vector3.UP * CAPSULE_HALF_HEIGHT_M
+	var core_from: Vector3 = m_start + Vector3.UP * _capsule_half_height_m
+	var core_to: Vector3 = m_end + Vector3.UP * _capsule_half_height_m
 	var fwd_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(core_from, core_to, 1, excl))
 	if not fwd_hit.is_empty():
 		if _is_blocking_volume_hit(fwd_hit):
@@ -3654,6 +4074,86 @@ func try_auto_mantle() -> bool:
 	return true
 
 
+## C4 (B3-15) ledge-grab: a ledge above the authored ledge-climb maximum
+## (_ledgeSettings.ClimbHeight.max 250 cm, generated ledge_climb_height_max_m)
+## and at/below mantle MaxHeight catches a hang instead of an instant mantle
+## when reached airborne (DAM_LedgeGrab_* hang sets; AN_Climb_Ledge_Idle).
+## Grounded walk-in keeps the direct-mantle pin (probe_mantle_clips). Hang
+## origin (feet at ledge_top - standing capsule height) is a PORT_DECISION:
+## no authored hang-offset constant exists in the dumps. Jump/crouch in the
+## grab tick transitions to mantle/drop.
+func _try_ledge_grab() -> bool:
+	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or is_wall_climbing or not is_inside_tree():
+		return false
+	var w3d := get_world_3d()
+	if w3d == null:
+		return false
+	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
+	var fwd: Vector3 = Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z)
+	if fwd.length() < 0.05:
+		return false
+	fwd = fwd.normalized()
+	var excl: Array[RID] = [get_rid()]
+	var wall_hit: Dictionary = {}
+	for h_off: float in [0.3, 0.5, 1.1, 1.7]:
+		var from: Vector3 = global_position + Vector3.UP * h_off
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + fwd * 0.85, 1, excl))
+		if not hit.is_empty():
+			wall_hit = hit
+			break
+	if wall_hit.is_empty() or _is_blocking_volume_hit(wall_hit):
+		return false
+	var wn: Vector3 = wall_hit.get("normal", Vector3.ZERO) as Vector3
+	if absf(wn.y) > 0.35:
+		return false
+	var wall_in: Vector3 = Vector3(-wn.x, 0.0, -wn.z)
+	if wall_in.length() < 0.05:
+		return false
+	if rad_to_deg(wall_in.normalized().angle_to(fwd)) > _mantle_max_angle_deg:
+		return false
+	var wp: Vector3 = wall_hit["position"] as Vector3
+	var wall_dist_m: float = Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
+	if wall_dist_m > CAPSULE_RADIUS_M + 0.25:
+		return false
+	var ledge_probe_m: float = CAPSULE_RADIUS_M * 0.5
+	var top_from: Vector3 = Vector3(
+		wp.x + fwd.x * ledge_probe_m,
+		global_position.y + _mantle_max_height_m + 0.25,
+		wp.z + fwd.z * ledge_probe_m,
+	)
+	var top_to: Vector3 = Vector3(top_from.x, global_position.y + 0.45, top_from.z)
+	var top_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(top_from, top_to, 1, excl))
+	if top_hit.is_empty() or _is_blocking_volume_hit(top_hit):
+		return false
+	var ledge_n: Vector3 = top_hit.get("normal", Vector3.ZERO) as Vector3
+	if ledge_n.dot(Vector3.UP) < 0.7:
+		return false
+	var ledge_pos: Vector3 = top_hit["position"] as Vector3
+	var ledge_h: float = ledge_pos.y - global_position.y
+	if ledge_h <= _ledge_climb_max_m or ledge_h > _mantle_max_height_m:
+		return false
+	var hang_h: float = BODY_HEIGHT_CROUCH if is_crouching else BODY_HEIGHT_STANDING
+	var hang_pos: Vector3 = Vector3(
+		wp.x - fwd.x * (CAPSULE_RADIUS_M + 0.02),
+		ledge_pos.y - hang_h,
+		wp.z - fwd.z * (CAPSULE_RADIUS_M + 0.02),
+	)
+	global_position = hang_pos
+	is_ledge_grabbing = true
+	_ledge_grab_top = ledge_pos
+	_ledge_grab_wall = wp
+	velocity = Vector3.ZERO
+	_fall_peak_y = global_position.y
+	_fp_play_action("climb_idle")
+	return true
+
+
+func _release_ledge_grab() -> void:
+	is_ledge_grabbing = false
+	_ledge_grab_top = Vector3.ZERO
+	_ledge_grab_wall = Vector3.ZERO
+
+
 ## Seconds one auto-mantle takes: the length of the clip the FP layer is about
 ## to play (so a re-timed GLB drives the movement automatically), else the
 ## authored anims_meta length for the band, else the legacy 0.3 s constant.
@@ -3670,7 +4170,12 @@ func _mantle_move_duration(role: String) -> float:
 		if want != "" and _fp_current_clip == want:
 			var clip_len: float = fp_anim_player.get_animation(_fp_current_clip).length
 			if clip_len > 0.05:
-				return clip_len
+				# Wall-time at the authored playback rate (mantle_300 plays at
+				# RateScale 1.5, so 2.583333 s of clip is 1.722222 s of movement).
+				var rate: float = 1.0
+				if _fp_anim_lib != null and _fp_anim_lib.has_method("fp_role_rate"):
+					rate = float(_fp_anim_lib.call("fp_role_rate", role))
+				return clip_len / maxf(rate, 0.01)
 	return float(MANTLE_MOVE_SEC_BY_BAND.get(role, MANTLE_MOVE_SEC_LEGACY))
 
 
@@ -3699,6 +4204,7 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 			or is_grappling
 			or is_wire_hanging
 			or is_mantling
+			or is_ledge_grabbing
 			or not is_inside_tree()):
 		_detach_wall_climb()
 		return false
@@ -3766,18 +4272,46 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 			_end_climb_down()
 			_detach_wall_climb()
 			return false
-		velocity.y = -2.0
+		if _cdp_point_active:
+			# C4 (B3-22): placed-point descent drives toward the authored
+			# IntermediatePoint then FinalPoint. The 2.0 m/s rate is retained
+			# PORT_DECISION: GA_ClimbDown/BP_ClimbDownPoint dumps author no
+			# descent-speed constant (only GE_ImmuneToFallDamage).
+			var cdp_tgt: Vector3 = _cdp_intermediate_pos
+			if global_position.distance_to(_cdp_intermediate_pos) <= 0.05:
+				cdp_tgt = _cdp_final_pos
+			global_position = global_position.move_toward(cdp_tgt, 2.0 * delta)
+			velocity.y = -2.0
+			if global_position.distance_to(_cdp_final_pos) <= 0.05:
+				_end_climb_down()
+				_detach_wall_climb()
+				return false
+		else:
+			velocity.y = -2.0
 		velocity.x = -wn.x * 0.5
 		velocity.z = -wn.z * 0.5
 		_fall_peak_y = global_position.y
 		return is_wall_climbing
 	# R10: GE_CarryingLargeCarryLoot_Climbing multiplies the authored climb
 	# speed by 0.3 while a large-carry relic is on the shoulder.
-	velocity.y = move_toward(
-		velocity.y,
-		climb_speed * LootInventoryScript.carry_climb_multiplier(),
-		WALL_CLIMB_ACCEL * delta,
-	)
+	# C4 (B3-12): ST13 override surfaces drive velocity from the wall-climb
+	# datum (dash speed through the authored dash window, sustained face
+	# after); other surfaces keep the scramble-speed accel ramp.
+	var carry_mult: float = LootInventoryScript.carry_climb_multiplier()
+	var wc_datum: Dictionary = _wall_climb_speeds(climb_surface)
+	var wc_sustained: float = float(wc_datum.get("sustained_speed_m_s", -1.0))
+	if wc_sustained >= 0.0:
+		if _wall_climb_elapsed <= float(wc_datum.get("dash_duration_s", WALL_CLIMB_DASH_DURATION_FALLBACK)):
+			velocity.y = float(wc_datum.get("dash_speed_m_s", climb_speed)) * carry_mult
+		else:
+			velocity.y = move_toward(
+				velocity.y, wc_sustained * carry_mult, _wall_climb_accel_m_s2 * delta)
+	else:
+		velocity.y = move_toward(
+			velocity.y,
+			climb_speed * carry_mult,
+			_wall_climb_accel_m_s2 * delta,
+		)
 	velocity.x = -wn.x * 0.5
 	velocity.z = -wn.z * 0.5
 	# Authored Climb.Base is 0.0, so climb_curve is 0 and CLIMB_STAMINA_BURN_FALLBACK
@@ -4363,7 +4897,7 @@ func validate_zipwire_target() -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	var from: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z
-	var to: Vector3 = from + fwd * GRAPPLE_MAX_RANGE
+	var to: Vector3 = from + fwd * _wire_range_m
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		from,
 		to,
@@ -4440,6 +4974,10 @@ func _try_spider_grapple() -> bool:
 	if is_wire_hanging or _is_cranking:
 		_exit_wire_states()
 	grapple_target = check["pos"] as Vector3
+	# UE-AUDIO zipwire_launch pin (Play_Ability_Hotwire_Cast): fired only on
+	# a validated launch, after the anchor checks above.
+	if AudioManager != null and AudioManager.has_method("play_cue"):
+		AudioManager.call("play_cue", "zipwire_launch", global_position)
 	is_grappling = true
 	_wire_arrival_grace = 0.0
 	_note_air_link_start()
@@ -4457,22 +4995,39 @@ func _try_spider_grapple() -> bool:
 	return true
 
 
-## 05-50: wire-launch guard anchor applies CT_Tool_Wire WireStunDuration
-## (1.0 s, GE_Stunned_Shocked_Duration) unless the target carries immunity
-## (KnockedDown/Stunned/Condition.Negative). Guards/civilians expose no
-## stagger API today, so the apply is has_method-guarded (inert seam,
-## scoped-out pending a guard stun consumer — never an invented state).
-func _apply_wire_stun_on_anchor(collider: Variant) -> void:
+## 05-50 + C4 (B3-18): wire-launch guard anchor applies CT_Tool_Wire
+## WireStunDuration (1.0 s, GE_Stunned_Shocked) unless the target carries
+## immunity (KnockedDown/Stunned/Condition.Negative). Dispatches to the
+## target's apply_stagger/apply_stun when present and always returns an
+## {applied, reason, duration_s} report — never a silent no-op.
+func _apply_wire_stun_on_anchor(collider: Variant) -> Dictionary:
+	var report: Dictionary = {"applied": false, "reason": "no_target", "duration_s": WIRE_STUN_DURATION}
 	if collider == null or not (collider is Node):
-		return
+		return report
 	var target: Node = collider as Node
 	if not target.is_in_group("guards"):
-		return
+		report["reason"] = "not_guard"
+		return report
 	for tag: String in ["knocked_down", "stunned", "condition_negative"]:
 		if bool(target.get_meta(tag, false)):
-			return
+			report["reason"] = "immune:" + tag
+			return report
 	if target.has_method("apply_stagger"):
 		target.call("apply_stagger", WIRE_STUN_DURATION, "wire_stun", "shock")
+		report["applied"] = true
+		report["reason"] = "apply_stagger"
+		return report
+	if target.has_method("apply_stun"):
+		target.call("apply_stun", WIRE_STUN_DURATION)
+		report["applied"] = true
+		report["reason"] = "apply_stun"
+		return report
+	# C4 (B3-18): no silent seam. Guards expose no stun consumer today
+	# (knock_out is the full KO, not the authored 1.0 s GE_Stunned_Shocked);
+	# report honestly instead of inventing a guard state here.
+	push_warning("[thief] wire-stun seam: guard target has no apply_stagger/apply_stun consumer; stun not applied (B3-18 guard-lane closer)")
+	report["reason"] = "no_stun_api"
+	return report
 
 
 func _use_slithersap() -> void:
@@ -4795,6 +5350,20 @@ func _is_carrying() -> bool:
 ## GE_Dash_Cooldown_C (HasDuration 10.0 s, owned tag Cooldown.Dash) via
 ## gameplay/abilities_runtime.json. The DASH_COOLDOWN constant is the documented
 ## fallback for a tree without the payload; on the shipped extract they agree.
+var _gas: RefCounted = null
+
+
+func _gas_asc() -> RefCounted:
+	if _gas == null:
+		_gas = AbilitySystemScript.new()
+		var path := "res://data/generated/gameplay/gas.json"
+		if FileAccess.file_exists(path):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if parsed is Dictionary:
+				_gas.call("load_gas_data", parsed)
+	return _gas
+
+
 func _authored_dash_cooldown() -> float:
 	var gd: Node = get_node_or_null("/root/GameData")
 	if gd != null and gd.has_method("get_ability_record") and gd.has_method("get_effect_record"):
@@ -4813,7 +5382,10 @@ func _authored_dash_cooldown() -> float:
 func _use_dash() -> void:
 	if not can_act():
 		return
-	if dash_cooldown > 0.0:
+	var gas = _gas_asc()
+	var gas_blocked: bool = bool(gas.call("has_tag", "Cooldown.Dash")) \
+		if gas != null else false
+	if dash_cooldown > 0.0 or gas_blocked:
 		return
 	if _is_carrying():
 		return
@@ -4856,6 +5428,8 @@ func _use_dash() -> void:
 	dash_active = true
 	dash_timer = DASH_DURATION
 	dash_cooldown = _authored_dash_cooldown()
+	if gas != null:
+		gas.call("try_activate", "GA_Dash_C") # applies GE_Dash_Cooldown_C (10.0 s)
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
 	# PORT_DECISION (05-02/03): 3.0 m "dash" noise is invented (no Noise
@@ -4885,6 +5459,26 @@ func _tick_dodge_tap(delta: float) -> void:
 	_dodge_tap_elapsed += delta
 	if _dodge_tap_elapsed > DODGE_SPRINT_HOLD_SEC:
 		_dodge_tap_expired = true
+
+
+## B2-21: desktop focus loss / pause suspends every gesture the InputMap
+## would otherwise freeze mid-hold (sprint poll, wire crank, dodge tap,
+## crouch-hold). Called by InputContext.on_focus_lost() and the HUD pause
+## path; InputContext releases the actions themselves.
+func reset_input_gesture_state() -> void:
+	_dodge_tap_elapsed = -1.0
+	_dodge_tap_expired = false
+	_crouch_hold_active = false
+	_pad_look_edge_seconds = 0.0
+	if is_wire_hanging:
+		_detach_wire_hang()
+	elif _is_cranking:
+		_end_wire_crank(false)
+	_interact_hold_ms = -1
+	_hold_target = null
+	_hold_required_sec = 0.0
+	_interact_hold_sec = -1.0
+	interact_hold_progress = 0.0
 
 
 func _do_dodge() -> void:
@@ -4946,8 +5540,57 @@ func _try_climb_down() -> bool:
 
 func _end_climb_down() -> void:
 	climb_down_active = false
+	_cdp_point_active = false
+	_cdp_intermediate_pos = Vector3.ZERO
+	_cdp_final_pos = Vector3.ZERO
+	if has_meta("climb_down_source"):
+		remove_meta("climb_down_source")
 	if has_meta("fall_immunity"):
 		remove_meta("fall_immunity")
+
+
+## C4 (B3-22): nearest authored ClimbDownPoint (meta-tagged node carrying
+## cdp_intermediate_pos/cdp_final_pos, shaped from BP_ClimbDownPoint_Base
+## IntermediatePoint/FinalPoint transforms) within interaction reach.
+## Search radius 2.5 m is a PORT_DECISION stand-in for the authored
+## InteractionBoxTrigger volume until level serialization stamps it.
+func _find_climb_down_point() -> Node3D:
+	if not is_inside_tree():
+		return null
+	var best: Node3D = null
+	var best_d: float = 2.5
+	var stack: Array = [get_tree().root]
+	while not stack.is_empty():
+		var n_v: Variant = stack.pop_back()
+		if not (n_v is Node):
+			continue
+		var n: Node = n_v as Node
+		for c_v: Variant in n.get_children():
+			stack.append(c_v)
+		if n is Node3D and n.has_meta("climb_down_point") and n.has_meta("cdp_final_pos"):
+			var d: float = global_position.distance_to((n as Node3D).global_position)
+			if d < best_d:
+				best_d = d
+				best = n as Node3D
+	return best
+
+
+## C4 (B3-22): start the placed-point descent (GA_ClimbDown owns
+## GE_ImmuneToFallDamage; no point = refuse, no invented fall).
+func _try_climb_down_point() -> bool:
+	if not can_act():
+		return false
+	var pt: Node3D = _find_climb_down_point()
+	if pt == null:
+		return false
+	_cdp_intermediate_pos = pt.get_meta("cdp_intermediate_pos", pt.get_meta("cdp_final_pos")) as Vector3
+	_cdp_final_pos = pt.get_meta("cdp_final_pos") as Vector3
+	_cdp_point_active = true
+	climb_down_active = true
+	velocity.y = 0.0
+	set_meta("fall_immunity", true)
+	set_meta("climb_down_source", "point")
+	return true
 
 
 func _toggle_heightened_senses() -> void:
@@ -5003,6 +5646,7 @@ func apply_stagger(
 	dodge_timer = 0.0
 	if is_wire_hanging or _is_cranking:
 		_detach_wire_hang()
+	_release_ledge_grab()
 	# PR #350: a stagger ends the controlled descent through _end_climb_down
 	# so the fall_immunity metadata clears with the flag. Clearing only the
 	# flag left stale immunity: the next free-fall landing skipped damage.
@@ -5740,7 +6384,7 @@ func _try_build_real_fp_arms() -> bool:
 	# camera_position rest (1.61 m). Spider BaseEyeHeight 77.875 cm over the
 	# 89 cm capsule half-height = 1.66875 m, so arms/tool sit ~6 cm lower to
 	# match the authored framing (KU/KF16/KF17/KF24). Mesh scale stays 1.0.
-	var cam_origin := Vector3(0.0, STAND_HEAD_HEIGHT, 0.0)
+	var cam_origin := Vector3(0.0, _stand_head_m, 0.0)
 	inst3d.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	inst3d.position = Vector3(cam_origin.x, -cam_origin.y, cam_origin.z)
 	_bind_ue_mesh_materials(
@@ -5806,6 +6450,17 @@ func _attach_fp_tool_to_hand() -> void:
 	_fp_tool_on_bone = true
 
 
+## Authored playback rate for an FP role (AnimationPlayer.speed_scale): the
+## UE montage RateScale from the dump (FP_ROLE_RATES in animation_library.gd;
+## only mantle_300 deviates from 1.0 at 1.5). Role-driven rates keep the
+## one-shot parkour clips (mantle/vault/climb/dash/scramble) at authored speed
+## on every play site, including the state-machine path in _fp_play_fp_clip.
+func _fp_role_speed_scale(role: String) -> float:
+	if _fp_anim_lib != null and _fp_anim_lib.has_method("fp_role_rate"):
+		return maxf(float(_fp_anim_lib.call("fp_role_rate", role)), 0.01)
+	return 1.0
+
+
 func _fp_play_action(role: String) -> void:
 	if not _fp_use_real_arms or fp_anim_player == null or _fp_anim_lib == null:
 		return
@@ -5813,8 +6468,10 @@ func _fp_play_action(role: String) -> void:
 	if clip_name == "" or not fp_anim_player.has_animation(clip_name):
 		push_warning("FP anim: no clip for role '" + role + "' (UE clip absent from manifest or retarget yielded 0 shared bones)")
 		return
+	var rate: float = _fp_role_speed_scale(role)
+	fp_anim_player.speed_scale = rate
 	var dur: float = fp_anim_player.get_animation(clip_name).length
-	_fp_action_ttl = maxf(dur, 0.25)
+	_fp_action_ttl = maxf(dur / rate, 0.25)
 	_fp_current_clip = clip_name
 	fp_anim_player.play(clip_name, 0.08)
 
@@ -5913,10 +6570,10 @@ func _update_fp_anim_state() -> void:
 		var fallback_role: String = "crouch" if is_crouching else ("sprint" if is_sprinting else "walk")
 		clip_name = str(_fp_anim_lib.clip_for_role(fallback_role))
 	if clip_name != "":
-		_fp_play_fp_clip(clip_name, _is_cranking and role == "zipwire_crank")
+		_fp_play_fp_clip(clip_name, _is_cranking and role == "zipwire_crank", _fp_role_speed_scale(role))
 
 
-func _fp_play_fp_clip(clip_name: String, sustained: bool = false) -> void:
+func _fp_play_fp_clip(clip_name: String, sustained: bool = false, rate: float = 1.0) -> void:
 	if fp_anim_player == null or clip_name == "":
 		return
 	if _fp_current_clip == clip_name and fp_anim_player.is_playing() and not sustained:
@@ -5924,10 +6581,13 @@ func _fp_play_fp_clip(clip_name: String, sustained: bool = false) -> void:
 	if not fp_anim_player.has_animation(clip_name):
 		return
 	_fp_current_clip = clip_name
+	# Authored montage RateScale (see _fp_role_speed_scale); reset on every
+	# play so a 1.5x mantle_300 never leaks into the next locomotion clip.
+	fp_anim_player.speed_scale = maxf(rate, 0.01)
 	fp_anim_player.play(clip_name, FP_ANIM_BLEND)
 	if sustained:
 		var _dur: float = fp_anim_player.get_animation(clip_name).length
-		_fp_action_ttl = maxf(_dur, 0.25)
+		_fp_action_ttl = maxf(_dur / maxf(rate, 0.01), 0.25)
 		_fp_swing_suppressed = true
 		fp_swing_t = 0.0
 	else:
@@ -6433,57 +7093,52 @@ func _apply_blackjack_materials(root_node: Node) -> void:
 
 
 func _apply_vistara_materials(root_node: Node) -> void:
-	# SK_VistaraDiamond collides in mesh_materials.json on MI_VistaraDiamond:
-	# surface 0 is GemShader crystal, surface 1 is brass tongs.
-	# UE-derived energy cap: MI_VistaraDiamond cooks with "Emissive On?" = false
-	# and null Emissive (extracted/json/Art/Gameplay/Gear/VistaraDiamond/
-	# MI_VistaraDiamond.json), so the port gem emissive stays modest under
-	# bloom (mission glow_intensity 0.65, DenMoonBeam 0.65). VFX spawn knobs
-	# stay in the 0.3-4.5 range, light_probe.gd:115 weight unchanged.
-	const TONGS_ENERGY_CAP := 0.65
-	const DIAMOND_ENERGY_CAP := 0.65
-	var loader: Node = _get_fp_mat_loader()
+	# SK_VistaraDiamond.json SkeletalMaterials (verified in dump): slot 0
+	# M_VistaraDiamond1 -> /Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond
+	# (gem crystal); slot 1 M_VistaraDiamond2 ->
+	# /Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond (brass tongs,
+	# Diffuse T_VistaraDiamond_D, "Emissive On?"=false). Both MIs share the
+	# leaf name, so the GLB flattens both primitives to "MI_VistaraDiamond"
+	# and mesh_materials.json's name key collapsed the list to [gem, gem];
+	# the authored slot order above is the disambiguator (producer fix:
+	# tools/parse_materials.py _resolve_glb_slot_materials). The old
+	# "both gem" binding hid the authored tongs albedo (M2.2 vistara=false).
+	# Authored GemShader values (extracted/json/ThirdParty/GemShader/Materials/
+	# MI_VistaraDiamond.json): EmissiveStrength=0.5, Color (0.3177,0.6636,1.0),
+	# FresnelColor (1.0,0.2159,0.3712) pink, FresnelExponentIn=4.5,
+	# Roughness=0.2. emission alpha STILL_UNVERIFIED (no authored opacity
+	# scalar on the GemShader MI), kept translucent for the gem read.
+	const GEM_EMISSIVE_STRENGTH := 0.5
 	var gem_mat := StandardMaterial3D.new()
-	gem_mat.albedo_color = Color(0.318, 0.664, 1.0, 0.78)
+	gem_mat.albedo_color = Color(0.3177, 0.6636, 1.0, 0.78)
 	gem_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gem_mat.roughness = 0.2
 	gem_mat.metallic = 0.05
 	gem_mat.emission_enabled = true
-	gem_mat.emission = Color(0.32, 0.72, 1.0)
-	gem_mat.emission_energy_multiplier = DIAMOND_ENERGY_CAP
+	gem_mat.emission = Color(0.3177, 0.6636, 1.0)
+	gem_mat.emission_energy_multiplier = GEM_EMISSIVE_STRENGTH
 	assert(
-		gem_mat.emission_energy_multiplier <= DIAMOND_ENERGY_CAP + 0.001,
-		"DiamondCap: gem energy exceeds UE-derived cap",
+		absf(gem_mat.emission_energy_multiplier - GEM_EMISSIVE_STRENGTH) < 0.001,
+		"DiamondCap: gem energy != authored EmissiveStrength 0.5",
 	)
 	print(
 		"DiamondCap: vistara gem emission_energy=",
 		gem_mat.emission_energy_multiplier,
-		" cap=",
-		DIAMOND_ENERGY_CAP,
-		" (UE MI_VistaraDiamond Emissive Off; mission glow 0.65)",
+		" (authored ThirdParty GemShader MI_VistaraDiamond EmissiveStrength=0.5; alpha STILL_UNVERIFIED)",
 	)
-	gem_mat.set_meta("fresnel_color", Color(0.75, 0.94, 1.0))
-	gem_mat.set_meta("fresnel_power", 2.4)
+	# FresnelExponentIn=4.5 authored.
+	gem_mat.set_meta("fresnel_color", Color(1.0, 0.216, 0.371))
+	gem_mat.set_meta("fresnel_power", 4.5)
 	gem_mat.set_meta("fresnel_strength", 1.8)
+	# Tongs slot: the authored Art MI carries Diffuse T_VistaraDiamond_D with
+	# "Emissive On?"=false; the loader's UE material is that albedo source.
 	var tong_mat: Material = null
-	if loader != null:
-		tong_mat = loader.call(
+	var mat_loader: Node = _get_fp_mat_loader()
+	if mat_loader != null:
+		tong_mat = mat_loader.call(
 			"get_material_for_ue",
-			"/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond",
+			"/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond"
 		) as Material
-	if tong_mat is StandardMaterial3D and (tong_mat as StandardMaterial3D).emission_enabled:
-		(tong_mat as StandardMaterial3D).emission_energy_multiplier = minf((tong_mat as StandardMaterial3D).emission_energy_multiplier, TONGS_ENERGY_CAP)
-		assert(
-			(tong_mat as StandardMaterial3D).emission_energy_multiplier <= TONGS_ENERGY_CAP + 0.001,
-			"TongsCap: tongs energy exceeds cap",
-		)
-		print(
-			"TongsCap: tongs emission_energy=",
-			(tong_mat as StandardMaterial3D).emission_energy_multiplier,
-			" cap=",
-			TONGS_ENERGY_CAP,
-			" (UE MI_VistaraDiamond Emissive Off; mission glow 0.65)",
-		)
 	for child: Node in root_node.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = child as MeshInstance3D
 		if mi == null or mi.mesh == null:
@@ -6947,6 +7602,9 @@ func _update_first_person(delta: float) -> void:
 		bob_amp = 0.008
 	elif not moving:
 		bob_amp = 0.003
+	# C10-1: ReducedCameraBounce (DefaultGameUserSettings.ini:3) scales
+	# the FP bob through the shared seam — never a placebo row.
+	bob_amp = InputActions.fp_bob_amplitude(bob_amp, reduced_camera_bounce)
 	var bob_y: float = sin(fp_bob_phase * 2.0) * bob_amp + sin(fp_breathe_time * 1.6) * 0.004
 	var bob_x: float = cos(fp_bob_phase) * bob_amp * 0.6
 	fp_rig.position = fp_base_rig_pos + Vector3(bob_x, bob_y, 0.0)
@@ -7021,6 +7679,34 @@ func test_tick_wall_climb(delta: float, wish: Vector3) -> bool:
 ## Test seam (Cycle-4): authored scramble settings resolver for a surface.
 func test_scramble_settings_for(surface: String) -> Dictionary:
 	return _scramble_settings(surface)
+
+
+func test_try_climb_down_point() -> bool:
+	return _try_climb_down_point()
+
+
+func test_end_climb_down() -> void:
+	_end_climb_down()
+
+
+func test_apply_wire_stun(target: Variant) -> Dictionary:
+	return _apply_wire_stun_on_anchor(target)
+
+
+func test_wire_length_for_rank(rank: int) -> float:
+	return wire_length_for_rank(rank)
+
+
+func test_try_ledge_grab() -> bool:
+	return _try_ledge_grab()
+
+
+func test_release_ledge_grab() -> void:
+	_release_ledge_grab()
+
+
+func test_wall_climb_speeds_for(surface: String) -> Dictionary:
+	return _wall_climb_speeds(surface)
 
 
 ## Test seam: enter the wire-crank channel.

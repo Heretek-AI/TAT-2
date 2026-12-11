@@ -506,17 +506,39 @@ def _parse_system(path, materials):
 
 def _run(OUT_DIR: Path) -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    materials = json.loads(MATERIALS_JSON.read_text())
+    # A1-L5-13: guard the materials dependency (was an unhandled traceback
+    # on standalone/pre-materials runs).
+    if not MATERIALS_JSON.is_file():
+        raise SystemExit(
+            f"parse_vfx: REFUSING to run without {MATERIALS_JSON} "
+            "(missing materials.json); run tools/parse_materials.py first (A1-L5-13)"
+        )
+    try:
+        materials = json.loads(MATERIALS_JSON.read_text())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(
+            f"parse_vfx: cannot read materials.json ({exc}) (A1-L5-13)"
+        ) from exc
 
     files = sorted(EX_ROOT.rglob("NS_*.json"))
     if not files:
         raise SystemExit("no NS_*.json found under %s" % EX_ROOT)
 
     systems = []
+    dropped_system_files = []
     for path in files:
-        rec = _parse_system(path, materials)
+        try:
+            rec = _parse_system(path, materials)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            # FX-PARSE: fail closed -- counted in the emitted census below,
+            # never silently dropped. A broken dump must surface as a
+            # dropped_system_files entry, not a vanished system.
+            print("WARN: cannot parse %s (%s); counted as dropped" % (path, exc))
+            dropped_system_files.append(str(path.relative_to(ROOT)))
+            continue
         if rec is None:
-            print("WARN: no NiagaraSystem export in %s" % path)
+            print("WARN: no NiagaraSystem export in %s; counted as dropped" % path)
+            dropped_system_files.append(str(path.relative_to(ROOT)))
             continue
         systems.append(rec)
     systems.sort(key=lambda s: s["name"])
@@ -569,6 +591,11 @@ def _run(OUT_DIR: Path) -> int:
     data = {
         "generated_by": "tools/parse_vfx.py",
         "system_count": len(systems),
+        # FX-PARSE fail-closed census: dump files that produced no system
+        # record. Live census is 120 files -> 120 systems, 0 dropped; any
+        # future drop is counted here instead of vanishing silently.
+        "dropped_systems": len(dropped_system_files),
+        "dropped_system_files": sorted(dropped_system_files),
         "parameter_default_census": {
             "decoded": param_decoded,
             "undecodable": param_undecodable,
@@ -606,7 +633,11 @@ def _run(OUT_DIR: Path) -> int:
         ],
         "systems": systems,
     }
-    (OUT_DIR / "systems.json").write_text(json.dumps(data, indent=2) + "\n")
+    # A1-L5-24: sort_keys for byte-stable output (renderer order inside
+    # records still follows dump export order; keys are now canonical).
+    (OUT_DIR / "systems.json").write_text(
+        json.dumps(data, indent=2, sort_keys=True) + "\n"
+    )
     print("Wrote %s" % (OUT_DIR / "systems.json"))
     print("classes: %s" % ", ".join("%s=%d" % kv for kv in sorted(by_class.items())))
     print(

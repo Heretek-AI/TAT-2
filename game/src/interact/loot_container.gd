@@ -48,6 +48,11 @@ static var _missing_class_warned: Dictionary = {}
 ## an authored `key_tag` sets `key_locked` (gated on
 ## `GameState.has_matching_key`); one WITHOUT stays open and is counted here.
 static var _unpickable_excluded: Dictionary = {}
+## A2-I02 (audit_gameplay §2.1 #2): counted opt-in for suites needing the
+## old headless timed unlock. Default OFF: no-HUD interact fails closed.
+## Every bypass ticks this counter and prints -- env-only bypass is
+## counted/logged, never silent. Mirrors swinging_door.gd A2-I02.
+static var _headless_lockpick_bypass_count: int = 0
 
 @export var locked: bool = false
 @export var lock_level: int = 0
@@ -426,6 +431,10 @@ func break_container(actor: Node = null) -> bool:
 	_clear_actor_lockpicking()
 	_apply_gc_visuals()
 	broken_changed.emit(true)
+	# A5-04: authored break dust through the facade (placed system switch-on;
+	# the broken overlay above stays the persistent visual).
+	_VfxManager.request_niagara_system(
+		"NS_ChestBreakDust", self, global_position)
 	container_broken.emit(self, actor)
 	if is_inside_tree():
 		NoiseBus.emit_noise(global_position, 6.0, _noise_source(), "break")
@@ -654,9 +663,13 @@ func _noise_source() -> Node:
 func _on_lockpick_finished(success: bool, actor: Node) -> void:
 	is_lockpicking = false
 	set_process(false)
+	# A4-07: freed actor resolves to null at the call sites; never compare a
+	# dangling _lockpick_actor directly.
 	if actor != null and is_instance_valid(actor) and actor.has_method("set_lockpicking_active"):
 		actor.call("set_lockpicking_active", false)
-	if _lockpick_actor == actor:
+	if _lockpick_actor != null and not is_instance_valid(_lockpick_actor):
+		_lockpick_actor = null
+	elif _lockpick_actor == actor:
 		_lockpick_actor = null
 	if not is_inside_tree():
 		return
@@ -669,6 +682,23 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 		_VfxManager.spawn_lockpick_sparks(get_parent(), global_position + Vector3(0.0, 0.5, 0.0))
 		NoiseBus.emit_noise(global_position, 5.0, _noise_source(), "lockpick")
 		lockpick_updated.emit(false, lockpick_progress, lock_level)
+
+
+## A2-I02 audit surface: how many times the explicit headless test bypass
+## fired process-wide. The fail-closed default never increments it.
+static func headless_lockpick_bypass_total() -> int:
+	return _headless_lockpick_bypass_count
+
+
+## A2-I02: the ONLY headless unlock path left. Suites opt in explicitly
+## (never silently): counted + printed exactly once per use.
+func _headless_test_bypass_unlock(actor: Node) -> void:
+	_headless_lockpick_bypass_count += 1
+	print("[loot_container] A2-I02 explicit headless lockpick bypass #%d (counted test opt-in; authored pick owed)" % _headless_lockpick_bypass_count)
+	var wr: WeakRef = weakref(actor)
+	await get_tree().create_timer(0.35).timeout
+	if is_instance_valid(self) and is_lockpicking:
+		_on_lockpick_finished(true, wr.get_ref() as Node)
 
 
 ## Wave 4 H-H14: true when the player holds the key this container wants.
@@ -716,30 +746,31 @@ func interact(actor: Node) -> void:
 			set_process(true)
 			lockpick_updated.emit(true, lockpick_progress, lvl)
 			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+			# A4-07: WeakRef capture (see swinging_door.gd) so a freed actor
+			# degrades to null instead of a typed-conversion error.
+			var actor_ref: WeakRef = weakref(actor)
 			hud_node.call("start_lockpick_minigame", lvl, _container_label(), func(success: bool = true) -> void:
-				_on_lockpick_finished(success, actor)
+				_on_lockpick_finished(success, actor_ref.get_ref() as Node)
 			)
 			return
 		if actor != null and is_inside_tree():
-			# Headless fallback: timed unlock so Status.Lockpicking (5.0/s) ticks.
-			is_lockpicking = true
-			set_process(true)
-			lockpick_updated.emit(true, lockpick_progress, lvl)
-			_VfxManager.spawn_lockpick_sparks(
-				get_parent(),
-				global_position + Vector3(0.0, 0.5, 0.0),
-			)
-			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
-			var dur: float = clampf(get_track_duration(), 0.35, 1.2)
-			get_tree().create_timer(dur).timeout.connect(func() -> void:
-				if is_instance_valid(self) and is_lockpicking:
-					_on_lockpick_finished(true, actor)
-			)
+			# A2-I02 fail-closed: no HUD seam -> no authored completion rule
+			# -> locked stays locked. The old timed auto-success was a
+			# fail-open invented rule; suites opt in via the counted bypass.
+			if Engine.has_meta("tat2_headless_lockpick_bypass"):
+				is_lockpicking = true
+				set_process(true)
+				lockpick_updated.emit(true, lockpick_progress, lvl)
+				NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+				_headless_test_bypass_unlock(actor)
+				return
+			# Fail closed loudly: clear the phantom pick (cleanup reachable).
+			_clear_actor_lockpicking()
+			lockpick_updated.emit(false, lockpick_progress, lvl)
 			return
-		locked = false
-		lockpick_progress = 1.0
-		_clear_actor_lockpicking()
-	_open_container()
+		# A2-I02: off-tree/no-actor interact NEVER opens instantly (the old
+		# tail set locked=false + progress 1.0 + _open_container()).
+		return
 
 
 func _deposit_stash(actor: Node) -> void:

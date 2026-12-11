@@ -22,11 +22,17 @@ extends Node3D
 ## targets a power family), so parent-powered is UNVERIFIED and not
 ## invented; powered = switched_on and not broken.
 ##
-## Breakable health (06-132): wall max 50.0 authored (BP_PowerSupply_Wall
-## BreakableComponent _maxHealth.Value=50.0); switch keeps the runtime-only
-## 20.0 (no switch _maxHealth in the producer output; base _health=20.0 is
-## initial, not max — BP_BreakableComponent_Base). A metric
-## max_health/breakable override wins when the producer emits one.
+## Authored breakable health (C8, dump-verified): wall 50.0 flat
+## (BP_PowerSupply_Wall [2] {_maxHealth:{Value:50.0}}); the light SWITCH is
+## authored NON-BREAKABLE (BP_PowerSupply_LightSwitch [4]
+## {_isBreakable:false, _maxHealth:{Value:5.0}} on its
+## BP_BreakableComponent_Electrical component) -- take_damage() is a no-op
+## for the switch family and its 5.0 reads as flat health only
+## (audit3_devices.md §2; the pre-C8 runtime 20 was the
+## BP_BreakableComponent_Base initial _health, not a max). configure()
+## reads the producer-emitted per-record `breakable` record
+## (max_health/is_breakable) first, then the metric override, then the
+## family authored defaults below.
 ##
 ## The authored _configTimeUntilAutoReset (10/30 s on wall supplies) arms
 ## the reset only while the supply is off. 06-134: native
@@ -38,8 +44,13 @@ extends Node3D
 signal powered(on: bool)
 signal power_state_changed(on: bool)
 
-## Runtime-only switch health (see header; wall family overrides to 50).
-const DEFAULT_HEALTH: float = 20.0
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
+
+## Authored switch flat health reading (C8): BP_PowerSupply_LightSwitch
+## [4] _maxHealth.Value=5.0 with _isBreakable=false -- health is retained
+## for HUD/tests, take_damage() never breaks a switch. (The pre-C8 20.0 was
+## BP_BreakableComponent_Base initial _health, not an authored max.)
+const DEFAULT_HEALTH: float = 5.0
 ## Authored wall-supply breakable max (BP_PowerSupply_Wall _maxHealth=50).
 const WALL_HEALTH: float = 50.0
 
@@ -59,6 +70,10 @@ var _is_on: bool = false
 var _reset_timer: float = 0.0
 var broken: bool = false
 var toggles: int = 0
+## C8: authored breakable flag from the emitted `breakable.is_breakable`
+## (wall: null->native default breakable; switch: false). Read by
+## take_damage() and echoed for tests/consumers.
+var is_breakable: bool = true
 var _built: bool = false
 
 
@@ -92,18 +107,33 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 			% [family, device_id])
 	switched_on = starts_on
 	_is_on = starts_on
-	# 06-132: per-family breakable max. Metric override wins when emitted;
-	# wall family reads the authored _maxHealth=50, others keep the
-	# runtime-only switch default (labelled in the header).
-	var health_v: Variant = metric.get("max_health", metric.get("breakable", null))
-	if health_v is Dictionary:
-		health_v = (health_v as Dictionary).get("max_health", null)
+	# C8 authored breakable precedence: (1) per-record emitted `breakable`
+	# record (max_health + is_breakable), (2) metric override, (3) family
+	# authored defaults (wall 50.0 breakable / switch 5.0 non-breakable).
+	# `is_breakable=false` (switch) stores max_health for readability but
+	# take_damage() ignores damage entirely; null reads the BP native
+	# default (breakable).
+	var brk_v: Variant = rec.get("breakable", {})
+	var brk: Dictionary = brk_v as Dictionary if brk_v is Dictionary else {}
+	var health_v: Variant = brk.get("max_health", null)
 	if health_v is float or health_v is int:
 		max_health = float(health_v)
-	elif family == "power_wall":
-		max_health = WALL_HEALTH
 	else:
-		max_health = DEFAULT_HEALTH
+		var metric_v: Variant = metric.get("max_health", metric.get("breakable", null))
+		if metric_v is Dictionary:
+			metric_v = (metric_v as Dictionary).get("max_health", null)
+		if metric_v is float or metric_v is int:
+			max_health = float(metric_v)
+		elif family == "power_wall":
+			max_health = WALL_HEALTH
+		else:
+			max_health = DEFAULT_HEALTH
+	var isbrk_v: Variant = brk.get("is_breakable", null)
+	is_breakable = (not isbrk_v is bool) or bool(isbrk_v)
+	if family == "power_switch" and not brk.has("is_breakable"):
+		# Pre-regen records carry no breakable row; the authored switch is
+		# non-breakable (BP_PowerSupply_LightSwitch [4]), never invented 20 HP.
+		is_breakable = false
 	health = max_health
 	auto_reset_seconds = _resolve_auto_reset(metric)
 	_build()
@@ -200,6 +230,10 @@ func get_interact_prompt() -> String:
 
 
 func take_damage(amount: float, _source: String = "") -> void:
+	## C8: authored non-breakable (switch, _isBreakable=false) ignores ALL
+	## damage -- the smash verb is absent in the dump; health stays at max.
+	if not is_breakable:
+		return
 	if amount <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
@@ -211,6 +245,11 @@ func take_damage(amount: float, _source: String = "") -> void:
 		if auto_reset_seconds > 0.0:
 			_reset_timer = auto_reset_seconds
 		broken = true
+		# A5-01: BP_PowerSupply_Wall binds OnBrokenChanged -> the authored
+		# NS_PowerSupplyWall_BrokenState NiagaraComponent (bAutoActivate=false;
+		# niagara_params EVENT_GATED_SYSTEMS). Switch it on at the break.
+		_VfxManager.request_niagara_system(
+			"NS_PowerSupplyWall_BrokenState", self, global_position)
 		# Effective powered drops while broken; switched_on is untouched
 		# (06-133), so the auto-reset tick reapplies the switch position.
 		set_power_state(switched_on)

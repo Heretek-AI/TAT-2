@@ -282,6 +282,15 @@ func _set_active(value: bool) -> void:
 	active_elapsed = 0.0
 	burst_timer = 0.0
 	_clear_blobs(value)
+	# A5-05: the valve state switches the authored Enabled/Trails systems.
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
+		if value:
+			VfxManagerRef.call("request_niagara_system", "NS_GooPipe_Enabled", self, global_position)
+			VfxManagerRef.call("request_niagara_system", "NS_GooTrails", self, global_position)
+		elif VfxManagerRef.has_method("set_niagara_system_active"):
+			VfxManagerRef.call("set_niagara_system_active", "NS_GooPipe_Enabled", false)
+			VfxManagerRef.call("set_niagara_system_active", "NS_GooTrails", false)
 	valve_changed.emit(device_id, active)
 	# #369: the valve erupts immediately on turn; the spawn interval only
 	# governs subsequent bursts (removes the authored 2.5 s dead delay).

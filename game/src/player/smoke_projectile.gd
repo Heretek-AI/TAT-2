@@ -168,6 +168,10 @@ func _detonate() -> void:
 			Vector3(2.5, 2.0, 2.5),
 			SMOKE_TTL_S,
 		)
+	# A5-10: authored dynamic leg — the smoke cloud requests NS_KnockoutGas
+	# (systems.json 23/23 emitters) through the facade; the procedural cloud
+	# above stays the visible stand-in until per-instance Niagara spawning.
+	VfxManager.request_niagara_system("NS_KnockoutGas", parent_node, global_position)
 	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT --
 	# the invented 7 m detonation noise is deleted. Perception effect is
 	# the vision-blocking cloud + Status.InSmoke, not an acoustic stimulus.

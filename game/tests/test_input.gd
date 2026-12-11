@@ -87,7 +87,15 @@ func _check_table() -> void:
 	# PR #350: 40 + tool_5. IA_Ability07 (authored Five, keyboard-only) is now a
 	# real table row so InputRebinder accepts slot 5 like slots 1-4; the count
 	# stays exact (any added/dropped row fails loudly).
-	_expect(ids.size() == 41, "41 port action ids present (%d)" % ids.size())
+	# B2-03: 41 -> 32. Ten ids unbound with dump evidence (no granted-set
+	# consumer): attack, block, ranged_attack, ranged_reload, traversal,
+	# melee_toggle, mission_panel, display_input_cycle, display_input_debug,
+	# secondary_interact (see InputActions.UNBOUND_PORT_IDS / PORT_NOTES).
+	# tool_select_next/prev and crouch_hold stay (consumers wired).
+	_expect(ids.size() == 32, "32 port action ids present after B2-03 unbinds (%d)" % ids.size())
+	for dead_id: String in ["attack", "block", "ranged_attack", "ranged_reload", "traversal", "melee_toggle", "mission_panel", "display_input_cycle", "display_input_debug", "secondary_interact"]:
+		_expect(not ids.has(dead_id) and not InputMap.has_action(dead_id),
+			"B2-03: %s unbound (no id, no InputMap action)" % dead_id)
 	# The generated table is the source of truth (W9-P1 / A3 fact sheet A2 + A4).
 	# This check used to pin `source == "authored"` because GENERATED_PATH named
 	# the producer's old `input/` directory; that expectation encoded the bug (the
@@ -269,10 +277,8 @@ func _check_resolution() -> void:
 		"crouch": { "kb": ["LeftControl"], "pad": ["Gamepad_FaceButton_Right"] },
 		"jump": { "kb": ["SpaceBar"], "pad": ["Gamepad_FaceButton_Bottom"] },
 		"sprint": { "kb": ["LeftShift"], "pad": ["Gamepad_LeftThumbstick"] },
-		"attack": { "kb": ["C"], "pad": ["Gamepad_RightShoulder"] },
-		"block": { "kb": ["V"], "pad": ["Gamepad_LeftTrigger"] },
-		"traversal": { "kb": ["E"], "pad": [] },
-		"secondary_interact": { "kb": ["R"], "pad": ["Gamepad_FaceButton_Top"] },
+		# B2-03: attack/block/traversal/secondary_interact unbound (no
+		# granted-set consumer in dumps); E remains lean_right below.
 		"tool_4": { "kb": ["Four"], "pad": ["Gamepad_DPad_Down"] },
 		"map_toggle": { "kb": ["Tab", "M"], "pad": ["Gamepad_Special_Left"] },
 		"ping_menu": { "kb": ["MiddleMouseButton"], "pad": ["Gamepad_RightShoulder"] },
@@ -382,16 +388,15 @@ func _check_five_key_contradictions() -> void:
 		InputActions.bound_keys("lean_right").get("kb", []) == ["E"],
 		"lean_right is E, as authored",
 	)
-	_expect(
-		InputActions.bound_keys("secondary_interact").get("kb", []) == ["R"],
-		"secondary_interact is R, as authored",
-	)
-	_expect(InputActions.bound_keys("block").get("kb", []) == ["V"], "block is V, as authored")
-	_expect(InputActions.bound_keys("attack").get("kb", []) == ["C"], "attack is C, as authored")
-	_expect(
-		InputActions.bound_keys("melee_toggle").get("kb", []) == ["H"],
-		"melee_toggle is H, as authored",
-	)
+	# B2-03: secondary_interact/block/attack/melee_toggle are UNBOUND with
+	# dump evidence (no granted AbilitySet binds them); the authored keys
+	# stay visible only as coverage rows (id == ""), never as live actions.
+	for dead_id: String in ["secondary_interact", "block", "attack", "melee_toggle"]:
+		_expect(
+			InputActions.bound_keys(dead_id).get("kb", []).is_empty()
+				and InputActions.bound_keys(dead_id).get("pad", []).is_empty(),
+			"%s unbound on both devices (B2-03)" % dead_id,
+		)
 	_expect(
 		not InputMap.has_action("thief_vision") or InputMap.action_get_events("thief_vision").is_empty(),
 		"the invented thief_vision key is gone",
@@ -699,6 +704,32 @@ func _check_player_gate(ctx: Node) -> void:
 	player.set("is_downed", true)
 	_expect(not bool(player.call("can_act")), "downed still blocks acting")
 	player.set("is_downed", false)
+	# C3 (audit3_input_feel §6-A): authored pitch clamp is ASYMMETRIC —
+	# ViewPitchMin=-75 / ViewPitchMax=85 (DefaultGame.ini:637 _playerParams).
+	# Drive the real touch-look path (same clamp site family as mouse/pad)
+	# hard down/up and pin the authored limits, not symmetric ±80.
+	var gs: Node = get_root().get_node_or_null("GameState")
+	var prev_state: String = str(gs.get("state")) if gs != null else ""
+	if gs != null:
+		gs.set("state", "playing")
+	await process_frame
+	player.call("add_look_pixel_delta", Vector2(0.0, 100000.0))
+	var head_n: Node3D = player.get("head") as Node3D
+	_expect(
+		head_n != null and absf(rad_to_deg(head_n.rotation.x) - (-75.0)) < 0.01,
+		"C3 pitch-down clamp = authored -75 (DefaultGame.ini:637); got %s" % (
+			rad_to_deg(head_n.rotation.x) if head_n != null else -999.0
+		)
+	)
+	player.call("add_look_pixel_delta", Vector2(0.0, -200000.0))
+	_expect(
+		head_n != null and absf(rad_to_deg(head_n.rotation.x) - 85.0) < 0.01,
+		"C3 pitch-up clamp = authored +85 (DefaultGame.ini:637); got %s" % (
+			rad_to_deg(head_n.rotation.x) if head_n != null else -999.0
+		)
+	)
+	if gs != null:
+		gs.set("state", prev_state)
 	player.queue_free()
 	await process_frame
 

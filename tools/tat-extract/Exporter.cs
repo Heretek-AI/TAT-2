@@ -31,6 +31,12 @@ public sealed class Exporter
     readonly ConcurrentDictionary<string, int> _fail = new();
     readonly ConcurrentDictionary<string, int> _skip = new();
     readonly ConcurrentQueue<string> _errors = new();
+    // A1-L6-08: audio-pkg destinations already written this run.
+    readonly ConcurrentDictionary<string, bool> _audioPkgSeen = new();
+    // A1-L6-08: texture destinations already written this run (non-umap).
+    readonly ConcurrentDictionary<string, bool> _texturePkgSeen = new();
+    // A1-L6-08: mesh-material sidecar destinations already written this run.
+    readonly ConcurrentDictionary<string, bool> _meshPkgSeen = new();
 
     public Exporter(DefaultFileProvider p, Opts o) { _p = p; _o = o; }
 
@@ -68,11 +74,29 @@ public sealed class Exporter
                                    && (pathPred == null || pathPred(f.Path)))
                        .OrderBy(f => f.Path);
 
+    // B8-01: pak-controlled paths must never escape the output root.
+    // Canonicalize with GetFullPath and require the resolved path to stay
+    // under the canonical sub-root; an escaping entry is a counted,
+    // fail-closed error (thrown, caught by ForEach / the meshes loop).
+    internal static string ContainedPath(string root, params string[] parts)
+    {
+        var fullRoot = Path.GetFullPath(root);
+        var full = Path.GetFullPath(Path.Combine(fullRoot, Path.Combine(parts)));
+        var prefix = fullRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(prefix, StringComparison.Ordinal))
+            throw new InvalidOperationException($"path '{string.Join("/", parts)}' escapes output root '{fullRoot}'");
+        return full;
+    }
+
+    string ContainedOut(string sub, params string[] relParts) =>
+        ContainedPath(Path.Combine(_o.Out, sub), relParts);
+
     string OutPath(string sub, string gamePath, string ext)
     {
         var rel = gamePath.StartsWith("TAT/Content/") ? gamePath["TAT/Content/".Length..] : gamePath;
         rel = Path.ChangeExtension(rel, ext);
-        var full = Path.Combine(_o.Out, sub, rel);
+        var full = ContainedOut(sub, rel);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         return full;
     }
@@ -82,7 +106,7 @@ public sealed class Exporter
     // OutPath() strips the TAT/Content/ prefix. The old skip check tested the
     // stripped path that is never written, so it never hit: every run
     // re-exported everything and counted it ok.
-    string RealMeshPath(GameFile f) => Path.Combine(_o.Out, "assets", Path.ChangeExtension(f.Path, ".glb")!);
+    string RealMeshPath(GameFile f) => ContainedOut("assets", Path.ChangeExtension(f.Path, ".glb")!);
 
     void Count(string kind, bool ok, string? err = null)
     {
@@ -143,10 +167,12 @@ public sealed class Exporter
     public void Raw()
     {
         var exts = new HashSet<string> { "locres", "locmeta", "ini", "ufont", "uproject", "bin", "uplugin", "upluginmanifest", "udic", "wem", "bnk", "json", "txt" };
-        var files = _p.Files.Values.Where(f => exts.Contains(f.Extension) && f.Path.StartsWith("TAT/") && (_o.Filter == null || _o.Filter.IsMatch(f.Path)));
+        var files = _p.Files.Values.Where(f => exts.Contains(f.Extension) && f.Path.StartsWith("TAT/") && (_o.Filter == null || _o.Filter.IsMatch(f.Path))).ToList();
+        // A1-L6-12: extension-allowlist drops are counted, never silent.
+        CountSkip("raw-filtered", _p.Files.Values.Count(f => f.Path.StartsWith("TAT/") && !exts.Contains(f.Extension)));
         ForEach(files, "raw", f =>
         {
-            var full = Path.Combine(_o.Out, "raw", f.Path);
+            var full = ContainedOut("raw", f.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllBytes(full, f.Read());
             Count("raw", true);
@@ -415,7 +441,9 @@ public sealed class Exporter
         catch (Exception e) { Count("textures-refindex", false, $"{indexPath}: {e.GetType().Name}: {e.Message}"); return set; }
         foreach (var rel in index.OfType<JValue>())
         {
-            var jf = Path.Combine(_o.Out, "json", rel.ToString()!);
+            string jf;
+            try { jf = ContainedOut("json", rel.ToString()!); }
+            catch (InvalidOperationException e) { Count("textures-refindex", false, $"{rel}: {e.Message}"); continue; }
             if (!File.Exists(jf)) continue;
             JArray exps;
             try { exps = JArray.Parse(File.ReadAllText(jf)); }
@@ -491,10 +519,21 @@ public sealed class Exporter
                     continue;
                 }
                 if (e is not UTexture2D tex) continue;
+                // A1-L6-08: non-umap packages with >1 Texture2D export now
+                // land per-export (<pkg>/<Name>.png once a second collides);
+                // single-texture packages keep the legacy flat <pkg>.png.
                 var dst = isUmap
-                    ? Path.Combine(Path.ChangeExtension(OutPath("assets", f.Path, ".png"), null), e.Name + ".png")
+                    ? ContainedOut("assets", Path.ChangeExtension(Path.ChangeExtension(f.Path.StartsWith("TAT/Content/") ? f.Path["TAT/Content/".Length..] : f.Path, ".png"), null)! + "/" + e.Name + ".png")
                     : OutPath("assets", f.Path, ".png");
-                if (isUmap) Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                if (!isUmap && _texturePkgSeen.TryRemove(dst, out _))
+                {
+                    dst = Path.ChangeExtension(dst, null) + "/" + e.Name + ".png";
+                }
+                else if (!isUmap)
+                {
+                    _texturePkgSeen[dst] = true;
+                }
+                if (isUmap || dst.Contains('/')) Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
                 if (!_o.Overwrite && File.Exists(dst)) { CountSkip("textures"); continue; }
                 var decoded = TextureDecoder.Decode(tex, opts);
                 if (decoded == null) { Count("textures", false, f.Path + ": decode null"); continue; }
@@ -526,7 +565,7 @@ public sealed class Exporter
         var rel = f.Path.StartsWith("TAT/Content/") ? f.Path["TAT/Content/".Length..] : f.Path;
         var stem = Path.GetFileNameWithoutExtension(rel);
         var relDir = (Path.GetDirectoryName(rel) ?? "").Replace('\\', '/');
-        var outDir = Path.Combine(_o.Out, "assets", Path.GetDirectoryName(rel) ?? "", stem);
+        var outDir = ContainedOut("assets", Path.Combine(Path.GetDirectoryName(rel) ?? "", stem));
         var manifestPath = Path.Combine(outDir, "manifest.json");
         if (!_o.Overwrite && File.Exists(manifestPath)) { CountSkip("textures-array"); return; }
         Directory.CreateDirectory(outDir);
@@ -625,7 +664,11 @@ public sealed class Exporter
         Console.Error.WriteLine($"  queuing {files.Count} mesh packages...");
         foreach (var f in files)
         {
-            if (!_o.Overwrite && File.Exists(RealMeshPath(f))) { CountSkip("meshes"); continue; }
+            try
+            {
+                if (!_o.Overwrite && File.Exists(RealMeshPath(f))) { CountSkip("meshes"); continue; }
+            }
+            catch (InvalidOperationException e) { Count("meshes", false, $"{f.Path}: {e.Message}"); continue; }
             try
             {
                 var pkg = _p.LoadPackage(f);
@@ -635,13 +678,23 @@ public sealed class Exporter
                     {
                         session.Add(new StaticMeshExporter(sm));
                         var mats = (sm.StaticMaterials ?? Array.Empty<FStaticMaterial>()).Select(m => new { slot = m.MaterialSlotName?.Text.ToString() ?? "", material = m.MaterialInterface?.ResolvedObject?.GetPathName() }).ToList();
-                        File.WriteAllText(OutPath("assets", f.Path, ".materials.json"), JsonConvert.SerializeObject(mats, Formatting.Indented));
+                        // A1-L6-08: per-mesh sidecar (was per-package path —
+                        // a second mesh export overwrote the first's slots).
+                        var meshDst = OutPath("assets", f.Path, ".materials.json");
+                        if (_meshPkgSeen.ContainsKey(meshDst))
+                            meshDst = Path.ChangeExtension(meshDst, null) + "__" + e.Name + ".materials.json";
+                        _meshPkgSeen[meshDst] = true;
+                        File.WriteAllText(meshDst, JsonConvert.SerializeObject(mats, Formatting.Indented));
                     }
                     else if (e is USkeletalMesh sk)
                     {
                         session.Add(new SkinnedAssetExporter(sk));
                         var mats = (sk.SkeletalMaterials ?? Array.Empty<FSkeletalMaterial>()).Select(m => new { slot = m.MaterialSlotName?.Text.ToString() ?? "", material = m.MaterialInterface?.ResolvedObject?.GetPathName() }).ToList();
-                        File.WriteAllText(OutPath("assets", f.Path, ".materials.json"), JsonConvert.SerializeObject(mats, Formatting.Indented));
+                        var meshDst = OutPath("assets", f.Path, ".materials.json");
+                        if (_meshPkgSeen.ContainsKey(meshDst))
+                            meshDst = Path.ChangeExtension(meshDst, null) + "__" + e.Name + ".materials.json";
+                        _meshPkgSeen[meshDst] = true;
+                        File.WriteAllText(meshDst, JsonConvert.SerializeObject(mats, Formatting.Indented));
                     }
                 }
             }
@@ -709,7 +762,7 @@ public sealed class Exporter
         var raw = _p.Files.Values.Where(f => (f.Extension is "wem" or "bnk" or "ubulk") && f.Path.Contains("Wwise", StringComparison.OrdinalIgnoreCase));
         ForEach(raw, "audio-raw", f =>
         {
-            var dst = Path.Combine(_o.Out, "audio", f.Path);
+            var dst = ContainedOut("audio", f.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.WriteAllBytes(dst, f.Read());
             Count("audio-raw", true);
@@ -723,7 +776,19 @@ public sealed class Exporter
                 // editor-only objects) carry no audio and are skipped —
                 // counted, never silent (P2-1).
                 if (!e.ExportType.StartsWith("Ak")) { CountSkip("audio-pkg-skipped"); continue; }
-                File.WriteAllText(OutPath("audio-meta", f.Path, ".json"), JsonConvert.SerializeObject(e, Formatting.Indented));
+                // A1-L6-08: per-EXPORT file (was per-package OutPath — a
+                // multi-Ak-export package overwrote itself, ok>files).
+                // Single-export packages keep the legacy name; extra exports
+                // get __<Name> suffix. Consumers accept dict or list payloads
+                // (parse_wwise load_events normalises both).
+                var dst = OutPath("audio-meta", f.Path, ".json");
+                if (_audioPkgSeen.ContainsKey(dst))
+                {
+                    var stem = Path.ChangeExtension(dst, null);
+                    dst = stem + "__" + e.Name + ".json";
+                }
+                _audioPkgSeen[dst] = true;
+                File.WriteAllText(dst, JsonConvert.SerializeObject(e, Formatting.Indented));
                 Count("audio-pkg", true);
             }
         });
@@ -800,7 +865,7 @@ public sealed class Exporter
     }
 
     // The raw half/float layouts this code can read, limited to formats the
-    // pinned CUE4Parse 1.2.2.202611 can actually decode and the writer can
+    // pinned CUE4Parse 1.2.2.202612 can actually decode and the writer can
     // encode. This is deliberately an explicit set, NOT
     // `PixelFormatUtils.IsHDR`: that predicate is false for PF_FloatRGB and
     // PF_R32G32B32F, and those cannot be claimed anyway (PF_FloatRGB is
@@ -1006,6 +1071,18 @@ public sealed class Exporter
                 + $"block_bytes={(found && info != null ? info.BlockBytes : -1)}");
             if (inSet) fails++;
         }
+        // B8-01: pak-path containment negative/positive controls.
+        var root = Path.Combine(Path.GetTempPath(), "tat2-containment-selftest");
+        bool escapeRejected = false;
+        try { ContainedPath(root, "..", "evil.txt"); }
+        catch (InvalidOperationException) { escapeRejected = true; }
+        bool absRejected = false;
+        try { ContainedPath(root, "/etc/passwd"); }
+        catch (InvalidOperationException) { absRejected = true; }
+        bool insideOk = ContainedPath(root, "sub", "ok.txt")
+            .StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        Console.WriteLine($"CONTAINMENT escape_rejected={escapeRejected.ToString().ToLowerInvariant()} abs_rejected={absRejected.ToString().ToLowerInvariant()} inside_ok={insideOk.ToString().ToLowerInvariant()}");
+        if (!escapeRejected || !absRejected || !insideOk) fails++;
         if (fails == 0)
         {
             Console.WriteLine($"FACE_MEAN_SELFTEST PASS formats={RawHdrMeanFormats.Length}");
@@ -1025,7 +1102,7 @@ public sealed class Exporter
         return "/" + Path.ChangeExtension(rel, null);
     }
 
-    // The pinned CUE4Parse-Conversion 1.2.2.202611 decodes a UTextureCube as one
+    // The pinned CUE4Parse-Conversion 1.2.2.202612 decodes a UTextureCube as one
     // tall CTexture (TextureDecoder.Decode stacks GetNumSlices() faces:
     // sizeY *= 6). CTexture has no Crop() in that assembly, so slice the raw
     // decoded bytes by row: every decoded format here is raw (block formats are
@@ -1300,6 +1377,9 @@ public sealed class Exporter
             vertTotal += size.VertCount;
             offmeshTotal += size.OffMeshConCount;
             offmeshSegTotal += size.OffMeshSegConCount;
+            // A1-L6-05: do NOT also add tile.OffMeshSegments.Length below —
+            // OffMeshSegConCount counts the same segments (header count), so
+            // the old double-add inflated offmesh_segment_total 2x.
 
             var verts = new float[tile.Vertices.Length * 3];
             for (int i = 0; i < tile.Vertices.Length; i++)
@@ -1353,7 +1433,7 @@ public sealed class Exporter
                     ["flags"] = (int)c.Flags,
                 });
             }
-            offmeshSegTotal += tile.OffMeshSegments.Length;
+            // A1-L6-05: segment total owned by OffMeshSegConCount above.
 
             Dictionary<string, object?>? cache = null;
             var ccd = t.CompressedTileCacheData;

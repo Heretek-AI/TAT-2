@@ -44,6 +44,8 @@ const ReactionRoles = preload("res://src/ai/reaction_roles.gd")
 const RangedAttack = preload("res://src/ai/ranged_attack.gd")
 const HearingOcclusion = preload("res://src/ai/hearing_occlusion.gd")
 const NavSteering = preload("res://src/ai/nav_steering.gd")
+## B3-24: profile-transparent sight rays (Visibility-Ignore profiles pass).
+const SurfaceResolver = preload("res://src/stealth/surface_resolver.gd")
 ## W9-P4 S1: the authored StateTree shadow interpreter (`TAT2_STATETREE=off|shadow`).
 ## `off` is one null check per frame; nothing is loaded until a guard exists.
 const StateTreeShadow = preload("res://src/ai/statetree/shadow_runner.gd")
@@ -105,6 +107,13 @@ const WEATHER_SCOPE_MOVE_M: float = 2.0
 ## AI.Status.Escalation.Drowsy.Asleep x0.1 perception modifier.
 const ESCALATION_PROFILE_GUARD: String = "guardbase"
 const ESCALATION_PROFILE_BOUNCER: String = "bouncer"
+## C7-2 sight-ray mask: layer 1 world + layers 2/4 bodies + layer 32
+## QueryOnly geometry. UE QueryOnly (HidingSpot hedges/bushes,
+## level_loader.gd:561 QUERY_ONLY_LAYER=32, assigned :6155) answers
+## traces but never blocks a pawn -- the player capsule excludes layer
+## 32, while every sight/light ray must include it or guards see
+## through authored hedges. Civilian layer 8 stays excluded (RE-I-09).
+const SIGHT_MASK: int = 1 | 2 | 4 | 32
 const ESCALATION_STATE_ROWS: Dictionary = {
 	Alertness.NEUTRAL: "Fresh",
 	Alertness.SUSPICIOUS: "Mindful",
@@ -411,6 +420,11 @@ var _attack_anim_lock: float = 0.0
 ## Authored hitbox clock for the swing in flight (null outside a swing).
 var _attack_clock = null
 var _attack_clip: String = ""
+## FX-PARSE F3: authored AkPlayerEvent payloads for the current swing,
+## {"event","time","duration"} dicts sorted by time; _attack_ak_idx is the
+## first unfired entry.
+var _attack_ak_events: Array = []
+var _attack_ak_idx: int = 0
 var _slip_anim: bool = false
 var _takedown_vic_anim: bool = false
 var visual_root: Node3D
@@ -918,6 +932,11 @@ func _play_guard_attack() -> void:
 	# clip name for the notify lookup comes from the same weapon table.
 	_attack_clock = AnimNotifyScript.new()
 	_attack_clip = key
+	# FX-PARSE F3: the authored AkPlayerEvent payloads on this montage
+	# (e.g. Play_Weapon_Scourge_Swing at 0.839447 s) fire from the tick
+	# below at their authored times; hitbox arming is unchanged.
+	_attack_ak_events = AnimNotifyScript.ak_events_for(_attack_source_clip())
+	_attack_ak_idx = 0
 	if int(_attack_clock.arm(_attack_source_clip())) == 0:
 		# No authored hitbox for this clip: keep the legacy instant hit rather
 		# than silently dropping damage, and say so (a manifest/meta drift bug).
@@ -991,6 +1010,20 @@ func _tick_attack_hit_window() -> void:
 	if not _anim_can_play() or anim_player.current_animation != _attack_clip:
 		_attack_clock = null
 		return
+	# FX-PARSE F3: fire each authored AkPlayerEvent as its time crosses.
+	# The event clip resolves through the AudioManager events join
+	# (fire_event); an unresolvable name refuses there, never invented.
+	var pos_now: float = anim_player.current_animation_position
+	while _attack_ak_idx < _attack_ak_events.size():
+		var ak: Dictionary = _attack_ak_events[_attack_ak_idx] as Dictionary
+		if pos_now < float(ak.get("time", 0.0)):
+			break
+		var ev_name: String = str(ak.get("event", ""))
+		_attack_ak_idx += 1
+		if ev_name == "":
+			continue
+		if AudioManager != null and AudioManager.has_method("fire_event"):
+			AudioManager.call("fire_event", ev_name, global_position, true)
 	var window: Vector2 = _attack_clock.poll(anim_player.current_animation_position)
 	if window == Vector2.ZERO:
 		return
@@ -1003,6 +1036,8 @@ func _tick_attack_hit_window() -> void:
 ## through to the prone knockdown loop. Called by the tool wave; forces KO
 ## visuals if needed.
 func play_slip() -> void:
+	# A5-19: slip onset bark (Enforcer1 SlippingLosingBalance, 5 recordings).
+	_play_exertion_vo("slipping")
 	if state != Alertness.KNOCKED_OUT:
 		knock_out()
 	if not _anim_can_play():
@@ -2121,11 +2156,15 @@ func _los_to_player(player: CharacterBody3D) -> bool:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	if space == null:
 		return false
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+	# B3-24: same SIGHT_MASK/exclusions, profile-filtered (SemiSolid walls
+	# no longer block sight; everything else still does).
+	return not SurfaceResolver.ray_blocked(
+		space,
 		global_position + Vector3.UP * 1.5,
 		player.global_position + Vector3.UP * 1.0,
-		1 | 2 | 4, [get_rid(), player.get_rid()])
-	return space.intersect_ray(q).is_empty()
+		[get_rid(), player.get_rid()],
+		SIGHT_MASK,
+	)
 
 
 ## `GuardDowned` (RE-I-12): look for downed guards inside the authored sight
@@ -2161,13 +2200,14 @@ func _scan_downed_guards(delta: float) -> void:
 			# W10-A2: `eye` orients the frustum only (it sits behind the head by
 			# the authored POV offset); the occlusion ray leaves the model head,
 			# or a guard backed against a wall starts the ray inside it.
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			# B3-24: profile-filtered (same mask/exclusions).
+			if SurfaceResolver.ray_blocked(
+				space,
 				SightModel.head_position(self),
 				SightModel.target_point(body),
-				1 | 2 | 4,
 				[get_rid(), body.get_rid()],
-			)
-			if not space.intersect_ray(q).is_empty():
+				SIGHT_MASK,
+			):
 				continue
 		seen += 1
 		_on_downed_guard_noticed(body)
@@ -2365,14 +2405,15 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	# a corridor used to make a guard blind to the player, but the shipped AI
 	# treats civilians as detectable actors, not cover.
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+	# B3-24: profile-filtered (same SIGHT_MASK/exclusions; layer-32
+	# HidingSpot hedges still block, SemiSolid geometry no longer does).
+	return not SurfaceResolver.ray_blocked(
+		space,
 		global_position + Vector3.UP * 1.5,
 		player.global_position + Vector3.UP * 1.0,
-		1 | 2 | 4,
 		[get_rid(), player.get_rid()],
+		SIGHT_MASK,
 	)
-	var hit: Dictionary = space.intersect_ray(q)
-	return hit.is_empty()
 
 
 func _on_noise_emitted(origin: Vector3, loudness: float, source: Node, tag: String) -> void:
@@ -2573,6 +2614,15 @@ func _hear(record: Dictionary) -> void:
 	if role != ReactionRoles.ROLE_INVESTIGATOR:
 		heard_as_standby += 1
 		return
+	# A5-19: accepted-hearing bark. Severity follows the authored stim row
+	# (Heavy -> searching row, else the quiet row); the director owns
+	# cooldowns and refuses triples this speaker never recorded.
+	if AudioManager != null and AudioManager.has_method("play_vo_guard_beat"):
+		AudioManager.play_vo_guard_beat(
+			"noise_heard_loud" if severity == "Heavy" else "noise_heard_quiet",
+			vo_speaker(),
+			global_position,
+		)
 	# Every other stimulus raises alertness through the existing transition and
 	# leaves the meter to the sight ramp. Promotion only from NEUTRAL, so hearing
 	# can never de-escalate an alerted guard.
@@ -2617,6 +2667,9 @@ func take_knockout(dmg: float) -> void:
 		# priority window and the sight line stays for an actual sighting; the
 		# lethal path stays silent here and the KO bark owns it.
 		_play_exertion_vo("taking_damage")
+		# A5-19: the React row (14 Enforcer1 recordings) is the softer pain
+		# reaction; the director's cooldown keeps the two from stacking.
+		_play_exertion_vo("exertion_react")
 		investigate_pos = global_position
 		detection = maxf(detection, DETECTION_ALERTED_AT)
 		if state != Alertness.ALERTED and state != Alertness.COMBAT:
@@ -2635,6 +2688,10 @@ func apply_damage(dmg: float) -> void:
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
+	# UE-AUDIO takedown_impact pin (Play_Ability_TakeDown_BodyFall): the body
+	# fall lands on the KO transition itself, before any montage branch.
+	if AudioManager != null and AudioManager.has_method("play_cue"):
+		AudioManager.call("play_cue", "takedown_impact", global_position)
 	_release_combat_role()
 	_set_state(Alertness.KNOCKED_OUT)
 	# W8 `GuardDowned` (RE-I-12): a downed guard is a Heavy *visual* stimulus
@@ -3464,14 +3521,10 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 		return
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	# P1 body-transparent sight (disguise ray): same layer fix as _can_see_player.
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		guard_eye,
-		player_eye,
-		1 | 2 | 4,
-		[get_rid(), player.get_rid()],
-	)
-	var hit: Dictionary = space.intersect_ray(q)
-	if hit.is_empty():
+	# B3-24: profile-filtered (same mask/exclusions).
+	if not SurfaceResolver.ray_blocked(
+		space, guard_eye, player_eye, [get_rid(), player.get_rid()], SIGHT_MASK
+	):
 		player.call("apply_guard_viewcone_disguise_decay", delta, true)
 
 

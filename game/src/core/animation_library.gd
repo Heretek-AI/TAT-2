@@ -181,6 +181,18 @@ const FP_TOOL_CLIPS := {
 	"zipwire_travel_start": { "clip": "AN_Zipwire_Travel_Start_1P", "loop": false },
 	"vault": { "clip": "AN_CrouchMantle_100", "loop": false },
 }
+## Authored parkour playback rates (UE AnimMontage `RateScale`): the full-tree
+## scan of extracted/json finds exactly one parkour montage with a non-1.0
+## rate — AN_Mantle_300CM_Montage ("RateScale": 1.5,
+## extracted/json/Art/Animation/Base/Anim/Traversal/AN_Mantle_300CM_Montage.json:535,
+## segment AnimPlayRate 1.0 at :52). Every other parkour montage (Mantle
+## 050-250, CrouchMantle_100, Climb_WallToMantle_200CM, Climb_Ledge_ToMantle,
+## Dash_F, BlackJack dodge) authors no RateScale and segment rate 1.0.
+## keyed by port role, applied as AnimationPlayer.speed_scale by the thief
+## FP drivers. Absent role == authored 1.0.
+const FP_ROLE_RATES := {
+	"mantle_300": 1.5, # AN_Mantle_300CM_Montage RateScale 1.5 (dump :535)
+}
 # All three FP clips are in-place locomotion (scripted velocity drives
 # displacement), so `root` translation is always stripped; all loop.
 const LOOP_ROLES: Array[String] = [
@@ -280,8 +292,16 @@ const PLAYED_MONTAGE_LENGTHS := {
 	"AN_TakedownOverhead_Front_Montage": 1.66667,
 }
 ## #277 explicitly-unplayed montage families (reason recorded, not silent).
-## Montage wrappers add slots/sections the port rigs don't need; where the
-## wrapped sequence already plays, that is recorded as PORT_DECISION.
+## DATA (Cycle-4 W-1 census): the authored *_Montage rows exist per family in
+## the generated manifests (anims_meta.json / anims_manifest.json, 995 clips
+## each) — AN_Disguise_ApplySelf_Montage (anims_meta.json:3436),
+## AN_Pickpocket_Deploy_Montage (:19302), AN_Mantle_*_Montage (6 rows,
+## :18403), AN_SmokeBomb__Throw_Montage (:20116) — so the sequence-play
+## stand-ins below are a rig-fidelity gap (montages carry slots/sections/
+## notifies the port rigs don't consume), NOT an absence of authored rows.
+## The per-family sequence binds stay STILL_UNVERIFIED until a montage-slot
+## consumer lands; closer: anims_meta rows + bytecode montage slots
+## (GAP-animation_library-2).
 const UNUSED_MONTAGE_FAMILIES := {
 	"CivMale/CivFemale": "no civilian ambient-AI consumer (B2 dep)",
 	"GuardEnforcer search/investigate/react": "guard AI uses sequences/patterns (B2 dep)",
@@ -746,6 +766,12 @@ func fp_clip_for_role(role: String) -> String:
 	return ""
 
 
+## Authored playback rate for an FP role (AnimationPlayer.speed_scale). Only
+## roles in FP_ROLE_RATES deviate from the UE default 1.0; see that table.
+func fp_role_rate(role: String) -> float:
+	return float(FP_ROLE_RATES.get(role, 1.0))
+
+
 ## Lazily retargets a zipwire gear clip onto the tool skeleton this instance
 ## was setup() with (mirrors ensure_fp_clip / ensure_tp_crank_clip). Source and
 ## target are the same SKEL_Zipwire skeleton exported at different unit/root
@@ -1132,7 +1158,18 @@ static func _load_source(clip_name: String) -> Dictionary:
 	if not _manifest_by_name.has(clip_name):
 		return result
 	var entry = _manifest_by_name[clip_name]
-	var res_path := ANIM_BASE + str((entry as Dictionary).get("glb", ""))
+	# B8-11: the manifest is generated data, not trusted code — a crafted
+	# `glb` value must not escape ANIM_BASE into arbitrary res:// scenes
+	# (ResourceLoader.load would instantiate them, scripts included).
+	var rel_glb := str((entry as Dictionary).get("glb", "")).replace("\\", "/")
+	if rel_glb.is_empty() or rel_glb.begins_with("/") or rel_glb.contains("://") \
+			or rel_glb.split("/").has(".."):
+		push_warning("GuardAnimationLibrary: manifest glb for '" + clip_name + "' escapes anims root; refusing load: " + rel_glb)
+		return result
+	var res_path := (ANIM_BASE + rel_glb).simplify_path()
+	if not res_path.begins_with(ANIM_BASE):
+		push_warning("GuardAnimationLibrary: manifest glb for '" + clip_name + "' escapes anims root; refusing load: " + rel_glb)
+		return result
 	var anim: Animation = null
 	var src_local := {}
 	var src_parents := {}

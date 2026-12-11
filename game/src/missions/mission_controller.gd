@@ -348,8 +348,17 @@ func _connect_coop_listener() -> void:
 ## TAT.hpp:4642), so settle-as-capture is the labelled port decision pending
 ## the native dump. The host peer_disconnected despawn path is untouched.
 func _on_coop_connection_lost() -> void:
-	if _payout_applied or GameState.state != "playing":
+	# PR#459 #52: the Den hub keeps the co-op connection across the scene
+	# swap; a host drop there must not settle a capture for a run that does
+	# not exist (same hub guard hud.gd uses for hub exits). Mission runs
+	# keep _is_thieves_den false, so their settlement is unchanged.
+	if _payout_applied or GameState.state != "playing" or _is_thieves_den:
 		return
+	# PR#459 #53: if start_contract is still awaiting its load, the settle
+	# must cancel the pending startup or its continuation spawns the player
+	# and opens the briefing over the result screen. Normal (post-startup)
+	# disconnect settlement is unchanged.
+	_start_cancelled = true
 	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 PORT_DECISION)")
 	_finish_run("capture")
 
@@ -1162,6 +1171,7 @@ func start_contract(order: int) -> void:
 	_payout_applied = false
 	_respawn_pending = false
 	_dropped_cache = []
+	_start_cancelled = false
 	GameState.reset_run(order, map_id)
 	var pq_deploy: Dictionary = PersonalQuestScript.on_deploy(map_id)
 	var pq_transitions: Array = pq_deploy.get("transitions", []) as Array
@@ -1451,6 +1461,11 @@ func start_contract(order: int) -> void:
 
 	# Load completion is the signal boundary: everything above (level build,
 	# player, AI, loot/clues/doors/devices, loading-screen finish) is done.
+	# PR#459 #53: a disconnect settle during the load await cancelled this
+	# startup — the run is already resolved; never publish mission_ready,
+	# spawn the briefing letter, or capture the cursor over the result.
+	if _start_cancelled:
+		return
 	if not _mission_ready_emitted:
 		_mission_ready_emitted = true
 		print(

@@ -513,13 +513,23 @@ func _bind_menu_env() -> void:
 		# authored source and are deleted. Desktop still authors the
 		# startscreen volumetric enable + SSR/SSIL (E2E T1-03-C/T1-04-C/
 		# T2-03-D/T3-09/T4-01).
-		e.volumetric_fog_enabled = true
+		# PR#459 #56: the enable must follow the SAME quality gate that
+		# initializes the parameters (weather_profile.gd:1287, quality>=1).
+		# At low quality apply_environment writes no volumetric params, so
+		# an unconditional enable would keep engine defaults (density
+		# 0.05, white albedo, sky_affect 1.0) and white out the backdrop.
+		var menu_quality: int = WeatherProfile.quality_level()
+		e.volumetric_fog_enabled = menu_quality >= 1
 		e.ssr_enabled = true
 		e.ssr_max_steps = 48
 		e.ssr_fade_in = 0.15
 		e.ssr_fade_out = 2.0
 		e.ssr_depth_tolerance = 0.2
-		e.ssil_enabled = true
+		# Same PR#459 #56 quality gate: low drops SSIL too
+		# (weather_profile.gd:267 "0 = low (no volumetric/SSIL/SSR)";
+		# apply_gi_and_ao gates SSIL at quality>=2, so medium keeps the
+		# menu's authored startscreen SSIL and high is unchanged).
+		e.ssil_enabled = menu_quality >= 1
 		e.ssil_radius = 4.0
 		e.ssil_intensity = 1.1
 	_menu_cam.environment = e

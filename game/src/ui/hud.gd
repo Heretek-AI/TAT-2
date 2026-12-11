@@ -6724,7 +6724,6 @@ func _settle_run_for_exit() -> Dictionary:
 	# duplicate by the other settler) may latch exactly-once; a failed write
 	# must not silently mark the run settled while the UI claims "banked".
 	_payout_applied = bool(res.get("applied", false)) or str(res.get("reason", "")) == "duplicate"
-	GameState.resolve_phase()
 	var out: Dictionary = {
 		"applied": bool(res.get("applied", false)),
 		"banked": int(res.get("banked", 0)),
@@ -6732,6 +6731,19 @@ func _settle_run_for_exit() -> Dictionary:
 		"write_error": int(res.get("write_error", OK)),
 		"outbox_error": int(res.get("outbox_error", OK)),
 	}
+	# PR#459 #55: when BOTH stores failed, bank_payout rolled the in-memory
+	# apply back (save_system.gd:2037-2064, reason "write_failed") — nothing
+	# reached disk and the match is NOT in the ledger, so a later retry
+	# re-banks exactly once. Do not resolve the phase or let the exit path
+	# proceed silently: surface it and keep the session for retry. (The
+	# one-store-survives case still persists via the staged outbox/profile
+	# and settles on next load.)
+	if not bool(out["persisted"]) and int(out["write_error"]) != OK and int(out["outbox_error"]) != OK:
+		push_error("[hud] abandon settle not persisted: both stores failed (write_error=%d outbox_error=%d); payout NOT banked — staying in session, retry the exit once writes succeed" % [
+			int(out["write_error"]), int(out["outbox_error"])])
+		show_stacked_toast("Payout could not be saved — exit blocked. Free disk space / save access, then retry.")
+		return out
+	GameState.resolve_phase()
 	if not bool(out["persisted"]):
 		push_error("[hud] abandon settle did not persist (write_error=%d outbox_error=%d); payout stays staged for next load" % [
 			int(out["write_error"]), int(out["outbox_error"])])
@@ -6739,7 +6751,11 @@ func _settle_run_for_exit() -> Dictionary:
 
 
 func _pause_return_to_den() -> void:
-	_settle_run_for_exit()
+	var settle: Dictionary = _settle_run_for_exit()
+	# PR#459 #55: both payout stores failed — stay in the session so the
+	# player can retry (the un-banked match re-banks exactly once on retry).
+	if not bool(settle.get("persisted", true)):
+		return
 	_set_paused(false)
 	reset_run_modes_for_hub()
 	get_tree().change_scene_to_file(pause_return_scene_path())
@@ -6758,7 +6774,11 @@ func _pause_return_to_den() -> void:
 ## settle reuses the shared loot_run_id+ledger, so HUD/mission settles are
 ## exactly-once at money level.
 func _quit_to_desktop() -> void:
-	_settle_run_for_exit()
+	var settle: Dictionary = _settle_run_for_exit()
+	# PR#459 #55: both payout stores failed — do not quit silently; the
+	# stashed payout would have neither a saved profile nor a saved outbox.
+	if not bool(settle.get("persisted", true)):
+		return
 	NetManager.disconnect_net()
 	get_tree().quit()
 

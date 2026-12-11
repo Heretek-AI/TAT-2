@@ -1132,7 +1132,26 @@ func _migrate_personal_quest() -> bool:
 ## `progression_migrated` records the decision so spending below the floor
 ## afterwards is permanent. Returns true when the save should be persisted.
 func _migrate_progression() -> bool:
-	if bool(data.get("progression_migrated", false)):
+	var already: bool = bool(data.get("progression_migrated", false))
+	# PR#459 #57 (existing-profile migration): a pre-FTUE-key save (or any
+	# profile that already has campaign progress) with ftue_state still
+	# Unstarted(0) is NOT a genuinely new profile — it predates the gate or
+	# has plainly played. Advance it to Complete(2) below so the main-menu
+	# Play gate (main_menu.gd _apply_play_button_visibility) does not hide
+	# normal Play for veterans. Genuinely new profiles (no contracts, no
+	# XP, no wallet progress) keep Unstarted so the tutorial-first flow is
+	# preserved; the authored Complete transition itself lives in
+	# mission_controller._mark_ftue_complete_if_tutorial.
+	var played_v: Variant = data.get("completed_contracts", {})
+	var has_played: bool = (played_v is Dictionary and not (played_v as Dictionary).is_empty()) \
+		or int(data.get("xp", 0)) > 0
+	if not has_played:
+		var floor_probe: int = Progression.ftue_min_thieves_den_money()
+		has_played = int(data.get("currency", 0)) > maxi(floor_probe, 0)
+	if has_played and int(data.get("ftue_state", 0)) < 2:
+		data["ftue_state"] = 2
+		already = false
+	if already:
 		return false
 	var cc_v: Variant = data.get("completed_contracts", {})
 	var has_contracts: bool = cc_v is Dictionary and not (cc_v as Dictionary).is_empty()
@@ -1933,10 +1952,13 @@ func add_currency(amount: int) -> void:
 ## (TAT.hpp:12312/:12334, storage FTATPlayerSaveData.FtueState). Valid
 ## values are ETATSavedFtueState 0=Unstarted, 1=InThievesDen, 2=Complete;
 ## out-of-range stored values clamp into 0..2, a missing key reads
-## Unstarted (0). No transition is wired here: the single authored
-## Complete=2 setter precedent is DA_Tutorial_ThievesDen (SetSavedFtueState
-## NewState=Complete); who sets InThievesDen/reset remains native
-## OnlyIfLower semantics (out of gate scope, C3-04).
+## Unstarted (0). Transitions (PR#459 #57): the authored Complete=2 setter
+## is DA_Tutorial_ThievesDen (SetSavedFtueState NewState=Complete), driven
+## by mission_controller._mark_ftue_complete_if_tutorial on a victorious
+## FTUE-map run; _migrate_progression advances pre-existing played
+## profiles to Complete so the Play gate never hides normal Play for a
+## veteran. Who sets InThievesDen/reset remains native OnlyIfLower
+## semantics (out of gate scope, C3-04).
 func get_ftue_state() -> int:
 	return clampi(int(data.get("ftue_state", 0)), 0, 2)
 

@@ -204,8 +204,11 @@ func _try_loot_leg() -> bool:
 	var is_major_pocket: bool = int(peek.get("value", 0)) > 0
 	var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
 	if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
-		mark.call("steal_carried_item")
-		return true
+		# PR#459 #54: propagate the actual transfer result — a refused lift
+		# (e.g. duplicate key, guard_ai.gd steal_carried_item) returns {}
+		# and must not play the success cue. Nonempty dict == transferred.
+		var lifted: Variant = mark.call("steal_carried_item")
+		return lifted is Dictionary and not (lifted as Dictionary).is_empty()
 	return false
 
 
@@ -221,8 +224,10 @@ func _try_key_leg() -> bool:
 	var peek: Dictionary = mark.get("carried_item") as Dictionary
 	if str(peek.get("kind", "")) != "key":
 		return false
-	mark.call("steal_carried_item")
-	return true
+	# PR#459 #54: nonempty result only — a duplicate-key refusal ({})
+	# must fall through to the fail cue, not claim a transfer.
+	var lifted_key: Variant = mark.call("steal_carried_item")
+	return lifted_key is Dictionary and not (lifted_key as Dictionary).is_empty()
 
 
 func _find_toggleable_by_fairy() -> Node:

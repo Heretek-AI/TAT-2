@@ -833,6 +833,19 @@ def main():
                 r2, loc2 = root_and_loc(o, root_off)
                 if r2 is not None and loc2 != [0.0, 0.0, 0.0]:
                     targets.append((o, loc2, cn))
+        # door actors for aimed door-opening (D2E103 postmortem: blind f never
+        # faced the door). Any class containing 'Door' counts.
+        doors = []
+        for o in objs:
+            try:
+                cn = namer.name_of_obj(rd.u64(o + CLASS_OFF)) or ""
+            except OSError:
+                continue
+            if "Door" not in cn:
+                continue
+            r2, loc2 = root_and_loc(o, root_off)
+            if r2 is not None and loc2 != [0.0, 0.0, 0.0]:
+                doors.append((loc2, cn))
         if not targets:
             print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "error": "no placed candidate"}))
             return 5
@@ -951,10 +964,22 @@ def main():
                         _sp2.run(["xdotool", "keydown", "s"], check=False)
                         _t2.sleep(0.3)
                         _sp2.run(["xdotool", "keyup", "s"], check=False)
-                    if stall_total >= 4:
-                        steps.append({"action": "press_f_open_door", "dist": round(dist, 1)})
-                        _sp2.run(["xdotool", "key", "f"], check=False)
-                        _t2.sleep(0.8)
+                    if stall_total >= 2 and doors:
+                        # aim at the nearest door before pressing f
+                        c4 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+                        dloc, dcls = min(
+                            doors, key=lambda d: sum((a - b) ** 2 for a, b in zip(d[0], c4)))
+                        ddx, ddy = dloc[0] - c4[0], dloc[1] - c4[1]
+                        ddist = _m6.hypot(ddx, ddy)
+                        if ddist < 900.0:
+                            dyaw = _m6.degrees(_m6.atan2(ddy, ddx))
+                            dpitch = _m6.degrees(_m6.atan2(
+                                dloc[2] - (c4[2] + 160.0), max(ddist, 1.0)))
+                            wr_rot([dpitch, dyaw, 0.0])
+                            steps.append({"action": f"aim_door_{dcls}",
+                                          "dist": round(ddist, 1)})
+                            _sp2.run(["xdotool", "key", "f"], check=False)
+                            _t2.sleep(0.8)
                     stall = 0
                 walk_key = "w"
                 if forced_left > 0:
@@ -973,6 +998,7 @@ def main():
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
                           "path_polys": len(path), "path_retries": path_retries, "tlinks": tlink_count,
+                          "doors_count": len(doors),
                           "astar_attempts": astar_attempts, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
                           "waypoint_hits": reached, "final_in_range": ok,
                           "final_dist_cm": steps[-1]["dist"] if steps else None,

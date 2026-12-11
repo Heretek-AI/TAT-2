@@ -62,6 +62,8 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E49 | nav run (flake) | mission loaded (`GU 128104`) but `path_polys=0` (start-poly selection) — recorded as flake, not a pass |
 | D2E64–D2E66 | Den, **contract-state write** | offsets fixed (`Contracts` @save`+0x110`, `LastActiveContract` @`+0x120`; entries `FTATContractWithStatus` tag@0x0/state@0x8 stride 0xC). D2E66 read the live save `0x414e200`: `Contract.Main.1 state 3 (Outro)` → write `2 (Objective)`, `write_bytes=1`, `set_active_bytes=8`. CityMap join still did not render (`GU 72593`, s160); `Contract.Main.1` has an **empty `Map`**, so it plausibly has no CityMap node — tutorial missions may be launched by the tutorial runner, not the map |
 | D2E80–D2E81 | FName pool scan | --find-fname walks pool blocks but finds **nothing** even for `Class`/`TATSaveGame` → scanner layout bug; discarded |
+| D2E89–D2E95 | CityMap join diagnostics | `--aim-zoff 40` makes the **`JOIN GAME` prompt appear reliably** (s120/s175); `TIMELINE_SLEEP=1` gives 1 s event granularity; keys are delivered (ESC opened the pause menu and later keys navigated to Return to Main Menu). `f` **tap and 2 s hold both fail to open the join modal** while the prompt is visible |
+| D2E96 | contract restore attempt | poke at +60 read the **template** save (`data 0x0`, num 0) before the live save was available → no restore. Correlation noted: joins succeeded **before** the contract poke (D2E36–D2E61) and failed after it (D2E66+) |
 | D2E86–D2E87 | map soft-path discovery | `BP_MapNode` carries its map `TSoftObjectPtr<UWorld>` at **+0x460**: `/Game/Maps/OldManor/OldManor_P` (asset `OldManor_P`) and `/Game/Maps/Guildhall/Guildhall_P` decoded from the live object. This bypasses FName construction for known maps |
 | D2E88 | travel with a **valid** copied soft path | 40 bytes copied from `BP_MapNode+0x460` (`softpath 68b20e00…24880600…`), parms built (`parms_ok`), ProcessEvent issued; **no completion line and no world change** (`GU 72706`, Den; no Manor markers). The game survived; cleanup `leftover_game_procs: 0` |
 | D2E85 | Conv_StringToName (ParmsSize 24) | corrected: `KismetStringLibrary`, FString **by value** + FName at +16, static self = class CDO; the call **crashed the game** (`The program being debugged was signaled while in a function called from GDB`). Cleanup verified: `leftover_game_procs: 0`, `owner state unchanged`. Faking by-value FString parms through gdb is unsafe |
@@ -291,6 +293,14 @@ read-only queries once the project is rebuilt (steps in
    `(%rdi)`), `0x141137356`, `0x1411336cb`. Next step: derive the
    `FName::FName(const TCHAR*)` ABI from `0x1411372c0` + `0x141137a60` and call
    it directly (no FFrame, no by-value FString).
+
+   **Input findings (D2E89–D2E96)**: the CityMap prompt only renders with the
+   crosshair on the building body (`--aim-zoff 40`); keys are delivered (ESC
+   opens the pause menu); `f` tap and hold both fail to open the join modal. The
+   failure correlates with the earlier `Contract.Main.1=Objective` write
+   (D2E64–D2E67): joins worked in D2E36–D2E61 and stopped afterwards. Restoring
+   the save requires poking after the Den's live save exists (a +60 poke read the
+   template, `data 0x0`).
 
    **objdump follow-up (this run)**: `0x141137a60` is FNamePool **Store
    internals** — it hashes (`and 0xe0000000`/`and 0x1fffffff`), walks buckets at

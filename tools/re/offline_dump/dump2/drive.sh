@@ -54,6 +54,7 @@ GOTO_CITYMAP_AT="${GOTO_CITYMAP_AT:-}"
 SERVO_EVENTS="${SERVO_EVENTS:-}"
 SERVO_STOP_CM="${SERVO_STOP_CM:-200}"
 AIM_EVENTS="${AIM_EVENTS:-}"
+AIM_ZOFF="${AIM_ZOFF:-0}"
 NAV_FILE="${NAV_FILE:-}"
 NAV_EDGES="${NAV_EDGES:-}"
 NAV_WAIT_MISSION="${NAV_WAIT_MISSION:-0}"
@@ -620,7 +621,7 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
       [[ -z "${fired_aim[$ev]:-}" && $now -ge $at ]] && {
         fired_aim[$ev]=1
         timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
-          "$EXE_PID" --aim-at "$sub" --cache "$OUT/pawn_cache.json" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
+          "$EXE_PID" --aim-at "$sub" --aim-zoff "${AIM_ZOFF:-0}" --cache "$OUT/pawn_cache.json" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
         say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
       }
     done
@@ -969,7 +970,7 @@ PYEOF
     say "all $nsnap snapshots done"
     break
   }
-  sleep 5
+  sleep "${TIMELINE_SLEEP:-5}"
 done
 
 # --- UE log evidence ---------------------------------------------------------

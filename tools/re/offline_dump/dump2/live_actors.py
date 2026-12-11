@@ -269,6 +269,8 @@ def main():
                     help="keep the pawn's current Z when teleporting (avoid floor clip)")
     ap.add_argument("--goto-citymap", action="store_true",
                     help="stand at the live BP_CityMap tabletop component and aim at it")
+    ap.add_argument("--aim-zoff", type=float, default=0.0,
+                    help="aim this many cm above the target root (building body)")
     ap.add_argument("--aim-at", default="", metavar="SUBSTR",
                     help="write only ControlRotation to face the nearest placed actor "
                          "whose class contains SUBSTR; prints distance + bearing")
@@ -1081,7 +1083,7 @@ def main():
         yaw = _m4.degrees(_m4.atan2(dy, dx))
         # aim slightly below the target's origin (centre of a tabletop/node)
         eye = cur[2] + 160.0
-        pitch = _m4.degrees(_m4.atan2((loc2[2] - eye), max(dist, 1.0)))
+        pitch = _m4.degrees(_m4.atan2((loc2[2] + args.aim_zoff) - eye, max(dist, 1.0)))
         rot = [pitch, yaw, 0.0]
         import ctypes
         libc = ctypes.CDLL("libc.so.6", use_errno=True)

@@ -271,32 +271,35 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 |---|---|---|---|---|
 | Alertness ladder (Set Alertness / escalation) | `React To Stims, Intruder, Broken Object and Conversation Event` | **implemented** | `enum Alertness` → 1 in `game/src/ai/guard_ai.gd` | enum Alertness { NEUTRAL, SUSPICIOUS, ALERTED, COMBAT, SEARCH, KNOCKED_OUT } |
 | Sight cone, light visibility and smoke occlusion | `React to Intruder (Almost Spotted) / (Spotted)` | **implemented** | `SIGHT_RANGE|LightProbeScript|smoke` → 34 in `game/src/ai/guard_ai.gd` | sight constants + light probe + smoke LOS in the perception pass |
-| Hearing via the project noise bus | `Try Find Intruder` | **implemented** | `NoiseBus|noise` → 21 in `game/src/ai/guard_ai.gd` | NoiseBus + HearingData (W6G: 54 authored stim rows gated by heard_by/query, MaxRange x surface x weather, Short/Long investigation; portals read-only) |
+| Hearing via the project noise bus | `Try Find Intruder` | **implemented** | `NoiseBus|noise` → 22 in `game/src/ai/guard_ai.gd` | NoiseBus + HearingData (W6G: 54 authored stim rows gated by heard_by/query, MaxRange x surface x weather, Short/Long investigation; portals read-only) |
 | Patrolling (ST_Patrol) | `Patrolling` | **partial** | `patrol_speed|patrol_path` → 8 in `game/src/ai/guard_ai.gd` | patrol_speed + patrol path points; no smart-object patrol points |
 | Investigate a stim location (ST_Subtree_GeneralInvestigateStim) | `Move to intruder / Move To Last Known Position` | **partial** | `_search_goal` → 11 in `game/src/ai/guard_ai.gd` | one search goal + timer; no EQS defensive-spot query, no smart-object claim |
 | Revive a downed guard (ST_Subtree_ReviveNPC) | `React to Downed NPC` | **implemented** | `revive_hold_s|_revive_target` → 15 in `game/src/ai/guard_ai.gd` | revive_hold_s + nearest-first ally revive |
 | Melee combat loop (ST_Subtree_Combat, 52 states) | `Combat` | **partial** | `MELEE_|_play_guard_attack` → 17 in `game/src/ai/guard_ai.gd` | one melee attack + cooldown; none of the combat subtree states |
-| First-time greeting (VO + focus) | `Greet Player for the first time` | **missing** | `focus|voice|vo_` → 7 in `game/src/ai/guard_ai.gd` | no focus/VO system in the port guard |
+| First-time greeting (VO + focus) | `Greet Player for the first time` | **missing** | `focus|voice|vo_` → 9 in `game/src/ai/guard_ai.gd` | no focus/VO system in the port guard |
 | Conversation + shared-target handoff | `React To Conversation Event / React To Shared Target` | **missing** | `conversation|share_target` → 0 in `game/src/ai/guard_ai.gd` | no conversation event or share-target plumbing |
-| Broken / incorrect object knowledge reactions | `React to Incorrect or Broken Object` | **missing** | `knowledge` → 1 in `game/src/ai/guard_ai.gd` | no individual-knowledge model, so no repeat-suppression branches |
+| Broken / incorrect object knowledge reactions | `React to Incorrect or Broken Object` | **missing** | `knowledge` → 0 in `game/src/ai/guard_ai.gd` | no individual-knowledge model, so no repeat-suppression branches |
 | Spotting and returning world loot | `React to Spotting Loot / Return Loot` | **missing** | `Return Loot|Spotting Loot` → 0 in `game/src/ai/guard_ai.gd` | the port's loot code is the pickpocket carry/drop path only; the civilian's two loot branches ship disabled |
 | Smart-object claims (defensive spots, patrol points) | `Move To Smart Object / Claim / Move to and Use Smart Object` | **missing** | `smart_object|SmartObject` → 1 in `game/src/ai/guard_ai.gd` | no smart-object claims anywhere in the guard |
 | Vigilant escalation loop (EQS search + reset) | `Vigilant Escalation` | **missing** | `Vigilant Escalation|Run Env Query` → 0 in `game/src/ai/guard_ai.gd` | no EQS search loop or escalation reset task |
+| Utility targeting considerations (9 DA_* assets) | `Targeting considerations` | **missing** | `targeting_consideration` → 0 in `game/src/ai/guard_ai.gd` | producer emits all 9 targeting_consideration leaves into guard_behavior.json (R-17 pin); the interpreter never scores MaxDistance/TargetAttitude/TagQuery — PORT_DECISION shadow FSM |
 | Alarm activation (ST_Subtree_TryActivateAlarm) | `Activate an alarm (from ST_Subtree_Combat)` | **disabled** | `alarm` → 1 in `game/src/ai/guard_ai.gd` | the only link ships with bEnabled=false, so the shipped AI never raises an alarm; the port has no alarm handling either |
 | Lockdown (ST_Subtree_Lockdown) | `Locked Down` | **missing** | `lockdown` → 0 in `game/src/ai/guard_ai.gd` | no lockdown event handling |
 | Forced states: cower / unconscious / in smoke | `Forced States` | **partial** | `cower|in smoke` → 0 in `game/src/ai/guard_ai.gd` | KNOCKED_OUT exists; cower and the in-smoke ability do not |
 | Forced agro | `Forced Agro` | **missing** | `forced.?agro` → 0 in `game/src/ai/guard_ai.gd` | no forced-target branch |
 | Post-revival / post-smoke search | `Post-Revival Behavior / Post-Smoke Behavior` | **missing** | `Post-Revival|Post-Smoke` → 0 in `game/src/ai/guard_ai.gd` | no behaviour hook after a revive or after smoke clears |
 | Civilian clue giving (ST_ClueGiving) | `Clue Giving` | **missing** | `clue` → 2 in `game/src/ai/civilian_npc.gd` | civilian only idles/wanders |
-| Civilian cower / flee (ST_TriggerFlee_Civilian, ST_Subtree_Flee) | `Trigger Flee / Flee Behavior` | **missing** | `flee|cower` → 44 in `game/src/ai/civilian_npc.gd` | no cower or flee path in the civilian |
+| Civilian cower / flee (ST_TriggerFlee_Civilian, ST_Subtree_Flee) | `Trigger Flee / Flee Behavior` | **missing** | `flee|cower` → 58 in `game/src/ai/civilian_npc.gd` | no cower or flee path in the civilian |
 
 ## Missing branches
 
-6 of the 20 authored branches have no port counterpart and no matching source line in the owning file:
+8 of the 21 authored branches have no port counterpart and no matching source line in the owning file:
 
 - **Conversation + shared-target handoff** — authored as `React To Conversation Event / React To Shared Target`.
+- **Broken / incorrect object knowledge reactions** — authored as `React to Incorrect or Broken Object`.
 - **Spotting and returning world loot** — authored as `React to Spotting Loot / Return Loot`.
 - **Vigilant escalation loop (EQS search + reset)** — authored as `Vigilant Escalation`.
+- **Utility targeting considerations (9 DA_* assets)** — authored as `Targeting considerations`.
 - **Lockdown (ST_Subtree_Lockdown)** — authored as `Locked Down`.
 - **Forced agro** — authored as `Forced Agro`.
 - **Post-revival / post-smoke search** — authored as `Post-Revival Behavior / Post-Smoke Behavior`.

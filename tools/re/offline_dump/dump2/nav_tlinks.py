@@ -68,8 +68,12 @@ def main():
     ap.add_argument("--map-json", required=True)
     ap.add_argument("--nav-bin", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--border-cm", type=float, default=BORDER_CM,
-                    help="border proximity threshold (cm); doorways need >25")
+    ap.add_argument(
+        "--border-cm",
+        type=float,
+        default=BORDER_CM,
+        help="border proximity threshold (cm); doorways need >25",
+    )
     args = ap.parse_args()
 
     raw = json.loads(Path(args.map_json).read_text())
@@ -104,7 +108,9 @@ def main():
         off += 1
         gpolys.append([struct.unpack_from("<H", b, off + 2 * k)[0] for k in range(n)])
         off += 2 * n
-    assert len(gpolys) == sum(len(p) for _, _, _, p in tile_polys), "poly order mismatch"
+    assert len(gpolys) == sum(len(p) for _, _, _, p in tile_polys), (
+        "poly order mismatch"
+    )
 
     def centroid(poly):
         pts = [gverts[i] for i in poly]
@@ -132,33 +138,32 @@ def main():
                 continue
             if (ux, uy) == (tx, ty):
                 continue
-            if True:
-                for a in ids:
-                    ca = gcent[a]
-                    for b in nb:
-                        cb = gcent[b]
-                        if (
-                            abs(ca[0] - cb[0]) > PREFILTER_CM
-                            or abs(ca[1] - cb[1]) > PREFILTER_CM
-                        ):
-                            continue
-                        if abs(ca[2] - cb[2]) > MAX_DZ_CM:
-                            continue
-                        checked += 1
-                        pa = [gverts[i] for i in gpolys[a]]
-                        pb = [gverts[i] for i in gpolys[b]]
-                        best = min(
-                            seg_dist2(
-                                (pa[i][0], pa[i][1]),
-                                (pa[(i + 1) % len(pa)][0], pa[(i + 1) % len(pa)][1]),
-                                (pb[j][0], pb[j][1]),
-                                (pb[(j + 1) % len(pb)][0], pb[(j + 1) % len(pb)][1]),
-                            )
-                            for i in range(len(pa))
-                            for j in range(len(pb))
+            for a in ids:
+                ca = gcent[a]
+                for b in nb:
+                    cb = gcent[b]
+                    if (
+                        abs(ca[0] - cb[0]) > PREFILTER_CM
+                        or abs(ca[1] - cb[1]) > PREFILTER_CM
+                    ):
+                        continue
+                    if abs(ca[2] - cb[2]) > MAX_DZ_CM:
+                        continue
+                    checked += 1
+                    pa = [gverts[i] for i in gpolys[a]]
+                    pb = [gverts[i] for i in gpolys[b]]
+                    best = min(
+                        seg_dist2(
+                            (pa[i][0], pa[i][1]),
+                            (pa[(i + 1) % len(pa)][0], pa[(i + 1) % len(pa)][1]),
+                            (pb[j][0], pb[j][1]),
+                            (pb[(j + 1) % len(pb)][0], pb[(j + 1) % len(pb)][1]),
                         )
-                        if best <= args.border_cm:
-                            links.add((min(a, b), max(a, b)))
+                        for i in range(len(pa))
+                        for j in range(len(pb))
+                    )
+                    if best <= args.border_cm:
+                        links.add((min(a, b), max(a, b)))
     out = {
         "schema": "tat2.dump2.nav_tlinks/1",
         "map_json": str(args.map_json),
@@ -179,7 +184,9 @@ def main():
     dest = Path(args.out)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out))
-    print(f"wrote {dest}: links={len(links)} checked={checked} polys={len(gpolys)} border={args.border_cm}")
+    print(
+        f"wrote {dest}: links={len(links)} checked={checked} polys={len(gpolys)} border={args.border_cm}"
+    )
     return 0
 
 

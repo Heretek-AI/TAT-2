@@ -67,11 +67,17 @@ def test_dropped_systems_census_present():
             "counter matches list length",
             f"{data.get('dropped_systems')} vs {len(data.get('dropped_system_files', []))}",
         )
-        # Live census: 120 dump files, 120 emitted systems, 0 dropped.
+        # Live census: 122 dump files (120 NS_ + 2 NE_, A1-L5-10), 122
+        # emitted systems, 0 dropped.
         check(
-            data["system_count"] == 120,
-            "live census emits 120 systems",
+            data["system_count"] == 122,
+            "live census emits 122 systems (120 NS_ + 2 NE_)",
             str(data["system_count"]),
+        )
+        check(
+            "NE_Lightning_Projectile" in {s["name"] for s in data["systems"]}
+            and "NE_RespawnRitual" in {s["name"] for s in data["systems"]},
+            "NE_ standalone emitters are in the catalogue (A1-L5-10)",
         )
         check(
             data["dropped_systems"] == 0,

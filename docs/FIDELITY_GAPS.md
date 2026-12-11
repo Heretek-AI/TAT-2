@@ -207,6 +207,53 @@ three areas.
   bus, writer nav+dwell+yaw parity, and non-NEUTRAL delegation. Defaults
   unchanged: `TAT2_STATETREE=off`, `patrol` fails closed without
   `TAT2_STATETREE_WRITER=on`.
+- **A9/A10 knowledge + targeting (2026-12-11, swarm audit at `fe6d81a8`+dirty):**
+  **A9 Fixer claimant — BLOCKER (registry half only).** `ReactionRoles.claim_fixer`
+  (`reaction_roles.gd:305`) has zero guard callers; `swinging_door.announce_saw_incorrect_object`
+  (`swinging_door.gd:1249`) itself has zero callers outside tests, and `set_broken`
+  (`swinging_door.gd:232`) likewise. Authored chain is fully dump-proven:
+  `extracted/json/AI/Data/DT_ReactionEvents.json` row `SawIncorrectObject`
+  (Fixer max 1, grace 0.0, target `/Script/TAT.TATSwingingDoor`) →
+  `ST_Guard` `Patrolling →(TargetChange + MainTargetingGroupMatches
+  AI.Targeting.Actor.IncorrectOrBroken + ShouldReactToIncorrectObjects)
+  React to Incorrect or Broken Object` → `Extract Target From Targeting Group`
+  → VO/LookAt/Delay → `Set Individual Knowledge AI.Knowledge.Observed`
+  (Broken) or `IndividualKnowledge.IncorrectObjectRecentlySpotted` (15 s) →
+  `STT Use Smart Object` (`SmartObjects.Type.ResolveIncorrectState`) →
+  `IndividualKnowledge.IncorrectObject.CantReach`; consideration
+  `DA_TargetingConsideration_IncorrectOrBrokenActor.json` gates on
+  `Status.Broken|ResolveIncorrectState` + visible + NOT knowledge-known.
+  **Missing, so no claimant is writable without inventing semantics:** (1) the
+  native targeting component that emits `TargetChange`/populates targeting
+  groups is not in the dump (`FIDELITY_GAPS` TargetChange ×48 note above);
+  (2) the port door carries no authored correct-state model — no expected
+  open/closed state and no `ResolveIncorrectState` smart-object slot in
+  `configure`/records, and `is_broken` has no producer; (3) `TATKnowledgeComponent`
+  (`extracted/json/AI/Components/BP_TOWKnowledgeComponent.json`, native
+  `/Script/TAT.TATKnowledgeComponent`) exposes only BP call names in the dumps
+  (`RememberExplicitTargetToShare`/`ShareRememberedTarget`/`HasTargetToShare`
+  via `extracted/json/AI/StateTrees/Tasks/Knowledge/STT_*.json` +
+  `STC_HasKnowlewdgeToShare.json`) — no memory lifetimes, partner radius, or
+  share semantics. Closer: group #89 (guard_ai claimant) with #442 (event bus);
+  do not wire sight→Fixer on invented correct-state definitions.
+  **A10 targeting considerations — producer FIX landed, consumer BLOCKER.**
+  `tools/parse_state_tree.py:build_leaf` now emits `targeting_tag`,
+  `target_type`, and the verbatim `Considerations:[{enabled,input_name,
+  response_curve,evaluation_condition}]` (36 over the 9 DAs) that the dump
+  authors (`extracted/json/AI/StateTrees/Targeting/DA_TargetingConsideration_*.json`);
+  regression `tools/test_parse_producer_re.py::test_r17_targeting_leaf_carries_consideration_wiring`
+  (red pre-fix: `targeting_tag is None`; green post-fix, suite 9 passed) and
+  `tools/check_logic_data.py` pins tag+wiring+total=36. Still zero consumers in
+  `game/src/` and the native per-input scoring equation is unrecovered
+  (`docs/loop/cycle4_correctness/r2_receipt_targeting.md` R-17: MinDistance
+  binary-only, evaluators UNRESOLVED) — wiring a consumer now would invent the
+  weighting; it stays shadow-only under #442 with the data now carried.
+  **StateTree shadow inertness re-verified live:** `guard_bindings.gd:194-195`
+  `mutates()=false`, `bindings.gd:105` same, `shadow_runner.gd:104-105`
+  `enabled()` is shadow-only and `:155-160` patrol refuses+returns null;
+  `guard_ai.gd:585` attaches the runner read-only, `:1895-1900` ticks it after
+  the hand FSM `_move_ai` (sole movement authority, #442). No writer path runs.
+
 - **Niagara renderer kinds — census plumbing fixed (CODE); per-kind deferral
   unchanged and now measurable.** `niagara_library.gd` dropped the producer's
   `renderer_kinds` when building its runtime record, so the loader's

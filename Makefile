@@ -129,7 +129,7 @@ anims: build-extractor
 	$(EX) anims --usmap '$(USMAP)'
 	/usr/bin/blender --background --python tools/usd_to_gltf.py -- extracted/anims/usd game/assets/ue/Anims --manifest game/data/generated/anims_manifest.json
 
-# Every generated-data producer. `normalize` fails if any is missing or errors,
+# Every NORMALIZERS-listed generated-data producer. `normalize` fails if any is missing or errors,
 # so a silently dropped parser cannot pass the gate. parse_anim_meta consumes
 # the raw AnimSequence/AnimMontage dumps written by `make extract`/`make anims`;
 # it runs last so a failed earlier producer cannot leave stale metadata.

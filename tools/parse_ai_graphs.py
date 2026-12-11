@@ -9,8 +9,12 @@ came from (``extracted/json/**``) for the node/test parameters the dump2
 summary drops (BT children, EQS generator/test params).
 
 Output: ``game/data/generated/ai/ai_graphs.json`` (schema
-``tat2.ai_graphs/1``) -- written only by ``make normalize`` at merged HEAD
-(REGEN-AT-MERGE); tests emit to a temp path.
+``tat2.ai_graphs/1``) -- written only by a standalone
+``python3 tools/parse_ai_graphs.py`` run (``dest.write_text`` :380),
+REGEN-AT-MERGE: NOT in ``Makefile`` NORMALIZERS (:142-150), so
+``make normalize`` never refreshes it; needs the dump2 ``--src`` at
+``/tmp/opencode/dump2/static_extract/ai_graphs.json`` (:369, absent on a
+fresh checkout). Tests emit to a temp path.
 
 Fail-closed: a missing/malformed source, count drift away from the pinned
 1/1/11/50 inventory, an untyped blackboard key, or an EQS with no options

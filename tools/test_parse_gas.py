@@ -51,7 +51,7 @@ def test_census_counts_measured(payload):
     # Fail-closed: absent source rows are counted, never invented.
     assert cen["ga_without_cdo"] == 0
     assert cen["ge_without_cdo"] == 0
-    assert cen["unresolved_template_effects"] >= 0
+    assert cen["unresolved_template_effects"] == 41, cen
     # Fail-closed ledger: exactly the MMC no-tag blocker, nothing silent.
     assert len(result["fail_closed"]) == 1, result["fail_closed"]
     assert "MMC_StaggerDuration" in result["fail_closed"][0]

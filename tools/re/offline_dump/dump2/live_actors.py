@@ -991,18 +991,76 @@ def main():
                 prev_d = dist
                 _t2.sleep(0.2)
             return False
-        reached = []
-        for wp in path[:-1] if len(path) > 1 else []:
-            reached.append(walk_towards(n2w(cent[wp]), 70.0, 10))
-        ok = walk_towards(tloc, args.servo_stop, 12) if path else False
+        # Poly-hop controller (D2E104 postmortem): each step recompute the
+        # nearest path polygon and aim at the NEXT polygon's centroid, so drift
+        # cannot accumulate across waypoints. Entry = within 90 cm of centroid.
+        hop_steps = []
+        idx = 0
+        prev_d = None
+        stall = 0
+        for step in range(160):
+            c2 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+            # advance index while we are inside/next to the current poly
+            while idx < len(path) - 1:
+                ccur = cent[path[idx]]
+                if _m6.hypot(c2[0] - ccur[0], c2[1] - ccur[1]) < 90.0:
+                    idx += 1
+                else:
+                    break
+            # resync: if a farther path poly is closer, jump the index there
+            best_i, best_d = idx, None
+            for j in range(idx, min(idx + 4, len(path))):
+                cj = cent[path[j]]
+                dj = _m6.hypot(c2[0] - cj[0], c2[1] - cj[1])
+                if best_d is None or dj < best_d:
+                    best_i, best_d = j, dj
+            idx = best_i
+            tgt = cent[path[idx]] if idx < len(path) - 1 else w2n(tloc)
+            dx, dy = tgt[0] - c2[0], tgt[1] - c2[1]
+            dist = _m6.hypot(dx, dy)
+            yaw = _m6.degrees(_m6.atan2(dy, dx))
+            pitch = _m6.degrees(_m6.atan2(tgt[2] - (c2[2] + 160.0), max(dist, 1.0)))
+            wr_rot([pitch, yaw, 0.0])
+            hop_steps.append({"step": step, "idx": idx, "dist": round(dist, 1),
+                              "tgt": [round(v) for v in n2w(tgt)]})
+            if idx >= len(path) - 1 and dist <= args.servo_stop:
+                break
+            stalled = prev_d is not None and (prev_d - dist) < 15.0
+            stall = stall + 1 if stalled else 0
+            if stall >= 3:
+                for key in ("a", "d"):
+                    _sp2.run(["xdotool", "keydown", key], check=False)
+                    _t2.sleep(0.25)
+                    _sp2.run(["xdotool", "keyup", key], check=False)
+                if doors:
+                    c4 = comp_loc(rd, root) or c2
+                    dloc, dcls = min(doors, key=lambda d: sum(
+                        (a - b) ** 2 for a, b in zip(d[0], c4)))
+                    ddx, ddy = dloc[0] - c4[0], dloc[1] - c4[1]
+                    ddist = _m6.hypot(ddx, ddy)
+                    if ddist < 900.0:
+                        wr_rot([_m6.degrees(_m6.atan2(dloc[2] - (c4[2] + 160.0), max(ddist, 1.0))),
+                                _m6.degrees(_m6.atan2(ddy, ddx)), 0.0])
+                        _sp2.run(["xdotool", "key", "f"], check=False)
+                        _t2.sleep(0.6)
+                stall = 0
+            _sp2.run(["xdotool", "keydown", "w"], check=False)
+            _t2.sleep(0.35)
+            _sp2.run(["xdotool", "keyup", "w"], check=False)
+            prev_d = dist
+            _t2.sleep(0.2)
+        final = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+        final_d = _m6.hypot(tloc[0] - final[0], tloc[1] - final[1])
+        ok = final_d <= args.servo_stop
+        reached = [s["idx"] for s in hop_steps[::max(1, len(hop_steps) // 10)]]
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
                           "path_polys": len(path), "path_retries": path_retries, "tlinks": tlink_count,
                           "doors_count": len(doors),
                           "astar_attempts": astar_attempts, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
                           "waypoint_hits": reached, "final_in_range": ok,
-                          "final_dist_cm": steps[-1]["dist"] if steps else None,
-                          "steps": steps[-30:]}, indent=1))
+                          "final_dist_cm": round(final_d, 1),
+                          "steps": hop_steps[-30:]}, indent=1))
         return 0 if ok else 4
 
     # --- servo: resolve once, then loop aim+walk with xdotool (fast) --------

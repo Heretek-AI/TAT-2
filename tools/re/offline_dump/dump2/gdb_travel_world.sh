@@ -29,19 +29,18 @@ def fstring(addr, s):
     write(addr, struct.pack('<QII', sbuf, len(wide)//2, len(wide)//2))
 
 def to_name(s):
-    # FName Conv_StringToName(const FString& InString): parms = FString* + FName
+    # KismetStringLibrary::Conv_StringToName, ParmsSize 24 = FString(16) +
+    # FName(8): FString is passed BY VALUE, return at +16 (UE4SS ParmsSize).
     p = alloc(64)
     write(p, bytes(64))
-    fstr = alloc(64)
-    write(fstr, bytes(64))
-    fstring(fstr, s)
-    write(p, struct.pack('<Q', fstr))
-    # static UFUNCTION: Self must be an instance of the declaring class; use
-    # its ClassDefaultObject (UClass+0x110) instead of the TravelMgr.
+    fstring(p, s)
+    # static UFUNCTION: Self must be an instance of the declaring class.
     outer_cls = struct.unpack('<Q', inf.read_memory(${CUFN} + 0x20, 8))[0]
     cdo = struct.unpack('<Q', inf.read_memory(outer_cls + 0x110, 8))[0]
     call_pe(cdo if cdo else ${SELF}, ${CUFN}, p)
-    idx, num = struct.unpack_from('<II', inf.read_memory(p + 8, 8))
+    raw = inf.read_memory(p, 24).tobytes()
+    idx, num = struct.unpack_from('<II', raw, 16)
+    print('conv_bytes', raw.hex())
     return idx, num
 
 pkg_idx, pkg_num = to_name(${PKG@Q})

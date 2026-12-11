@@ -141,6 +141,13 @@ def main():
                          "requires --yes-i-mean-it")
     ap.add_argument("--find-save", action="store_true",
                     help="print TATSaveGame addr + current FtueState byte")
+    ap.add_argument("--goto-actor", default="", metavar="SUBSTR",
+                    help="teleport to a stand-off point facing the nearest actor "
+                         "whose class contains SUBSTR (writes loc+rot; experimental)")
+    ap.add_argument("--goto-dist", type=float, default=120.0,
+                    help="horizontal stand-off distance (cm) for --goto-actor")
+    ap.add_argument("--goto-pitch", type=float, default=-35.0,
+                    help="pitch (deg) to write; negative looks down")
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -416,6 +423,71 @@ def main():
                                 "reads this gate (BP_ThievesDenFTUELoader bytecode)"})
         print(json.dumps(doc, indent=1))
         return 0
+
+    # --- goto-actor: write loc AND rot so the camera faces the target ------
+    if args.goto_actor:
+        import math as _m
+        if not args.yes_i_mean_it:
+            print("refusing goto-actor without --yes-i-mean-it", file=sys.stderr)
+            return 2
+        if not player:
+            print("no player pawn found; refusing", file=sys.stderr)
+            return 3
+        tgt = next((r for r in player
+                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        sub = args.goto_actor
+        cand = []
+        for o in objs:
+            try:
+                cn = namer.name_of_obj(rd.u64(o + CLASS_OFF)) or ""
+            except OSError:
+                continue
+            if sub not in cn:
+                continue
+            r2, loc2 = root_and_loc(o, root_off)
+            if r2 is None or loc2 == [0.0, 0.0, 0.0]:
+                continue
+            cand.append((o, loc2, cn))
+        if not cand:
+            print(json.dumps({"mode": "GOTO-ACTOR", "substr": sub,
+                              "error": "no placed candidate"}))
+            return 5
+        root = int(tgt["root"], 16)
+        cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+        # deterministic tie-break: nearest to current pawn position
+        o, loc2, cn = min(cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
+        sx, sy, sz = loc2[0] + args.goto_dist, loc2[1], loc2[2] - 50.0
+        yaw = _m.degrees(_m.atan2(loc2[1] - sy, loc2[0] - sx))
+        rot = [args.goto_pitch, yaw, 0.0]
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        class IOV3(ctypes.Structure):
+            _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+        def wr(addr, payload):
+            buf = ctypes.create_string_buffer(payload, len(payload))
+            li = IOV3(ctypes.addressof(buf), len(payload))
+            ri = IOV3(addr, len(payload))
+            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
+                                          ctypes.c_size_t(1), ctypes.byref(ri),
+                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+        n1 = wr(root + SCENE_LOC, struct.pack("<3d", sx, sy, sz))
+        n2 = wr(root + SCENE_ROT, struct.pack("<3d", *rot))
+        # Camera yaw/pitch comes from AController::ControlRotation (0x328,
+        # Engine.hpp:9446), NOT the pawn capsule (proven D2E17: pawn rot write
+        # left the view unchanged). Write it too when a controller is known.
+        n3 = None
+        ctrl_hex = tgt.get("controller")
+        if ctrl_hex:
+            n3 = wr(int(ctrl_hex, 16) + 0x328, struct.pack("<3d", *rot))
+        print(json.dumps({
+            "mode": "GOTO-ACTOR", "substr": sub, "chosen": hex(o), "class": cn,
+            "target_loc": loc2, "stand": [sx, sy, sz], "rot_written": rot,
+            "dist_h": args.goto_dist, "write_loc_bytes": n1, "write_rot_bytes": n2,
+            "write_ctrlrot_bytes": n3, "controller": ctrl_hex,
+            "loc_after": comp_loc(rd, root),
+            "note": "raw writes; no engine sweep. Calls: follow with f press.",
+        }, indent=1, default=str))
+        return 0 if (n1 == 24 and n2 == 24) else 4
 
     # --- teleport (shared): --teleport-write XYZ | --teleport-nearest SUB ---
     if args.teleport_write or args.teleport_nearest:

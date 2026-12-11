@@ -49,6 +49,7 @@ TELEPORT_EVENTS="${TELEPORT_EVENTS:-}"
 TELEPORT_NEAREST_EVENTS="${TELEPORT_NEAREST_EVENTS:-}"
 FTUE_POKE_AT="${FTUE_POKE_AT:-}"
 FTUE_POKE_STATE="${FTUE_POKE_STATE:-1}"
+GOTO_EVENTS="${GOTO_EVENTS:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
   echo "BLOCKED: SECONDS=$SECONDS_RUN > 300 cap"
@@ -363,7 +364,7 @@ snapshot() {
 
 # --- event timeline ----------------------------------------------------------
 # fire due KEY/TYPE/CLICK/SNAP events until all snaps done or budget -50s
-declare -A fired_key=() fired_type=() fired_click=() fired_snap=() fired_shot=() fired_hold=() fired_look=() fired_tele=()
+declare -A fired_key=() fired_type=() fired_click=() fired_snap=() fired_shot=() fired_hold=() fired_look=() fired_tele=() fired_goto=()
 snaps_done=0
 nsnap=0
 IFS=',' read -ra _snaps <<<"$SNAP_TIMES"
@@ -534,6 +535,29 @@ while :; do
         say "teleport_${at}_after rc=$? $(grep -o '"loc": \[[^]]*\]' "$OUT/teleport_${at}_after.json" 2>/dev/null | head -3 | tr '\n' ' ')"
         sleep 2
         shot "teleport_${at}"
+      }
+    done
+  fi
+  # dump2 GOTO_EVENTS: pipe list AT::CLASS_SUBSTR[:DIST[:PITCH]] — writes
+  # RelativeLocation AND RelativeRotation so the camera faces the target.
+  if [[ -n "$GOTO_EVENTS" ]]; then
+    IFS='|' read -ra _gev <<<"$GOTO_EVENTS"
+    for ev in "${_gev[@]}"; do
+      [[ "$ev" == *::* ]] || { say "WARN: malformed GOTO_EVENT skipped: $ev"; continue; }
+      at="${ev%%::*}"; spec="${ev#*::}"
+      sub="${spec%%:*}"; rest="${spec#*:}"; dist="${rest%%:*}"; pitch="${rest#*:}"
+      [[ "$pitch" == "$rest" ]] && pitch=""
+      [[ "$dist" == "$spec" ]] && dist=""
+      [[ "$at" =~ ^[0-9]+$ && -n "$sub" ]] || { say "WARN: malformed GOTO_EVENT skipped: $ev"; continue; }
+      [[ -z "${fired_goto[$ev]:-}" && $now -ge $at ]] && {
+        fired_goto[$ev]=1
+        say "t=+$now GOTO-ACTOR substr=$sub dist=${dist:-120} pitch=${pitch:--35}"
+        timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+          "$EXE_PID" --goto-actor "$sub" ${dist:+--goto-dist "$dist"} ${pitch:+--goto-pitch "$pitch"} \
+          --yes-i-mean-it >"$OUT/goto_${at}.json" 2>"$OUT/goto_${at}.log"
+        say "goto_${at} rc=$? $(head -c 380 "$OUT/goto_${at}.json" 2>/dev/null | tr '\n' ' ')"
+        sleep 1
+        shot "goto_${at}"
       }
     done
   fi

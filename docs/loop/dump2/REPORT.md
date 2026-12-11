@@ -1,6 +1,6 @@
 # dump2 — Unattended in-game dumper for TAT-2 (Steam app 3341000)
 
-Branch `dump2` @ `a9876d0f` (forked from `origin/rewrite-2`). Date 2026-12-11.
+Branch `dump2` @ `595a0165` (current HEAD; forked from `origin/rewrite-2`). Date 2026-12-11.
 Driver: `tools/re/offline_dump/dump2/drive.sh` · census/teleport tool:
 `tools/re/offline_dump/dump2/live_actors.py` · dumps: `/tmp/opencode/dump2/`.
 No `game/` edits. No commits to `rewrite-2`/`main`; commit only on `dump2`.
@@ -103,6 +103,20 @@ Pre-flight `pgrep` showed no foreign TAT tree before each launch; the real
 Steam install was never launched against. D2E1 failed honestly: pid discovery
 grabbed the `steam.exe` wrapper → fixed (`cmdline[0]` must be the game exe),
 documented in `drive.sh` as the D2E1 root cause.
+
+Latest runs appended 2026-12-11 (dirs under `/tmp/opencode/dump2/`; each log
+ends `leftover_game_procs: 0`):
+
+| D2E90 | OldManor, clue alt-steer v2 | aim `116.0 cm`; nav servo `rc=5 path_polys=None final_dist=None` — negative |
+| D2E91 | OldManor, clue zoff | aim rc=2 (no readback); nav servo `rc=5` all-None — negative |
+| D2E92 | OldManor, clue zoff v2 | aim `116.2 cm`; nav servo `rc=5` all-None — negative |
+| D2E93 | CityMap join-modal read | servo `in_range=True 116.5 cm` (3 iters); keys `f,f,space,f,space`; no modal result in log |
+| D2E94 | CityMap join-focus test | servo `in_range=True 116.1 cm`; ESC then `f`×4 + centre click; `player_candidates []` at s235 |
+
+D2E85 was already recorded (§1 row + §6): `gdb-travel-world` crashed —
+`/tmp/opencode/dump2/D2E85/run_D2E85.log`: `Python Exception <class
+'gdb.error'>: The program being debugged was signaled while in a function
+called from GDB`.
 
 ## 2. Rung verdicts
 

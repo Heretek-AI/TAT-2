@@ -203,8 +203,9 @@ prep `.116` camera, export-preset guard, errscan pins.
   `BakedSourceUV`, two sheets); never the whole sheet.
 - **Settings title authored.** `Settings.Header` (exists in no table) →
   `ST_Screens.Screen.MainMenu.Settings`. Remaining missing `st_*` keys: 0.
-- **loc() debt registered.** 33 previously-silent literals added to the
-  tracked `st_port.json` (59 → 92 strings); census now 0 unrouted.
+- **loc() debt registered.** Previously-silent literals added to the
+  tracked `st_port.json` (59 → 90 strings at `983c06c6`; live `count=100`
+  at HEAD — both verified against the file's own history); census now 0 unrouted.
 - **Lockpick per-section.** A press cracks only its section; track
   completes when all sections are broken (was: one press = whole track).
 - **Stealth ball authored rule.** `index = int(stealth × 21)` clamped

@@ -119,6 +119,16 @@ def main() -> int:
             "companion-diffuse": 5,
             "none": 252,
         }
+        # Leaf 8-1 (unknown_class_count hand-off): forwarding authored
+        # FunctionInfos keeps three graph-only masters that carry no
+        # texs/tint/params/vectors/switches (M_Blinded_PP_TEMP,
+        # M_InteractableHighlightPost, M_Cloud_Lightfunction) — none=255,
+        # 1632 records, authored/stream counts unchanged. The live
+        # generated file still carries the pre-fix census until merge
+        # regen; all three variants are pinned here so either state is
+        # checked exactly, never silently widened.
+        expected_live_graphfns = dict(expected_live)
+        expected_live_graphfns["none"] = 255
         expected_census = {
             "fallback-ranked": 241,
             "fallback-stem-direct": 27,
@@ -139,7 +149,8 @@ def main() -> int:
         expected_census_post_texval0["reference-ranked"] = 0
         check(
             dict(counts) == {k: v for k, v in expected_census.items() if v}
-            or dict(counts) == {k: v for k, v in expected_live.items() if v},
+            or dict(counts) == {k: v for k, v in expected_live.items() if v}
+            or dict(counts) == {k: v for k, v in expected_live_graphfns.items() if v},
             "albedo_source census pinned (1629)",
             str(dict(sorted(counts.items()))),
         )
@@ -566,6 +577,104 @@ def main() -> int:
             tx3.get("albedo_source") != "authored",
             "texval0 family-mismatch stays a counted guess",
             str(tx3.get("albedo_source")),
+        )
+
+        # Leaf 8-1 (unknown_class_count contract): the evaluator's
+        # function-class branch reads `graph_functions`, but the producer
+        # never forwarded CachedExpressionData.FunctionInfos, so the
+        # documented "counted, never silently dropped" counter was dead on
+        # live data (0/1629 records carried the key). The producer must
+        # forward the authored function paths, parent-composed and
+        # deduped. Fixture: master carries two paths (one duplicated) plus
+        # a malformed entry; child MIC authors one path of its own and one
+        # repeat of the parent's.
+        parent_gf = {
+            "Type": "Material",
+            "Name": "M_GraphFnsParent",
+            "Package": "/Game/Test/M_GraphFnsParent",
+            "Properties": {},
+            "CachedExpressionData": {
+                "FunctionInfos": [
+                    {
+                        "StateId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                        "Function": {
+                            "ObjectName": "MaterialFunction'RemapValueRange'",
+                            "ObjectPath": "/Engine/Functions/Engine_MaterialFunctions03/Math/RemapValueRange.0",
+                        },
+                    },
+                    {
+                        "StateId": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                        "Function": {
+                            "ObjectName": "MaterialFunction'RemapValueRange'",
+                            "ObjectPath": "/Engine/Functions/Engine_MaterialFunctions03/Math/RemapValueRange.0",
+                        },
+                    },
+                    {"StateId": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"},
+                    {
+                        "StateId": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+                        "Function": {
+                            "ObjectName": "MaterialFunction'CustomRotator'",
+                            "ObjectPath": "/Engine/Functions/Engine_MaterialFunctions02/Utility/CustomRotator.0",
+                        },
+                    },
+                ]
+            },
+        }
+        child_gf = {
+            "Type": "MaterialInstanceConstant",
+            "Name": "MI_GraphFnsChild",
+            "Package": "/Game/Test/MI_GraphFnsChild",
+            "Properties": {
+                "Parent": {
+                    "ObjectName": "Material'M_GraphFnsParent'",
+                    "ObjectPath": "/Game/Test/M_GraphFnsParent.0",
+                },
+            },
+            "CachedExpressionData": {
+                "FunctionInfos": [
+                    {
+                        "StateId": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+                        "Function": {
+                            "ObjectName": "MaterialFunction'CustomRotator'",
+                            "ObjectPath": "/Engine/Functions/Engine_MaterialFunctions02/Utility/CustomRotator.0",
+                        },
+                    },
+                    {
+                        "StateId": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+                        "Function": {
+                            "ObjectName": "MaterialFunction'AppendVector'",
+                            "ObjectPath": "/Engine/Functions/Engine_MaterialFunctions02/Utility/AppendVector.0",
+                        },
+                    },
+                ]
+            },
+        }
+        (ex_json / "M_GraphFnsParent.json").write_text(json.dumps([parent_gf]))
+        (ex_json / "MI_GraphFnsChild.json").write_text(json.dumps([child_gf]))
+        gen_gf = tmp / "gen_gf"
+        gen_gf.mkdir()
+        mod._run(gen_gf)
+        out_gf = json.loads((gen_gf / "materials.json").read_text())
+        gf_parent = out_gf.get("/Game/Test/M_GraphFnsParent", {}).get("graph_functions")
+        check(
+            gf_parent
+            == [
+                "/Engine/Functions/Engine_MaterialFunctions03/Math/RemapValueRange.0",
+                "/Engine/Functions/Engine_MaterialFunctions02/Utility/CustomRotator.0",
+            ],
+            "graph_functions: master forwards FunctionInfos deduped, malformed dropped",
+            str(gf_parent),
+        )
+        gf_child = out_gf.get("/Game/Test/MI_GraphFnsChild", {}).get("graph_functions")
+        check(
+            gf_child
+            == [
+                "/Engine/Functions/Engine_MaterialFunctions03/Math/RemapValueRange.0",
+                "/Engine/Functions/Engine_MaterialFunctions02/Utility/CustomRotator.0",
+                "/Engine/Functions/Engine_MaterialFunctions02/Utility/AppendVector.0",
+            ],
+            "graph_functions: child composes parent set deduped",
+            str(gf_child),
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

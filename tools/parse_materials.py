@@ -799,7 +799,7 @@ def _extract_cached_defaults(exp: dict) -> tuple:
     """
     cached = exp.get("CachedExpressionData") or {}
     if not isinstance(cached, dict):
-        return {}, {}, {}
+        return {}, {}, {}, {}, []
     groups: dict = {}
     for key, val in cached.items():
         if not isinstance(val, dict):
@@ -886,7 +886,23 @@ def _extract_cached_defaults(exp: dict) -> tuple:
             ap = tv.get("AssetPathName") or tv.get("ObjectPath") or ""
             if ap:
                 textures[name] = ap
-    return params, vectors, switches, textures
+    # Authored material-function paths (Leaf 8-1): CachedExpressionData.
+    # FunctionInfos carries the master graph's function instances as
+    # Function.ObjectPath values (verified on M_AntiStealth_Tripwire).
+    # The evaluator's function-class branch reads this list as
+    # `graph_functions`; without it the documented unknown_class_count
+    # contract never fires on live data.
+    graph_functions: list[str] = []
+    seen_gf: set[str] = set()
+    for fi in cached.get("FunctionInfos") or []:
+        if not isinstance(fi, dict):
+            continue
+        op = (fi.get("Function") or {}).get("ObjectPath")
+        if not op or op in seen_gf:
+            continue
+        seen_gf.add(op)
+        graph_functions.append(str(op))
+    return params, vectors, switches, textures, graph_functions
 
 
 def _norm_param_name(name) -> str:
@@ -1354,9 +1370,13 @@ def _run(GEN_DIR: Path) -> int:
         global _CURRENT_MATERIAL
         _CURRENT_MATERIAL = name
         COVERAGE.clear() if False else None
-        cached_scalars, cached_vectors, cached_switches, cached_textures = (
-            _extract_cached_defaults(exp)
-        )
+        (
+            cached_scalars,
+            cached_vectors,
+            cached_switches,
+            cached_textures,
+            cached_graphfns,
+        ) = _extract_cached_defaults(exp)
         texs = {}
         # Master-level `Source Color Texture` candidate; only used when the
         # instance authors no base colour of its own (W10-P2).
@@ -1845,6 +1865,7 @@ def _run(GEN_DIR: Path) -> int:
             "albedo_source": albedo_source,
             "albedo_recovery": albedo_recovery,
             "albedo_recovery_source": albedo_recovery_source,
+            "graph_functions": cached_graphfns,
         }
 
     # PAR-09: fail closed on corrupt material dumps BEFORE any output write.
@@ -1874,6 +1895,7 @@ def _run(GEN_DIR: Path) -> int:
                 "render": {},
                 "phys_material": "",
                 "albedo_source": "none",
+                "graph_functions": [],
             }
         cur = raw_mats[pkg]
         base = (
@@ -1888,6 +1910,7 @@ def _run(GEN_DIR: Path) -> int:
                 "render": {},
                 "phys_material": "",
                 "albedo_source": "none",
+                "graph_functions": [],
             }
         )
         texs = dict(base["texs"])
@@ -2000,6 +2023,15 @@ def _run(GEN_DIR: Path) -> int:
             "render": render,
             "phys_material": phys,
             "albedo_source": albedo_source,
+            # Leaf 8-1: author the parent master's function set plus this
+            # record's own, deduped in authored order — the same Parent
+            # inheritance as params/vectors above.
+            "graph_functions": list(
+                dict.fromkeys(
+                    list(base.get("graph_functions") or [])
+                    + list(cur.get("graph_functions") or [])
+                )
+            ),
         }
         return resolved[pkg]
 
@@ -2017,6 +2049,7 @@ def _run(GEN_DIR: Path) -> int:
             or v["switches"]
             or v["render"]
             or v["phys_material"]
+            or v.get("graph_functions")
         ):
             entry = {
                 "path": k,
@@ -2033,6 +2066,10 @@ def _run(GEN_DIR: Path) -> int:
                 entry["render"] = v["render"]
             if v["phys_material"]:
                 entry["phys_material"] = v["phys_material"]
+            # Leaf 8-1: forwarded authored function paths; the evaluator
+            # counts any class it does not implement (unknown_class_count).
+            if v.get("graph_functions"):
+                entry["graph_functions"] = v["graph_functions"]
             out[k] = entry
     # PAR-05/PAR-06: per-source caps are checked BEFORE the write below so a
     # failing run cannot persist an over-cap materials.json. The caps are

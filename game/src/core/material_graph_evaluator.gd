@@ -36,7 +36,7 @@ const SCALAR_RANGE_PAIRS: Array = [
 	["metallicmin", "metallicmax"],
 	["gradientmin", "gradientmax"],
 ]
-const RANGE_OPS: Array[String] = ["remapvaluerrange", "adjustroughness", "adjustmetallic"]
+const RANGE_OPS: Array[String] = ["remapvaluerange", "adjustroughness", "adjustmetallic"]
 
 static var unknown_class_count: int = 0
 static var _warned: Dictionary = {}
@@ -213,7 +213,7 @@ static func _apply_function_ops(out: Dictionary, info: Dictionary, unknown: Arra
 		var parts: PackedStringArray = fn.split("/")
 		var short: String = parts[parts.size() - 1].split(".")[0]
 		match short:
-			"remapvaluerrange", "mf_adjustroughness", "mf_adjustmetallic":
+			"remapvaluerange", "mf_adjustroughness", "mf_adjustmetallic":
 				pass  # scalar-range semantics already applied above
 			"mf_adjustemissive":
 				pass

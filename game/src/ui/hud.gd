@@ -106,6 +106,10 @@ const GEM_ORB_PROCEDURAL_SIZE: float = 62.0
 ## the fallback for a synthetic/older manifest (keep the two in sync).
 const GEM_SLICE_ANGLE_WEIGHT: float = 0.35
 const DEN_SCENE_PATH: String = "res://scenes/mission.tscn"
+## Pause "RETURN TO MAIN MENU" destination (KF028 row 3; authored
+## BPUI_StartMenuOptions Escape.ToMainMenu row above Escape.toThievesDen).
+const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
+## KF028: %s build footer over the plain authored build number is also fine — see pause_footer_text.
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
 const TOOL_ICON_MAP: Dictionary = {
 	"zipwire": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_Zipwire_Wide.png",
@@ -370,6 +374,8 @@ var door_lbl: Label
 var pause_center: CenterContainer
 var pause_panel: PanelContainer
 var _pause_panel_for_focus: Control = null
+var _pause_den_btn: Button = null
+var _pause_main_menu_btn: Button = null
 var result_panel: PanelContainer
 var result_lbl: Label
 var _result_lines: VBoxContainer
@@ -3448,12 +3454,22 @@ func _build_pause_menu(root: Control) -> void:
 			sui.call("open_settings")
 	)
 	vb.add_child(settings_btn)
+	# KF028 rows 3-4 (BPUI_StartMenuOptions Escape.*): ToMainMenu above
+	# toThievesDen. Both rows are built; _set_paused gates which one reads
+	# for the current map (hub vs mission) so exactly one shows at a time.
+	var main_menu_btn: Button = Button.new()
+	main_menu_btn.text = UIStringsScript.st_upper("ST_GeneralUI", "Escape.ToMainMenu", "Return to Main Menu")
+	ThemeScript.style_teal_button(main_menu_btn, false)
+	_pause_main_menu_btn = main_menu_btn
+	main_menu_btn.pressed.connect(func() -> void: _pause_return_to_main_menu())
+	vb.add_child(main_menu_btn)
 	var menu_btn: Button = Button.new()
-	menu_btn.text = _loc_upper("Return to Thief's Den")
+	menu_btn.text = UIStringsScript.st_upper("ST_GeneralUI", "Escape.toThievesDen", "Return to Thief's Den")
 	ThemeScript.style_teal_button(menu_btn, false)
 	# T05: this used to change_scene_to_file(main_menu.tscn) — the start screen,
 	# not the Den — and bypassed the payout outbox entirely (hud.gd:1839-1846).
 	# The Den is contract 1 (thieves_den), loaded through the mission scene.
+	_pause_den_btn = menu_btn
 	menu_btn.pressed.connect(func() -> void: _pause_return_to_den())
 	vb.add_child(menu_btn)
 	var quit_btn: Button = Button.new()
@@ -6680,6 +6696,7 @@ func _set_paused(value: bool) -> void:
 		pause_center.visible = value
 	if value:
 		_hide_live_hud_for_pause()
+		_refresh_pause_return_rows()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		# W9-P3-C3: the pad enters the management panel on Resume and rings the
 		# four authored actions (BPUI_StartMenuOptions).
@@ -6780,6 +6797,31 @@ func _settle_run_for_exit() -> Dictionary:
 		push_error("[hud] abandon settle did not persist (write_error=%d outbox_error=%d); payout stays staged for next load" % [
 			int(out["write_error"]), int(out["outbox_error"])])
 	return out
+
+
+## KF028: from the Den hub the return row reads RETURN TO MAIN MENU and
+## lands on the start screen (authored Escape.ToMainMenu). From a mission
+## map it reads RETURN TO THIEF'S DEN instead (Escape.toThievesDen, below
+## ToMainMenu in BPUI_StartMenuOptions slot order). The KF028 still is
+## paused in the hub, so it shows the former. Exactly one row is visible,
+## gated here on the hub predicate (no port decision needed: both rows and
+## their destinations are authored; only the predicate reuses the shipped
+## hub definition already in _is_den_hub).
+func _refresh_pause_return_rows() -> void:
+	var in_hub: bool = _is_den_hub()
+	if _pause_main_menu_btn != null and is_instance_valid(_pause_main_menu_btn):
+		_pause_main_menu_btn.visible = in_hub
+	if _pause_den_btn != null and is_instance_valid(_pause_den_btn):
+		_pause_den_btn.visible = not in_hub
+
+
+func _pause_return_to_main_menu() -> void:
+	var settle: Dictionary = _settle_run_for_exit()
+	if not bool(settle.get("persisted", true)):
+		return
+	_set_paused(false)
+	reset_run_modes_for_hub()
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
 func _pause_return_to_den() -> void:

@@ -703,7 +703,11 @@ func _make_menu_btn(text: String, font: Font) -> Button:
 	b.add_theme_color_override("font_color", ArtNouveauTheme.IVORY)
 	b.add_theme_color_override("font_hover_color", ArtNouveauTheme.GOLD)
 	b.add_theme_color_override("font_pressed_color", ArtNouveauTheme.GOLD_DIM)
-	b.add_theme_color_override("font_focus_color", ArtNouveauTheme.GOLD)
+	# KF002 (00:03s): PLAY focused yet white with no box — focused row keeps
+	# the idle ivory text colour; authored BPUI_Button_Menu has no focused
+	# brush animation (BP_ButtonStyle_Base SingleMaterialBrush=NoDrawType).
+	b.add_theme_color_override("font_focus_color", ArtNouveauTheme.IVORY)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	if font != null:
 		b.add_theme_font_override("font", font)
 	return b

@@ -797,8 +797,6 @@ func _deposit_stash(actor: Node) -> void:
 					return
 				_do_deposit_stash(actor))
 			if bool(shown_v):
-				opened = true
-				set_meta("opened", true)
 				return
 	_do_deposit_stash(actor)
 

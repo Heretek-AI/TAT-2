@@ -163,6 +163,28 @@ func _unknown_class() -> void:
 		"unknown: counted exactly once (count=%d)" % Evaluator.unknown_class_count)
 	_check(_v4_close(r["albedo_linear"], 0.5, 0.5, 0.5),
 		"unknown: falls back to parameter binding (BaseColor kept)")
+	# Leaf 8-1 (RemapValueRange spelling): authored FunctionInfos use
+	# `RemapValueRange` (×4001 in the census), whose lowered short is
+	# `remapvaluerange` — the evaluator's match table carried the typo
+	# `remapvaluerrange`, so every authored remap counted as an unknown
+	# class and polluted unknown_class_count instead of the pass branch.
+	# The count must not move for the authored spelling; a synthetic
+	# unimplemented class still must.
+	var before2: int = Evaluator.unknown_class_count
+	var remap_rec: Dictionary = {
+		"path": "/Game/Test/MI_RemapAuthored",
+		"tint": [1.0, 1.0, 1.0, 1.0],
+		"vectors": {"BaseColor": [0.5, 0.5, 0.5, 1.0]},
+		"params": {},
+		"switches": {},
+		"texs": {},
+		"graph_functions": ["/Engine/Functions/Engine_MaterialFunctions03/Math/RemapValueRange.0"],
+	}
+	var remap_r: Dictionary = Evaluator.evaluate(remap_rec)
+	_check((remap_r["unknown"] as Array).is_empty(),
+		"unknown: authored RemapValueRange spelling is a known class, not counted")
+	_check(Evaluator.unknown_class_count == before2,
+		"unknown: RemapValueRange leaves unknown_class_count unchanged (count=%d)" % Evaluator.unknown_class_count)
 
 
 func _composition() -> void:

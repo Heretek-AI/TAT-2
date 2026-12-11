@@ -553,7 +553,7 @@ while :; do
         fired_goto[$ev]=1
         say "t=+$now GOTO-ACTOR substr=$sub dist=${dist:-120} pitch=${pitch:--35}"
         timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
-          "$EXE_PID" --goto-actor "$sub" ${dist:+--goto-dist "$dist"} ${pitch:+--goto-pitch "$pitch"} \
+          "$EXE_PID" --goto-actor "$sub" ${dist:+--goto-dist "$dist"} ${pitch:+--goto-pitch "$pitch"} ${GOTO_KEEPZ:+--goto-keepz} \
           --yes-i-mean-it >"$OUT/goto_${at}.json" 2>"$OUT/goto_${at}.log"
         say "goto_${at} rc=$? $(head -c 380 "$OUT/goto_${at}.json" 2>/dev/null | tr '\n' ' ')"
         sleep 1

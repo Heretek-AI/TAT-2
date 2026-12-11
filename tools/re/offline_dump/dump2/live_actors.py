@@ -148,6 +148,8 @@ def main():
                     help="horizontal stand-off distance (cm) for --goto-actor")
     ap.add_argument("--goto-pitch", type=float, default=-35.0,
                     help="pitch (deg) to write; negative looks down")
+    ap.add_argument("--goto-keepz", action="store_true",
+                    help="keep the pawn's current Z when teleporting (avoid floor clip)")
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -456,7 +458,8 @@ def main():
         cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
         # deterministic tie-break: nearest to current pawn position
         o, loc2, cn = min(cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
-        sx, sy, sz = loc2[0] + args.goto_dist, loc2[1], loc2[2] - 50.0
+        sz = cur[2] if (args.goto_keepz and cur) else loc2[2] - 50.0
+        sx, sy = loc2[0] + args.goto_dist, loc2[1]
         yaw = _m.degrees(_m.atan2(loc2[1] - sy, loc2[0] - sx))
         rot = [args.goto_pitch, yaw, 0.0]
         import ctypes
@@ -471,6 +474,13 @@ def main():
                                           ctypes.c_size_t(1), ctypes.byref(ri),
                                           ctypes.c_size_t(1), ctypes.c_ulong(0))
         n1 = wr(root + SCENE_LOC, struct.pack("<3d", sx, sy, sz))
+        # pitch re-derived from the actual eye height when --goto-keepz is set
+        if args.goto_keepz and cur:
+            import math as _m2
+            # target - eye (negative when target is below eye => look down)
+            dz = loc2[2] - (cur[2] + 160.0)  # eye ~ root+160
+            if args.goto_dist > 1.0:
+                rot = [_m2.degrees(_m2.atan2(dz, args.goto_dist)), yaw, 0.0]
         n2 = wr(root + SCENE_ROT, struct.pack("<3d", *rot))
         # Camera yaw/pitch comes from AController::ControlRotation (0x328,
         # Engine.hpp:9446), NOT the pawn capsule (proven D2E17: pawn rot write

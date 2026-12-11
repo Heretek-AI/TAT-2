@@ -37,6 +37,8 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E13 | Den + FTUE note step | teleport to fairy / 3 waypoints + f: prompt stays `Looks like there's a note for ye.`; no F prompt appears |
 | D2E14 | Den + FTUE note step, walking | 4×W bursts + 2 look nudges + 4×f: player moves (s160 telescope area, s210 wall), note text persists; no interaction fires |
 | D2E15 | Guildhall (fast teleport→f) | mission not loaded this ladder run (lobby READY timing miss): teleport-nearest returned `no placed candidate found`; no new prompt data |
+| D2E16–D2E18 | Den, FTUE state, CityMap node | teleport/camera probes: pawn rotation does not move the camera (D2E17); writing `AController::ControlRotation`+0x328 DOES (D2E18) |
+| D2E19–D2E23 | Den, FTUE state, CityMap table | stand-height/pitch sign fixes; final run walked into the table volume (camera inside parchment), no `[F]` prompt; FTUE_P still not entered |
 
 Every run, verbatim from `run_<LABEL>.log`:
 `leftover_game_procs: 0  (own prefix /tmp/opencode/tat2-dump2-prefix only; …)`
@@ -50,7 +52,7 @@ documented in `drive.sh` as the D2E1 root cause.
 
 | Rung | Verdict | Evidence |
 |---|---|---|
-| 1. Mission tour | **2/3 mission maps + FTUE overlay** | OldManor (F9), Guildhall (D2E3), **FTUE tutorial overlay live** (D2E10/D2E11: `BP_ThievesDenFTUELoader` gate `GetFtueState()==1` proven by save poke 2→1 → `ThievesDenTest_FTUE` streamed: 7 `BP_TutorialFairy_Waypoint_C` vs 0 in D2E2). The separate **FTUE mission map** `/Game/Maps/FTUE/FTUE_P` (mission `Mission.Tutorial.Single`) was **not entered**: with state 1 the tutorial modal gates input, and the note step (`Looks like there's a note for ye.`) never produced an `[F]` prompt across teleports (D2E13) or 4 walked bursts with aim nudges (D2E14), so the CityMap/lobby flow was never reachable |
+| 1. Mission tour | **2/3 mission maps + FTUE overlay** | OldManor (F9), Guildhall (D2E3), **FTUE tutorial overlay live** (D2E10/D2E11: `BP_ThievesDenFTUELoader` gate `GetFtueState()==1` proven by save poke 2→1 → `ThievesDenTest_FTUE` streamed: 7 `BP_TutorialFairy_Waypoint_C` vs 0 in D2E2). The separate **FTUE mission map** `/Game/Maps/FTUE/FTUE_P` (mission `Mission.Tutorial.Single`) was **not entered**. Step-graph decode (`DA_Tutorial_ThievesDen.json`, 14 steps): the `note for ye` prompt is step 2 *Complete Contract*, whose **ExitCondition is `Contract.Main.1 == Complete`** — the prompt is flavor; the intended route is the CityMap. `Contract.Main.1` = `A Simple Job` with **empty `Map`** and `Loot.Quest.Tutorial.Jewel` → the tutorial mission. Camera aim is now solved (`AController::ControlRotation`+0x328; pawn-rotation writes are inert, D2E17/D2E18), but D2E19–D2E23 could not place the stand point correctly in the attic (final run ended inside the table volume), so the node prompt never fired |
 | 2. Prompts/interactions | **PARTIAL: tutorial prompts captured; interaction prompts negative** | Live UI strings captured (D2E10 `shot_s190.png`, D2E11 `shot_s100/s150.png`): `Welcome tae your Thief's Den. Ye can relax here, change yer clothes, an' switch yer tools. The Guild'll also call ye on that Electogram with any Contracts they want ye tae do.` + `[SPACE] CONTINUE`; then `Looks like there's a note for ye.` — advanced by synthesized SPACE. In-mission loot/clue `[F]` prompts: not captured (D2E5/D2E6/D2E7); teleport writes persist ≥2 s but snap back by +43 s (`teleportn_242.loc_before [3491.91, 12346.93, 980.56]`) → range/aim lost before the keypress |
 | 3. Teleport POIs | **PARTIAL (write works, persistence short)** | D2E4 3 stops (Den), D2E5 2, D2E6 1 (in-mission), D2E7 2 (`--teleport-nearest`, 147/4 candidates considered). All writes return 24 bytes; immediate and +2 s probes = target; ≥43 s = snap-back |
 | 4. Static gaps | **DONE (files committed)** | 107 dispositions + 86 class dispositions, independently recomputed; see §3 |
@@ -163,6 +165,9 @@ read-only queries once the project is rebuilt (steps in
    surface once its class/function offsets are decoded, or (c) a pre-FTUE save
    where the Tutorial contract is offered in the mission lobby. The FTUE
    *tutorial overlay* itself is proven live (D2E10/11).
+   **New capability**: `live_actors.py --goto-actor` writes loc + ControlRotation
+   (0x328) so the camera can be aimed deterministically; the remaining miss is
+   the stand point in the attic (MapNode/table geometry), not aim.
 2. **In-mission interaction prompts** — closer: teleport write **plus an
    engine-side position set** (write `RelativeLocation` *and* re-issue the
    movement component's replicated target in the same frame), or drive

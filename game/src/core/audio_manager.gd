@@ -487,6 +487,8 @@ var _bed_loop_cache: Dictionary = {}
 ## Bus linear levels are cached so the S27 pause duck can be applied on top of
 ## the saved slider value without losing it.
 var _bus_linear: Dictionary = {}
+## Rows selected by the last successful set_state() (see set_state).
+var _state_last_rows: Array = []
 var _pause_duck_db: float = 0.0
 var _pause_was_active: bool = false
 ## T03 authored-control-plane state.
@@ -1084,7 +1086,26 @@ func set_switch(group: Variant, value: Variant) -> bool:
 
 ## Sets an authored state. States drive property overrides, not media selection.
 func set_state(group: Variant, value: Variant) -> bool:
-	return bool(_c_call("set_state", [group, value]) or false)
+	var ok: bool = bool(_c_call("set_state", [group, value]) or false)
+	if ok:
+		_state_last_rows = []
+		var rows_v: Variant = _c_call("state_override_rows", [group])
+		if rows_v is Array:
+			_state_last_rows = (rows_v as Array).duplicate(true)
+	return ok
+
+
+## Authored override rows the last successful set_state() selected
+## ([{param, param_id, value, node}] on the AudioControl helper). Empty until
+## a state is set; refreshed on every successful set. The rows target
+## per-node Wwise ids the port does not instantiate (ActorMixer/LayerContainer/
+## AudioBus ids: see state_override_report), so they are recorded here and
+## exposed, never applied to an invented global bus.
+func state_override_rows(group: Variant) -> Array:
+	if not has_control_plane():
+		return []
+	var rows_v: Variant = _c_call("state_override_rows", [group])
+	return (rows_v as Array).duplicate(true) if rows_v is Array else []
 
 
 ## Sets an authored RTPC value. Returns false when the id is not authored.
@@ -1908,6 +1929,8 @@ func mix_state() -> Dictionary:
 		"beds": active_bed_levels(),
 		"master_volume_db": bus_level_db("Master"),
 		"control": control_state(),
+		"state_override_rows": _state_last_rows.duplicate(true),
+		"music_containers": _c_call("music_containers", []) if has_control_plane() else [],
 		"vo": vo_state(),
 		"rtpc": authored_rtpc_state(),
 		"detection_level": _detection_level,
@@ -2084,12 +2107,12 @@ func _pull_volumes_from_savesystem() -> void:
 	if s.is_empty():
 		return
 	apply_volumes(
-		float(s.get("master_volume", 0.8)),
-		float(s.get("music_volume", 0.8)),
-		float(s.get("sfx_volume", 0.8)),
-		float(s.get("ambience_volume", s.get("sfx_volume", 0.8))),
-		float(s.get("ui_volume", s.get("sfx_volume", 0.8))),
-		float(s.get("dialogue_volume", s.get("sfx_volume", 0.8)))
+		float(s.get("master_volume", 1.0)),
+		float(s.get("music_volume", 1.0)),
+		float(s.get("sfx_volume", 1.0)),
+		float(s.get("ambience_volume", s.get("sfx_volume", 1.0))),
+		float(s.get("ui_volume", s.get("sfx_volume", 1.0))),
+		float(s.get("dialogue_volume", s.get("sfx_volume", 1.0)))
 	)
 
 
@@ -3287,7 +3310,7 @@ func _resolve_tag(tag: String) -> String:
 		# P2 (gameplay lane P2-8): door/swinging-door relock emits tag "lock";
 		# mirror it on the lockpick cue so the audio path matches the
 		# NoiseBus path guards already hear.
-		"lock", "lockpick_jam":
+		"lock", "lockpick_jam", "lockpick_jammed":
 			return "lockpick"
 	return ""
 

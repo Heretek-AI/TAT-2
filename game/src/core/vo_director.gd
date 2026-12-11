@@ -393,9 +393,25 @@ const EVENT_CUES: Dictionary = {
 	"broken_chest": [
 		{ "speaker": "Enforcer1", "verb": "BrokenObjectObserved", "state": "Chest", "priority": 20, "cooldown_s": 15.0 },
 	],
+	# caller: guard first sights a broken object (initial-sighting variants).
+	"broken_object_initial": [
+		{ "speaker": "Enforcer1", "verb": "BrokenObjectObserved", "state": "InitialSightingOfBrokenObject", "priority": 22, "cooldown_s": 15.0 },
+	],
+	# caller: guard inspects a broken object already seen (general inspection).
+	"broken_object_inspection": [
+		{ "speaker": "Enforcer1", "verb": "BrokenObjectObserved", "state": "InspectionOfBrokenObjectGeneral", "priority": 14, "cooldown_s": 15.0 },
+	],
 	# caller: device reset/repair paths (door relock, fixture restore).
 	"incorrect_state": [
 		{ "speaker": "Enforcer1", "verb": "IncorrectStateObserved", "state": "General", "priority": 15, "cooldown_s": 15.0 },
+	],
+	# caller: guard observes a previously wrong state now fixed.
+	"incorrect_state_fixed": [
+		{ "speaker": "Enforcer1", "verb": "IncorrectStateObserved", "state": "FixedGeneral", "priority": 14, "cooldown_s": 15.0 },
+	],
+	# caller: GuardAi._hear() Heavy-stim acquisition (non-searching rows).
+	"noise_heard_high": [
+		{ "speaker": "Enforcer1", "verb": "NoiseHeard", "state": "HighSeverityNoise", "priority": 22, "cooldown_s": 8.0 },
 	],
 	# caller: GuardAi.take_knockout() non-lethal hit reaction (Enforcer1 only).
 	"exertion_react": [
@@ -420,6 +436,14 @@ const EVENT_CUES: Dictionary = {
 	"inside_private_zone": [
 		{ "speaker": "Enforcer1", "verb": "ThiefObserved", "state": "InsidePrivateZoneFoundThief", "priority": 35, "cooldown_s": 15.0 },
 		{ "speaker": "Hauntstable1", "verb": "ThiefObserved", "state": "InsidePrivateZoneFoundThief", "priority": 35, "cooldown_s": 15.0 },
+	],
+	# caller: guard_ai checks_thief_private_zone dwell (thief stays in a
+	# private zone past the too-long threshold). Enforcer1 rows are the
+	# *_Suspicious variants; Hauntstable1 authored both spellings.
+	"inside_private_zone_too_long": [
+		{ "speaker": "Enforcer1", "verb": "ThiefObserved", "state": "InsidePrivateZoneTooLongSuspicious", "priority": 28, "cooldown_s": 20.0 },
+		{ "speaker": "Hauntstable1", "verb": "ThiefObserved", "state": "InsidePrivateZoneTooLongSuspicious", "priority": 28, "cooldown_s": 20.0 },
+		{ "speaker": "Hauntstable1", "verb": "ThiefObserved", "state": "InsidePrivateZoneTooLong", "priority": 26, "cooldown_s": 20.0 },
 	],
 	# caller: two guards in proximity on patrol (cooldown-gated bark).
 	"near_other_guard": [

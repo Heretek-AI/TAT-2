@@ -335,17 +335,19 @@ func _test_guard_beats(director: VoDirector) -> void:
 	# is a labelled PORT_DECISION in mission_controller, not a missing system).
 	# A5-19 (cycle4): +250 closable lines wired (noise/broken/exertion-react/
 	# smoke/slip/hauntable reactions/private-zone/near-guard/chase-result/wake
-	# rows) — 307 -> 557 mapped, 338 -> 88 unmapped. Remaining 88: NonSpoken
-	# DSP beds (59), Idle-bark variants without a port trigger, HighSeverity
-	# (non-searching) rows, Hauntstable private-zone-too-long variants,
-	# InsultFairy one-off — spec'd in the A5 report, not silently mapped.
+	# rows) — 307 -> 557 mapped, 338 -> 88 unmapped. Recovery 2026-12-11: +27
+	# rows wired (InsidePrivateZoneTooLong* x9, InitialSighting/Inspection x8,
+	# FixedGeneral x4, HighSeverityNoise x2, about_to_wake/revived rows x4) —
+	# 557 -> 584 mapped, 88 -> 61 unmapped. Remaining 61: 40 NonSpoken beds +
+	# 19 DSP NonSpoken beds + zero-media Silent line + InsultFairy one-off
+	# (none has an honest port trigger: no caller for DSP beds, fairy taunt).
 	var mapped: int = director.mapped_events().size()
-	_check(mapped == 557,
-		"VO4.7 the director maps 557 authored lines (307 pre-A5 + 250 A5-19 closable rows)",
-		"VO4.7 mapped=%d (want 557)" % mapped)
-	_check(645 - mapped == 88,
-		"VO4.7 88 authored lines stay unmapped and counted (was 338 before A5-19)",
-		"VO4.7 unmapped=%d (want 88)" % (645 - mapped))
+	_check(mapped == 584,
+		"VO4.7 the director maps 584 authored lines (557 pre-recovery + 27 recovery rows)",
+		"VO4.7 mapped=%d (want 584)" % mapped)
+	_check(645 - mapped == 61,
+		"VO4.7 61 authored lines stay unmapped and counted (was 88 before recovery)",
+		"VO4.7 unmapped=%d (want 61)" % (645 - mapped))
 
 
 ## 3c. Issue #103: the KO gloat voiced by the guard that downed the player.
@@ -411,6 +413,30 @@ func _test_event_cues(director: VoDirector) -> void:
 	_check(wrong.is_empty(),
 		"VO4.1 the six wired player/quest cues pick their authored triple",
 		"VO4.1 wrong cue picks: %s" % str(wrong))
+	# The six recovery rows (2026-12-11) resolve their authored triples.
+	var expected2: Dictionary = {
+		"broken_object_initial": ["Enforcer1", "BrokenObjectObserved", "InitialSightingOfBrokenObject"],
+		"broken_object_inspection": ["Enforcer1", "BrokenObjectObserved", "InspectionOfBrokenObjectGeneral"],
+		"incorrect_state_fixed": ["Enforcer1", "IncorrectStateObserved", "FixedGeneral"],
+		"noise_heard_high": ["Enforcer1", "NoiseHeard", "HighSeverityNoise"],
+		"inside_private_zone_too_long": ["Enforcer1", "ThiefObserved", "InsidePrivateZoneTooLongSuspicious"],
+	}
+	var wrong2: Array = []
+	for cue: Variant in expected2.keys():
+		var want: Array = expected2[cue]
+		var fresh: VoDirector = VoDirector.new()
+		fresh.load_index(director_index(director))
+		var pick: Dictionary = fresh.vo_pick_event(str(cue), 1.0)
+		if not bool(pick.get("ok", false)):
+			wrong2.append("%s refused:%s" % [str(cue), str(pick.get("reason", ""))])
+			continue
+		if (str(pick.get("speaker", "")) != str(want[0])
+			or str(pick.get("verb", "")) != str(want[1])
+			or str(pick.get("state", "")) != str(want[2])):
+			wrong2.append("%s=%s" % [str(cue), str(pick)])
+	_check(wrong2.is_empty(),
+		"VO4.4 the five recovery cue rows pick their authored triple",
+		"VO4.4 wrong recovery picks: %s" % str(wrong2))
 	# The documented callerless cues are still mapped to authored lines (so a
 	# later owning system can use them), and resolve when asked.
 	var callerless: Array[String] = ["main_quest_intro", "new_objective", "opening_vault",
@@ -426,6 +452,46 @@ func _test_event_cues(director: VoDirector) -> void:
 	_check(refused.is_empty(),
 		"VO4.2 the %d documented callerless cues still resolve an authored line" % callerless.size(),
 		"VO4.2 callerless cues refused: %s" % str(refused))
+	# VO4.2d: mapped-but-silent census (2026-12-11). Rows with a live caller today:
+	# the six player/quest cues in the expected table plus opening_vault
+	# (vault_door.gd). Exertion_react and slipping also have guard-beat callers
+	# (GuardAi._play_exertion_vo) but are still silent in the EVENT_CUES table,
+	# which itself has no callers; they are counted here so any new owner wiring
+	# can be measured against the table, not assumed. a live row must move its
+	# cue out of the silent set, never silently re-add it as wired. The set is
+	# pinned exactly so the census cannot drift without a test edit and a caller.
+	var live: Array[String] = ["loot_pickup_major", "match_loot_picked", "carrying_loot",
+		"stash_deposit", "escape_phase", "disguise_ending", "opening_vault"]
+	var silent: Array = []
+	for cue_v: Variant in VoDirector.EVENT_CUES.keys():
+		if not live.has(str(cue_v)):
+			silent.append(str(cue_v))
+	silent.sort()
+	var want_silent: Array = ["about_to_wake", "broken_chest", "broken_door",
+		"broken_object_initial", "broken_object_inspection", "broken_window",
+		"chasing_flees", "container_seen_open", "exertion_react", "generic_stim_react",
+		"incorrect_state", "incorrect_state_fixed", "inside_private_zone",
+		"inside_private_zone_too_long", "loot_dropped", "lost_target_evaded",
+		"main_quest_intro", "near_other_guard", "new_objective", "noise_heard_high",
+		"noise_heard_high_searching", "noise_heard_low", "noise_nothing_found",
+		"pickup_loot_mission", "pickup_loot_story", "poi_entered", "revived_by_ally",
+		"reviving_teammate", "slipping", "smoke_cough", "sound_emitter_affected"]
+	_check(silent == want_silent,
+		"VO4.2d the silent mapped rows are exactly the %d reserved rows (no drift)" % want_silent.size(),
+		"VO4.2d silent=%s want=%s" % [str(silent), str(want_silent)])
+	# VO4.2e: every EVENT_CUES row resolves through its real speaker (the director's
+	# speaker-in-row path). A row naming a triple no speaker recorded refuses with
+	# unknown_triple and never plays a borrowed line.
+	var bad_rows: Array = []
+	for cue_v: Variant in VoDirector.EVENT_CUES.keys():
+		var fresh3: VoDirector = VoDirector.new()
+		fresh3.load_index(director_index(director))
+		var pk: Dictionary = fresh3.vo_pick_event(str(cue_v), 1.0)
+		if not bool(pk.get("ok", false)) and str(pk.get("reason", "")) != "unknown_triple":
+			bad_rows.append("%s:%s" % [str(cue_v), str(pk.get("reason", ""))])
+	_check(bad_rows.is_empty(),
+		"VO4.2e every EVENT_CUES row resolves an authored triple for its named speaker",
+		"VO4.2e bad rows: %s" % str(bad_rows))
 	# Unknown cue -> no invented line.
 	var fresh_bad: VoDirector = VoDirector.new()
 	fresh_bad.load_index(director_index(director))

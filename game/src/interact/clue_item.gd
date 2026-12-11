@@ -9,6 +9,16 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 
+## Authored UE pickup sounds (BP_ReadableClueActor_Base CDO): first read plays
+## _localInteractSound, re-read plays _localAlreadyReadInteractSound. Fired
+## best-effort via the events join (AudioManager.play_ui, A5-15): pinning the
+## cue name means even an audio-less headless run leaves the request visible.
+const SFX_FIRST_READ: String = "Play_Clues_ReadCluePopUp"
+const SFX_ALREADY_READ: String = "Play_Clues_ReadCluePopUp_PreviouslyRead"
+
+## Last requested authored cue (lantern last_sfx_cue pattern): empty until the
+## first interact, otherwise the SFX_* above.
+
 @export var clue_title: String = "Contract Clue"
 @export var clue_body: String = "Check the guard patrol schedule near the courtyard."
 ## Authored prompt verb. Authored clues pass "Read" so the prompt is [E] Read;
@@ -25,6 +35,7 @@ var fact_source: String = "clue"
 var fact_source_item_tag: String = ""
 var fact_source_index: int = -1
 var collected: bool = false
+var last_sfx_cue: String = ""
 var visual_root: Node3D
 var mesh_inst: MeshInstance3D
 var label: Label3D
@@ -98,6 +109,7 @@ func interact(actor: Node) -> void:
 	# stay silent otherwise: no fact re-grant, no clue_collected re-emit, no
 	# noise. `collected` keeps its loot/XP meaning.
 	if collected:
+		_play_read_cue(SFX_ALREADY_READ)
 		var hud_r: Node = _find_hud()
 		if hud_r != null and hud_r.has_method("show_clue_reader"):
 			hud_r.call(
@@ -113,6 +125,7 @@ func interact(actor: Node) -> void:
 			)
 		return
 	collected = true
+	_play_read_cue(SFX_FIRST_READ)
 	for fact_id: String in fact_ids:
 		GameState.grant_fact(
 			fact_id,
@@ -163,6 +176,22 @@ func set_highlighted(on: bool) -> void:
 
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
+
+
+## Authored read sounds via the AudioManager events join (play_ui routes a
+## "Play_*" name straight to fire_event, A5-15). Best-effort like the lantern
+## hook: a missing AudioManager never breaks the read, and the request is
+## still recorded in `last_sfx_cue`. The cue may fail headless (no real bank
+## clip) without changing the assertion surface.
+func _play_read_cue(cue: String) -> void:
+	last_sfx_cue = cue
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am == null or not am.has_method("play_ui"):
+		return
+	am.call("play_ui", cue)
 
 
 func _find_hud() -> Node:

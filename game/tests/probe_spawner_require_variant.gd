@@ -75,9 +75,9 @@ func _req_stats() -> Dictionary:
 		"guard_spawns":
 		(
 			[
-				{"name": "G_sel", "pos": Vector3(1, 2, 0)},
-				{"name": "G_arch", "pos": Vector3(3, 4, 0)},
-				{"name": "G_ctl", "pos": Vector3(9, 10, 0)},
+				{ "name": "G_sel", "pos": Vector3(1, 2, 0) },
+				{ "name": "G_arch", "pos": Vector3(3, 4, 0) },
+				{ "name": "G_ctl", "pos": Vector3(9, 10, 0) },
 			]
 			as Array
 		),
@@ -87,8 +87,8 @@ func _req_stats() -> Dictionary:
 		"major_loot_spawns":
 		(
 			[
-				{"name": "M_unk", "pos": [5.0, 6.0, 0.0]},
-				{"name": "M_xmap", "pos": [7.0, 8.0, 0.0]},
+				{ "name": "M_unk", "pos": [5.0, 6.0, 0.0] },
+				{ "name": "M_xmap", "pos": [7.0, 8.0, 0.0] },
 			]
 			as Array
 		),
@@ -135,7 +135,7 @@ func _run() -> void:
 			"probe",
 			SEED,
 			[] as Array[String],
-			{"quest_active": true}
+			{ "quest_active": true }
 		)
 		as Array
 	)
@@ -155,7 +155,7 @@ func _run() -> void:
 	var s_a: Dictionary = _req_stats()
 	var o_a: Dictionary = (
 		ll.call(
-			"apply_scene_variant_overrides", "probe", SEED, ids_q, s_a, fx, {"quest_active": true}
+			"apply_scene_variant_overrides", "probe", SEED, ids_q, s_a, fx, { "quest_active": true }
 		)
 		as Dictionary
 	)
@@ -179,7 +179,7 @@ func _run() -> void:
 			"probe",
 			SEED,
 			[] as Array[String],
-			{"quest_active": false}
+			{ "quest_active": false }
 		)
 		as Array
 	)
@@ -188,7 +188,7 @@ func _run() -> void:
 	var s_b: Dictionary = _req_stats()
 	var o_b: Dictionary = (
 		ll.call(
-			"apply_scene_variant_overrides", "probe", SEED, ids_b, s_b, fx, {"quest_active": false}
+			"apply_scene_variant_overrides", "probe", SEED, ids_b, s_b, fx, { "quest_active": false }
 		)
 		as Dictionary
 	)
@@ -220,7 +220,7 @@ func _run() -> void:
 			"probe",
 			SEED,
 			["SV_FX_Archival_On", "SV_FX_SecurityA"] as Array[String],
-			{"quest_active": false}
+			{ "quest_active": false }
 		)
 		as Array
 	)
@@ -233,7 +233,7 @@ func _run() -> void:
 	var s_c: Dictionary = _req_stats()
 	var o_c: Dictionary = (
 		ll.call(
-			"apply_scene_variant_overrides", "probe", SEED, ids_c, s_c, fx, {"quest_active": false}
+			"apply_scene_variant_overrides", "probe", SEED, ids_c, s_c, fx, { "quest_active": false }
 		)
 		as Dictionary
 	)

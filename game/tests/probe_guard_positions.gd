@@ -1,9 +1,12 @@
 extends SceneTree
-## Fail-closed guard-spawn probe (W10 A2, P0a bucket/layer rule). Boots a real
+## Fail-closed guard-spawn probe (W10 A2, P0a bucket/layer rule; Cycle-4
+## BC-72: authored Always/ungrouped membership, NO cap). Boots a real
 ## contract on Novice and checks the LIVE guard group against the SPAWN MARKER
 ## each guard records:
 ##
-##   * count == expected (4 on Novice),
+##   * count == the authored eligible pool inside the 10-120 m anchor band
+##     (computed below from the marker census; the former cap-4 expectation
+##     is deleted -- every Always/None member spawns),
 ##   * every selected guard carries an authored guard SpawnBucket (no
 ##     Hauntstable / civilian / SmartObject post),
 ##   * Guildhall Contract 2 has at least one guard in the Lounge bbox with a
@@ -23,13 +26,15 @@ extends SceneTree
 ##   tools/godot --headless --path game --script res://tests/probe_guard_positions.gd \
 ##       -- --map=old_manor --order=3
 ##
-## PARITY_APPROX: bucket/layer selection until a live Contract 02 capture. The
-## probe always runs Novice (difficulty 1); the Old Manor day-1 capture is
-## unmeasured, so that run is labelled as Novice in its output.
+## Authored selection (C4): SpawnType=Always + SpawnGroup=None membership
+## (Guildhall 116x Always/None; DA SpawnGroups govern items,
+## TAT.hpp:2754-2760). The probe always runs Novice (difficulty 1); the
+## Old Manor day-1 capture is unmeasured, so that run is labelled as Novice
+## in its output. `--expect=N` still overrides the computed pool count.
 
 const DEFAULT_MAP: String = "guildhall"
 const DEFAULT_ORDER: int = 2
-const DEFAULT_EXPECT_GUARDS: int = 4
+const DEFAULT_EXPECT_GUARDS: int = -1
 const BOOT_FRAME_LIMIT: int = 3600
 const SETTLE_PHYSICS_FRAMES: int = 30
 const PERSIST_PHYSICS_FRAMES: int = 600
@@ -51,13 +56,14 @@ const MAP_MARKER_DIRS := {
 var _map_id: String = DEFAULT_MAP
 var _order: int = DEFAULT_ORDER
 var _expect_guards: int = DEFAULT_EXPECT_GUARDS
+
 ## Authored guard pool the loader handed to _spawn_guards on Novice
 ## (difficulty 1). Guildhall has 116 MissionSpawner_Character markers total
 ## (once the three SkyboxGeo BP_AirshipGuard_* set-dressing actors are
 ## excluded), minus 3 markers (BP_MissionSpawner_Character_C_1, _C_12, _C_29)
 ## gated by RequireVariant -> SV_Security_SecondFloorC (Difficulty.MasterThief)
 ## per UE 5.5 Guildhall_Gameplay.json + SV_Security_SecondFloorC.json = 113.
-const EXPECTED_GUARD_POOL := {"guildhall": 113}
+const EXPECTED_GUARD_POOL := { "guildhall": 113 }
 
 
 func _init() -> void:
@@ -187,6 +193,8 @@ func _load_markers(map_id: String) -> Array[Dictionary]:
 				"pos": Vector3(float(pos_a[0]), float(pos_a[1]), float(pos_a[2])),
 				"bucket": str(row.get("spawn_bucket", "")),
 				"layers": layers,
+				"spawn_type": str(row.get("spawn_type", "")),
+				"spawn_group": str(row.get("spawn_group", "")),
 			})
 	print("GUARD_CHECK marker_source=%s markers=%d" % [dir_path, out.size()])
 	return out
@@ -214,7 +222,7 @@ func _run() -> void:
 	# --script run the static name compiles game_state.gd before GameData
 	# exists, which aborts the probe before it boots.
 	gs.set("difficulty", 1)
-	print("GUARD_CHECK boot map=%s order=%d difficulty=%s expect_guards=%d selection=parity_approx_layer_bucket" % [
+	print("GUARD_CHECK boot map=%s order=%d difficulty=%s expect_guards=%d selection=authored_always_ungrouped" % [
 		_map_id, _order, str(gs.get("difficulty")), _expect_guards,
 	])
 	if _map_id == "old_manor":
@@ -223,7 +231,8 @@ func _run() -> void:
 	var mission: Node = (load("res://scenes/mission.tscn") as PackedScene).instantiate()
 	root.add_child(mission)
 	var waited: int = 0
-	while (mission.get("player") == null or get_nodes_in_group("guards").is_empty()) and waited < BOOT_FRAME_LIMIT:
+	while ((mission.get("player") == null or get_nodes_in_group("guards").is_empty())
+			and waited < BOOT_FRAME_LIMIT):
 		await process_frame
 		waited += 1
 	for _i: int in range(SETTLE_PHYSICS_FRAMES):
@@ -258,6 +267,24 @@ func _run() -> void:
 		])
 
 	var markers: Array[Dictionary] = _load_markers(_map_id)
+	# C4 expected count: the authored eligible pool inside the 10-120 m
+	# anchor band -- Always/ungrouped guard-bucket members only (no cap).
+	# `--expect=N` (any value >= 0) overrides; the default computes it.
+	if _expect_guards < 0:
+		var computed_expect: int = 0
+		for mk_v: Dictionary in markers:
+			if str(mk_v.get("spawn_type", "")).strip_edges().to_lower() != "always":
+				continue
+			if str(mk_v.get("spawn_group", "")).strip_edges() not in ["", "None"]:
+				continue
+			if not _is_guard_bucket(str(mk_v.get("bucket", ""))):
+				continue
+			var mk_pos: Vector3 = mk_v["pos"] as Vector3
+			var mk_dist: float = mk_pos.distance_to(anchor)
+			if mk_dist > 10.0 and mk_dist < 120.0:
+				computed_expect += 1
+		_expect_guards = computed_expect
+		print("GUARD_CHECK computed_expect=%d (Always/None members in 10-120 m band)" % computed_expect)
 	var guards: Array = get_nodes_in_group("guards")
 	guards.sort_custom(_by_name)
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
@@ -409,7 +436,11 @@ func _run() -> void:
 		var floor_delta_text: String = "none"
 		var floor_hit: Dictionary = {}
 		if marker_ok:
-			floor_hit = _ray(space, marker + Vector3(0.0, 0.05, 0.0), marker + Vector3(0.0, -30.0, 0.0))
+			floor_hit = _ray(
+				space,
+				marker + Vector3(0.0, 0.05, 0.0),
+				marker + Vector3(0.0, -30.0, 0.0),
+			)
 			var floor_y: float = _hit_y(floor_hit)
 			if not is_nan(floor_y):
 				floor_checked += 1
@@ -439,7 +470,7 @@ func _run() -> void:
 				str(g.name), str(g.is_visible_in_tree()), visible_meshes,
 			])
 
-		t1.append({"name": str(g.name), "pos": pos})
+		t1.append({ "name": str(g.name), "pos": pos })
 		print("GUARD_CHECK guard id=%s src=%s bucket=%s layers=%s marker=%s grounded_meta=%s dist_marker=%s grounded_to_marker=%s floor_ray=%s floor_y=%s delta_floor=%s lounge=%s dist_anchor=%.1f meshes=%d meshes_visible=%d visible_in_tree=%s" % [
 			str(g.name), marker_src, bucket if bucket != "" else "-", str(layers),
 			_fmt_vec(marker) if marker_ok else "none",
@@ -520,9 +551,9 @@ func _run() -> void:
 	var synth_anchor: Vector3 = anchor + Vector3(0.0, 0.0, 50.0)
 	var synth_guards: Array = []
 	var synth_specs: Array = [
-		{"tag": "keyholder", "bucket": "DA_SpawnBucket_KeyHolder"},
-		{"tag": "hauntstable", "bucket": "DA_SpawnBucket_Hauntstable"},
-		{"tag": "bouncer", "bucket": "DA_SpawnBucket_StandardGuards_Bouncers"},
+		{ "tag": "keyholder", "bucket": "DA_SpawnBucket_KeyHolder" },
+		{ "tag": "hauntstable", "bucket": "DA_SpawnBucket_Hauntstable" },
+		{ "tag": "bouncer", "bucket": "DA_SpawnBucket_StandardGuards_Bouncers" },
 	]
 	for spec_v: Variant in synth_specs:
 		var spec: Dictionary = spec_v as Dictionary
@@ -588,7 +619,7 @@ func _run() -> void:
 		with_meshes, guards_with_bucket, guards_without_bucket, guards_roster_bound, guards_roster_unbound, MARKER_FLOOR_MAX_M, floor_ok, floor_checked,
 	])
 	if failures.is_empty():
-		print("GUARD_CHECK PASS map=%s order=%d guards=%d buckets=%d/%d roster=%d/%d lounge=%d lounge_marker=%s selection=parity_approx_layer_bucket difficulty=%d" % [
+		print("GUARD_CHECK PASS map=%s order=%d guards=%d buckets=%d/%d roster=%d/%d lounge=%d lounge_marker=%s selection=authored_always_ungrouped difficulty=%d" % [
 			_map_id, _order, t1.size(), guards_with_bucket, t1.size(), guards_roster_bound, t1.size(), lounge_guards,
 			_marker_code(lounge_marker), 1,
 		])

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Deterministic SceneVariant selection probe (task B4).
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -15,8 +16,18 @@ func _ids(a: Array) -> Array:
 func _run() -> void:
 	await process_frame
 	var ll_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
-	var a: Array = ll_scr.call("select_scene_variants", "guildhall", 4242, [] as Array[String]) as Array
-	var b: Array = ll_scr.call("select_scene_variants", "guildhall", 4242, [] as Array[String]) as Array
+	var a: Array = ll_scr.call(
+		"select_scene_variants",
+		"guildhall",
+		4242,
+		[] as Array[String],
+	) as Array
+	var b: Array = ll_scr.call(
+		"select_scene_variants",
+		"guildhall",
+		4242,
+		[] as Array[String],
+	) as Array
 	var c: Array = ll_scr.call("select_scene_variants", "", 9999, [] as Array[String]) as Array
 	var all_a: Array = ll_scr.call("select_scene_variants", "", 4242, [] as Array[String]) as Array
 	var all_b: Array = ll_scr.call("select_scene_variants", "", 4242, [] as Array[String]) as Array
@@ -27,7 +38,12 @@ func _run() -> void:
 	var stable: bool = _ids(a) == _ids(b)
 	var varies: bool = _ids(all_a) != _ids(c)
 	var first_id: String = str((a[0] as Dictionary).get("id", "")) if not a.is_empty() else ""
-	var one: Array = ll_scr.call("select_scene_variants", "guildhall", 4242, [first_id] as Array[String]) as Array
+	var one: Array = ll_scr.call(
+		"select_scene_variants",
+		"guildhall",
+		4242,
+		[first_id] as Array[String],
+	) as Array
 	var requested_ok: bool = one.size() == 1 and str((one[0] as Dictionary).get("id", "")) == first_id
 	print("SV_PROBE selected=", a.size(), " all_guildhall=", all_guildhall,
 		" stable=", stable, " varies_by_seed=", varies, " requested_ok=", requested_ok)

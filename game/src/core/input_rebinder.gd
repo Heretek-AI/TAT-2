@@ -22,7 +22,6 @@ extends RefCounted
 const SETTINGS_KEY: String = "bindings"
 const SCHEMA_KEY: String = "bindings_schema"
 const BINDINGS_SCHEMA_VERSION: int = 1
-
 const CONFLICT_TEMPLATE_FALLBACK: String = "{InKey} is already bound to {ActionNames}."
 const STRINGS_PATH: String = "res://data/generated/tables/StringTables/ST_Settings_Input.json"
 
@@ -32,6 +31,7 @@ static var _conflict_template: String = ""
 # ---------------------------------------------------------------------------
 # Persistence contract
 # ---------------------------------------------------------------------------
+
 
 ## Reads the persisted overrides out of a settings dictionary, dropping anything
 ## that no longer matches the table (unknown action, unknown key name, malformed).
@@ -107,9 +107,14 @@ static func persist(overrides: Dictionary, save_node: Node = null) -> bool:
 # Effective bindings and conflicts
 # ---------------------------------------------------------------------------
 
+
 ## Effective key names for one action/device: the override when present, else the
 ## authored table.
-static func effective_keys(action: String, device: String, overrides: Dictionary = {}) -> Array[String]:
+static func effective_keys(
+	action: String,
+	device: String,
+	overrides: Dictionary = {},
+) -> Array[String]:
 	if overrides.has(action) and overrides[action] is Dictionary:
 		var entry: Dictionary = overrides[action] as Dictionary
 		if entry.has(device) and entry[device] is Array:
@@ -122,7 +127,12 @@ static func effective_keys(action: String, device: String, overrides: Dictionary
 
 ## Actions (other than `except_action`) whose effective binding on `device`
 ## already uses `key_name`.
-static func conflicts_for(key_name: String, device: String, except_action: String, overrides: Dictionary = {}) -> Array[String]:
+static func conflicts_for(
+	key_name: String,
+	device: String,
+	except_action: String,
+	overrides: Dictionary = {},
+) -> Array[String]:
 	var out: Array[String] = []
 	if key_name == "":
 		return out
@@ -166,11 +176,24 @@ static func conflict_message(key_text: String, labels: Array) -> String:
 # Mutations (in-memory; caller persists)
 # ---------------------------------------------------------------------------
 
+
 ## Binds `event` to `action` on `device`. Returns
 ## {ok, key_name, message, conflicts[], labels[]}. A conflict is a refusal: the
 ## shipped build never silently steals another action's key.
-static func rebind(action: String, device: String, event: InputEvent, overrides: Dictionary, key_text: String = "") -> Dictionary:
-	var result: Dictionary = {"ok": false, "key_name": "", "message": "", "conflicts": [] as Array[String], "labels": [] as Array[String]}
+static func rebind(
+	action: String,
+	device: String,
+	event: InputEvent,
+	overrides: Dictionary,
+	key_text: String = "",
+) -> Dictionary:
+	var result: Dictionary = {
+		"ok": false,
+		"key_name": "",
+		"message": "",
+		"conflicts": [] as Array[String],
+		"labels": [] as Array[String],
+	}
 	if InputActions.row_for(action).is_empty():
 		result["message"] = "Unknown action: " + action
 		return result

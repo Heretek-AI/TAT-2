@@ -274,7 +274,8 @@ func _save_breakdown_checks() -> void:
 	# H-H09 / KF104-KF105 + #383 + review U1: the Steam "Contract Inactive"
 	# (No Contract) getaway still earns XP; contracts/time XP are zero without
 	# a completion row, while mission XP is credited when objectives_complete
-	# is true (free-play objectives are trivially complete on LootTheRoom). This synthetic run is therefore the 80
+	# is true (free-play objectives are trivially complete on LootTheRoom). This synthetic run is
+	# therefore the 80
 	# getaway + 10 loot XP (1 major x 6 + 2 minor x 2) = 90, and writes no
 	# contract completion row.
 	var cc_before_free: Dictionary = (data.get("completed_contracts", {}) as Dictionary).duplicate(true)

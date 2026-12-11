@@ -10,24 +10,42 @@ const GUILDHALL_POI := "res://data/generated/levels/Buildings/Guildhall/Building
 const ENTRANCE_PATH := "/Game/Art/Environment/Civic/Stairs/SM_Stairs_Civic_GuildhallEntrance"
 
 var fails: int = 0
+
+
 func _check(cond: bool, msg: String) -> void:
 	if cond: print("PASS: ", msg)
 	else: printerr("FAIL: ", msg); fails += 1
 
+
 func _initialize() -> void:
 	create_timer(15.0).timeout.connect(func() -> void:
-		printerr("TRAVERSAL TIMEOUT"); quit(2)
+		printerr("TRAVERSAL TIMEOUT")
+		quit(2)
 	)
 	call_deferred("_run")
+
 
 func _run() -> void:
 	await process_frame
 	var AC = load("res://src/core/collision/authored_collision.gd")
-	var info: Dictionary = AC.resolve("/Game/Art/Environment/Urban/Industrial/Stairs/SM_Stairs_Industrial_3x1m", 1)
+	var info: Dictionary = AC.resolve(
+		"/Game/Art/Environment/Urban/Industrial/Stairs/SM_Stairs_Industrial_3x1m",
+		1,
+	)
 	var src: String = str(info.get("source", ""))
 	var shapes: Array = info.get("shapes", []) as Array
-	print("STAIR_PROBE source=", src, " shapes=", shapes.size(), " reduced=", info.get("reduced", false))
-	_check(src != "absent" and src != "no_collision" and shapes.size() > 0, "geometry-bearing result")
+	print(
+		"STAIR_PROBE source=",
+		src,
+		" shapes=",
+		shapes.size(),
+		" reduced=",
+		info.get("reduced", false),
+	)
+	_check(
+		src != "absent" and src != "no_collision" and shapes.size() > 0,
+		"geometry-bearing result",
+	)
 	_check(info.get("reduced", true) == false, "stair mesh not coalesced")
 	_run_guildhall_census(AC)
 	_run_video_sweep(AC)
@@ -151,7 +169,13 @@ func _run_video_sweep(AC: GDScript) -> void:
 				if not rec.has(i):
 					new_intruders += 1
 					print("NEW_INTRUDER mesh=", mp, " el=", i)
-	_check(new_intruders == 0, "no NEW head-zone intruders near entrance stair (got %d of %d; recorded set pinned)" % [new_intruders, intruders])
+	_check(
+		new_intruders == 0,
+		"no NEW head-zone intruders near entrance stair (got %d of %d; recorded set pinned)" % [
+			new_intruders,
+			intruders,
+		],
+	)
 	print("VIDEO_SWEEP intruders=", intruders, " owner_meshes=", owners.size())
 
 
@@ -183,7 +207,12 @@ static func _element_world_aabb(el: Dictionary, plc: Transform3D) -> Array:
 	return [true, mn, mx]
 
 
-static func _overlaps_head_zone(emin: Vector3, emax: Vector3, env_min: Vector3, env_max: Vector3) -> bool:
+static func _overlaps_head_zone(
+	emin: Vector3,
+	emax: Vector3,
+	env_min: Vector3,
+	env_max: Vector3,
+) -> bool:
 	return (emin.x < env_max.x and emax.x > env_min.x
 		and emin.z < env_max.z and emax.z > env_min.z
 		and emin.y < env_max.y and emax.y > env_min.y)

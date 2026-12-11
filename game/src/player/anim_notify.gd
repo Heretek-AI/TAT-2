@@ -31,7 +31,6 @@ const FOOTSTEP_CLASSES: Array[String] = [
 var clip: String = ""
 ## Windows this clock watches, sorted by start. Empty when the clip has none.
 var windows: Array[Vector2] = []
-
 var _next: int = 0
 var _last_pos: float = -1.0
 

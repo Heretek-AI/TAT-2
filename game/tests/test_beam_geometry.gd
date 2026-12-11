@@ -181,7 +181,11 @@ func _initialize() -> void:
 			"P0A-B.1 %s expected %d cards, got %d" % [map_key, expected, cards.size()])
 		_check(beam_devices == expected,
 			"P0A-B.1b %s devices_runtime has %d light_beam records" % [map_key, expected],
-			"P0A-B.1b %s expected %d light_beam devices, got %d" % [map_key, expected, beam_devices])
+			"P0A-B.1b %s expected %d light_beam devices, got %d" % [
+				map_key,
+				expected,
+				beam_devices,
+			])
 
 		var axis_max: float = 0.0
 		var len_max: float = 0.0
@@ -438,7 +442,10 @@ func _test_runtime_beam(dev_by_pos: Dictionary) -> void:
 	var pivot: Node3D = beam.get_node_or_null("BeamPivot") as Node3D
 	var shape: CollisionShape3D = beam.get_node_or_null("BeamPivot/BeamShape") as CollisionShape3D
 	var visual: MeshInstance3D = beam.get_node_or_null("BeamPivot/BeamVisual") as MeshInstance3D
-	var pivot_err: float = _angle_deg(pivot.global_transform.basis.z, dev_axis) if pivot != null else -1.0
+	var pivot_err: float = _angle_deg(
+		pivot.global_transform.basis.z,
+		dev_axis,
+	) if pivot != null else -1.0
 	_check(pivot != null and pivot_err <= AXIS_TOL_DEG,
 		"P0A-B.20 runtime beam pivot +Z equals device column 2 (%.6f deg)" % pivot_err,
 		"P0A-B.20 runtime beam direction is not device column 2 (%.6f deg)" % pivot_err)

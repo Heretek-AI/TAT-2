@@ -1,4 +1,7 @@
 extends CanvasLayer
+
+signal closed
+
 ## One-page modal line for the Spider personal chain (W1S).
 ##
 ## The shipped 03/04 beats have a single spoken line and a separate follow-up
@@ -19,9 +22,6 @@ extends CanvasLayer
 ## the interaction prompt can be suppressed while it is open.
 
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
-
-signal closed
-
 const BODY_FONT_SIZE: int = 32
 const BUTTON_FONT_SIZE: int = 30
 const BUTTON_TEXT: String = "CONTINUE"
@@ -46,6 +46,28 @@ func _ready() -> void:
 	visible = false
 	_font = _load_alata()
 	_build_ui()
+
+
+func _input(event: InputEvent) -> void:
+	if not _open:
+		return
+	# The press that opened the panel is delivered to the tree after the NPC
+	# interaction; swallowing it here would close the panel in the same frame.
+	if Engine.get_process_frames() <= _opened_frame:
+		return
+	if not (event is InputEventKey):
+		return
+	var kev: InputEventKey = event as InputEventKey
+	if not kev.pressed or kev.echo:
+		return
+	var escape: bool = kev.keycode == KEY_ESCAPE or kev.physical_keycode == KEY_ESCAPE
+	var interact: bool = InputMap.has_action("interact") and event.is_action_pressed("interact")
+	if not escape and not interact:
+		return
+	close()
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
 
 
 func _load_alata() -> Font:
@@ -79,7 +101,10 @@ func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "NpcDialoguePanel"
 	_panel.custom_minimum_size = Vector2(PANEL_MIN_WIDTH, 0)
-	_panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 8, ThemeScript.TEAL_PANEL_BG, 26))
+	_panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 8, ThemeScript.TEAL_PANEL_BG, 26),
+	)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(_panel)
 	ThemeScript.add_teal_filigree(_panel)
@@ -169,25 +194,3 @@ func button_text() -> String:
 
 func button_font_size() -> int:
 	return _button.get_theme_font_size("font_size") if _button != null else -1
-
-
-func _input(event: InputEvent) -> void:
-	if not _open:
-		return
-	# The press that opened the panel is delivered to the tree after the NPC
-	# interaction; swallowing it here would close the panel in the same frame.
-	if Engine.get_process_frames() <= _opened_frame:
-		return
-	if not (event is InputEventKey):
-		return
-	var kev: InputEventKey = event as InputEventKey
-	if not kev.pressed or kev.echo:
-		return
-	var escape: bool = kev.keycode == KEY_ESCAPE or kev.physical_keycode == KEY_ESCAPE
-	var interact: bool = InputMap.has_action("interact") and event.is_action_pressed("interact")
-	if not escape and not interact:
-		return
-	close()
-	var vp: Viewport = get_viewport()
-	if vp != null:
-		vp.set_input_as_handled()

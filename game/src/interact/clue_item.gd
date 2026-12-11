@@ -1,27 +1,28 @@
 extends Area3D
+
+signal clue_collected(title: String, body: String)
+
 ## Interactive Clue / Note / Electrotype item.
 
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 
-signal clue_collected(title: String, body: String)
-
-@export var clue_title: String = 'Contract Clue'
-@export var clue_body: String = 'Check the guard patrol schedule near the courtyard.'
+@export var clue_title: String = "Contract Clue"
+@export var clue_body: String = "Check the guard patrol schedule near the courtyard."
 ## Authored prompt verb. Authored clues pass "Read" so the prompt is [E] Read;
 ## the legacy fallback keeps its descriptive prompt when this is empty.
 @export var prompt_verb: String = ""
 ## Authored visual actor class (BP_ReadableClueActor_*_C) and readable type.
 @export var authored_class: String = ""
 @export var visual_type: String = ""
+
 ## Authored fact ids granted on first read (GameData.get_fact).
 var fact_ids: Array[String] = []
 var fact_params: Dictionary = {}
 var fact_source: String = "clue"
 var fact_source_item_tag: String = ""
 var fact_source_index: int = -1
-
 var collected: bool = false
 var visual_root: Node3D
 var mesh_inst: MeshInstance3D
@@ -29,9 +30,9 @@ var label: Label3D
 
 
 func _ready() -> void:
-	add_to_group('interactables')
-	add_to_group('thief_vision_highlight')
-	add_to_group('xray_target')
+	add_to_group("interactables")
+	add_to_group("thief_vision_highlight")
+	add_to_group("xray_target")
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var box: BoxShape3D = BoxShape3D.new()
@@ -94,29 +95,50 @@ func interact(actor: Node) -> void:
 	if collected:
 		var hud_r: Node = _find_hud()
 		if hud_r != null and hud_r.has_method("show_clue_reader"):
-			hud_r.call("show_clue_reader", clue_title, ClueReaderScript.resolve_body(fact_ids, clue_body))
+			hud_r.call(
+				"show_clue_reader",
+				clue_title,
+				ClueReaderScript.resolve_body(fact_ids, clue_body),
+			)
 		if hud_r != null and hud_r.has_method("show_clue_toast"):
-			hud_r.call("show_clue_toast", clue_title, ClueReaderScript.resolve_body(fact_ids, clue_body))
+			hud_r.call(
+				"show_clue_toast",
+				clue_title,
+				ClueReaderScript.resolve_body(fact_ids, clue_body),
+			)
 		return
 	collected = true
 	for fact_id: String in fact_ids:
-		GameState.grant_fact(fact_id, fact_params, fact_source, fact_source_item_tag, fact_source_index)
+		GameState.grant_fact(
+			fact_id,
+			fact_params,
+			fact_source,
+			fact_source_item_tag,
+			fact_source_index,
+		)
 	clue_collected.emit(clue_title, clue_body)
 	# Lane C2 (#336): open the full parchment reader on the authored clues.json
 	# text (fact journal_text, falling back to the placed note text).
 	var hud_node: Node = _find_hud()
 	if hud_node != null and hud_node.has_method("show_clue_reader"):
-		hud_node.call("show_clue_reader", clue_title, ClueReaderScript.resolve_body(fact_ids, clue_body))
-	NoiseBus.emit_noise(global_position, 1.5, actor, 'clue')
+		hud_node.call(
+			"show_clue_reader",
+			clue_title,
+			ClueReaderScript.resolve_body(fact_ids, clue_body),
+		)
+	NoiseBus.emit_noise(global_position, 1.5, actor, "clue")
 	if label != null:
 		label.visible = true
 	if visual_root != null:
 		var fade_tween: Tween = create_tween()
-		fade_tween.tween_property(visual_root, 'scale', Vector3(0.85, 0.85, 0.85), 0.25)
+		fade_tween.tween_property(visual_root, "scale", Vector3(0.85, 0.85, 0.85), 0.25)
 
 
 func get_interact_prompt() -> String:
-	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptRead", "Read"))
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_upper("ST_Interactables", "PromptRead", "Read"),
+	)
 
 
 ## Interaction LOS point (W2): the note lies flat on its surface; +0.35 m puts

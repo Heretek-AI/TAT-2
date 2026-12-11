@@ -2,14 +2,18 @@ extends CharacterBody3D
 ## Constabulary Guard AI: Neutral -> Suspicious -> Alerted -> Combat.
 ## Implements sight cone + light visibility scaling + smoke LOS blocking + NoiseBus hearing.
 ##
-## PORT_DECISION (Sprint Wave-3 W2, audit 06 P1 cutover decision): the
-## shipped guard brain is this hand FSM, permanently. The authored
-## 21-tree StateTree (459 states) runs shadow-only beside it
-## (statetree/shadow_runner.gd, default off; writer spike is patrol-only
-## and diverges: dwell/facing/EQS/knowledge/focus absent). No parity
-## claim is made for the FSM beyond the authored numbers it consumes
-## (sight rows, reaction caps, speeds). Issue #442 tracks the event-bus
-## gap (16 of 17 trees cannot emit) that blocks any honest cutover.
+## StateTree stance (#442; Cycle-4 rewrite, KEEP 0): hand FSM ships and the
+## authored 21-tree StateTree runs shadow-only beside it
+## (statetree/shadow_runner.gd, default off; the experimental writer spike
+## is deleted -- zero writer activation). STILL_UNVERIFIED permanent leg:
+## the shipped StateTree tick body has no static body to decompile (85-slot
+## / 35-distinct exhaustion, 0 tick bodies -- `_fresh_final_evidence6.md`
+## Task 2 / evidence9; INDEX:98 "tick is runtime `UBrainComponent`
+## dispatch"); tick semantics are verified live only
+## (`_fresh_runtime_tracing3.md` F08-18/25). No parity claim is made for
+## the FSM beyond the authored numbers it consumes (sight rows, reaction
+## caps, speeds). Issue #442 tracks the event-bus gap (16 of 17 trees
+## cannot emit) that blocks any honest cutover.
 
 enum Alertness {
 	NEUTRAL,
@@ -85,7 +89,7 @@ const AnimNotifyScript = preload("res://src/player/anim_notify.gd")
 const CarriedItemScript = preload("res://src/ai/guard_carried_item.gd")
 const UIStringsScript = preload("res://src/ui/ui_strings.gd")
 const SIGHT_RANGE: float = 20.0 # AIC_GuardBase Fresh SightRadius 2000cm
-const LOSE_SIGHT_RANGE: float = 30.0 # Bouncer/Hauntstable Fresh LoseSightRadius 3000cm (GuardBase Fresh=2500, see report)
+const LOSE_SIGHT_RANGE: float = 25.0 # AIC_GuardBase Fresh/Mindful/Vigilant LoseSightRadius 2500cm (extracted/json/AI/Controllers/AIC_GuardBase.json:1449/1462/1475); Bouncer 3000cm (AIC_Bouncer.json:365) is its escalation row, not this default
 const HEARING_RANGE: float = 25.0 # AIC_GuardBase TATAISenseConfig_Hearing.HearingRange 2500cm
 const FOV_DEG: float = 80.0 # PeripheralVisionAngleDegrees 40 (UE half-angle) x 2
 ## W7H indoor weather scope: a listener's authored sound-carry side is decided by
@@ -390,12 +394,9 @@ var bodies_seen: int = 0
 var _roster_cache_key: String = ""
 ## W8 navigation: NavigationAgent3D consumer with documented degradation.
 var _nav: NavSteering = NavSteering.new()
-## W9-P4 S1 shadow runner (null unless TAT2_STATETREE=shadow, or =patrol with
-## the experimental TAT2_STATETREE_WRITER flag).
+## W9-P4 S1 shadow runner (null unless TAT2_STATETREE=shadow; patrol is
+## refused inert -- Cycle-4 deleted the writer spike, #442 shadow-only).
 var _st_shadow: RefCounted = null
-## Phase 3B.1 experimental writer (null unless the writer flag is on); when set it
-## replaces `_move_ai` for the NEUTRAL patrol branch. Not a cutover.
-var _st_writer: RefCounted = null
 var _nav_bound: bool = false
 ## Hearing diagnostics: stimuli refused by occlusion / by the role cap.
 var heard_blocked_by_wall: int = 0
@@ -564,10 +565,10 @@ func _ready() -> void:
 		]
 	# W9-P4 S1 shadow mode is attached after the patrol data exists so the first
 	# observation is the real path, not the seeded fallback. `attach` returns null
-	# when the mode is off (or when `patrol` is refused without the experimental
-	# writer flag), so the steady-state cost is one null check per frame.
+	# when the mode is off (or patrol, refused inert -- writer spike deleted),
+	# so the steady-state cost is one null check per frame. The runner is
+	# read-only: nothing writes movement back to this guard (#442).
 	_st_shadow = StateTreeShadow.attach(self)
-	_st_writer = _st_shadow.writer if _st_shadow != null else null
 
 
 ## Authored sense profile for this guard (RE-I-07). The roster bucket wins when
@@ -1856,12 +1857,9 @@ func _physics_process(delta: float) -> void:
 	_emit_alert_state_if_needed(false)
 	_update_ally_wakeup(delta)
 	_scan_downed_guards(delta)
-	if _st_writer != null:
-		# Phase 3B.1 experimental spike: the interpreter's selected leaf drives the
-		# NEUTRAL patrol move instead of `_move_ai`. One authority per frame.
-		_st_writer.apply_step(delta)
-	else:
-		_move_ai(delta, player)
+	# The hand FSM is the sole movement authority (#442 shadow-only; the
+	# Phase 3B.1 writer spike is deleted -- zero writer activation).
+	_move_ai(delta, player)
 	_update_guard_anim(delta)
 	if _st_shadow != null:
 		_st_shadow.tick(delta)

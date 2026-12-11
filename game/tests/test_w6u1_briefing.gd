@@ -197,7 +197,11 @@ func _initialize() -> void:
 	var rim: SpotLight3D = mp.find_child("MissionLobbyRim", true, false) as SpotLight3D
 	_check(key != null and fill != null and rim != null,
 		"W6U1.27 local key/fill/rim lights exist",
-		"W6U1.27 local stage lights missing (key=%s fill=%s rim=%s)" % [str(key != null), str(fill != null), str(rim != null)])
+		"W6U1.27 local stage lights missing (key=%s fill=%s rim=%s)" % [
+			str(key != null),
+			str(fill != null),
+			str(rim != null),
+		])
 	# W7V moved the lobby dummy 0.84 m along screen-right for KF11 framing.
 	var thief_pos: Vector3 = Vector3(-0.4281, 0.82, -1.3868)
 	if key != null:
@@ -206,7 +210,11 @@ func _initialize() -> void:
 		_check(key_aim and key.light_energy > 0.0 and fill.light_energy > 0.0 and rim.light_energy > 0.0,
 			"W6U1.28 key aims at the thief; key/fill/rim all lit",
 			"W6U1.28 key aim/energies wrong")
-	var moon: DirectionalLight3D = mp.find_child("MissionLobbyMoonLight", true, false) as DirectionalLight3D
+	var moon: DirectionalLight3D = mp.find_child(
+		"MissionLobbyMoonLight",
+		true,
+		false,
+	) as DirectionalLight3D
 	var env: Environment = null
 	for n: Node in mp.find_children("*", "WorldEnvironment", true, false):
 		var we: WorldEnvironment = n as WorldEnvironment
@@ -250,7 +258,11 @@ func _initialize() -> void:
 	var den_res: Dictionary = await h.instantiate_mission(1, 200, 1)
 	var den: Node = den_res.get("mission") as Node
 	await _wait(3)
-	var poster: OmniLight3D = den.find_child("DenPosterFill", true, false) as OmniLight3D if den != null else null
+	var poster: OmniLight3D = den.find_child(
+		"DenPosterFill",
+		true,
+		false,
+	) as OmniLight3D if den != null else null
 	var back: Node = den.find_child("DenWindowBacklight", true, false) if den != null else null
 	_check(poster != null, "W6U1.33 DenPosterFill exists", "W6U1.33 DenPosterFill missing")
 	_check(back != null and back is SpotLight3D and back.get_meta("room_facing", false) == true \

@@ -1,5 +1,6 @@
 extends SceneTree
-## Master E2E Headless Test Runner for Thick As Thieves (TAT-2) Desktop Linux / Vulkan Forward+ Parity.
+## Master E2E Headless Test Runner for Thick As Thieves (TAT-2) Desktop Linux / Vulkan Forward+
+## Parity.
 ## Invocation:
 ##   flatpak run org.godotengine.Godot --headless --path game --script res://tests/e2e/run_e2e_tests.gd
 ##   flatpak run org.godotengine.Godot --headless --path game --script res://tests/e2e/run_e2e_tests.gd -- --tier=1
@@ -8,6 +9,7 @@ extends SceneTree
 ## - Runtime load() ONLY (no top-level preload() on scripts that reference autoloads).
 ## - Emits PASS: [<ID>] ... or FAIL: [<ID>] ... for every check.
 ## - Ends with SUMMARY: fails=<N> passed=<M> total=<T> and quit(0 if fails == 0 else 1).
+
 
 func _settle_harness() -> void:
 	# 4.4(c): settle guard. Drain stuck headless Input presses left by the

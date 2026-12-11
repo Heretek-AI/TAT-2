@@ -200,7 +200,10 @@ func _run() -> void:
 	await process_frame
 	await physics_frame
 	_check(bool(player.get("dodge_active")), "toggle tap: dodge fires on quick release")
-	_check(bool(player.get("is_sprinting")), "toggle tap: sprint stays latched after release (toggle, not poll)")
+	_check(
+		bool(player.get("is_sprinting")),
+		"toggle tap: sprint stays latched after release (toggle, not poll)",
+	)
 	player.set("sprint_toggle_mode", false)
 	player.set("_sprint_toggled", false)
 	player.set("is_sprinting", false)

@@ -1,6 +1,7 @@
 extends SceneTree
 ## C1 OSE.NPR/SNN probe: camera quad, authored defaults, toggles.
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -28,7 +29,18 @@ func _run() -> void:
 	renderer.call("set_snn", false)
 	var off_ok: bool = not quad.visible and not bool(renderer.call("is_npr_active")) and not bool(renderer.call("is_snn_active"))
 	if not base_ok or not npr_off or not npr_on or not snn_ok or not off_ok:
-		printerr("NPR_PROBE FAIL base=", base_ok, " npr_off=", npr_off, " npr_on=", npr_on, " snn=", snn_ok, " off=", off_ok)
+		printerr(
+			"NPR_PROBE FAIL base=",
+			base_ok,
+			" npr_off=",
+			npr_off,
+			" npr_on=",
+			npr_on,
+			" snn=",
+			snn_ok,
+			" off=",
+			off_ok,
+		)
 		quit(1)
 		return
 	print("NPR_PROBE PASS camera_quad=true authored_default_off=true npr_toggle=true snn_toggle=true")

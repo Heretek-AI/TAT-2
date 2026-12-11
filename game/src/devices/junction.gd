@@ -12,7 +12,6 @@ var device_id: String = ""
 var family: String = "junction"
 var params: Dictionary = {}
 var metric: Dictionary = {}
-
 var player: Node3D = null
 var action_targets: Array = []
 var power_source: Node = null

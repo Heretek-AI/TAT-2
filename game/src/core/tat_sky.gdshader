@@ -31,6 +31,12 @@ shader_type sky;
 uniform vec3 horizon_color = vec3(0.0);
 uniform vec3 zenith_color = vec3(0.0);
 uniform float sky_radiance_scale = 1.0;
+// Authored sun/moon-height t for the curve path (BP RefreshMaterial
+// stmt10 MapRangeUnclamped(Pitch,0,-90,0,1); weather_visuals uploads
+// -pitch/90). The authored-var alternative ("Sun / Moon height" CDO)
+// is not emitted by parse_weather.py yet pets/harness note + REF4 — see
+// weather_visuals make_sky. DXIL evidence11: single funnel, no graph branch.
+uniform float sky_sun_height = 0.0;
 // Sprint Wave-3 W2 (audit 04 P0): authored sky gradient.
 // UE truth (re_validation 04-2/04-45/04-46): in BP_WeatherPreset_Base_Skybox
 // RefreshMaterial, the curve path evaluates the per-slot curves at
@@ -45,8 +51,12 @@ uniform float sky_radiance_scale = 1.0;
 // functions is flagged and unresolved. The AUTHORED "Horizon Falloff"
 // instance var is consumed only in the FLAT branch (stmts 72-75 set
 // Horizon/Zenith/Overall/Cloud from instance vars): Base 3.0,
-// Gloomy/HeavyRain 0.848437. The Godot enabled branch below is therefore
-// a labelled PORT_DECISION approximation, not authored equivalence.
+// Gloomy/HeavyRain 0.848437. The Godot enabled branch below now evaluates
+// the uploaded gradient at sky_sun_height (BP stmt30 path) through the
+// DXIL-proven single funnel (:241-243); the zenith endpoint still blends
+// toward the flat zenith uniform because the producer emits ONE gradient
+// (parse_weather.py _sky_gradient_keys) for BP's three per-slot curves
+// (04-48) — a producer-emit gap, not a tuned approximation.
 // Channels are uploaded as two vec4s of times plus two vec3s of values
 // per channel; sky_gradient_enabled=0 falls back to the flat-branch
 // horizon_falloff pow shape (the authored falloff as exponent here).
@@ -223,12 +233,9 @@ void sky() {
 	vec3 moon_fwd = normalize(moon_direction);
 	float up = dir.y;
 	// Sprint Wave-3 W2 (audit 04 P0): the authored gradient. When the
-	// preset ships C_Sky_Gradient keys, the dome colour IS the sampled
-	// curve (PORT_DECISION view-up remap, times -0.789..0.813); the
-	// horizon/zenith uniforms bound it via the horizon-normalisation
-	// divide and the falloff-shaped zenith weight (04-1). The invented
-	// pow(...,1.4) exponent, the (0.08,0.14,0.32) zenith floor and the
-	// below-horizon *0.12 term are deleted.
+	// preset ships C_Sky_Gradient keys, BP evaluates them at sun-height
+	// (stmts 31/34/37, absolute colours); the DXIL funnel below blends
+	// that absolute sample toward the zenith uniform with weight w.
 	vec3 h_scaled = horizon_color * sky_radiance_scale;
 	vec3 z_scaled = zenith_color * sky_radiance_scale;
 	vec3 col;
@@ -242,21 +249,15 @@ void sky() {
 	float w = (t <= 2.98023223876953125e-08) ? 0.0 : exp(log(t) * horizon_falloff);
 	w = clamp(w, 0.0, 1.0);
 	if (sky_gradient_enabled > 0.5) {
-		// PORT_DECISION (C2-04-4 MISMATCH_CONFIRMED, downgraded claim):
-		// UE does NOT branch curve-vs-flat in the graph (DXIL PS entries
-		// 3297/3299/3300, evidence11:154-159 -- single funnel, BP writes
-		// ABSOLUTE Horizon/Zenith/Cloud colours at sun-height, stmts
-		// 31/34/37; no unauthored magnitude claim `aba091e`). This Godot
-		// split has no UE counterpart: it remaps VIEW-UP onto the authored
-		// C_Sky_Gradient time range and blends curve_rgb toward the zenith
-		// uniform by the proven funnel weight. Both endpoints are now
-		// ABSOLUTE authored colours (C2-04-5: curve branch never multiplies
-		// by Overall; z_scaled == zenith_color at sky_radiance_scale 1.0),
-		// so there is no branch magnitude split. The view-up remap itself
-		// remains an RE ticket (sun-height evaluation unproven here).
-		float gt = clamp((up + 1.0) * 0.5, 0.0, 1.0);
-		float ct = mix(-0.788811, 0.813163, gt); // PORT_DECISION_LITERAL: authored C_Sky_Gradient times -0.788811..0.813163
-		vec3 curve_rgb = _sky_gradient(ct);
+		// DXIL evidence11 (PS 3297/3299/3300): single funnel, no
+		// curve-vs-flat graph branch; BP writes ABSOLUTE Horizon/Zenith/
+		// Cloud colours at sun-height (stmts 31/34/37). The uploaded
+		// single gradient is evaluated at sky_sun_height here (stmt30
+		// GetClampedLinearColorValue on Sun/Moon height), then blended
+		// toward the zenith uniform by the proven funnel weight w.
+		// Residual: producer emits ONE gradient for BP's three per-slot
+		// curves (04-48) — BLOCKER sub-leg, parse_weather.py emit gap.
+		vec3 curve_rgb = _sky_gradient(sky_sun_height);
 		col = mix(z_scaled, curve_rgb, w);
 	} else {
 		col = z_scaled + (h_scaled - z_scaled) * w;

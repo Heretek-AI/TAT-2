@@ -33,7 +33,6 @@ extends SceneTree
 ## The probe never writes anything and never starts a renderer.
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
-
 ## Authored totals (docs/reference fact sheet §1.2-§1.3, re-measured here).
 const EXPECT_TOTAL := 173
 const EXPECT_CONTAINERS := 157
@@ -131,7 +130,7 @@ func _run() -> void:
 	print("  dump json files scanned: ", files.size())
 	var per_file: Dictionary = {}
 	var per_class: Dictionary = {}
-	var families: Dictionary = {"container": 0, "door": 0, "window": 0}
+	var families: Dictionary = { "container": 0, "door": 0, "window": 0 }
 	var max_dist: Dictionary = {}
 	var total := 0
 	var scanned := 0
@@ -180,7 +179,10 @@ func _run() -> void:
 		cap_line.append(("none" if cap == 0 else str(cap)) + "x" + str(int(max_dist[cap])))
 	print("  authored MaxLockLevel over the locked actors: ", ", ".join(cap_line))
 
-	_check(total == EXPECT_TOTAL, "placed `_locked: true` total = %d (got %d)" % [EXPECT_TOTAL, total])
+	_check(
+		total == EXPECT_TOTAL,
+		"placed `_locked: true` total = %d (got %d)" % [EXPECT_TOTAL, total],
+	)
 	_check(int(families["container"]) == EXPECT_CONTAINERS,
 		"authored containers = %d (got %d)" % [EXPECT_CONTAINERS, int(families["container"])])
 	_check(int(families["door"]) == EXPECT_DOORS,
@@ -295,7 +297,15 @@ func _run() -> void:
 	var ok: bool = fails == 0
 	if ok:
 		print("LOCK_INVENTORY PASS authored_containers=%d authored_doors=%d authored_windows=%d locked_now=%d applied=%d containers=%d door_nodes=%d"
-			% [int(families["container"]), int(families["door"]), int(families["window"]), runtime_locked, applied, containers, door_nodes])
+			% [
+				int(families["container"]),
+				int(families["door"]),
+				int(families["window"]),
+				runtime_locked,
+				applied,
+				containers,
+				door_nodes,
+			])
 	else:
 		print("LOCK_INVENTORY FAIL fails=%d applied=%d containers=%d door_nodes=%d raw=%d"
 			% [fails, applied, containers, door_nodes, runtime_locked])

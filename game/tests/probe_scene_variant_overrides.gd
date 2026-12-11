@@ -64,7 +64,7 @@ func _make_stats(include_lights_windows: bool) -> Dictionary:
 		})
 	for i: int in range(8):
 		var mp: Array = [float(i), 9.0, 0.0]
-		major.append({"pos": Vector3(mp[0], mp[1], mp[2]), "class": "MissionSpawner_MajorLoot", "source_file": SOURCE})
+		major.append({ "pos": Vector3(mp[0], mp[1], mp[2]), "class": "MissionSpawner_MajorLoot", "source_file": SOURCE })
 		# No ElementTag on the spawner: the category must come from SpawnGroup.
 		scene.append({
 			"kind": "",
@@ -76,7 +76,7 @@ func _make_stats(include_lights_windows: bool) -> Dictionary:
 		})
 	for i: int in range(6):
 		var np: Array = [float(i), 13.0, 0.0]
-		minor.append({"pos": Vector3(np[0], np[1], np[2]), "class": "MissionSpawner_MinorLoot", "source_file": SOURCE})
+		minor.append({ "pos": Vector3(np[0], np[1], np[2]), "class": "MissionSpawner_MinorLoot", "source_file": SOURCE })
 		scene.append({
 			"kind": "minor_loot",
 			"name": "MinorSpawn_%d" % i,
@@ -132,13 +132,41 @@ func _fixture() -> Array:
 			"id": "SV_Probe_AllCategories",
 			"map_id": "Maps/ProbeFixture",
 			"overrides": [
-				{"tag": "MapVariation.SceneElement.Locks.Doors", "type": "ETATSceneSpawnerOverrideType::OverrideChance", "chance": 50.0},
-				{"tag": "MapVariation.SceneElement.Guards", "type": "ETATSceneSpawnerOverrideType::OverrideChance", "chance": 50.0},
-				{"tag": "MapVariation.SceneElement.MajorLoot", "type": "ETATSceneSpawnerOverrideType::OverrideChance", "chance": 50.0},
-				{"tag": "MapVariation.SceneElement.Quest", "type": "ETATSceneSpawnerOverrideType::Always", "chance": 100.0},
-				{"tag": "MapVariation.SceneElement.MinorLoot", "type": "ETATSceneSpawnerOverrideType::Never", "chance": 100.0},
-				{"tag": "MapVariation.SceneElement.Lights", "type": "ETATSceneSpawnerOverrideType::Never", "chance": 100.0},
-				{"tag": "MapVariation.SceneElement.Locks.Windows", "type": "ETATSceneSpawnerOverrideType::Force", "chance": 100.0},
+				{
+					"tag": "MapVariation.SceneElement.Locks.Doors",
+					"type": "ETATSceneSpawnerOverrideType::OverrideChance",
+					"chance": 50.0,
+				},
+				{
+					"tag": "MapVariation.SceneElement.Guards",
+					"type": "ETATSceneSpawnerOverrideType::OverrideChance",
+					"chance": 50.0,
+				},
+				{
+					"tag": "MapVariation.SceneElement.MajorLoot",
+					"type": "ETATSceneSpawnerOverrideType::OverrideChance",
+					"chance": 50.0,
+				},
+				{
+					"tag": "MapVariation.SceneElement.Quest",
+					"type": "ETATSceneSpawnerOverrideType::Always",
+					"chance": 100.0,
+				},
+				{
+					"tag": "MapVariation.SceneElement.MinorLoot",
+					"type": "ETATSceneSpawnerOverrideType::Never",
+					"chance": 100.0,
+				},
+				{
+					"tag": "MapVariation.SceneElement.Lights",
+					"type": "ETATSceneSpawnerOverrideType::Never",
+					"chance": 100.0,
+				},
+				{
+					"tag": "MapVariation.SceneElement.Locks.Windows",
+					"type": "ETATSceneSpawnerOverrideType::Force",
+					"chance": 100.0,
+				},
 			],
 		},
 	]
@@ -284,7 +312,11 @@ func _run() -> void:
 		"id": "SV_Probe_MajorNever",
 		"map_id": "Maps/ProbeFixture",
 		"overrides": [
-			{"tag": "MapVariation.SceneElement.MajorLoot", "type": "ETATSceneSpawnerOverrideType::Never", "chance": 100.0},
+			{
+				"tag": "MapVariation.SceneElement.MajorLoot",
+				"type": "ETATSceneSpawnerOverrideType::Never",
+				"chance": 100.0,
+			},
 		],
 	}]
 	var o_shared: Dictionary = ll.call("apply_scene_variant_overrides", "probe", SEED_A,
@@ -312,7 +344,10 @@ func _run() -> void:
 			" categories=", cats_a, " payload_unmapped=", o_payload.get("unmapped", 0),
 			" shared_before=", shared_before, " shared_after=", shared_after,
 			" major_before=", major_before, " major_after=", major_after,
-			" shared_suppressed=", o_shared.get("suppressed", 0), " shared_active=", o_shared.get("active", 0))
+			" shared_suppressed=", o_shared.get(
+				"suppressed",
+				0,
+			), " shared_active=", o_shared.get("active", 0))
 		quit(1)
 		return
 	print("SV_OVERRIDES PROBE PASS")

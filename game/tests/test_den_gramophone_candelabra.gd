@@ -20,6 +20,9 @@ var _fails: int = 0
 var _gramo_hits: int = 0
 var _gramo_first_ms: int = -1
 var _gramo_origin: Vector3 = Vector3.ZERO
+var _gramo_loudness: float = -1.0
+var _gramo_stim_tag: String = ""
+var _gramo_stim_max: float = -1.0
 var _toggle_ms: int = 0
 
 
@@ -43,6 +46,11 @@ func _on_noise_record(record: Dictionary) -> void:
 			var origin_v: Variant = record.get("origin", Vector3.ZERO)
 			if origin_v is Vector3:
 				_gramo_origin = origin_v as Vector3
+			_gramo_loudness = float(record.get("loudness_m", -1.0))
+			_gramo_stim_tag = str(record.get("stim_tag", ""))
+			var stim_v: Variant = record.get("stim", {})
+			if stim_v is Dictionary:
+				_gramo_stim_max = float((stim_v as Dictionary).get("max_range_m", -1.0))
 
 
 func _find_by_script(root_node: Node, suffix: String) -> Array:
@@ -104,6 +112,16 @@ func _run() -> void:
 			_check(_gramo_origin.distance_to(gram.global_position) < 1.0,
 				"stimulus origin at StimSource anchor",
 				"stimulus origin %s != anchor %s" % [str(_gramo_origin), str(gram.global_position)])
+			# Authored range: DT_HearingStimProperties Phonograph MaxRange
+			# 2000 cm = 20.0 m (hearing.json stimuli[32]); the emitted
+			# magnitude must match it, not the deleted 10.0 m PORT_DECISION.
+			_check(absf(_gramo_loudness - 20.0) < 0.001,
+				"gramophone AiStim magnitude is authored 20.0 m (DT Phonograph MaxRange 2000 cm)",
+				"gramophone AiStim magnitude %.3f != 20.0 m (authored DT Phonograph MaxRange)" % _gramo_loudness)
+			_check(_gramo_stim_tag == "AI.Stim.Hearing.Device.Phonograph"
+					and absf(_gramo_stim_max - 20.0) < 0.001,
+				"gramophone resolves authored Phonograph stim row (max_range_m 20.0)",
+				"gramophone stim tag=%s max=%.3f (want Device.Phonograph / 20.0)" % [_gramo_stim_tag, _gramo_stim_max])
 		am.call("stop_gramophone")
 		await process_frame
 

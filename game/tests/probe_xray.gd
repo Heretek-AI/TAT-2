@@ -1,6 +1,7 @@
 extends SceneTree
 ## C2 OSEXray probe: authored category colours, depth-disabled shader, toggle.
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -33,10 +34,29 @@ func _run() -> void:
 	XrayOverlay.set_xray_highlight(host, false, "loot")
 
 	if not guard_ok or not colors_ok or not cache_ok or not off_ok or not loot_ok:
-		printerr("XRAY_PROBE FAIL guard=", guard_ok, " colors=", colors_ok, " cache=", cache_ok, " off=", off_ok, " loot=", loot_ok)
+		printerr(
+			"XRAY_PROBE FAIL guard=",
+			guard_ok,
+			" colors=",
+			colors_ok,
+			" cache=",
+			cache_ok,
+			" off=",
+			off_ok,
+			" loot=",
+			loot_ok,
+		)
 		quit(1)
 		return
-	print("XRAY_PROBE PASS guard=", guard_col, " loot=", loot_col, " clue=", clue_col, " depth_disabled=true")
+	print(
+		"XRAY_PROBE PASS guard=",
+		guard_col,
+		" loot=",
+		loot_col,
+		" clue=",
+		clue_col,
+		" depth_disabled=true",
+	)
 	XrayOverlay.clear_static_caches()
 	host.queue_free()
 	quit(0)

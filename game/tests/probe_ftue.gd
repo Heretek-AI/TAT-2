@@ -3,6 +3,7 @@ extends SceneTree
 ## Loads the full authored FTUE sublevel set and reports whether every
 ## gameplay collider survived and the safe-room start exists.
 
+
 func _init() -> void:
 	call_deferred("_run")
 

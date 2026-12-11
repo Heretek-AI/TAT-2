@@ -54,16 +54,15 @@ const SHOCK_HUD_ICON := "S_HUD_Icon_shock"
 const SHOCK_DAMAGE_TYPE := "DamageType.Shock"
 const DELAY_BEFORE_FIRST_SHOT_S := 0.1
 const DELAY_BETWEEN_SHOTS_S := 1.5
+const VFX_GUARD_SYSTEM: String = "NS_Lightings_Guard"
+const VFX_BEAM_SYSTEM: String = "NS_LightningBeam_Continuous"
+## Player-side method this module calls when a shot lands. Guarded by
+## has_method() so a missing implementation is a documented gap, not a crash.
+const PLAYER_SHOCK_METHOD := "apply_shock"
 
 ## VFX request recording (#93): the authored guard ranged VFX system names.
 static var last_vfx_request: String = ""
 static var vfx_requests: Array = []
-const VFX_GUARD_SYSTEM: String = "NS_Lightings_Guard"
-const VFX_BEAM_SYSTEM: String = "NS_LightningBeam_Continuous"
-
-## Player-side method this module calls when a shot lands. Guarded by
-## has_method() so a missing implementation is a documented gap, not a crash.
-const PLAYER_SHOCK_METHOD := "apply_shock"
 
 
 ## Authored damage for a hit at `dist_m`, evaluated on the curve's linear

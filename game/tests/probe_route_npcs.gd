@@ -50,7 +50,6 @@ const NPC_ANCHOR_TOL_M: float = 3.0
 ## The P0b report's claim, re-measured here.
 const REPORTED_GUARDS: int = 4
 const REPORTED_CIVILIANS: int = 3
-
 ## Authored beat anchors (Guildhall_Gameplay.tatlevel.json markers). Names and
 ## positions are the level records; nothing here is a new spawn.
 const BEAT_ANCHORS := {
@@ -118,7 +117,7 @@ func _nearest_guard_to(guards: Array, anchor: Vector3) -> Dictionary:
 			best_m = d
 			best_id = str(g.name)
 			best_pos = g.global_position
-	return {"id": best_id, "m": best_m, "pos": best_pos}
+	return { "id": best_id, "m": best_m, "pos": best_pos }
 
 
 func _run() -> void:
@@ -133,7 +132,8 @@ func _run() -> void:
 	root.add_child(mission)
 
 	var waited: int = 0
-	while (mission.get("player") == null or get_nodes_in_group("guards").is_empty()) and waited < BOOT_FRAME_LIMIT:
+	while ((mission.get("player") == null or get_nodes_in_group("guards").is_empty())
+			and waited < BOOT_FRAME_LIMIT):
 		await process_frame
 		waited += 1
 	await _wait_physics(SETTLE_PHYSICS_FRAMES)
@@ -186,8 +186,16 @@ func _run() -> void:
 			nearest_name = str(c.name)
 		print("ROUTE_NPC civilian id=%s pos=%s dist_spawn=%.1f" % [str(c.name), _fmt(c.global_position), d])
 
-	_check(guards.size() >= 1, "live guards found (%d)" % guards.size(), "no guard node in the guards group")
-	_check(civilians.size() >= 1, "live civilians found (%d)" % civilians.size(), "no civilian node in the civilians group")
+	_check(
+		guards.size() >= 1,
+		"live guards found (%d)" % guards.size(),
+		"no guard node in the guards group",
+	)
+	_check(
+		civilians.size() >= 1,
+		"live civilians found (%d)" % civilians.size(),
+		"no civilian node in the civilians group",
+	)
 	var count_text: String = "guards=%d civilians=%d reported_guards=%d reported_civilians=%d" % [
 		guards.size(), civilians.size(), REPORTED_GUARDS, REPORTED_CIVILIANS,
 	]

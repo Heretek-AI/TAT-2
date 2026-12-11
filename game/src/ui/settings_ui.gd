@@ -364,7 +364,10 @@ func _revert_changes() -> void:
 	# _cycle_quality() changed the effective MobileProfile tier live; the
 	# dict restore above does not refresh its tier cache or runtime scaling.
 	if MobileProfile.is_mobile():
-		MobileProfile.set_tier(MobileProfile.tier_from_key(str(s.get("mobile_quality", "balanced"))), SaveSystem)
+		MobileProfile.set_tier(
+			MobileProfile.tier_from_key(str(s.get("mobile_quality", "balanced"))),
+			SaveSystem,
+		)
 		MobileProfile.apply_runtime(get_tree())
 	_fov_touched = false
 	_load_from_save()

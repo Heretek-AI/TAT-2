@@ -15,8 +15,18 @@ extends RefCounted
 ## port used to hardcode as the last-resort fallback.
 
 const TABLE_DIR: String = "res://data/generated/tables/StringTables/"
+## Locale translation of an authored source string (English when no locale is
+## active or the locale lacks the row). Never returns a GUID (localization.gd).
+## #445: PORT COPY routing. Every user-visible literal the shipped StringTables
+## do not carry is listed in this tracked expansion table (key -> text +
+## optional per-locale translations). `t()` consults it first, so those strings
+## become translatable without touching game/src, and a translator can override
+## any of them by editing one JSON file.
+const PORT_TABLE_PATH: String = "res://data/expansion/st_port.json"
 
 static var _cache: Dictionary = {}
+static var _port_by_text: Dictionary = {}
+static var _port_loaded: bool = false
 
 
 ## Rows of one table (empty when the table is missing or malformed).
@@ -44,18 +54,6 @@ static func raw(table_name: String, key: String, fallback: String = "") -> Strin
 	if rows.has(key):
 		return str(rows[key])
 	return fallback
-
-
-## Locale translation of an authored source string (English when no locale is
-## active or the locale lacks the row). Never returns a GUID (localization.gd).
-## #445: PORT COPY routing. Every user-visible literal the shipped StringTables
-## do not carry is listed in this tracked expansion table (key -> text +
-## optional per-locale translations). `t()` consults it first, so those strings
-## become translatable without touching game/src, and a translator can override
-## any of them by editing one JSON file.
-const PORT_TABLE_PATH: String = "res://data/expansion/st_port.json"
-static var _port_by_text: Dictionary = {}
-static var _port_loaded: bool = false
 
 
 static func _port_ensure() -> void:
@@ -141,7 +139,12 @@ static func loc(source: String) -> String:
 
 ## Authored template -> locale translation with `{name}` placeholder values.
 ## Extra placeholders left in the string are kept verbatim (never blanked).
-static func st_template(table_name: String, key: String, fallback: String, values: Dictionary) -> String:
+static func st_template(
+	table_name: String,
+	key: String,
+	fallback: String,
+	values: Dictionary,
+) -> String:
 	var out: String = st_text(table_name, key, fallback)
 	for k: Variant in values.keys():
 		out = out.replace("{" + str(k) + "}", str(values[k]))

@@ -150,7 +150,10 @@ func _run() -> void:
 			run_pos.y,
 			run_pos.z,
 		],
-		"spawn pos=%s is not the unlinked start %s or floats/sinks (y outside [-0.5, 0.5])" % [str(run_pos), str(UNLINKED_XZ)])
+		"spawn pos=%s is not the unlinked start %s or floats/sinks (y outside [-0.5, 0.5])" % [
+			str(run_pos),
+			str(UNLINKED_XZ),
+		])
 
 	# --- Test-only override pose clears the flag even with a linked start. ---
 	OS.set_environment("TAT2_SPAWN_OVERRIDE", "1,0,1")

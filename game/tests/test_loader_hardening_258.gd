@@ -31,22 +31,37 @@ func _run() -> void:
 	await process_frame
 
 	# 1. _merge_candidate rejects flagged per-instance items.
-	var ctx: Dictionary = {"merge_skipped": {}}
-	var flagged: Dictionary = ll.call("_merge_candidate", {"trs": [Transform3D.IDENTITY], "mp": "/Game/Art/Effects/LightBeam/SM_LightBeam", "per_instance": true}, ctx)
+	var ctx: Dictionary = { "merge_skipped": {} }
+	var flagged: Dictionary = ll.call(
+		"_merge_candidate",
+		{
+			"trs": [Transform3D.IDENTITY],
+			"mp": "/Game/Art/Effects/LightBeam/SM_LightBeam",
+			"per_instance": true,
+		},
+		ctx,
+	)
 	_check(flagged.is_empty(), "merge rejects per_instance flagged item")
-	_check(int((ctx.get("merge_skipped", {}) as Dictionary).get("per_instance", 0)) >= 1, "per_instance skip counted")
+	_check(
+		int((ctx.get("merge_skipped", {}) as Dictionary).get("per_instance", 0)) >= 1,
+		"per_instance skip counted",
+	)
 
 	# 2. Mesh belt rejects unflagged authored beam cards.
-	var ctx2: Dictionary = {"merge_skipped": {}}
-	var belted: Dictionary = ll.call("_merge_candidate", {"trs": [Transform3D.IDENTITY], "mp": "/Game/Art/Effects/LightBeam/SM_LightBeam"}, ctx2)
+	var ctx2: Dictionary = { "merge_skipped": {} }
+	var belted: Dictionary = ll.call(
+		"_merge_candidate",
+		{ "trs": [Transform3D.IDENTITY], "mp": "/Game/Art/Effects/LightBeam/SM_LightBeam" },
+		ctx2,
+	)
 	_check(belted.is_empty(), "merge rejects unflagged beam card by mesh")
 
 	# 3. A failed merged-cell node keeps the originals: the shared failure helper
 	# clears the plan-time visual skip, unwinds the cell/node counters and
 	# records the reason (H-H03, the branch the async loop runs).
-	var mf_ctx: Dictionary = {"merge_nodes": 3, "merge_cells": 2, "merge_skipped": {}}
-	var mf_item: Dictionary = {"mesh": "/Game/Test/SM_MergeCandidate", "_merge_skip_visual": true}
-	var mf_entry: Dictionary = {"mesh": ArrayMesh.new(), "items": [{"item": mf_item}]}
+	var mf_ctx: Dictionary = { "merge_nodes": 3, "merge_cells": 2, "merge_skipped": {} }
+	var mf_item: Dictionary = { "mesh": "/Game/Test/SM_MergeCandidate", "_merge_skip_visual": true }
+	var mf_entry: Dictionary = { "mesh": ArrayMesh.new(), "items": [{ "item": mf_item }] }
 	var mf_code: int = int(ll.call("_build_merged_cell_node", mf_entry, null, mf_ctx))
 	_check(mf_code == -1, "merged-cell node fails closed on a null parent")
 	ll.call("_record_merge_failure", mf_entry, mf_ctx)
@@ -58,10 +73,17 @@ func _run() -> void:
 		"merge failure records merged_node_failed")
 
 	# 4. Malformed transforms fail closed.
-	var ident: Transform3D = ll.call("_dict_to_transform", {"pos": [1]}) as Transform3D
+	var ident: Transform3D = ll.call("_dict_to_transform", { "pos": [1] }) as Transform3D
 	_check(ident == Transform3D.IDENTITY, "short pos -> identity")
 	_check(int(ll.get("_malformed_transform_count")) >= 1, "malformed counter incremented")
-	var full: Transform3D = ll.call("_dict_to_transform", {"pos": [1.0, 2.0, 3.0], "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]})
+	var full: Transform3D = ll.call(
+		"_dict_to_transform",
+		{
+			"pos": [1.0, 2.0, 3.0],
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+			"scale": [1.0, 1.0, 1.0],
+		},
+	)
 	_check(full.origin == Vector3(1.0, 2.0, 3.0), "full record still maps origin")
 	var short_basis: Basis = ll.call("_record_basis", [1.0, 0.0]) as Basis
 	_check(short_basis == Basis.IDENTITY, "short basis -> identity")
@@ -87,7 +109,7 @@ func _run() -> void:
 	)
 
 	# 6. Beam card static guard.
-	var bad_card: Transform3D = ll.call("beam_card_transform", {"pos": [1]}) as Transform3D
+	var bad_card: Transform3D = ll.call("beam_card_transform", { "pos": [1] }) as Transform3D
 	_check(bad_card == Transform3D.IDENTITY, "malformed beam card -> identity")
 
 	ll.queue_free()

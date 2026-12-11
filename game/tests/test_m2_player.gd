@@ -488,9 +488,13 @@ func _run() -> void:
 	stam_before = float(player.get("stamina"))
 	var lattice_t1: bool = player.test_tick_wall_climb(0.05, into_wall) == true
 	var lattice_t2: bool = player.test_tick_wall_climb(0.05, into_wall) == true
-	var lattice_detach: bool = player.test_tick_wall_climb(0.05, into_wall) == false
+	# C4 authored scramble (05-17 flip): ST12 Lattice sustains 250 cm/s for
+	# 120 s (BP_Player_Base.json CharMoveComp:10625; producer
+	# parse_gameplay.py build_scramble_ledge) -- the former M2.6c detach pin
+	# recorded the scoped-out wall-climb substitute, now deleted.
+	var lattice_detach: bool = player.test_tick_wall_climb(0.05, into_wall) == true
 	var stam_after: float = float(player.get("stamina"))
-	var climb_vel_ok: bool = player.velocity.y > 0.5 and player.velocity.y <= 2.51
+	var climb_vel_ok: bool = player.velocity.y > 2.4 and player.velocity.y <= 2.51
 	# Raw SurfaceType12 tag (the E2E convention) climbs too.
 	player.global_position = Vector3(-6.0, 0.5, 0.0)
 	player.velocity = Vector3(0.0, 1.0, 0.0)
@@ -526,11 +530,12 @@ func _run() -> void:
 		"M2.6b Stone wall (no surface meta) rejects the climb with no stamina burn",
 		"M2.6b Stone climbed (issue #92): ledge_box=" + str(stone_climb) + " rejected=" + str(stone_rejected) + " still=" + str(stone_still) + " stam=260->" + str(stam_after_stone))
 	# Wave2 Lane A / authored CT_StaminaSystem: Climb.Base burns 0/s, so the
-	# Lattice climb detaches past the dash window with stamina unchanged.
-	# (Former expectation of burn pinned the invented 5.0/s fallback.)
+	# Lattice scramble sustains with stamina unchanged. (Former expectation
+	# of burn pinned the invented 5.0/s fallback; the former detach leg
+	# pinned the 05-17 substitute -- flipped in Cycle-4 per above.)
 	_check(lattice_t1 and lattice_t2 and lattice_detach and is_equal_approx(stam_after, stam_before) and climb_vel_ok,
-		"M2.6c Lattice climbs at dash speed with zero stamina burn, then detaches past the 0.1 s dash",
-		"M2.6c Lattice failed: t1=" + str(lattice_t1) + " t2=" + str(lattice_t2) + " detach=" + str(lattice_detach) + " stam=" + str(stam_before) + "->" + str(stam_after) + " vy=" + str(player.velocity.y))
+		"M2.6c Lattice scrambles at authored ST12 250 cm/s with zero stamina burn (sustains past dash window)",
+		"M2.6c Lattice failed: t1=" + str(lattice_t1) + " t2=" + str(lattice_t2) + " sustain=" + str(lattice_detach) + " stam=" + str(stam_before) + "->" + str(stam_after) + " vy=" + str(player.velocity.y))
 	_check(rawtag_climbed and ivy_t1 and ivy_t2 and ivy_t3 and ivy_t4 and ivy_slow_ok and pipe_rejected,
 		"M2.6d SurfaceType12 tag climbs, Ivy sustains 1.25 m/s past the dash, MetalPipe rejects",
 		"M2.6d Surface speeds failed: raw=" + str(rawtag_climbed) + " ivy=" + str([ivy_t1, ivy_t2, ivy_t3, ivy_t4]) + " vy=" + str(player.velocity.y) + " pipe_rej=" + str(pipe_rejected))

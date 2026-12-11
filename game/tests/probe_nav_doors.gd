@@ -8,6 +8,10 @@ var fails: int = 0
 var checks: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, msg: String) -> void:
 	checks += 1
 	if cond:
@@ -15,10 +19,6 @@ func _check(cond: bool, msg: String) -> void:
 	else:
 		fails += 1
 		print("NAV_DOORS FAIL ", msg)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _run() -> void:
@@ -54,11 +54,17 @@ func _run() -> void:
 		await physics_frame
 	NavigationServer3D.map_force_update(root.world_3d.navigation_map)
 
-	_check(int(nav.call("door_link_count")) > 0, "at least one door link registered from real swinging doors (got %d)" % int(nav.call("door_link_count")))
+	_check(
+		int(nav.call("door_link_count")) > 0,
+		"at least one door link registered from real swinging doors (got %d)" % int(nav.call("door_link_count")),
+	)
 	_check(int(nav.call("door_toggle_count")) == 0, "no toggles yet (links stable at boot)")
 
 	var initial_open: int = _count_enabled_door_links(nav)
-	_check(initial_open == 0, "all door links disabled while doors are closed (open=%d)" % initial_open)
+	_check(
+		initial_open == 0,
+		"all door links disabled while doors are closed (open=%d)" % initial_open,
+	)
 
 	# Choose a registered actor and its swinging doors.
 	var states: Array = nav.call("debug_door_states") as Array
@@ -70,7 +76,8 @@ func _run() -> void:
 	_check(not doors.is_empty(), "swinging doors spawned (got %d)" % doors.size())
 	var siblings: Array = []
 	for d in doors:
-		if d is Node3D and str((d.get("door_entry") as Dictionary).get("actor", "")) == chosen_actor:
+		if (d is Node3D
+				and str((d.get("door_entry") as Dictionary).get("actor", "")) == chosen_actor):
 			siblings.append(d)
 	var door: Node3D = null
 	if not siblings.is_empty():
@@ -112,11 +119,19 @@ func _run() -> void:
 	_check(after_open >= 1, "at least one door link enabled after open (got %d)" % after_open)
 
 	# Open-door path reaches far side.
-	var path: PackedVector3Array = NavigationServer3D.map_get_path(root.world_3d.navigation_map, link.start_position, link.end_position, true)
+	var path: PackedVector3Array = NavigationServer3D.map_get_path(
+		root.world_3d.navigation_map,
+		link.start_position,
+		link.end_position,
+		true,
+	)
 	var reach: float = INF
 	if path.size() > 0:
 		reach = path[path.size() - 1].distance_to(link.end_position)
-	_check(path.size() >= 2 and reach <= 0.5, "open-door path reaches far side (waypoints=%d reach=%.2f)" % [path.size(), reach])
+	_check(
+		path.size() >= 2 and reach <= 0.5,
+		"open-door path reaches far side (waypoints=%d reach=%.2f)" % [path.size(), reach],
+	)
 
 	# Close all leaves.
 	for d in siblings:
@@ -133,7 +148,9 @@ func _run() -> void:
 func _count_enabled_door_links(nav: Node) -> int:
 	var n: int = 0
 	for c in nav.get_children():
-		if c is NavigationLink3D and str(c.name).begins_with("DoorLink_") and (c as NavigationLink3D).enabled:
+		if (c is NavigationLink3D
+				and str(c.name).begins_with("DoorLink_")
+				and (c as NavigationLink3D).enabled):
 			n += 1
 	return n
 

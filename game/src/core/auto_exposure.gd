@@ -43,7 +43,6 @@ const MODE_FIXED := "fixed"
 const MODE_MODEL := "model"
 const MODE_METER := "meter"
 const MODES: Array[String] = [MODE_FIXED, MODE_MODEL, MODE_METER]
-
 ## Authored defaults (Base_Skybox / Base chain; see header). Used when the
 ## generated preset predates the T01 producer fields.
 const DEFAULT_METHOD := "AEM_Basic"
@@ -53,7 +52,6 @@ const DEFAULT_SPEED_UP := 0.2
 const DEFAULT_SPEED_DOWN := 2.0
 const DEFAULT_BIAS := 0.0
 const DEFAULT_BIAS_CURVE := "Curve_Exposure_Compensation_Float_V3"
-
 ## One global calibration: 1.15 * 2^-7 (see header). Do not add a second.
 const AEM_CALIBRATION := 0.008984375
 ## EV100 the calibration anchor resolves to (authored night anchor -3.0 plus
@@ -61,7 +59,6 @@ const AEM_CALIBRATION := 0.008984375
 const AEM_CALIBRATION_EV100 := -7.0
 ## Today's measured night tonemap exposure, reproduced exactly at the anchor.
 const AEM_FIXED_NIGHT_EXPOSURE := 1.15
-
 ## Authored `Curve_Exposure_Compensation_Float_V3` keys (x = average scene
 ## EV100, y = EV bias). The production read is
 ## `GameData.eval_standalone_curve()` (`curves.json`); these points are the

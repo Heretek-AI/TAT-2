@@ -5098,6 +5098,9 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			# the authored mission pool is 116.
 			# P0a: the authored SpawnBucket + Layers travel with the record; the
 			# mission selection must never receive a position-only guard.
+			# C4 (BC-72): the authored SpawnType/SpawnGroup membership also
+			# travels -- guards are Always/ungrouped members (no cap); a
+			# record stripped of spawn data fails closed in GuardPlacement.
 			var gs: Array = result["guard_spawns"]
 			var spawn_layers: Array = []
 			var marker_layers_v: Variant = mk.get("spawn_layers", [])
@@ -5110,6 +5113,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				"class": cls,
 				"spawn_bucket": str(mk.get("spawn_bucket", "")),
 				"spawn_layers": spawn_layers,
+				"spawn_type": str(mk.get("spawn_type", "")),
+				"spawn_group": str(mk.get("spawn_group", "")),
 				"source_file": json_path,
 			})
 			_note_scene_element(result, "guard", mk, p)
@@ -8592,6 +8597,16 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	# shipped data set; the index is authoritative).
 	result["slot_name_fallback_count"] = slot_name_fallback_count
 	result["slot_name_fallback_names"] = slot_name_fallback_names.duplicate()
+	# F1 (Cycle-4, loader_material_audit.md §4): export the C2-01-002 /
+	# C2-01-005 counters so a gate can read guess binds and DB load failures
+	# from the load result instead of scraping warning text. Until now the
+	# counts existed only inside per-bind push_warnings.
+	result["non_authored_albedo_count"] = non_authored_albedo_count
+	result["non_authored_albedo_materials"] = non_authored_albedo_materials.duplicate()
+	result["material_db_failure_count"] = material_db_failure_count
+	result["material_db_failures"] = material_db_failures.duplicate()
+	print("MATERIAL_ALBEDO non_authored=%d distinct=%d db_failures=%d" % [
+		non_authored_albedo_count, non_authored_albedo_materials.size(), material_db_failure_count])
 	result["den_window_splits"] = int(ctx.get("den_window_splits", 0))
 	result["den_window_unsplit"] = int(ctx.get("den_window_unsplit", 0))
 	result["den_window_clip_miss"] = int(ctx.get("den_window_clip_miss", 0))

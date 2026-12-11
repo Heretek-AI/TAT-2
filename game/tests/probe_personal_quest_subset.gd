@@ -58,15 +58,6 @@ extends SceneTree
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
 const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
-## Loaded at runtime after boot: the spawner and the classes it preloads
-## (clue_item / loot_item) name the `GameState` autoload directly, and a
-## `--script` SceneTree script is parsed before the autoloads exist. A
-## `preload()` here fails to resolve `GameState`; `load()` in `_run()` does not
-## (same pattern as tests/test_personal_quest_spawner.gd, commit 8018a83).
-## level_loader / light_probe / personal_quest are preload-safe: none of them
-## name an autoload at parse time (personal_quest resolves it at runtime).
-var PersonalQuestSpawnerScript: GDScript
-
 ## Named pins + the floor-bearing support sublevel. The support entries are
 ## required for a real floor under every pin (static AABB scan, see report).
 const SUBSET_LEVELS := {
@@ -81,7 +72,6 @@ const SUBSET_LEVELS := {
 		"res://data/generated/levels/OldManor/OldManor_Clues.tatlevel.json",
 	],
 }
-
 ## Literal four-sublevel list from the W2P brief (`--subset=strict`).
 const STRICT_LEVELS := {
 	"guildhall": [
@@ -93,7 +83,6 @@ const STRICT_LEVELS := {
 		"res://data/generated/levels/OldManor/OldManor_Clues.tatlevel.json",
 	],
 }
-
 ## Desktop shipping budget (MobileProfile.DESKTOP_MAX_LIGHTS).
 const LIGHT_BUDGET: int = 193
 ## Authored pins (producer positions; must equal the expansion anchors).
@@ -142,69 +131,19 @@ const INTERACT_REACH_M: float = 1.75
 ## floor tile from calling the ground floor 15 m down a "walk floor".
 const WALK_FLOOR_MIN_DROP_M: float = 0.5
 const WALK_FLOOR_MAX_DROP_M: float = 1.5
-
 ## Authored lines (expansion record, not code literals).
 const LINE_COURIER := "Aye, it's a Langnacht night tonight. I'll take the goods."
 const LINE_INFORMANT := "I heard you're looking for dirt on Mallick. This might help. If anyone asks, you didn't get it from me."
 const LINE_INFORMANT_CLOSE := "We're done here. I have nothing else for you."
 
-
-## Minimal HUD host: the real NPC dialogue only needs set_npc_dialogue() /
-## is_npc_dialogue_open() and the "hud" group. Toasts are recorded so the probe
-## can assert the letter read reached the HUD path.
-class StubHud extends CanvasLayer:
-	var toasts: Array[Dictionary] = []
-	var npc_dialogue: Node = null
-
-	func _ready() -> void:
-		name = "ProbeHud"
-		add_to_group("hud")
-
-	func set_npc_dialogue(node: Node) -> void:
-		npc_dialogue = node
-
-	func is_npc_dialogue_open() -> bool:
-		if npc_dialogue == null or not is_instance_valid(npc_dialogue):
-			return false
-		if not npc_dialogue.has_method("is_open"):
-			return false
-		return bool(npc_dialogue.call("is_open"))
-
-	func show_clue_toast(title: String, body: String) -> void:
-		toasts.append({"title": title, "body": body})
-
-
-## Minimal mission host: `loot_item.gd` (Owl take) and `npc_clue_actor.gd`
-## (HUD lookup) both go through the first node in the "mission" group. In play
-## that node is `MissionController`: it owns `hud`, and its
-## `on_personal_quest_owl_taken()` forwards to the spawner's
-## `on_owl_taken(GameState.thief_id)`. The probe reproduces exactly that seam.
-##
-## The spawner is deliberately NOT the group member: it has `hud` but no Owl
-## hook, so a group lookup landing on it silently drops the courier (the W4P
-## probe failure). One node owns both, as in play.
-##
-## The thief id is read at runtime through the tree, so this nested class never
-## names the `GameState` autoload at parse time (the probe is a `--script`
-## SceneTree entry parsed before the autoloads exist).
-class StubMission extends Node:
-	var hud: Node = null
-	var spawner: Node = null
-
-	func _ready() -> void:
-		name = "ProbeMission"
-		add_to_group("mission")
-
-	func on_personal_quest_owl_taken() -> void:
-		if spawner == null or not is_instance_valid(spawner):
-			return
-		if not spawner.has_method("on_owl_taken"):
-			return
-		var gs: Node = get_node_or_null("/root/GameState")
-		var thief: String = str(gs.get("thief_id")) if gs != null else ""
-		spawner.call("on_owl_taken", thief)
-
-
+## Loaded at runtime after boot: the spawner and the classes it preloads
+## (clue_item / loot_item) name the `GameState` autoload directly, and a
+## `--script` SceneTree script is parsed before the autoloads exist. A
+## `preload()` here fails to resolve `GameState`; `load()` in `_run()` does not
+## (same pattern as tests/test_personal_quest_spawner.gd, commit 8018a83).
+## level_loader / light_probe / personal_quest are preload-safe: none of them
+## name an autoload at parse time (personal_quest resolves it at runtime).
+var PersonalQuestSpawnerScript: GDScript
 var fails: int = 0
 var checks: int = 0
 var strict_subset: bool = false
@@ -266,10 +205,24 @@ func _load_subset(map_id: String) -> Dictionary:
 	if paths.size() < 2:
 		_check(false, "%s subset path list" % map_id, "config error: %s" % str(paths))
 		return {}
-	print("PQ-SUBSET mode=", "strict" if strict_subset else "support", " map=", map_id, " sublevels=", paths.size())
+	print(
+		"PQ-SUBSET mode=",
+		"strict" if strict_subset else "support",
+		" map=",
+		map_id,
+		" sublevels=",
+		paths.size(),
+	)
 	for p: String in paths:
 		print("PQ-SUBSET   ", p.get_file())
-	var stats_v: Variant = loader.call("load_sublevels", paths, world, light_probe, LIGHT_BUDGET, true)
+	var stats_v: Variant = loader.call(
+		"load_sublevels",
+		paths,
+		world,
+		light_probe,
+		LIGHT_BUDGET,
+		true,
+	)
 	var stats: Dictionary = stats_v as Dictionary
 	print("PQ-SUBSET loaded ", map_id,
 		" meshes=", stats.get("mesh_instances", 0),
@@ -279,7 +232,7 @@ func _load_subset(map_id: String) -> Dictionary:
 	# Static bodies need a physics tick before rays/shape queries see them.
 	await physics_frame
 	await physics_frame
-	return {"world": world, "loader": loader, "probe": light_probe, "stats": stats, "hud": hud}
+	return { "world": world, "loader": loader, "probe": light_probe, "stats": stats, "hud": hud }
 
 
 ## The shipping spawn seam, hosted by the subset world. A `StubMission` in the
@@ -304,7 +257,10 @@ func _standing_overlap(world: Node3D, surface: Vector3) -> int:
 	cap.height = STAND_HEIGHT_M
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = cap
-	q.transform = Transform3D(Basis.IDENTITY, surface + Vector3(0.0, STAND_HEIGHT_M * 0.5 + 0.05, 0.0))
+	q.transform = Transform3D(
+		Basis.IDENTITY,
+		surface + Vector3(0.0, STAND_HEIGHT_M * 0.5 + 0.05, 0.0),
+	)
 	q.collision_mask = 1
 	return world.get_world_3d().direct_space_state.intersect_shape(q, 16).size()
 
@@ -332,7 +288,12 @@ func _los_clear(world: Node3D, stand: Vector3, target: Vector3) -> bool:
 ## it carries a capsule-free-but-blocked candidate if one exists, else the
 ## candidate with the fewest overlaps, plus a list of everything sampled, so the
 ## failure line is evidence rather than a bare count.
-func _walk_floor_stand(world: Node3D, pin: Vector3, support_y: float, target: Vector3) -> Dictionary:
+func _walk_floor_stand(
+	world: Node3D,
+	pin: Vector3,
+	support_y: float,
+	target: Vector3,
+) -> Dictionary:
 	var best: Dictionary = {}
 	var best_free: Dictionary = {}
 	var tried: Array[String] = []
@@ -401,9 +362,9 @@ func _los_from_open_side(world: Node3D, surface: Vector3, target: Vector3) -> Di
 		var q := PhysicsRayQueryParameters3D.create(eye, target, 1)
 		var hit: Dictionary = space.intersect_ray(q)
 		if hit.is_empty():
-			return {"ok": true, "dir": dir, "reason": ""}
+			return { "ok": true, "dir": dir, "reason": "" }
 		tried.append("%.0fdeg:wall" % rad_to_deg(ang))
-	return {"ok": false, "dir": Vector3.ZERO, "reason": ",".join(tried)}
+	return { "ok": false, "dir": Vector3.ZERO, "reason": ",".join(tried) }
 
 
 ## Local authored support at the pin itself (the table/pedestal a readable or
@@ -432,22 +393,39 @@ func _surface_under(world: Node3D, pin: Vector3) -> Dictionary:
 	]:
 		var h: Dictionary = PersonalQuestSpawnerScript.floor_hit(world, pin + off)
 		if h.is_empty():
-			return {"y": hy, "flat": false, "delta": 999.0}
+			return { "y": hy, "flat": false, "delta": 999.0 }
 		var oy: float = (h.get("position", Vector3.ZERO) as Vector3).y
 		max_delta = maxf(max_delta, absf(oy - hy))
-	return {"y": hy, "flat": max_delta <= SURFACE_FLAT_TOL_M, "delta": max_delta}
+	return { "y": hy, "flat": max_delta <= SURFACE_FLAT_TOL_M, "delta": max_delta }
 
 
 ## Full placement proof for one pin. Returns the record's node for the chain
 ## walk, or null when the actor did not spawn.
-func _check_pin(label: String, rec: Dictionary, expect: Vector3, world: Node3D, prompt: String) -> Node:
-	if not _check(not rec.is_empty(), label + " spawned", label + " missing from the spawn plan (no grounded authored pin)"):
+func _check_pin(
+	label: String,
+	rec: Dictionary,
+	expect: Vector3,
+	world: Node3D,
+	prompt: String,
+) -> Node:
+	if not _check(
+		not rec.is_empty(),
+		label + " spawned",
+		label + " missing from the spawn plan (no grounded authored pin)",
+	):
 		return null
 	var node: Node3D = rec.get("node", null) as Node3D
-	if not _check(node != null and is_instance_valid(node), label + " has a live node", label + " node invalid"):
+	if not _check(
+		node != null and is_instance_valid(node),
+		label + " has a live node",
+		label + " node invalid",
+	):
 		return null
 	_check(str(rec.get("source", "")) == "primary", label + " uses the primary authored pin",
-		"%s used source=%s (a fallback means the authored pin did not ground)" % [label, str(rec.get("source", ""))])
+		"%s used source=%s (a fallback means the authored pin did not ground)" % [
+			label,
+			str(rec.get("source", "")),
+		])
 	var kind: String = str(rec.get("kind", ""))
 	var is_npc: bool = kind == "npc" or kind == "info_npc"
 	var pos: Vector3 = node.global_position
@@ -467,11 +445,18 @@ func _check_pin(label: String, rec: Dictionary, expect: Vector3, world: Node3D, 
 		return node
 	var hy: float = float(surf.get("y", 0.0))
 	_check(bool(surf.get("flat", false)),
-		label + " surface flat within +/-%.2f m (max delta %.3f)" % [SURFACE_SAMPLE_M, float(surf.get("delta", 0.0))],
+		label + " surface flat within +/-%.2f m (max delta %.3f)" % [
+			SURFACE_SAMPLE_M,
+			float(surf.get("delta", 0.0)),
+		],
 		"%s surface not flat: delta %.3f" % [label, float(surf.get("delta", 0.0))])
 	# The authored pin is the spawner origin, not the floor (the Library note
 	# sits on a table at its pin; the Owl pin rests on the Vault pedestal).
-	print("PQ-SUBSET pin ", label, " authored_y=%.4f surface_y=%.4f offset=%.3f" % [expect.y, hy, expect.y - hy])
+	print(
+		"PQ-SUBSET pin ",
+		label,
+		" authored_y=%.4f surface_y=%.4f offset=%.3f" % [expect.y, hy, expect.y - hy],
+	)
 	var y_source: String = str(rec.get("y_source", ""))
 	var foot: float = pos.y + node.global_transform.basis.y.y * PersonalQuestSpawnerScript.mesh_bottom(node)
 	var yaw_v: Variant = rec.get("yaw_deg", null)
@@ -500,9 +485,17 @@ func _check_pin(label: String, rec: Dictionary, expect: Vector3, world: Node3D, 
 			"%s y_source=%s (expected pin)" % [label, y_source])
 		_check(absf(pos.y - expect.y) <= PIN_Y_TOL_M,
 			label + " keeps the authored pin y (%.4f, no floor drop)" % expect.y,
-			"%s y=%.4f expected authored pin y=%.4f (walk floor is %.4f)" % [label, pos.y, expect.y, hy])
+			"%s y=%.4f expected authored pin y=%.4f (walk floor is %.4f)" % [
+				label,
+				pos.y,
+				expect.y,
+				hy,
+			])
 		_check(foot >= hy - GROUND_TOL_M,
-			label + " mesh bottom is not sunk into the walk surface (foot %.4f >= floor %.4f)" % [foot, hy],
+			label + " mesh bottom is not sunk into the walk surface (foot %.4f >= floor %.4f)" % [
+				foot,
+				hy,
+			],
 			"%s foot=%.4f is below the walk surface %.4f" % [label, foot, hy])
 		_check(not is_finite(float(yaw_v)) if (yaw_v is float or yaw_v is int) else true,
 			label + " is not rotated by an authored yaw",
@@ -525,7 +518,10 @@ func _check_pin(label: String, rec: Dictionary, expect: Vector3, world: Node3D, 
 			"%s pin=%.4f foot=%.4f authored surface=%.4f" % [label, pos.y, foot, ay])
 		if kind == "quest_item":
 			_check(absf(ay - PEDESTAL_TOP_Y) <= PEDESTAL_TOL_M,
-				label + " support is the BookcasePedestal top (%.4f +/- %.2f m)" % [PEDESTAL_TOP_Y, PEDESTAL_TOL_M],
+				label + " support is the BookcasePedestal top (%.4f +/- %.2f m)" % [
+					PEDESTAL_TOP_Y,
+					PEDESTAL_TOL_M,
+				],
 				"%s authored support y=%.4f, expected %.4f +/- %.2f (SM_Manor_BookcasePedestal)" % [
 					label, ay, PEDESTAL_TOP_Y, PEDESTAL_TOL_M])
 	var stand_y: float = hy
@@ -536,7 +532,10 @@ func _check_pin(label: String, rec: Dictionary, expect: Vector3, world: Node3D, 
 	var stand_reason: String = ""
 	var stand_los: bool = false
 	if is_npc:
-		stand_overlaps = _standing_overlap(world, Vector3(expect.x, hy + GROUND_CLEARANCE_M, expect.z))
+		stand_overlaps = _standing_overlap(
+			world,
+			Vector3(expect.x, hy + GROUND_CLEARANCE_M, expect.z),
+		)
 		stand_ok = stand_overlaps == 0
 	else:
 		# A prop pin is a table/pedestal top. Stand the capsule where a player
@@ -564,13 +563,21 @@ func _check_pin(label: String, rec: Dictionary, expect: Vector3, world: Node3D, 
 	if node.has_method("get_interact_point"):
 		var interact_point: Vector3 = node.call("get_interact_point") as Vector3
 		if is_npc:
-			var los: Dictionary = _los_from_open_side(world, Vector3(expect.x, stand_y, expect.z), interact_point)
+			var los: Dictionary = _los_from_open_side(
+				world,
+				Vector3(expect.x, stand_y, expect.z),
+				interact_point,
+			)
 			_check(bool(los.get("ok", false)), label + " interaction LOS clear",
 				"%s LOS blocked: %s" % [label, str(los.get("reason", ""))])
 		else:
 			# Proven from the exact stand point the capsule check chose.
 			_check(stand_los and _los_clear(world, stand_point, interact_point), label + " interaction LOS clear from the stand point",
-				"%s LOS blocked from the stand point %s: %s" % [label, str(stand_point), stand_reason])
+				"%s LOS blocked from the stand point %s: %s" % [
+					label,
+					str(stand_point),
+					stand_reason,
+				])
 	if node.has_method("get_interact_prompt"):
 		_check(str(node.call("get_interact_prompt")) == prompt, label + " prompt '" + prompt + "'",
 			"%s prompt=%s" % [label, str(node.call("get_interact_prompt"))])
@@ -617,10 +624,28 @@ func _run() -> void:
 
 	# ---- Guildhall subset: intro deploy -> note -> letter ------------------
 	var deploy_intro: Dictionary = PersonalQuestScript.on_deploy("guildhall")
-	_check(str(PersonalQuestScript.stage_for("spider")) == "intro", "first Guildhall deploy starts intro", str(deploy_intro))
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "intro",
+		"first Guildhall deploy starts intro",
+		str(deploy_intro),
+	)
 	var guildhall: Dictionary = await _load_subset("guildhall")
 	if guildhall.is_empty():
-		await _cleanup(ss, live_backup, save_path, had_file, file_backup, gs, gs_thief, gs_map, gs_order, gs_free, gs_free_pending, gs_facts, item_before)
+		await _cleanup(
+			ss,
+			live_backup,
+			save_path,
+			had_file,
+			file_backup,
+			gs,
+			gs_thief,
+			gs_map,
+			gs_order,
+			gs_free,
+			gs_free_pending,
+			gs_facts,
+			item_before,
+		)
 		quit(1)
 		return
 	var gh_world: Node3D = guildhall.get("world") as Node3D
@@ -633,15 +658,29 @@ func _run() -> void:
 	if note != null:
 		note.call("interact", null)
 		await _wait_tree(2)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "letter", "reading the letter advances to letter")
-	_check(_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_01:FoundLetter"), "FoundLetter journaled")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "letter",
+		"reading the letter advances to letter",
+	)
+	_check(
+		_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_01:FoundLetter"),
+		"FoundLetter journaled",
+	)
 	_check(not (gh_hud.get("toasts") as Array).is_empty(), "letter read reaches the HUD toast path")
 
 	# Den return, then the next Guildhall deploy pins the Owl.
 	var hub: Dictionary = PersonalQuestScript.on_hub_enter()
-	_check(str(PersonalQuestScript.stage_for("spider")) == "electrotype", "Den return delivers the pending messages", str(hub))
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "electrotype",
+		"Den return delivers the pending messages",
+		str(hub),
+	)
 	var deploy_located: Dictionary = PersonalQuestScript.on_deploy("guildhall")
-	_check(str(PersonalQuestScript.stage_for("spider")) == "located", "next Guildhall deploy locates the Owl", str(deploy_located))
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "located",
+		"next Guildhall deploy locates the Owl",
+		str(deploy_located),
+	)
 	gh_spawner.call("spawn_for_map", "guildhall", "spider")
 	var owl_rec: Dictionary = gh_spawner.call("find", "owl") as Dictionary
 	var owl: Node = _check_pin("Owl", owl_rec, PIN_OWL, gh_world, "[E] Take Theban Owl")
@@ -649,9 +688,18 @@ func _run() -> void:
 	if owl != null:
 		owl.call("interact", null)
 		await _wait_tree(3)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "carrying" and str(PersonalQuestScript.owl_for("spider")) == "held", "Owl pickup -> carrying/held")
-	_check(int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before, "Owl pickup adds no loot")
-	_check(int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before, "Owl pickup adds no currency")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "carrying" and str(PersonalQuestScript.owl_for("spider")) == "held",
+		"Owl pickup -> carrying/held",
+	)
+	_check(
+		int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before,
+		"Owl pickup adds no loot",
+	)
+	_check(
+		int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before,
+		"Owl pickup adds no currency",
+	)
 	_check(not bool(gs.get("quest_item_acquired")), "Owl pickup sets no quest_item_acquired")
 
 	var courier_rec: Dictionary = gh_spawner.call("find", "courier") as Dictionary
@@ -659,8 +707,14 @@ func _run() -> void:
 	if courier != null:
 		courier.call("interact", null)
 		await _wait_tree(2)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "delivered" and str(PersonalQuestScript.owl_for("spider")) == "delivered", "courier hand-off -> delivered")
-	_check(_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_03:HandedOff"), "03:HandedOff journaled")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "delivered" and str(PersonalQuestScript.owl_for("spider")) == "delivered",
+		"courier hand-off -> delivered",
+	)
+	_check(
+		_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_03:HandedOff"),
+		"03:HandedOff journaled",
+	)
 	var dlg: Node = gh_hud.get_node_or_null("NpcClueDialogue")
 	_check(dlg != null and bool(dlg.call("is_open")), "courier opens the real dialogue modal")
 	_check(dlg != null and str(dlg.call("body_text")) == LINE_COURIER, "courier shows the shipped 03 line",
@@ -675,7 +729,21 @@ func _run() -> void:
 	PersonalQuestScript.on_deploy("old_manor")
 	var manor: Dictionary = await _load_subset("old_manor")
 	if manor.is_empty():
-		await _cleanup(ss, live_backup, save_path, had_file, file_backup, gs, gs_thief, gs_map, gs_order, gs_free, gs_free_pending, gs_facts, item_before)
+		await _cleanup(
+			ss,
+			live_backup,
+			save_path,
+			had_file,
+			file_backup,
+			gs,
+			gs_thief,
+			gs_map,
+			gs_order,
+			gs_free,
+			gs_free_pending,
+			gs_facts,
+			item_before,
+		)
 		quit(1)
 		return
 	var om_world: Node3D = manor.get("world") as Node3D
@@ -701,7 +769,10 @@ func _run() -> void:
 	if informant != null:
 		informant.call("interact", null)
 		await _wait_tree(2)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "complete", "informant follow-up closes the chain")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "complete",
+		"informant follow-up closes the chain",
+	)
 	var dlg3: Node = om_hud.get_node_or_null("NpcClueDialogue")
 	_check(dlg3 != null and str(dlg3.call("body_text")) == LINE_INFORMANT_CLOSE, "follow-up is the shipped 04 close",
 		"close line=%s" % (str(dlg3.call("body_text")) if dlg3 != null else "<no modal>"))
@@ -719,11 +790,26 @@ func _run() -> void:
 		"DT_ClueFacts_Personal_Spider_03:Reminder",
 		"DT_ClueFacts_Personal_Spider_04:Renegade",
 	]:
-		_check(not facts.has(bad) and not gs.call("has_clue_fact", bad), "suppressed fact absent: " + bad)
-	_check(int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before, "chain banks no loot")
-	_check(int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before, "chain banks no currency")
-	_check((gs.get("mission_objectives") as Array).size() == objectives_before, "chain adds no objective")
-	_check(((ss.get("data") as Dictionary).get("completed_contracts", {}) as Dictionary) == completed_before, "chain completes no contract")
+		_check(
+			not facts.has(bad) and not gs.call("has_clue_fact", bad),
+			"suppressed fact absent: " + bad,
+		)
+	_check(
+		int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before,
+		"chain banks no loot",
+	)
+	_check(
+		int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before,
+		"chain banks no currency",
+	)
+	_check(
+		(gs.get("mission_objectives") as Array).size() == objectives_before,
+		"chain adds no objective",
+	)
+	_check(
+		((ss.get("data") as Dictionary).get("completed_contracts", {}) as Dictionary) == completed_before,
+		"chain completes no contract",
+	)
 	var cham: Dictionary = ss.call("get_personal_quest", "chameleon") as Dictionary
 	_check(str(cham.get("stage", "")) == "" and (cham.get("facts", []) as Array).is_empty() and str(cham.get("owl", "none")) == "none",
 		"Chameleon record untouched (none)", str(cham))
@@ -747,13 +833,39 @@ func _run() -> void:
 		"reloaded save keeps the completed chain", str(reloaded))
 
 	_print_chain()
-	await _cleanup(ss, live_backup, save_path, had_file, file_backup, gs, gs_thief, gs_map, gs_order, gs_free, gs_free_pending, gs_facts, item_before)
-	print("PERSONAL QUEST SUBSET ", "PASS" if fails == 0 else "FAIL", " checks=", checks, " fails=", fails)
+	await _cleanup(
+		ss,
+		live_backup,
+		save_path,
+		had_file,
+		file_backup,
+		gs,
+		gs_thief,
+		gs_map,
+		gs_order,
+		gs_free,
+		gs_free_pending,
+		gs_facts,
+		item_before,
+	)
+	print(
+		"PERSONAL QUEST SUBSET ",
+		"PASS" if fails == 0 else "FAIL",
+		" checks=",
+		checks,
+		" fails=",
+		fails,
+	)
 	quit(0 if fails == 0 else 1)
 
 
 func _print_chain() -> void:
-	print("PQ-SUBSET stage=", PersonalQuestScript.stage_for("spider"), " owl=", PersonalQuestScript.owl_for("spider"))
+	print(
+		"PQ-SUBSET stage=",
+		PersonalQuestScript.stage_for("spider"),
+		" owl=",
+		PersonalQuestScript.owl_for("spider"),
+	)
 	for fact_v: Variant in PersonalQuestScript.facts_for("spider"):
 		print("PQ-SUBSET fact=", str(fact_v))
 
@@ -764,7 +876,21 @@ func _free_world(world: Node3D) -> void:
 	await _wait_tree(8)
 
 
-func _cleanup(ss: Node, live_backup: Dictionary, save_path: String, had_file: bool, file_backup: String, gs: Node, thief: String, map_id: String, order: int, free: bool, free_pending: bool, facts: Array, item_acquired: bool) -> void:
+func _cleanup(
+	ss: Node,
+	live_backup: Dictionary,
+	save_path: String,
+	had_file: bool,
+	file_backup: String,
+	gs: Node,
+	thief: String,
+	map_id: String,
+	order: int,
+	free: bool,
+	free_pending: bool,
+	facts: Array,
+	item_acquired: bool,
+) -> void:
 	ss.set("data", live_backup)
 	if had_file:
 		var f: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
@@ -783,3 +909,59 @@ func _cleanup(ss: Node, live_backup: Dictionary, save_path: String, had_file: bo
 	for fact_v: Variant in facts:
 		if fact_v is Dictionary:
 			(gs.get("clue_facts") as Array).append(fact_v as Dictionary)
+
+
+## Minimal HUD host: the real NPC dialogue only needs set_npc_dialogue() /
+## is_npc_dialogue_open() and the "hud" group. Toasts are recorded so the probe
+## can assert the letter read reached the HUD path.
+class StubHud extends CanvasLayer:
+	var toasts: Array[Dictionary] = []
+	var npc_dialogue: Node = null
+
+	func _ready() -> void:
+		name = "ProbeHud"
+		add_to_group("hud")
+
+	func set_npc_dialogue(node: Node) -> void:
+		npc_dialogue = node
+
+	func is_npc_dialogue_open() -> bool:
+		if npc_dialogue == null or not is_instance_valid(npc_dialogue):
+			return false
+		if not npc_dialogue.has_method("is_open"):
+			return false
+		return bool(npc_dialogue.call("is_open"))
+
+	func show_clue_toast(title: String, body: String) -> void:
+		toasts.append({ "title": title, "body": body })
+
+
+## Minimal mission host: `loot_item.gd` (Owl take) and `npc_clue_actor.gd`
+## (HUD lookup) both go through the first node in the "mission" group. In play
+## that node is `MissionController`: it owns `hud`, and its
+## `on_personal_quest_owl_taken()` forwards to the spawner's
+## `on_owl_taken(GameState.thief_id)`. The probe reproduces exactly that seam.
+##
+## The spawner is deliberately NOT the group member: it has `hud` but no Owl
+## hook, so a group lookup landing on it silently drops the courier (the W4P
+## probe failure). One node owns both, as in play.
+##
+## The thief id is read at runtime through the tree, so this nested class never
+## names the `GameState` autoload at parse time (the probe is a `--script`
+## SceneTree entry parsed before the autoloads exist).
+class StubMission extends Node:
+	var hud: Node = null
+	var spawner: Node = null
+
+	func _ready() -> void:
+		name = "ProbeMission"
+		add_to_group("mission")
+
+	func on_personal_quest_owl_taken() -> void:
+		if spawner == null or not is_instance_valid(spawner):
+			return
+		if not spawner.has_method("on_owl_taken"):
+			return
+		var gs: Node = get_node_or_null("/root/GameState")
+		var thief: String = str(gs.get("thief_id")) if gs != null else ""
+		spawner.call("on_owl_taken", thief)

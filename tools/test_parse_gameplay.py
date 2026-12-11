@@ -200,6 +200,101 @@ def main() -> int:
     check(shock["hud_show_timer"] is True, "shock HUD shows timer")
     check(shock["hud_show_stack_count"] is True, "shock HUD shows stack count")
     check(shock["stack_limit_count"] == 20, "shock stack limit 20")
+
+    # ---- Cycle4-05 T5 (05-20): ST13 wall-climb gate fields ----
+    # BP_Player_Base CharMoveComp _surfaceWallClimbSettingOverrides
+    # SurfaceType13 carries gates/tuning beyond the 4 speed fields the
+    # producer used to emit (angles/deflection/cooldown/corner/jump/camera).
+    # Re-verified live: MinClimbableWallAngle 45.0, MaxClimbableWallAngle
+    # 135.0, DeflectionWallAngleDegrees 25.0, WallMovementAngleDegrees 90.0,
+    # WallClimbBrakingAcceleration 1500.0, WallClimbAcceleration 1200.0,
+    # MinAngleCornerTraversal 70.0, bAllowHorizontal/VerticalCornerTraversal
+    # false, manuallyCanceledWallClimbCooldown 1.0, JumpEnabled false,
+    # bRequireInputToAttach true, camera scalars 0.4/1.0/40 + 1.0/2.0/70,
+    # bEnableCameraAutoTurn false, minimumCameraAutoTurnDegrees 60.0.
+    gate = mod.build_wall_climb_gate(move)
+    ivy_wc = gate["surface_wall_climb"]["SurfaceType13"]
+    check(
+        ivy_wc["min_climbable_wall_angle_deg"] == 45.0,
+        "ST13 MinClimbableWallAngle 45.0",
+    )
+    check(
+        ivy_wc["max_climbable_wall_angle_deg"] == 135.0,
+        "ST13 MaxClimbableWallAngle 135.0",
+    )
+    check(
+        ivy_wc["deflection_wall_angle_deg"] == 25.0,
+        "ST13 DeflectionWallAngleDegrees 25.0",
+    )
+    check(
+        ivy_wc["wall_movement_angle_deg"] == 90.0, "ST13 WallMovementAngleDegrees 90.0"
+    )
+    check(
+        ivy_wc["wall_climb_braking_acceleration_m_s2"] == 15.0,
+        "ST13 WallClimbBrakingAcceleration 1500 cm/s2 -> 15.0 m/s2",
+    )
+    check(
+        ivy_wc["wall_climb_acceleration_m_s2"] == 12.0,
+        "ST13 WallClimbAcceleration 1200 cm/s2 -> 12.0 m/s2",
+    )
+    check(
+        ivy_wc["min_angle_corner_traversal_deg"] == 70.0,
+        "ST13 MinAngleCornerTraversal 70.0",
+    )
+    check(
+        ivy_wc["allow_horizontal_corner_traversal"] is False,
+        "ST13 bAllowHorizontalCornerTraversal false",
+    )
+    check(
+        ivy_wc["allow_vertical_corner_traversal"] is False,
+        "ST13 bAllowVerticalCornerTraversal false",
+    )
+    check(
+        ivy_wc["manual_cancel_cooldown_s"] == 1.0,
+        "ST13 manuallyCanceledWallClimbCooldown 1.0",
+    )
+    check(
+        ivy_wc["jump_enabled"] is False,
+        "ST13 wall-climb JumpEnabled false (Ivy never climb-jumps)",
+    )
+    check(
+        ivy_wc["jump_physics_m_s"]
+        == {
+            "velocity": [0.0, 0.0, 0.0],
+            "impulse": [0.0, 0.0, 0.0],
+            "acceleration": [0.0, 0.0, 0.0],
+        },
+        "ST13 authored zero JumpPhysics triplet",
+    )
+    check(ivy_wc["require_input_to_attach"] is True, "ST13 bRequireInputToAttach true")
+    check(
+        ivy_wc["no_walking_wall_attachment"] is False,
+        "ST13 bNoWalkingWallAttachment false",
+    )
+    check(
+        ivy_wc["enable_camera_auto_turn"] is False, "ST13 bEnableCameraAutoTurn false"
+    )
+    check(
+        ivy_wc["minimum_camera_auto_turn_deg"] == 60.0,
+        "ST13 minimumCameraAutoTurnDegrees 60.0",
+    )
+    check(
+        ivy_wc["camera_look_towards_movement_min_scalar"] == 0.4
+        and ivy_wc["camera_look_towards_movement_max_scalar"] == 1.0
+        and ivy_wc["camera_look_towards_movement_radius_deg"] == 40.0,
+        "ST13 camera-look-towards-movement 0.4/1.0/40 verbatim",
+    )
+    check(
+        ivy_wc["camera_look_towards_wall_min_scalar"] == 1.0
+        and ivy_wc["camera_look_towards_wall_max_scalar"] == 2.0
+        and ivy_wc["camera_look_towards_wall_radius_deg"] == 70.0,
+        "ST13 camera-look-towards-wall 1.0/2.0/70 verbatim",
+    )
+    check(
+        gate["surface_wall_climb_by_name"]["Ivy"]["min_climbable_wall_angle_deg"]
+        == 45.0,
+        "ST13 gates resolve by-name to Ivy",
+    )
     check(
         "guard_melee" in tools and "shock" in tools["guard_melee"],
         "shock nested under guard_melee in player_tools.json",

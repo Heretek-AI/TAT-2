@@ -43,13 +43,11 @@ extends RefCounted
 const SCHEMA: String = "tat2.audio_wwise/1"
 const DEFAULT_PATH: String = "res://data/generated/audio_wwise.json"
 const ENV_OVERRIDE: String = "TAT2_AUDIO_WWISE_JSON"
-
 const MASTER_BUS: String = "Master"
 ## Legacy gameplay buses owned by audio_manager.gd; build_buses only reparents
 ## the ones that already exist (it never creates them).
 const GAMEPLAY_BUSES: Array[String] = ["SFX", "Ambience", "Music", "UI", "Dialogue"]
 const REVERB_PREFIX: String = "VERB_"
-
 # -- reverb seed mapping (decay seconds -> AudioEffectReverb) ----------------
 # Documented, monotonic in the authored decay:
 #   t          = clamp((decay - 0.2) / (10.0 - 0.2), 0, 1)
@@ -70,7 +68,6 @@ const REVERB_PREDELAY_MAX_MS: float = 120.0
 ## Used for a named aux bus with no `reverb_assignment` row (the fixture's
 ## second bus, and any authored bus the assignment table does not cover).
 const REVERB_DEFAULT_DECAY_S: float = 1.0
-
 # -- mastering chain ---------------------------------------------------------
 ## Authored Wwise mastering plugins, in the order their params are consulted.
 const MASTERING_PLUGINS: Array[String] = ["AkPeakLimiterFX", "MasteringSuiteFX"]
@@ -84,7 +81,6 @@ const CEILING_KEYS: Array[String] = [
 const LIMITER_DEFAULT_CEILING_DB: float = -0.3
 const LIMITER_CEILING_MIN_DB: float = -24.0
 const EQ_BANDS_NOTE: String = "flat: the authored bus EQ params are not present in the bank"
-
 # -- attenuation ------------------------------------------------------------
 ## Wwise attenuation curve abscissae are authored in metres; they are consumed
 ## verbatim (no cm scaling) and the ordinate is dB, applied to `max_db = 0`.
@@ -105,7 +101,6 @@ const DEFAULT_MAX_DISTANCE_M: float = 60.0
 const CURVE_ATTENUATION_MODEL: AudioStreamPlayer3D.AttenuationModel = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 const FLAT_ATTENUATION_MODEL: AudioStreamPlayer3D.AttenuationModel = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 const ZERO_DB_EPSILON: float = 0.01
-
 # -- occlusion --------------------------------------------------------------
 ## The authored `TransmissionLoss = 1.0` is a multiplier on transmitted energy
 ## (1.0 = no extra loss authored), not a dB value. The occlusion model adds one
@@ -114,10 +109,9 @@ const ZERO_DB_EPSILON: float = 0.01
 ##   apply_occlusion(blocked) = OCCLUSION_WALL_DB * loss       (-12 dB at 1.0)
 const OCCLUSION_WALL_DB: float = -12.0
 const OCCLUSION_LOSS_FLOOR: float = 0.001
-const OCCLUSION_CUTOFF_UNITY_HZ: float = 20000.0
+const OCCLUSION_CUTOFF_UNITY_HZ: float = 20_000.0
 const OCCLUSION_CUTOFF_MIN_HZ: float = 400.0
-const OCCLUSION_CUTOFF_MAX_HZ: float = 22000.0
-
+const OCCLUSION_CUTOFF_MAX_HZ: float = 22_000.0
 # -- authored music events (kind -> exact event name) -----------------------
 ## Exact names from the shipped bank. A name is returned only when it really is
 ## in `music.play_events`; an absent name returns "" (nothing is invented).
@@ -136,7 +130,6 @@ const MUSIC_EVENTS: Dictionary = {
 	"endgame": "Play_Mus_EndGame_Start_MX",
 	"end_match_1m": "Play_Mus_EndMatch_MX_1m",
 }
-
 ## Game map id -> the dump basenames the producer stores on emitters/room beds.
 ## Documented prefix mapping; an unlisted id resolves to no basename at all, so
 ## no emitter is ever invented for an unknown map.
@@ -158,7 +151,6 @@ const REVERB_DEFAULTS: Dictionary = {
 }
 const REVERB_INT_MARKER: String = "_int_"
 const REVERB_EXT_MARKER: String = "_ext_"
-
 const TOPOLOGY_LIMITATIONS: Array[String] = [
 	"Godot buses have exactly one output and no per-send gain: a true Wwise multi-send return with independent send levels is not representable. build_buses() re-parents each existing gameplay bus output through one reverb bus; set_reverb_send() scales that reverb bus's shared wet level.",
 	"Master (bus 0) is the terminal output: sending it to a reverb bus would create a cycle, so the Master send is reported as skipped, not applied.",
@@ -169,14 +161,12 @@ const TOPOLOGY_LIMITATIONS: Array[String] = [
 
 ## Diagnostic prints only; off by default (no print on any runtime path).
 var debug: bool = false
-
 var _loaded: bool = false
 var _reason: String = ""
 var _path: String = ""
 var _generated_by: String = ""
 var _sources: Dictionary = {}
 var _declared_counts: Dictionary = {}
-
 var _buses: Array[Dictionary] = []
 var _bus_by_name: Dictionary = {}
 var _fx: Array[Dictionary] = []
@@ -205,7 +195,6 @@ var _vo_speakers: Dictionary = {}
 var _vo_index: Dictionary = {}
 var _vo_zero_media: PackedStringArray = PackedStringArray()
 var _warnings: PackedStringArray = PackedStringArray()
-
 var _built: bool = false
 var _report: Dictionary = {}
 
@@ -232,7 +221,10 @@ func load_data(path: String = "") -> bool:
 		return false
 	var file: FileAccess = FileAccess.open(target, FileAccess.READ)
 	if file == null:
-		_reason = "audio_wwise.json unreadable: %s (error %d)" % [target, FileAccess.get_open_error()]
+		_reason = "audio_wwise.json unreadable: %s (error %d)" % [
+			target,
+			FileAccess.get_open_error(),
+		]
 		return false
 	var text: String = file.get_as_text()
 	file.close()
@@ -442,25 +434,29 @@ func route_bus_to_reverb(bus: String, reverb_bus: String) -> bool:
 func _route_bus_detailed(bus: String, reverb_bus: String) -> Dictionary:
 	var idx: int = AudioServer.get_bus_index(bus)
 	if idx < 0:
-		return {"ok": false, "output": "", "reason": "source bus absent: %s" % bus}
+		return { "ok": false, "output": "", "reason": "source bus absent: %s" % bus }
 	if bus == MASTER_BUS:
-		return {"ok": false, "output": "", "reason": "Master is the terminal bus (send would cycle)"}
+		return {
+			"ok": false,
+			"output": "",
+			"reason": "Master is the terminal bus (send would cycle)",
+		}
 	if AudioServer.get_bus_index(reverb_bus) < 0:
-		return {"ok": false, "output": "", "reason": "reverb bus absent: %s" % reverb_bus}
+		return { "ok": false, "output": "", "reason": "reverb bus absent: %s" % reverb_bus }
 	if bus == reverb_bus:
-		return {"ok": false, "output": "", "reason": "source and target are the same bus"}
+		return { "ok": false, "output": "", "reason": "source and target are the same bus" }
 	var walk: String = reverb_bus
 	var guard: int = 0
 	while not walk.is_empty() and guard < 64:
 		if walk == bus:
-			return {"ok": false, "output": "", "reason": "routing would create a cycle"}
+			return { "ok": false, "output": "", "reason": "routing would create a cycle" }
 		var walk_idx: int = AudioServer.get_bus_index(walk)
 		if walk_idx < 0:
 			break
 		walk = str(AudioServer.get_bus_send(walk_idx))
 		guard += 1
 	AudioServer.set_bus_send(idx, reverb_bus)
-	return {"ok": true, "output": reverb_bus, "reason": "routed"}
+	return { "ok": true, "output": reverb_bus, "reason": "routed" }
 
 
 ## Routes [param bus] into [param reverb_bus] and scales that reverb bus's shared
@@ -525,7 +521,7 @@ func attenuation_for(event_name: String) -> Dictionary:
 		for point: Variant in (att["curve"] as Array):
 			if point is Dictionary:
 				var pd: Dictionary = point
-				raw_curve.append({"from_m": float(pd["from_m"]), "gain_db": float(pd["gain_db"])})
+				raw_curve.append({ "from_m": float(pd["from_m"]), "gain_db": float(pd["gain_db"]) })
 	# Authored pairing: an attenuation curve ends at the radius it is applied
 	# with. Verified on two independent sharesets — 530952049 ends at 2500 and
 	# its only user (Play_Prop_Int_Door_Wood_Open) authors MaxAttenuationRadius
@@ -542,7 +538,7 @@ func attenuation_for(event_name: String) -> Dictionary:
 	var curve: Array = []
 	for point: Variant in raw_curve:
 		var pd: Dictionary = point
-		curve.append({"from_m": float(pd["from_m"]) * curve_scale, "gain_db": float(pd["gain_db"])})
+		curve.append({ "from_m": float(pd["from_m"]) * curve_scale, "gain_db": float(pd["gain_db"]) })
 	out["found"] = true
 	out["max_distance_m"] = radius_cm / 100.0
 	out["is_2d"] = radius_cm <= 0.0
@@ -667,7 +663,7 @@ func emitter_map_keys() -> PackedStringArray:
 func emitter_events(map_id: String) -> Array:
 	var out: Array = []
 	for emitter: Dictionary in emitters_for_map(map_id):
-		out.append({"event": str(emitter["event"]), "pos": emitter["pos"]})
+		out.append({ "event": str(emitter["event"]), "pos": emitter["pos"] })
 	return out
 
 
@@ -1004,7 +1000,7 @@ func _parse_fx_refs(rows: Array) -> Array:
 		if not (raw is Dictionary):
 			continue
 		var row: Dictionary = raw
-		out.append({"fx": _id(row.get("fx")), "shareset": _truthy(row.get("shareset"))})
+		out.append({ "fx": _id(row.get("fx")), "shareset": _truthy(row.get("shareset")) })
 	return out
 
 
@@ -1250,7 +1246,12 @@ func _empty_report() -> Dictionary:
 		"sends": {},
 		"master": {},
 		"master_effects": [],
-		"counts": {"buses_created": 0, "buses_existing": 0, "bus_effects_added": 0, "reverb_buses": 0},
+		"counts": {
+			"buses_created": 0,
+			"buses_existing": 0,
+			"bus_effects_added": 0,
+			"reverb_buses": 0,
+		},
 		"topology": "",
 		"limitations": TOPOLOGY_LIMITATIONS.duplicate(),
 	}
@@ -1371,7 +1372,7 @@ func _master_effect_classes() -> Array:
 func _build_master_chain() -> Dictionary:
 	var idx: int = AudioServer.get_bus_index(MASTER_BUS)
 	if idx < 0:
-		return {"error": "no Master bus in AudioServer", "effects_added": 0}
+		return { "error": "no Master bus in AudioServer", "effects_added": 0 }
 	var added: int = 0
 
 	var eq: AudioEffectEQ10 = _find_effect_of_class(idx, "AudioEffectEQ10") as AudioEffectEQ10
@@ -1384,7 +1385,10 @@ func _build_master_chain() -> Dictionary:
 	for band: int in range(eq.get_band_count()):
 		eq.set_band_gain_db(band, 0.0)
 
-	var limiter: AudioEffectHardLimiter = _find_effect_of_class(idx, "AudioEffectHardLimiter") as AudioEffectHardLimiter
+	var limiter: AudioEffectHardLimiter = _find_effect_of_class(
+		idx,
+		"AudioEffectHardLimiter",
+	) as AudioEffectHardLimiter
 	var limiter_created: bool = false
 	if limiter == null:
 		limiter = AudioEffectHardLimiter.new()
@@ -1399,7 +1403,10 @@ func _build_master_chain() -> Dictionary:
 	return {
 		"index": idx,
 		"effects_added": added,
-		"chain": ["AudioEffectEQ10(flat)", "AudioEffectHardLimiter(ceiling=%.2f dB)" % limiter.ceiling_db],
+		"chain": [
+			"AudioEffectEQ10(flat)",
+			"AudioEffectHardLimiter(ceiling=%.2f dB)" % limiter.ceiling_db,
+		],
 		"limiter": {
 			"created": limiter_created,
 			"ceiling_db": limiter.ceiling_db,
@@ -1462,10 +1469,10 @@ func _build_default_sends() -> Dictionary:
 	for bus_name: String in GAMEPLAY_BUSES:
 		var idx: int = AudioServer.get_bus_index(bus_name)
 		if idx < 0:
-			sends[bus_name] = {"status": "absent", "output": "", "amount_db": 0.0}
+			sends[bus_name] = { "status": "absent", "output": "", "amount_db": 0.0 }
 			continue
 		if target.is_empty():
-			sends[bus_name] = {"status": "no-reverb-bus", "output": str(AudioServer.get_bus_send(idx)), "amount_db": 0.0}
+			sends[bus_name] = { "status": "no-reverb-bus", "output": str(AudioServer.get_bus_send(idx)), "amount_db": 0.0 }
 			continue
 		var routed: Dictionary = _route_bus_detailed(bus_name, target)
 		sends[bus_name] = {

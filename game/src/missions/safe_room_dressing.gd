@@ -79,15 +79,12 @@ extends Node3D
 
 const EscapeScript: GDScript = preload("res://src/interact/escape_gate.gd")
 const ToggleableLanternScript: GDScript = preload("res://src/interact/toggleable_lantern.gd")
-
 const POSTER_UE_MESH: String = "/Game/Art/Environment/Props/Posters/SM_PosterWantedA"
 const POSTER_UE_MATERIAL: String = "/Game/Art/Environment/Props/Posters/MI_PosterWanted"
-
 ## Authored landmark: the oval sconce mount on the Area7 brick wall, at floor
 ## level. `SM_WallLightB` is authored at (-13.3649, 28.3694, 78.842) with the
 ## room's floor top at 24.4509 (`GB_Floor_6x6` at y 23.9509 + 0.5).
 const WALL_ANCHOR: Vector3 = Vector3(-13.3649, 24.4509, 78.842)
-
 ## Local offsets from WALL_ANCHOR (identity basis; +Z is into the wall, -Z is
 ## the room). Lateral (x) placement keeps the KF14 composition (portal east of
 ## the sconce, lamp and flyer west); heights, depths and the poster clearances
@@ -100,7 +97,6 @@ const WALL_ANCHOR: Vector3 = Vector3(-13.3649, 24.4509, 78.842)
 const PORTAL_OFFSET: Vector3 = Vector3(-1.871, 0.0, -0.01)
 const LANTERN_OFFSET: Vector3 = Vector3(0.6, 1.7192, -0.005)
 const FLYER_OFFSET: Vector3 = Vector3(2.3147, 1.347, 0.0119)
-
 ## Authored BP_EscapePoint SummonBox `BoxExtent` (92.07361, 12.25, 119.341095)
 ## cm, in metres as Godot (x = wall width, y = height, z = depth). The portal
 ## QuadMesh (PORTAL_SIZE 1.8407362 wide) sits 0.7 mm inside this volume; the

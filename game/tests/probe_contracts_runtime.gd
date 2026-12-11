@@ -46,12 +46,10 @@ const PICKUP_SCRIPT := "res://src/interact/world_pickup.gd"
 const CLUE_SCRIPT := "res://src/interact/clue_item.gd"
 const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
 const NIAGARA_PARAMS_SCRIPT := "res://src/core/vfx/niagara_params.gd"
-
 ## Authored material with a real non-trivial roughness range and an ORM map.
 const CONCRETE_MAT := "/Game/MaterialLibrary/Environment/Concrete/MI_ConcreteB"
 const CONCRETE_LOW := 0.2
 const CONCRETE_HIGH := 0.6
-
 const DOOR_COLLAPSED_REASON := "MAGIC DOOR COLLAPSED"
 const TIME_EXPIRED_REASON := "TIME EXPIRED"
 
@@ -168,7 +166,10 @@ func _check_nav() -> void:
 	# the straight-line-steering degradation.
 	for unknown: String in ["banana", "onn", "2", "patrol", "offf", "no"]:
 		OS.set_environment("TAT2_NAV", unknown)
-		_check(not bool(nav.call("is_enabled")), "unknown TAT2_NAV=%s fails closed to off" % unknown)
+		_check(
+			not bool(nav.call("is_enabled")),
+			"unknown TAT2_NAV=%s fails closed to off" % unknown,
+		)
 	OS.set_environment("TAT2_NAV", "banana")
 	var setup_unknown: bool = bool(nav.call("setup", "guildhall"))
 	_check(not setup_unknown and str(nav.get("_state")) == "disabled",
@@ -240,7 +241,10 @@ func _check_rough_bake() -> void:
 	root.add_child(ll_off)
 	var off_enabled: bool = bool(ll_off.call("_roughness_bake_enabled"))
 	_check(not off_enabled, "TAT2_ROUGH_BAKE=off resolves to the documented fallback")
-	var mat_off: StandardMaterial3D = ll_off.call("get_material_for_ue", CONCRETE_MAT) as StandardMaterial3D
+	var mat_off: StandardMaterial3D = ll_off.call(
+		"get_material_for_ue",
+		CONCRETE_MAT,
+	) as StandardMaterial3D
 	_check(mat_off != null, "off: %s still resolves" % CONCRETE_MAT.get_file())
 	if mat_off != null:
 		_check(mat_off.roughness_texture == null,
@@ -259,7 +263,10 @@ func _check_rough_bake() -> void:
 		_check(int(ll_off.get("_roughness_bake_count")) == 0
 				and int(ll_off.get("_roughness_bake_px")) == 0,
 			"off: no L8 bake was allocated",
-			"count=%d px=%d" % [int(ll_off.get("_roughness_bake_count")), int(ll_off.get("_roughness_bake_px"))])
+			"count=%d px=%d" % [
+				int(ll_off.get("_roughness_bake_count")),
+				int(ll_off.get("_roughness_bake_px")),
+			])
 	ll_off.free()
 
 	# Leave the process in the shipped default for the remaining checks.
@@ -371,7 +378,10 @@ func _check_xray() -> void:
 				cycle_ok = false
 			if gi.has_meta("_xray_on") or gi.has_meta("_xray_prev_overlay"):
 				cycle_ok = false
-		_check(cycle_ok, "%s highlight off restores every original overlay/override and meta" % label)
+		_check(
+			cycle_ok,
+			"%s highlight off restores every original overlay/override and meta" % label,
+		)
 		_check(first.material_overlay == original,
 			"%s highlight off restores the exact pre-set material instance" % label)
 		if not cycle_ok or first.material_overlay != original:
@@ -478,17 +488,27 @@ func _check_endgame_timeout() -> void:
 	_check(int(last.get("kept", -1)) == 0 and int(last.get("reward", -1)) == 0
 			and int(last.get("money_taken", -1)) == 750,
 		"the 1000 carried haul is lost (kept=0, reward=0, money_taken=750)",
-		"kept=%s reward=%s money=%s" % [str(last.get("kept", "")), str(last.get("reward", "")), str(last.get("money_taken", ""))])
+		"kept=%s reward=%s money=%s" % [
+			str(last.get("kept", "")),
+			str(last.get("reward", "")),
+			str(last.get("money_taken", "")),
+		])
 	_check(bool(info.get("timed_out", false)) and str(info.get("timeout_reason", "")) == DOOR_COLLAPSED_REASON,
 		"the endgame expiry reports MAGIC DOOR COLLAPSED",
-		"timed_out=%s reason=%s" % [str(info.get("timed_out", null)), str(info.get("timeout_reason", ""))])
+		"timed_out=%s reason=%s" % [
+			str(info.get("timed_out", null)),
+			str(info.get("timeout_reason", "")),
+		])
 	_check(str(_gs.get("state")) == "failed" and str(_gs.get("phase")) == _phase_resolved,
 		"the run resolves failed/resolved",
 		"state=%s phase=%s" % [str(_gs.get("state")), str(_gs.get("phase"))])
 	var mirrored: Dictionary = _gs.get("last_payout") as Dictionary
 	_check(bool(mirrored.get("applied", false)) and int(mirrored.get("banked", -1)) == 750,
 		"last_payout mirrors the banked record (applied=true, banked=750)",
-		"applied=%s banked=%s" % [str(mirrored.get("applied", null)), str(mirrored.get("banked", null))])
+		"applied=%s banked=%s" % [
+			str(mirrored.get("applied", null)),
+			str(mirrored.get("banked", null)),
+		])
 	_check(float(_gs.get("endgame_elapsed")) >= 10.0,
 		"the endgame clock advanced by the tick",
 		"endgame_elapsed=%s" % str(_gs.get("endgame_elapsed")))

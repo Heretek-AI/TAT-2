@@ -26,7 +26,6 @@ extends RefCounted
 const STATE_UNKNOWN := "unknown"
 const STATE_READY := "ready"
 const STATE_NO_MAP := "no_map"
-
 ## Repath throttle: a target that has not moved more than this is not re-pathed
 ## every frame (NavigationAgent3D already throttles internally; this keeps the
 ## target set cost off the hot path for a guard standing still).
@@ -34,7 +33,6 @@ const RETARGET_MIN_MOVE_M := 0.35
 const AGENT_RADIUS_M := 0.45
 const AGENT_HEIGHT_M := 2.0
 const PATH_DESIRED_DISTANCE_M := 0.6
-
 ## Issue #89 fail-closed steering. When no navigation map is baked (the shipped
 ## `TAT2_NAV=off` default) the helper degrades to straight-line steering, which
 ## aimed through walls and closed doors. Those blockers are all world-statics

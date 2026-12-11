@@ -35,18 +35,15 @@ const DEFAULT_NAV_DIR := "res://data/generated/nav"
 const MANIFEST_FILE := "manifest.json"
 const MAGIC := "TAT2NAV1"
 const FORMAT_VERSION := 1
-
 ## Consumer settings for the authored centimetre mesh. The default 0.25 m map
 ## cell would quantise the authored edges away; these are not authored fields.
 const MAP_CELL_SIZE_M := 0.01
 const MAP_EDGE_MARGIN_M := 0.05
 const MAP_LINK_RADIUS_M := 1.0
-
 ## The spike measured 1.0-1.5 s / ~67-92 physics frames for 14.7k polys. Five
 ## seconds is a fail-closed ceiling: a map that never commits must not hold the
 ## mission before guards forever.
 const READY_MAX_FRAMES := 300
-
 ## Door links: the authored leaf midpoint is the opening centre; the leaf
 ## normal is the door plane normal. Endpoints sit +/-2.2 m across the opening
 ## (the measured doorway sample in navmesh-spike.md; a 1.25 m offset stays
@@ -56,7 +53,6 @@ const READY_MAX_FRAMES := 300
 const DOOR_OPEN_DEG := 70.0
 const DOOR_SIDE_M := 2.2
 const DOOR_SNAP_LIMIT_M := 2.5
-
 ## Phase 3 §3B.2: an authored off-mesh link that crosses a door is bound to
 ## that door and follows its open/closed state. The rule is deliberately
 ## narrow: the baked midpoint must sit within 2.5 m of the door's leaf midpoint
@@ -74,7 +70,6 @@ const DOOR_SNAP_LIMIT_M := 2.5
 const DOOR_BAKED_RADIUS_M := 2.5
 const DOOR_BAKED_MIN_PARALLEL := 0.90
 const DOOR_BINDING_EXCLUDED_CLASS_FRAGMENTS: Array[String] = ["window"]
-
 const STATE_OFF := "off"
 const STATE_DISABLED := "disabled"
 const STATE_ASSETS_MISSING := "assets_missing"
@@ -336,7 +331,7 @@ func register_swinging_doors() -> int:
 			_door_audit.append(audit)
 			_door_skipped += 1
 			print("NAV_DOOR_SKIP actor=%s class=%s mid=(%.2f,%.2f,%.2f) normal=(0.000,0.000,0.000) reason=no_leaf_normal" % [
-				actor, actor_class, mid.x, mid.y, mid.z
+				actor, actor_class, mid.x, mid.y, mid.z,
 			])
 			continue
 		normal = normal.normalized()
@@ -358,7 +353,7 @@ func register_swinging_doors() -> int:
 			_door_skipped += 1
 			print("NAV_DOOR_SKIP actor=%s class=%s mid=(%.2f,%.2f,%.2f) normal=(%.3f,%.3f,%.3f) reason=%s snap_a=%.2f snap_b=%.2f" % [
 				actor, actor_class, mid.x, mid.y, mid.z, normal.x, normal.y, normal.z,
-				reason, dist_a, dist_b
+				reason, dist_a, dist_b,
 			])
 			continue
 		var link := NavigationLink3D.new()
@@ -372,20 +367,20 @@ func register_swinging_doors() -> int:
 		link.end_position = sb
 		link.enabled = _doors_open(doors)
 		add_child(link)
-		_door_links.append({"link": link, "doors": doors, "actor": actor})
+		_door_links.append({ "link": link, "doors": doors, "actor": actor })
 		audit["linked"] = true
 		audit["reason"] = "linked"
 		_door_audit.append(audit)
 		made += 1
 		print("NAV_DOOR_LINK actor=%s class=%s mid=(%.2f,%.2f,%.2f) normal=(%.3f,%.3f,%.3f) snap_a=%.2f snap_b=%.2f enabled=%s" % [
 			actor, actor_class, mid.x, mid.y, mid.z, normal.x, normal.y, normal.z,
-			dist_a, dist_b, str(link.enabled)
+			dist_a, dist_b, str(link.enabled),
 		])
 	_bind_baked_links()
 	if not _door_links.is_empty() or not _baked_bindings.is_empty():
 		set_physics_process(true)
 	print("NAV_DOORS groups=%d links=%d skipped=%d open_now=%d baked_bound=%d" % [
-		_door_groups, made, _door_skipped, _open_door_link_count(), _baked_bindings.size()
+		_door_groups, made, _door_skipped, _open_door_link_count(), _baked_bindings.size(),
 	])
 	return made
 
@@ -429,11 +424,11 @@ func _bind_baked_links() -> void:
 				"link": link, "index": i, "doors": doors,
 				"actor": str(rec.get("actor", "")), "dist": dist,
 			})
-			bound.append({"index": i, "dist": dist})
+			bound.append({ "index": i, "dist": dist })
 		rec["baked_links"] = bound
 		if not candidates.is_empty() and excluded != "":
 			print("NAV_DOOR_BAKED_SKIP actor=%s class=%s indices=%s reason=window_never_opens" % [
-				str(rec.get("actor", "")), str(rec.get("class", "")), str(candidates)
+				str(rec.get("actor", "")), str(rec.get("class", "")), str(candidates),
 			])
 		if not bound.is_empty():
 			var indices: Array[int] = []
@@ -441,7 +436,7 @@ func _bind_baked_links() -> void:
 				indices.append(int(b["index"]))
 			print("NAV_DOOR_BAKED actor=%s links=%d indices=%s min_dist=%.2f" % [
 				str(rec.get("actor", "")), bound.size(), str(indices),
-				float(bound[0]["dist"])
+				float(bound[0]["dist"]),
 			])
 
 
@@ -609,7 +604,7 @@ func debug_door_states() -> Array:
 		for d in doors:
 			if d is Node and is_instance_valid(d) and d.has_method("open_angle_deg"):
 				angs.append(float(d.call("open_angle_deg")))
-		out.append({"actor": str(rec.get("actor", "")), "enabled": (link != null and is_instance_valid(link) and link.enabled), "angles": angs, "open": _doors_open(doors)})
+		out.append({ "actor": str(rec.get("actor", "")), "enabled": (link != null and is_instance_valid(link) and link.enabled), "angles": angs, "open": _doors_open(doors) })
 	return out
 
 
@@ -697,7 +692,11 @@ func _read_bin(path: String) -> Dictionary:
 	var vert_count := f.get_32()
 	var poly_count := f.get_32()
 	var link_count := f.get_32()
-	if vert_count <= 0 or vert_count > 4000000 or poly_count <= 0 or poly_count > 4000000 or link_count > 100000:
+	if (vert_count <= 0
+			or vert_count > 4_000_000
+			or poly_count <= 0
+			or poly_count > 4_000_000
+			or link_count > 100_000):
 		f.close()
 		_warn_once("nav binary counts out of range (%d verts, %d polys, %d links): %s" % [vert_count, poly_count, link_count, path])
 		return {}
@@ -754,7 +753,7 @@ func _read_bin(path: String) -> Dictionary:
 		_warn_once("nav binary has trailing bytes (%d != %d): %s" % [f.get_position(), f.get_length(), path])
 		return {}
 	f.close()
-	return {"vertices": verts, "polygons": polys, "links": links}
+	return { "vertices": verts, "polygons": polys, "links": links }
 
 
 static func _read_i32(f: FileAccess) -> int:

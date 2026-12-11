@@ -1057,7 +1057,7 @@ func interact(actor: Node) -> void:
 		if actor != null and hud_node != null and hud_node.has_method("start_lockpick_minigame"):
 			is_lockpicking = true
 			lockpick_updated.emit(true, lockpick_progress, lvl)
-			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+			NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 			hud_node.call("start_lockpick_minigame", lvl, "Door Lock", func(success: bool = true) -> void:
 				_on_lockpick_finished(success, actor)
 			)
@@ -1070,7 +1070,7 @@ func interact(actor: Node) -> void:
 				get_parent(),
 				global_position + Vector3(0.0, 1.1, 0.0),
 			)
-			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+			NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 			var dur: float = clampf(get_track_duration(), 0.35, 1.2)
 			get_tree().create_timer(dur).timeout.connect(func() -> void:
 				if is_instance_valid(self) and is_lockpicking:
@@ -1079,7 +1079,7 @@ func interact(actor: Node) -> void:
 			return
 		var dmg: float = LockableDoorScript.jam_damage_for_level(lvl)
 		lockpick_progress = minf(1.0, lockpick_progress + 5.0 / maxf(dmg, 1.0))
-		NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+		NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 		lockpick_updated.emit(true, lockpick_progress, lvl)
 		if lockpick_progress >= 1.0:
 			_on_lockpick_finished(true, actor)

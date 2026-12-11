@@ -8,14 +8,14 @@ extends RefCounted
 ##             to the guard: the interpreter has no reference to the guard except
 ##             through `guard_bindings.gd`, whose `mutates()` is false, and the
 ##             binding only calls getters/fields;
-##   patrol  - FAILS CLOSED while `TAT2_STATETREE_WRITER` is off. Before Phase
-##             3B.1 it was a warning-only alias of `shadow`: nothing read the
-##             interpreter, so a green gate could certify a no-op. `attach()` now
-##             returns null, pushes one explicit error and records the refusal
-##             (`patrol_refusal()`), because `guard_bindings.mutates()` is false.
-##             With the explicit experimental writer flag on, the runner creates
-##             a `writer_spike.gd` and `guard_ai` hands movement to it. That is a
-##             spike, not the S2 cutover.
+##   patrol  - REFUSED INERT, unconditionally (Cycle-4 strip, #442: hand FSM
+##             ships, StateTree shadow-only). The experimental writer spike
+##             (`writer_spike.gd`, proof_census STRIP) is DELETED and its env
+##             leg (`TAT2_STATETREE_WRITER`) is inert: nothing reads the
+##             interpreter for movement, so `attach()` returns null, pushes one
+##             explicit error and records the refusal (`patrol_refusal()`),
+##             because `guard_bindings.mutates()` is false. Zero writer
+##             activation is the only stance -- no replacement writer exists.
 ##
 ## B2.1 consumes payload /2's per-node `parameters` and `bound` map through
 ## `bindings.resolve()`; the coverage table separates structural coverage
@@ -37,7 +37,6 @@ const Trace = preload("res://src/ai/statetree/trace.gd")
 const GuardBindings = preload("res://src/ai/statetree/guard_bindings.gd")
 const BindingsBase = preload("res://src/ai/statetree/bindings.gd")
 const Coverage = preload("res://src/ai/statetree/coverage.gd")
-const WriterSpike = preload("res://src/ai/statetree/writer_spike.gd")
 
 const MODE_OFF: String = "off"
 const MODE_SHADOW: String = "shadow"
@@ -61,8 +60,6 @@ static var _patrol_refusal: String = ""
 var guard: Node = null
 var interpreter: RefCounted = null
 var bindings: RefCounted = null
-## Non-null only for `TAT2_STATETREE=patrol` with `TAT2_STATETREE_WRITER=on`.
-var writer: RefCounted = null
 var started: bool = false
 var start_failed: bool = false
 var ticks: int = 0
@@ -101,27 +98,20 @@ static func parse_mode(raw: String) -> String:
 	return MODE_OFF
 
 
-## Whether a runner may attach at all. `patrol` is only live with the explicit
-## experimental writer flag; without it the mode fails closed instead of running
-## shadow under a `patrol` label.
+## Whether a runner may attach at all. Shadow-only (#442): `shadow` attaches
+## a read-only runner; `patrol` never attaches (writer spike deleted), so
+## the mode fails closed instead of running shadow under a `patrol` label.
 static func enabled() -> bool:
-	var current: String = mode()
-	if current == MODE_SHADOW:
-		return true
-	if current == MODE_PATROL:
-		return WriterSpike.enabled()
-	return false
+	return mode() == MODE_SHADOW
 
 
-## The explicit refusal record for `TAT2_STATETREE=patrol` without the writer.
+## The explicit refusal record for `TAT2_STATETREE=patrol` (always refused).
 ## Suite 111 asserts `refused == true` and that the reason names `mutates()`.
 static func patrol_refusal() -> Dictionary:
 	var current: String = mode()
-	var writer_on: bool = WriterSpike.enabled()
-	var refused: bool = current == MODE_PATROL and not writer_on
+	var refused: bool = current == MODE_PATROL
 	return {
 		"mode": current,
-		"writer": writer_on,
 		"refused": refused,
 		"reason": _patrol_refusal if refused else "",
 	}
@@ -160,12 +150,12 @@ static func cleanup_static_caches() -> void:
 
 
 ## Create and start a shadow runner for one guard. Returns null when shadow mode
-## is off, when `patrol` is refused (writer flag off) or when the tree cannot
-## start, so the caller can keep a single null check.
+## is off, when `patrol` is refused (always -- writer spike deleted, #442) or
+## when the tree cannot start, so the caller can keep a single null check.
 static func attach(p_guard: Node) -> RefCounted:
-	if mode() == MODE_PATROL and not WriterSpike.enabled():
+	if mode() == MODE_PATROL:
 		if _patrol_refusal == "":
-			_patrol_refusal = "TAT2_STATETREE=patrol refused: guard_bindings.mutates() is false and no flag makes the interpreter drive a guard; set TAT2_STATETREE_WRITER=on for the experimental writer spike, or use TAT2_STATETREE=shadow"
+			_patrol_refusal = "TAT2_STATETREE=patrol refused: guard_bindings.mutates() is false and the experimental writer spike is deleted (Cycle-4, #442 shadow-only); use TAT2_STATETREE=shadow"
 			push_error(_patrol_refusal)
 		return null
 	if not enabled():
@@ -173,9 +163,6 @@ static func attach(p_guard: Node) -> RefCounted:
 	var runner: RefCounted = load("res://src/ai/statetree/shadow_runner.gd").new()
 	runner.guard = p_guard
 	runner._start()
-	if mode() == MODE_PATROL and runner.started:
-		runner.writer = WriterSpike.new()
-		runner.writer.setup(p_guard, runner)
 	return runner
 
 
@@ -273,7 +260,6 @@ func summary() -> Dictionary:
 		"stalls": stalls,
 		"max_state_seconds": max_state_seconds,
 		"events_emitted": events_emitted.duplicate(true),
-		"writer": writer.summary() if writer != null else {},
 	}
 
 

@@ -41,19 +41,16 @@ signal toggled(lit: bool)
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 const CAGE_UE_MESH: String = "/Game/Art/Environment/Lights/Mobile/SM_LanternGuardA"
 const BRACKET_UE_MESH: String = "/Game/Art/Environment/Lights/GasLamps/GasLamp_A"
 const FLAME_UE_MESH: String = "/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count"
 const BRACKET_UE_MATERIAL: String = "/Game/Art/Environment/Lights/GasLamps/MI_GasLamps"
-
 const LIGHT_COLOR: Color = Color(1.0, 0.539479, 0.184475)
 const LIGHT_INTENSITY: float = 5.0
 const LIGHT_RANGE_M: float = 4.5
 const LIGHT_OUTER_CONE_DEG: float = 80.0
 const LIGHT_VOLUMETRIC_INTENSITY: float = 0.0
 const LAMP_CAST_SHADOW: bool = false
-
 const EMISSIVE_MATERIAL_STRENGTH: float = 6.0
 const EMIS_SHAPE_COLOR: Color = Color(1.0, 0.626611, 0.270833)
 ## MI_LanternGuardGlass_Yellow EmissiveTintB - the warm lit end of the glass.
@@ -61,7 +58,6 @@ const GLASS_EMISSIVE_TINT: Color = Color(1.0, 0.5117, 0.0)
 ## PeripheryA instance: SM_Sphere2Count scale (0.4, 0.75, 0.4), 0.293 m up.
 const FLAME_SCALE: Vector3 = Vector3(0.4, 0.75, 0.4)
 const FLAME_OFFSET_M: float = 0.29
-
 ## Authored toggle SFX (BP CDO `OnSound` / `OffSound`): cue keys into
 ## AudioManager CUE_PINS, resolved through the events join to the shipped
 ## `Prop_Gaslamp_On/Off` media. Kept as cue keys (not event names) like the
@@ -74,7 +70,6 @@ const SFX_TURN_OFF: String = "lantern_off"
 ## silently white.
 var level_loader: Node = null
 var lit: bool = false
-
 var cage: MeshInstance3D = null
 var bracket: MeshInstance3D = null
 var flame: MeshInstance3D = null
@@ -84,7 +79,6 @@ var glass_material: Material = null
 ## QA counters: any authored mesh/material the build could not resolve.
 var missing_meshes: int = 0
 var missing_materials: int = 0
-
 ## Last SFX cue requested on the toggle edge ("" before the first player
 ## toggle). Best-effort like the stash hook: the request is recorded even when
 ## no AudioManager is present, so the P1-SAFE probe can pin the On/Off edge
@@ -214,12 +208,22 @@ func _apply_lit_state(on: bool) -> void:
 				smat.emission_energy_multiplier = 0.0
 		elif glass_material is ShaderMaterial:
 			var shmat: ShaderMaterial = glass_material as ShaderMaterial
-			if shmat.get_shader_parameter("hdr_scale") != null or _shader_has_uniform(shmat, "hdr_scale"):
-				shmat.set_shader_parameter("hdr_color", Vector3(GLASS_EMISSIVE_TINT.r, GLASS_EMISSIVE_TINT.g, GLASS_EMISSIVE_TINT.b))
+			if (shmat.get_shader_parameter("hdr_scale") != null
+					or _shader_has_uniform(shmat, "hdr_scale")):
+				shmat.set_shader_parameter(
+					"hdr_color",
+					Vector3(GLASS_EMISSIVE_TINT.r, GLASS_EMISSIVE_TINT.g, GLASS_EMISSIVE_TINT.b),
+				)
 				shmat.set_shader_parameter("hdr_scale", EMISSIVE_MATERIAL_STRENGTH if on else 0.0)
 			elif _shader_has_uniform(shmat, "emission_energy"):
-				shmat.set_shader_parameter("emission_color", Vector3(GLASS_EMISSIVE_TINT.r, GLASS_EMISSIVE_TINT.g, GLASS_EMISSIVE_TINT.b))
-				shmat.set_shader_parameter("emission_energy", EMISSIVE_MATERIAL_STRENGTH if on else 0.0)
+				shmat.set_shader_parameter(
+					"emission_color",
+					Vector3(GLASS_EMISSIVE_TINT.r, GLASS_EMISSIVE_TINT.g, GLASS_EMISSIVE_TINT.b),
+				)
+				shmat.set_shader_parameter(
+					"emission_energy",
+					EMISSIVE_MATERIAL_STRENGTH if on else 0.0,
+				)
 
 
 func _shader_has_uniform(mat: ShaderMaterial, uniform_name: String) -> bool:
@@ -269,8 +273,14 @@ func _play_toggle_cue() -> void:
 ## glyph remapping applies instead of a hardcoded keycap.
 func get_interact_prompt() -> String:
 	if lit:
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"))
-	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+		)
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+	)
 
 
 ## Readable interaction point: the lantern body, not the wall anchor.

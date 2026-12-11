@@ -23,7 +23,6 @@ extends SceneTree
 ##   tools/godot --headless --path game --script res://tests/test_r1_beam_volumetric.gd
 
 const SHADER_PATH := "res://src/core/tat_beam.gdshader"
-
 const THICKNESS := 0.015
 const LINE_OPACITY := 0.5
 const FALLOFF := 0.25
@@ -40,6 +39,10 @@ var fails: int = 0
 var checks: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, label: String) -> void:
 	checks += 1
 	if cond:
@@ -47,10 +50,6 @@ func _check(cond: bool, label: String) -> void:
 	else:
 		fails += 1
 		printerr("R1_BEAMS FAIL ", label)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 static func _glow(radius: float) -> float:
@@ -121,7 +120,10 @@ func _run() -> void:
 	_check(absf(center - clampf(LINE_OPACITY + GLOW_OPACITY, 0.0, 1.0)) < 0.0001,
 		"mid-span core keeps full authored energy (%.4f)" % center)
 	_check(_alpha(0.0, 0.101, 8.0) < 0.02 and _alpha(0.0, CARD_X_MIN, 8.0) < 0.0001,
-		"end caps fade to zero (far=%.4f near=%.4f)" % [_alpha(0.0, 0.101, 8.0), _alpha(0.0, CARD_X_MIN, 8.0)])
+		"end caps fade to zero (far=%.4f near=%.4f)" % [
+			_alpha(0.0, 0.101, 8.0),
+			_alpha(0.0, CARD_X_MIN, 8.0),
+		])
 	_check(absf(_axial(0.05) - 1.0) < 0.0001 and absf(_axial(0.04) - 1.0) < 0.0001,
 		"inner 84 % of the span is untouched by the end fade")
 	_check(_alpha(0.0, 0.0928, 8.0) > 0.95 * center,

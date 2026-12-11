@@ -13,7 +13,6 @@ extends Node3D
 ## The preview is decorative: no collision, no gameplay registration.
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
-
 ## Catalog save id -> authored gear mesh (all verified on disk). Every tool the
 ## Black Market sells has a 3D preview; blackjack is the built-in.
 const TOOL_MESHES: Dictionary = {
@@ -30,11 +29,17 @@ const TOOL_MESHES: Dictionary = {
 ## Slow turntable for panels without drag-to-rotate (the Ledger preview).
 var auto_rotate: bool = true
 var spin_speed: float = 0.55
-
 var holder: Node3D = null
 var cam: Camera3D = null
 var _loader: Node = null
 var _mesh_path: String = ""
+
+
+func _process(delta: float) -> void:
+	if not auto_rotate or holder == null or not is_visible_in_tree():
+		return
+	holder.rotate_y(spin_speed * delta)
+
 
 static func mesh_path_for(save_id: String) -> String:
 	return str(TOOL_MESHES.get(save_id, ""))
@@ -58,8 +63,20 @@ func setup(viewport: SubViewport) -> void:
 	world_env.name = "ToolPreviewEnv"
 	world_env.environment = env
 	viewport.add_child(world_env)
-	_add_box(viewport, Vector3(3.2, 2.2, 0.08), Vector3(0.0, 1.0, -0.8), Color(0.13, 0.078, 0.052), 0.9)
-	_add_box(viewport, Vector3(3.2, 0.08, 2.0), Vector3(0.0, -0.05, 0.2), Color(0.145, 0.095, 0.065), 0.86)
+	_add_box(
+		viewport,
+		Vector3(3.2, 2.2, 0.08),
+		Vector3(0.0, 1.0, -0.8),
+		Color(0.13, 0.078, 0.052),
+		0.9,
+	)
+	_add_box(
+		viewport,
+		Vector3(3.2, 0.08, 2.0),
+		Vector3(0.0, -0.05, 0.2),
+		Color(0.145, 0.095, 0.065),
+		0.86,
+	)
 	var key: DirectionalLight3D = DirectionalLight3D.new()
 	key.name = "ToolPreviewKey"
 	key.light_color = Color(1.0, 0.9, 0.78)
@@ -89,12 +106,6 @@ func setup(viewport: SubViewport) -> void:
 	add_child(cam)
 	cam.environment = env
 	cam.look_at_from_position(cam.position, Vector3(0.0, 0.25, 0.0))
-
-
-func _process(delta: float) -> void:
-	if not auto_rotate or holder == null or not is_visible_in_tree():
-		return
-	holder.rotate_y(spin_speed * delta)
 
 
 ## Loads a tool mesh and binds the authored PBR slots. Returns false when the
@@ -162,7 +173,14 @@ func has_mesh() -> bool:
 	return _mesh_path != "" and holder != null and holder.get_child_count() > 0
 
 
-func _add_box(parent: Node, box_size: Vector3, pos: Vector3, color: Color, roughness: float, metallic: bool = false) -> MeshInstance3D:
+func _add_box(
+	parent: Node,
+	box_size: Vector3,
+	pos: Vector3,
+	color: Color,
+	roughness: float,
+	metallic: bool = false,
+) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
 	box.size = box_size

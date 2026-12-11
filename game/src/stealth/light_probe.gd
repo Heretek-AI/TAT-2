@@ -9,7 +9,6 @@ extends Node
 const LIGHT_SAMPLE_RANGE: float = 25.0
 const SAMPLE_MIN_INTERVAL_SEC: float = 0.08
 const SAMPLE_CACHE_DISTANCE: float = 0.75
-
 # Authored AI light curves. Both CurveFloat assets use RCIM_Cubic with zero
 # arrive/leave tangents on the first key (UE's smoothstep) and RCIM_Linear on
 # the second, so each is a clamped two-key smoothstep between the rows below.
@@ -32,7 +31,6 @@ const LIGHT_INTENSITY_RANGE_MAX: float = 1.0 # C_LightIntensityToRangeMultiplier
 const MOVEMENT_SPEED_LIGHT_MAX_CM_S: float = 600.0 # C_MovementSpeedToMinimumLightDetectionValue Time 600.0, row 26
 const MOVEMENT_SPEED_LIGHT_MIN_VALUE: float = 0.0 # C_MovementSpeedToMinimumLightDetectionValue Value 0.0, row 16
 const MOVEMENT_SPEED_LIGHT_MAX_VALUE: float = 0.1 # C_MovementSpeedToMinimumLightDetectionValue Value 0.1, row 27
-
 # Energy -> per-light visibility weight. Loader lights map authored UE
 # Intensity through level_loader.LIGHT_INTENSITY_SCALE (1/15), so a median
 # authored light (Intensity 15) arrives as energy 1.0. Before the lighting-
@@ -57,12 +55,12 @@ const EYE_OFFSET_M: float = 0.9
 ## Range 50 m covers interiors; the sky always wins beyond that.
 const DIRECTIONAL_OCCLUSION_RANGE: float = 50.0
 
-var registered_lights: Array[Light3D] = []
-var disabled_until: Dictionary = {} # Light3D instance_id -> unix/run time
 ## Cached GameData autoload for the static curve reads (never a hard preload, so
 ## the script still loads in a producer-less tree).
 static var _game_data: Node = null
 
+var registered_lights: Array[Light3D] = []
+var disabled_until: Dictionary = {} # Light3D instance_id -> unix/run time
 ## (Single-slot _has_cache_* fields removed by H4: the two-slot ring above
 ## replaces them. short_circuit_lights/tick invalidate via _clear_slots().)
 ## H4: the single-slot cache thrashed with >1 sampler (player + guard
@@ -93,7 +91,12 @@ func clear_lights() -> void:
 	_clear_slots()
 
 
-func short_circuit_lights(origin: Vector3, radius: float, duration_sec: float, now_sec: float) -> int:
+func short_circuit_lights(
+	origin: Vector3,
+	radius: float,
+	duration_sec: float,
+	now_sec: float,
+) -> int:
 	var count := 0
 	for l in registered_lights:
 		if not is_instance_valid(l):
@@ -139,7 +142,11 @@ static func light_intensity_range_multiplier(intensity: float) -> float:
 	var t: float = clampf(intensity, 0.0, 1.0)
 	var v0: float = _curve_endpoint(LIGHT_INTENSITY_CURVE, 0.0, LIGHT_INTENSITY_RANGE_MIN)
 	var v1: float = _curve_endpoint(LIGHT_INTENSITY_CURVE, 1.0, LIGHT_INTENSITY_RANGE_MAX)
-	return clampf(lerpf(v0, v1, smoothstep(0.0, 1.0, t)), LIGHT_INTENSITY_RANGE_MIN, LIGHT_INTENSITY_RANGE_MAX)
+	return clampf(
+		lerpf(v0, v1, smoothstep(0.0, 1.0, t)),
+		LIGHT_INTENSITY_RANGE_MIN,
+		LIGHT_INTENSITY_RANGE_MAX,
+	)
 
 
 ## C_MovementSpeedToMinimumLightDetectionValue: movement speed in cm/s -> the
@@ -148,8 +155,16 @@ static func light_intensity_range_multiplier(intensity: float) -> float:
 static func minimum_light_detection_for_speed(speed_cm_s: float) -> float:
 	var clamped: float = clampf(speed_cm_s, 0.0, MOVEMENT_SPEED_LIGHT_MAX_CM_S)
 	var v0: float = _curve_endpoint(MOVEMENT_SPEED_LIGHT_CURVE, 0.0, MOVEMENT_SPEED_LIGHT_MIN_VALUE)
-	var v1: float = _curve_endpoint(MOVEMENT_SPEED_LIGHT_CURVE, MOVEMENT_SPEED_LIGHT_MAX_CM_S, MOVEMENT_SPEED_LIGHT_MAX_VALUE)
-	return clampf(lerpf(v0, v1, smoothstep(0.0, MOVEMENT_SPEED_LIGHT_MAX_CM_S, clamped)), MOVEMENT_SPEED_LIGHT_MIN_VALUE, MOVEMENT_SPEED_LIGHT_MAX_VALUE)
+	var v1: float = _curve_endpoint(
+		MOVEMENT_SPEED_LIGHT_CURVE,
+		MOVEMENT_SPEED_LIGHT_MAX_CM_S,
+		MOVEMENT_SPEED_LIGHT_MAX_VALUE,
+	)
+	return clampf(
+		lerpf(v0, v1, smoothstep(0.0, MOVEMENT_SPEED_LIGHT_MAX_CM_S, clamped)),
+		MOVEMENT_SPEED_LIGHT_MIN_VALUE,
+		MOVEMENT_SPEED_LIGHT_MAX_VALUE,
+	)
 
 
 ## One authored key value of a light curve. `documented` is returned when the
@@ -182,7 +197,11 @@ static func light_visibility_weight(energy: float) -> float:
 	return clampf(energy * LIGHT_ENERGY_TO_VISIBILITY, LIGHT_VISIBILITY_MIN, LIGHT_VISIBILITY_MAX)
 
 
-func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3D, exclude: Array[RID] = []) -> float:
+func sample_visibility(
+	world_pos: Vector3,
+	space_state: PhysicsDirectSpaceState3D,
+	exclude: Array[RID] = [],
+) -> float:
 	_sample_calls += 1
 	var now_ms: int = Time.get_ticks_msec()
 	var sig: Array = _lights_signature()
@@ -234,7 +253,12 @@ func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3
 						continue
 		if max_range <= 0.01 or dist_sq > max_range * max_range:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(l.global_position, world_pos + Vector3.UP * EYE_OFFSET_M, OCCLUSION_MASK, exclude)
+		var q := PhysicsRayQueryParameters3D.create(
+			l.global_position,
+			world_pos + Vector3.UP * EYE_OFFSET_M,
+			OCCLUSION_MASK,
+			exclude,
+		)
 		var hit := space_state.intersect_ray(q)
 		if not hit.is_empty():
 			continue
@@ -250,7 +274,12 @@ func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3
 ## H1 helper: ray from the sample point toward the directional source.
 ## Returns true (occluded) on any blocking hit; fail-open (false) when the
 ## physics space is unusable so a bad query never reports full darkness.
-func _directional_occluded(light: DirectionalLight3D, world_pos: Vector3, space_state: PhysicsDirectSpaceState3D, exclude: Array[RID]) -> bool:
+func _directional_occluded(
+	light: DirectionalLight3D,
+	world_pos: Vector3,
+	space_state: PhysicsDirectSpaceState3D,
+	exclude: Array[RID],
+) -> bool:
 	if light == null or space_state == null:
 		return false
 	# H-H13: occlude along the light's real (global) axis. A directional light
@@ -259,7 +288,12 @@ func _directional_occluded(light: DirectionalLight3D, world_pos: Vector3, space_
 	var to_light: Vector3 = light.global_basis * Vector3(0.0, 0.0, 1.0)
 	if to_light.length() < 0.001:
 		return false
-	var q := PhysicsRayQueryParameters3D.create(world_pos + Vector3.UP * EYE_OFFSET_M, world_pos + Vector3.UP * EYE_OFFSET_M + to_light.normalized() * DIRECTIONAL_OCCLUSION_RANGE, OCCLUSION_MASK, exclude)
+	var q := PhysicsRayQueryParameters3D.create(
+		world_pos + Vector3.UP * EYE_OFFSET_M,
+		world_pos + Vector3.UP * EYE_OFFSET_M + to_light.normalized() * DIRECTIONAL_OCCLUSION_RANGE,
+		OCCLUSION_MASK,
+		exclude,
+	)
 	var hit: Dictionary = space_state.intersect_ray(q)
 	return not hit.is_empty()
 

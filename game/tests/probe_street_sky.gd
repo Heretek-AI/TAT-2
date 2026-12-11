@@ -27,6 +27,10 @@ var fails: int = 0
 var checks: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, msg: String) -> void:
 	checks += 1
 	if cond:
@@ -34,10 +38,6 @@ func _check(cond: bool, msg: String) -> void:
 	else:
 		fails += 1
 		printerr("STREET_SKY FAIL ", msg)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _run() -> void:
@@ -89,14 +89,20 @@ func _run() -> void:
 	_check(env.background_mode == Environment.BG_SKY, "background is BG_SKY")
 	# Sprint Wave-3 W2 (audit 04 P0/P1): the swarm-#67 veil stack is deleted;
 	# fog_sky_affect is the authored 0.0 and fog colour ships authored.
-	_check(env.fog_sky_affect == 0.0, "W2: fog_sky_affect authored 0.0 (got %.2f)" % env.fog_sky_affect)
+	_check(
+		env.fog_sky_affect == 0.0,
+		"W2: fog_sky_affect authored 0.0 (got %.2f)" % env.fog_sky_affect,
+	)
 	var flum: float = 0.2126 * env.fog_light_color.r + 0.7152 * env.fog_light_color.g
 	flum += 0.0722 * env.fog_light_color.b
 	var indigo: bool = env.fog_light_color.b > env.fog_light_color.r and flum < 0.08
 	_check(indigo, "fog keeps indigo haze (lum=%.4f)" % flum)
 	# Swarm #67 v7: overcast keeps inherited energy (1.0); the 2.0 lift is
 	# clear-sky-only (pinned below on midnight_clear).
-	_check(env.background_energy_multiplier < 2.0, "overcast background energy kept (got %.2f)" % env.background_energy_multiplier)
+	_check(
+		env.background_energy_multiplier < 2.0,
+		"overcast background energy kept (got %.2f)" % env.background_energy_multiplier,
+	)
 
 	# Regression lock: the clear-sky calibration is byte-for-byte unchanged.
 	var mc: Dictionary = WeatherProfile.load_preset("midnight_clear")
@@ -115,7 +121,12 @@ func _run() -> void:
 	_check(is_equal_approx(mc_fall, 0.0), "clear-sky veil stays full-sky")
 	# W2: fog colour is the AUTHORED inscattering (no neutral-grey overwrite).
 	var mc_insc: Array = (mc.get("fog", {}) as Dictionary).get("inscattering", [])
-	var mc_authored := Color(float(mc_insc[0]), float(mc_insc[1]), float(mc_insc[2]), 1.0) if mc_insc.size() >= 3 else Color(0.12, 0.13, 0.15, 1.0)
+	var mc_authored := Color(
+		float(mc_insc[0]),
+		float(mc_insc[1]),
+		float(mc_insc[2]),
+		1.0,
+	) if mc_insc.size() >= 3 else Color(0.12, 0.13, 0.15, 1.0)
 	_check(mc_env.fog_light_color.is_equal_approx(mc_authored), "clear-sky authored fog kept")
 	var den: Dictionary = WeatherProfile.load_preset("midnight_clear_thieves_den")
 	var den_sm: ShaderMaterial = (

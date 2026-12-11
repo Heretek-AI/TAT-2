@@ -17,7 +17,6 @@ extends SceneTree
 ##     --script res://tests/test_player_wave3.gd
 
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
-
 const DASH_SPEED_EXPECTED: float = 8.0 # thief_character.DASH_SPEED_BOOST
 const DODGE_DISTANCE: float = 3.0 # thief_character.DODGE_DISTANCE
 const DODGE_DURATION: float = 0.3 # thief_character.DODGE_DURATION
@@ -122,7 +121,10 @@ func _test_dash_preserves_velocity() -> void:
 	await physics_frame
 	p.set("dash_cooldown", 0.0)
 	p.set("dash_active", false)
-	p.set("velocity", Vector3(0.0, 0.0, -0.4)) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
+	p.set(
+		"velocity",
+		Vector3(0.0, 0.0, -0.4),
+	) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	p.call("_use_dash")
 	var v_start: float = _horiz(p.velocity)
 	_check(_near(v_start, DASH_SPEED_EXPECTED, 0.5),
@@ -175,7 +177,10 @@ func _test_air_dodge_preserves_velocity() -> void:
 	var was_airborne: bool = not p.is_on_floor()
 	p.call("_do_dodge")
 	var v_start: float = _horiz(p.velocity)
-	var air_msg: String = "H-H10 airborne dodge starts at ~10 m/s horizontal (air=%s got %.3f)" % [str(was_airborne), v_start]
+	var air_msg: String = "H-H10 airborne dodge starts at ~10 m/s horizontal (air=%s got %.3f)" % [
+		str(was_airborne),
+		v_start,
+	]
 	_check(was_airborne and _near(v_start, DODGE_SPEED_EXPECTED, 0.5), air_msg)
 	for i: int in range(3):
 		await physics_frame
@@ -197,7 +202,10 @@ func _test_dash_wall_stops() -> void:
 	await physics_frame
 	p.set("dash_cooldown", 0.0)
 	p.set("dash_active", false)
-	p.set("velocity", Vector3(0.0, 0.0, -0.4)) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
+	p.set(
+		"velocity",
+		Vector3(0.0, 0.0, -0.4),
+	) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	p.call("_use_dash")
 	for i: int in range(14):
 		await physics_frame

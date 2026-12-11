@@ -77,7 +77,7 @@ func _bind_census(meshes: Dictionary) -> Dictionary:
 				var m: String = str(s)
 				if m != "":
 					mat_binds[m] = int(mat_binds.get(m, 0)) + 1
-	return {"materials": mat_binds, "meshes": mesh_inst}
+	return { "materials": mat_binds, "meshes": mesh_inst }
 
 
 func _level_files(dir_path: String) -> Array[String]:
@@ -128,7 +128,9 @@ func _census(db: Dictionary, binds: Dictionary, meshes: Dictionary) -> void:
 		if alb == "" and t is Array:
 			flat += 1
 			flat_binds += int(mb.get(k, 0))
-			if float((t as Array)[0]) >= 0.90 and float((t as Array)[1]) >= 0.90 and float((t as Array)[2]) >= 0.90:
+			if (float((t as Array)[0]) >= 0.90
+					and float((t as Array)[1]) >= 0.90
+					and float((t as Array)[2]) >= 0.90):
 				flat_white += 1
 				white_binds += int(mb.get(k, 0))
 	print("T08 census tints: total=%d low=%d hdr=%d low_with_albedo=%d low_with_albedo_binds=%d" % [
@@ -179,7 +181,10 @@ func _tint_apply_sample(ll: Node, db: Dictionary) -> void:
 		var vecs: Dictionary = v.get("vectors", {}) as Dictionary
 		if vecs.has("Overlay") or vecs.has("Multiply") or vecs.has("Desaturation"):
 			continue
-		var peak: float = maxf(float((t as Array)[0]), maxf(float((t as Array)[1]), float((t as Array)[2])))
+		var peak: float = maxf(
+			float((t as Array)[0]),
+			maxf(float((t as Array)[1]), float((t as Array)[2])),
+		)
 		if peak <= 1.0:
 			keys.append(k)
 	keys.sort()
@@ -232,7 +237,7 @@ func _count_in_guildhall(meshes: Dictionary) -> int:
 ## index) against the authored slot lists, using the GLB material names the
 ## importer exposes as surface names.
 func _legacy_name_match_census(meshes: Dictionary, instances: Dictionary) -> Dictionary:
-	var out: Dictionary = {"meshes": 0, "instances": 0}
+	var out: Dictionary = { "meshes": 0, "instances": 0 }
 	for mesh_path: String in meshes:
 		var placed: int = int(instances.get(mesh_path, 0))
 		var slots: Array = meshes[mesh_path] as Array

@@ -18,7 +18,6 @@ var device_id: String = ""
 var family: String = "noise_alarm"
 var params: Dictionary = {}
 var trigger_seconds: float = FALLBACK_TRIGGER_SECONDS
-
 var power_source: Node = null
 var power_required: bool = false
 var _powered: bool = true

@@ -169,7 +169,9 @@ func _test_bake() -> void:
 		var bn: PackedVector3Array = ba2[Mesh.ARRAY_NORMAL] as PackedVector3Array
 		var nlimit: int = mini(sn.size(), bn.size())
 		for i: int in range(nlimit):
-			if absf(bn[i].x + sn[i].x) > 0.02 or absf(bn[i].y - sn[i].y) > 0.02 or absf(bn[i].z - sn[i].z) > 0.02:
+			if (absf(bn[i].x + sn[i].x) > 0.02
+					or absf(bn[i].y - sn[i].y) > 0.02
+					or absf(bn[i].z - sn[i].z) > 0.02):
 				normals_ok = false
 				break
 		var st: PackedFloat32Array = sa2[Mesh.ARRAY_TANGENT] as PackedFloat32Array
@@ -182,7 +184,11 @@ func _test_bake() -> void:
 				tangents_ok = false
 				break
 			ti += 4
-	_check(winding_ok, "baked triangle winding is reversed", "surfaces=%d" % src.get_surface_count())
+	_check(
+		winding_ok,
+		"baked triangle winding is reversed",
+		"surfaces=%d" % src.get_surface_count(),
+	)
 	_check(normals_ok, "baked normals negate x", "surfaces=%d" % src.get_surface_count())
 	_check(tangents_ok, "baked tangents negate x and w", "surfaces=%d" % src.get_surface_count())
 	# The shared source must not be touched.
@@ -260,14 +266,18 @@ static func _dicts_add_equal(a: Dictionary, b: Dictionary, whole: Dictionary) ->
 ## deterministic tie-break. These are the regression cases for PERF_CENSUS.
 func _test_source_split() -> void:
 	var cases: Array = [
-		{"counts": {"A": 10, "B": 5}, "total": 15, "neg": 0},
-		{"counts": {"A": 10, "B": 5}, "total": 15, "neg": 15},
-		{"counts": {"A": 10, "B": 5}, "total": 15, "neg": 1},
-		{"counts": {"A": 10, "B": 5}, "total": 15, "neg": 7},
-		{"counts": {"A": 10, "B": 5}, "total": 15, "neg": 14},
-		{"counts": {"Guildhall_PeripheryA": 52, "Building_Guildhall_POI": 12}, "total": 64, "neg": 13},
-		{"counts": {"A": 1, "B": 1, "C": 1}, "total": 3, "neg": 1},
-		{"counts": {"A": 999, "B": 1, "C": 1}, "total": 1001, "neg": 500},
+		{ "counts": { "A": 10, "B": 5 }, "total": 15, "neg": 0 },
+		{ "counts": { "A": 10, "B": 5 }, "total": 15, "neg": 15 },
+		{ "counts": { "A": 10, "B": 5 }, "total": 15, "neg": 1 },
+		{ "counts": { "A": 10, "B": 5 }, "total": 15, "neg": 7 },
+		{ "counts": { "A": 10, "B": 5 }, "total": 15, "neg": 14 },
+		{
+			"counts": { "Guildhall_PeripheryA": 52, "Building_Guildhall_POI": 12 },
+			"total": 64,
+			"neg": 13,
+		},
+		{ "counts": { "A": 1, "B": 1, "C": 1 }, "total": 3, "neg": 1 },
+		{ "counts": { "A": 999, "B": 1, "C": 1 }, "total": 1001, "neg": 500 },
 	]
 	var all_ok: bool = true
 	var deterministic: bool = true
@@ -301,8 +311,8 @@ func _test_source_split() -> void:
 		"cases=%d" % cases.size())
 	# Largest-remainder tie-break: sorted key wins the single remainder.
 	var tie: Dictionary = _ll.call("split_source_counts",
-		{"A": 1, "B": 1, "C": 1}, 3, 1) as Dictionary
-	_check(str(tie.get("neg", {})) == str({"A": 1}),
+		{ "A": 1, "B": 1, "C": 1 }, 3, 1) as Dictionary
+	_check(str(tie.get("neg", {})) == str({ "A": 1 }),
 		"split_source_counts tie-break is the sorted key",
 		"neg=%s" % str(tie.get("neg", {})))
 
@@ -433,10 +443,10 @@ func _test_real_load(full: bool, authored_neg: int) -> void:
 		# Same load as the `make test` Guildhall mission: baseline values from
 		# docs/reports/logs/final/run_tests.log:245-247. P4.2's split must not
 		# change the instance or source-count totals.
-		_check(int(res.get("authored_meshes", -1)) == 64956,
+		_check(int(res.get("authored_meshes", -1)) == 64_956,
 			"full load authored count matches the mission baseline",
 			"authored=%d" % int(res.get("authored_meshes", -1)))
-		_check(int(res.get("mesh_instances", -1)) == 64685,
+		_check(int(res.get("mesh_instances", -1)) == 64_685,
 			"full load applied count matches the mission baseline",
 			"applied=%d" % int(res.get("mesh_instances", -1)))
 	var census: Dictionary = res.get("perf_census", {}) as Dictionary
@@ -445,13 +455,13 @@ func _test_real_load(full: bool, authored_neg: int) -> void:
 	for src_v: Variant in src_totals.values():
 		src_sum += int(src_v)
 	if full:
-		_check(int(census.get("mesh_instances", -1)) == 65132,
+		_check(int(census.get("mesh_instances", -1)) == 65_132,
 			"full PERF_CENSUS instance count matches the mission baseline",
 			"instances=%d" % int(census.get("mesh_instances", -1)))
-		_check(int(census.get("periph_instances", -1)) == 13446,
+		_check(int(census.get("periph_instances", -1)) == 13_446,
 			"full PERF_CENSUS PeripheryA instance count matches the baseline",
 			"periph_instances=%d" % int(census.get("periph_instances", -1)))
-		_check(src_sum == 64660,
+		_check(src_sum == 64_660,
 			"PERF_CENSUS.source_sublevels equals the pre-split baseline",
 			"src_sum=%d want=64660" % src_sum)
 	else:
@@ -555,7 +565,10 @@ func _walk_mirror_nodes(host: Node3D) -> Dictionary:
 			_note_split_accounting(gi, out)
 			_check(int(gi.get_meta("mirror_instances", -1)) == mm.instance_count,
 				"tagged MultiMesh meta count matches instance_count",
-				"meta=%d instances=%d" % [int(gi.get_meta("mirror_instances", -1)), mm.instance_count])
+				"meta=%d instances=%d" % [
+					int(gi.get_meta("mirror_instances", -1)),
+					mm.instance_count,
+				])
 			if mode == "baked":
 				out["baked_nodes"] = int(out["baked_nodes"]) + 1
 				var bm: Mesh = mm.mesh
@@ -646,6 +659,15 @@ func _note_split_accounting(gi: GeometryInstance3D, out: Dictionary) -> void:
 	out["split_checked"] = int(out["split_checked"]) + 1
 	if not _dicts_add_equal(pos_v as Dictionary, neg_v as Dictionary, item_v as Dictionary):
 		out["split_source_ok"] = false
-		print("MIRROR_SPLIT_ACCOUNT_FAIL item=", item_v, " pos=", pos_v, " neg=", neg_v, " own=", own_v)
+		print(
+			"MIRROR_SPLIT_ACCOUNT_FAIL item=",
+			item_v,
+			" pos=",
+			pos_v,
+			" neg=",
+			neg_v,
+			" own=",
+			own_v,
+		)
 	if not (own_v is Dictionary) or (own_v as Dictionary) != (neg_v as Dictionary):
 		out["split_source_ok"] = false

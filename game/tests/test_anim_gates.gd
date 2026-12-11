@@ -21,12 +21,10 @@ extends SceneTree
 
 const GuardAnimLib = preload("res://src/core/animation_library.gd")
 const AnimNotifyScript = preload("res://src/player/anim_notify.gd")
-
 ## 0.5 % of the authored length: wider than the tps quantisation residual
 ## (<= 1/tps, i.e. <= 0.1 % on the slowest clips) and far tighter than the
 ## (N-1)/N defect (0.2-33 %).
 const DURATION_TOL: float = 0.005
-
 const GUARD_BODY_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/Dyn/SK_GuardEnforcer_Dyn__Body.glb"
 
 var fails: int = 0
@@ -187,10 +185,16 @@ func _suite_bound_roles(man: Dictionary) -> void:
 	var run_speed: float = float(speeds.get(run_clip, 0.0))
 	var run_rate: float = 2.5 / run_speed if run_speed > 0.0 else 0.0
 	_check(run_clip == "AN_GuardEnforcer_Lantern_Alert_Run__F" and absf(run_speed - 5.39) < 0.02 and run_rate > 0.35,
-		"lantern guard run uses its authored %.2f m/s clip (2.5 m/s chase -> playback %.2f, above the 0.35 clamp)" % [run_speed, run_rate],
+		"lantern guard run uses its authored %.2f m/s clip (2.5 m/s chase -> playback %.2f, above the 0.35 clamp)" % [
+			run_speed,
+			run_rate,
+		],
 		"lantern run speed wrong: clip=%s speed=%.3f rate=%.3f" % [run_clip, run_speed, run_rate])
 	_check(missing_roles.is_empty(),
-		"every runtime clip role resolves to a shipped clip (%d roles, %d clips in the manifest)" % [checked_roles, shipped.size()],
+		"every runtime clip role resolves to a shipped clip (%d roles, %d clips in the manifest)" % [
+			checked_roles,
+			shipped.size(),
+		],
 		"roles with no shipped clip: " + ", ".join(missing_roles))
 
 
@@ -204,9 +208,16 @@ func _suite_hit_windows() -> void:
 	var club_hit: float = AnimNotifyScript.hit_time(club)
 	_check(club_windows.size() == 9 and club_seq_windows.size() == 9,
 		"club montage resolves its 9 authored CombatHitbox states from the sequence sibling",
-		"club hitboxes: montage=%d sequence=%d (expected 9/9)" % [club_windows.size(), club_seq_windows.size()])
+		"club hitboxes: montage=%d sequence=%d (expected 9/9)" % [
+			club_windows.size(),
+			club_seq_windows.size(),
+		])
 	_check(club_span.x >= 0.919 and club_span.y <= 1.171 and club_hit > club_span.x and club_hit < club_span.y,
-		"club swing contact %.3fs sits inside the authored %.3f-%.3fs window" % [club_hit, club_span.x, club_span.y],
+		"club swing contact %.3fs sits inside the authored %.3f-%.3fs window" % [
+			club_hit,
+			club_span.x,
+			club_span.y,
+		],
 		"club hit window wrong: span=%s hit=%.3f" % [str(club_span), club_hit])
 
 	var clock = AnimNotifyScript.new()
@@ -216,13 +227,22 @@ func _suite_hit_windows() -> void:
 	var at_contact: Vector2 = clock.poll(club_hit)
 	_check(at_zero == Vector2.ZERO and at_half == Vector2.ZERO and at_contact != Vector2.ZERO,
 		"hitbox clock is silent at frame 0 and through 0.5s, fires at the authored contact",
-		"hitbox clock: t=0 -> %s, t=0.5 -> %s, t=%.3f -> %s" % [str(at_zero), str(at_half), club_hit, str(at_contact)])
+		"hitbox clock: t=0 -> %s, t=0.5 -> %s, t=%.3f -> %s" % [
+			str(at_zero),
+			str(at_half),
+			club_hit,
+			str(at_contact),
+		])
 
 	var bj: String = str(_const_map("res://src/player/thief_character.gd").get("BLACKJACK_SWING_CLIP", ""))
 	var bj_span: Vector2 = AnimNotifyScript.hit_span(bj)
 	var bj_hit: float = AnimNotifyScript.hit_time(bj)
 	_check(bj_span.x >= 0.279 and bj_span.y <= 0.501 and bj_hit > bj_span.x and bj_hit < bj_span.y,
-		"blackjack contact %.3fs sits inside the authored %.3f-%.3fs window" % [bj_hit, bj_span.x, bj_span.y],
+		"blackjack contact %.3fs sits inside the authored %.3f-%.3fs window" % [
+			bj_hit,
+			bj_span.x,
+			bj_span.y,
+		],
 		"blackjack hit window wrong: span=%s hit=%.3f" % [str(bj_span), bj_hit])
 
 
@@ -240,8 +260,18 @@ func _suite_takedown_pair(meta: Dictionary) -> void:
 	if cands is Array and not (cands as Array).is_empty():
 		guard_pref = str((cands as Array)[0])
 	_check(atk_len > 0.0 and vic_len > 0.0 and absf(atk_len - vic_len) <= 0.05,
-		"takedown pair lengths agree: Atk %.3fs / Vic %.3fs (%s + %s)" % [atk_len, vic_len, atk, vic],
-		"takedown pair does not match: Atk %.3f (%s) / Vic %.3f (%s)" % [atk_len, atk, vic_len, vic])
+		"takedown pair lengths agree: Atk %.3fs / Vic %.3fs (%s + %s)" % [
+			atk_len,
+			vic_len,
+			atk,
+			vic,
+		],
+		"takedown pair does not match: Atk %.3f (%s) / Vic %.3f (%s)" % [
+			atk_len,
+			atk,
+			vic_len,
+			vic,
+		])
 	_check(guard_pref == vic,
 		"guard takedown role prefers the same pair's victim clip (%s)" % vic,
 		"guard takedown role prefers '%s', expected the pair's victim '%s'" % [guard_pref, vic])
@@ -273,7 +303,11 @@ func _suite_guard_melee_timing() -> void:
 	if player == null or not player.has_animation("attack"):
 		guard.queue_free()
 		stub.queue_free()
-		_check(false, "", "guard melee timing: real attack clip did not retarget (anim_player=%s)" % str(player))
+		_check(
+			false,
+			"",
+			"guard melee timing: real attack clip did not retarget (anim_player=%s)" % str(player),
+		)
 		return
 	guard.call("_play_guard_attack")
 	var hits_at_start: int = (stub.get("hits") as Array).size()
@@ -293,8 +327,19 @@ func _suite_guard_melee_timing() -> void:
 	stub.queue_free()
 	await process_frame
 	_check(hits_at_start == 0 and hits_at_frame0 == 0 and hits_midwind == 0 and hits_in_window == 1 and hits_repeat == 1,
-		"guard club damage lands once inside the authored %.3f-%.3fs window, never on frame 0 or mid wind-up (amount=%.0f)" % [window.x, window.y, float(applied[0]) if applied.size() > 0 else 0.0],
-		"guard melee timing wrong: start=%d frame0=%d midwind=%d in_window=%d repeat=%d (window=%s)" % [hits_at_start, hits_at_frame0, hits_midwind, hits_in_window, hits_repeat, str(window)])
+		"guard club damage lands once inside the authored %.3f-%.3fs window, never on frame 0 or mid wind-up (amount=%.0f)" % [
+			window.x,
+			window.y,
+			float(applied[0]) if applied.size() > 0 else 0.0,
+		],
+		"guard melee timing wrong: start=%d frame0=%d midwind=%d in_window=%d repeat=%d (window=%s)" % [
+			hits_at_start,
+			hits_at_frame0,
+			hits_midwind,
+			hits_in_window,
+			hits_repeat,
+			str(window),
+		])
 
 
 ## 4b. A real guard clip retargets onto the real guard skeleton and moves it.
@@ -323,8 +368,16 @@ func _suite_guard_retarget() -> void:
 	var player: AnimationPlayer = lib.build_player(sk, sk.get_parent(), inst) if built else null
 	var applied: int = lib.applied_clip_count() if built else 0
 	_check(player != null and applied >= 4,
-		"guard clip library retargets %d/%d roles onto the %d-bone guard skeleton" % [applied, 11, sk.get_bone_count()],
-		"guard retarget gate failed: setup=%s player=%s applied=%d" % [str(built), str(player), applied])
+		"guard clip library retargets %d/%d roles onto the %d-bone guard skeleton" % [
+			applied,
+			11,
+			sk.get_bone_count(),
+		],
+		"guard retarget gate failed: setup=%s player=%s applied=%d" % [
+			str(built),
+			str(player),
+			applied,
+		])
 	if player == null:
 		inst.queue_free()
 		return

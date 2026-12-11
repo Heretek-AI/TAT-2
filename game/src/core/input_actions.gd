@@ -34,7 +34,6 @@ const SCHEMA: String = "tat2.input_actions/1"
 const SHIPPING_CONTEXTS: Array[String] = ["IMC_Character", "IMC_Radial", "IMC_MapTool"]
 const DEVICE_KB: String = "kb"
 const DEVICE_PAD: String = "pad"
-
 ## Authored deadzones (IMC subobjects InputModifierDeadZone_0/_2).
 const DEADZONE_MOVE: float = 0.18
 const DEADZONE_LOOK: float = 0.12
@@ -50,7 +49,6 @@ const HOLD_SECONDS: float = 0.2
 ## the documented fallbacks for a producer-less boot.
 const EDGE_BOOST_THRESHOLD_FALLBACK: float = 0.95
 const EDGE_BOOST_CURVE_FALLBACK: String = "Curve_GamepadLookEdgeBoost"
-
 ## UE key name -> Godot physical keycode. Values verified on this engine build
 ## (T06 dump, 4.7.2) rather than assumed from the docs.
 const KEY_CODES: Dictionary = {
@@ -64,7 +62,34 @@ const KEY_CODES: Dictionary = {
 	"Nine": KEY_9, "Zero": KEY_0,
 }
 ## Letters are one-to-one.
-const LETTER_KEYS: Dictionary = {"A": KEY_A, "B": KEY_B, "C": KEY_C, "D": KEY_D, "E": KEY_E, "F": KEY_F, "G": KEY_G, "H": KEY_H, "I": KEY_I, "J": KEY_J, "K": KEY_K, "L": KEY_L, "M": KEY_M, "N": KEY_N, "O": KEY_O, "P": KEY_P, "Q": KEY_Q, "R": KEY_R, "S": KEY_S, "T": KEY_T, "U": KEY_U, "V": KEY_V, "W": KEY_W, "X": KEY_X, "Y": KEY_Y, "Z": KEY_Z}
+const LETTER_KEYS: Dictionary = {
+	"A": KEY_A,
+	"B": KEY_B,
+	"C": KEY_C,
+	"D": KEY_D,
+	"E": KEY_E,
+	"F": KEY_F,
+	"G": KEY_G,
+	"H": KEY_H,
+	"I": KEY_I,
+	"J": KEY_J,
+	"K": KEY_K,
+	"L": KEY_L,
+	"M": KEY_M,
+	"N": KEY_N,
+	"O": KEY_O,
+	"P": KEY_P,
+	"Q": KEY_Q,
+	"R": KEY_R,
+	"S": KEY_S,
+	"T": KEY_T,
+	"U": KEY_U,
+	"V": KEY_V,
+	"W": KEY_W,
+	"X": KEY_X,
+	"Y": KEY_Y,
+	"Z": KEY_Z,
+}
 const MOUSE_BUTTONS: Dictionary = {
 	"LeftMouseButton": MOUSE_BUTTON_LEFT, "RightMouseButton": MOUSE_BUTTON_RIGHT,
 	"MiddleMouseButton": MOUSE_BUTTON_MIDDLE,
@@ -99,7 +124,6 @@ const JOY_AXES: Dictionary = {
 	"Gamepad_LeftTrigger": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 	"Gamepad_RightTrigger": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
-
 # ---------------------------------------------------------------------------
 # Authored sensitivity ladder
 # ---------------------------------------------------------------------------
@@ -131,59 +155,6 @@ const PAD_LOOK_CURVE: String = "GamepadLookSensitivityCurve"
 const MOUSE_LOOK_MULT: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
 const PAD_LOOK_MULT: Array[float] = [0.5, 0.75, 1.0, 1.25, 1.5]
 const PAD_MOVE_MULT: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
-## Cached GameData autoload for the curve reads (never a hard preload).
-static var _game_data: Node = null
-
-static func sensitivity_step_index(name: String) -> int:
-	var idx: int = SENSITIVITY_STEPS.find(name)
-	return idx if idx >= 0 else 2 # authored default: Normal
-
-
-static func sensitivity_step_name(index: int) -> String:
-	return SENSITIVITY_STEPS[clampi(index, 0, SENSITIVITY_STEPS.size() - 1)]
-
-
-static func mouse_rad_per_px(step_name: String) -> float:
-	return MOUSE_RAD_PER_PX_BASE * _sensitivity_multiplier(MOUSE_LOOK_CURVE, MOUSE_LOOK_MULT, sensitivity_step_index(step_name))
-
-
-static func pad_look_scale(step_name: String) -> float:
-	return _sensitivity_multiplier(PAD_LOOK_CURVE, PAD_LOOK_MULT, sensitivity_step_index(step_name))
-
-
-static func pad_move_scale(step_name: String) -> float:
-	return PAD_MOVE_MULT[sensitivity_step_index(step_name)]
-
-
-## One ladder step's multiplier from the shipped curve: the 5 steps map to evenly
-## spaced x positions across the curve's authored time range (clamped by
-## construction). `fallback` is the DefaultGame.ini ladder, used when the curve
-## index, its table or the GameData autoload is unavailable.
-static func _sensitivity_multiplier(curve_name: String, fallback: Array[float], index: int) -> float:
-	var idx: int = clampi(index, 0, SENSITIVITY_STEPS.size() - 1)
-	var gd: Node = _game_data_node()
-	if gd == null or not gd.has_method("eval_standalone_curve") or not gd.has_method("standalone_curve_range"):
-		return fallback[idx]
-	var span: Vector2 = gd.call("standalone_curve_range", curve_name) as Vector2
-	if is_equal_approx(span.x, span.y):
-		return fallback[idx]
-	var t: float = span.x + (float(idx) / float(SENSITIVITY_STEPS.size() - 1)) * (span.y - span.x)
-	var got: float = float(gd.call("eval_standalone_curve", curve_name, t, "Value", NAN))
-	return fallback[idx] if is_nan(got) else got
-
-
-## Nearest authored step for a legacy free-slider value (migration only).
-static func nearest_mouse_step(rad_per_px: float) -> String:
-	var best: String = "Normal"
-	var best_d: float = INF
-	for name: String in SENSITIVITY_STEPS:
-		var d: float = absf(mouse_rad_per_px(name) - rad_per_px)
-		if d < best_d:
-			best_d = d
-			best = name
-	return best
-
-
 ## Every authored `IA_*` in the three shipped contexts (52). Used by the coverage
 ## test so a dropped row fails loudly instead of shrinking the table silently.
 const AUTHORED_ACTIONS: Array[String] = [
@@ -206,7 +177,6 @@ const AUTHORED_ACTIONS: Array[String] = [
 	"IA_ToolSelect_EquipMap", "IA_ToolSelect_EquipNextWeapon",
 	"IA_ToolSelect_EquipPreviousWeapon", "IA_ToolSelect_EquipVistaraDiamond",
 ]
-
 ## Authored mapping categories the settings screen groups by (ST_Settings_Input).
 const CATEGORY_LABELS: Dictionary = {
 	"Movement": "InputSetting.Category.Movement",
@@ -241,7 +211,6 @@ const TWO_AXIS_KEYS: Dictionary = {
 	"Gamepad_Left2D": ["Gamepad_LeftX-", "Gamepad_LeftX+", "Gamepad_LeftY-", "Gamepad_LeftY+"],
 	"Gamepad_Right2D": ["Gamepad_RightX-", "Gamepad_RightX+", "Gamepad_RightY-", "Gamepad_RightY+"],
 }
-
 ## The port action each authored action feeds. This is the id vocabulary, not a
 ## binding transcription: no key, deadzone or trigger is repeated here (AGENTS
 ## rule 7 — these ids are runtime contracts). Authored actions absent from this
@@ -277,7 +246,6 @@ const PORT_ID_FOR_IA: Dictionary = {
 	"IA_DisplayInputCycle": "display_input_cycle",
 	"IA_ToolSelect_EquipVistaraDiamond": "tool_4",
 }
-
 ## file:line that polls each 1:1 port action ("" = bound for coverage/rebind but
 ## no current reader). The merge/pick/split rows carry theirs in PORT_DECISIONS.
 const PORT_CONSUMERS: Dictionary = {
@@ -296,7 +264,6 @@ const PORT_CONSUMERS: Dictionary = {
 	"ability": "thief_character.gd:931,1407",
 	"change_input_mapping": "input_context.gd:141",
 }
-
 ## Notes that explain an adaptation or a recorded shipped oddity. Keyed by port id
 ## for id rows and by authored IA for coverage rows.
 const PORT_NOTES: Dictionary = {
@@ -318,7 +285,6 @@ const PORT_NOTES: Dictionary = {
 	"IA_MapSwitch_Prev": "no port consumer (the port map has one page)",
 	"IA_MapSwitch_Next": "no port consumer (the port map has one page)",
 }
-
 # ---------------------------------------------------------------------------
 # Port decisions — the only block in this file that names a binding, and only
 # where the generated producer schema has no 1:1 representation. Every value is
@@ -328,10 +294,10 @@ const PORT_DECISIONS: Array[Dictionary] = [
 	{
 		"kind": "split", "ia": "IA_Move",
 		"ids": [
-			{"id": "move_forward", "kb": "W", "pad": "Gamepad_LeftY-"},
-			{"id": "move_backward", "kb": "S", "pad": "Gamepad_LeftY+"},
-			{"id": "move_left", "kb": "A", "pad": "Gamepad_LeftX-"},
-			{"id": "move_right", "kb": "D", "pad": "Gamepad_LeftX+"},
+			{ "id": "move_forward", "kb": "W", "pad": "Gamepad_LeftY-" },
+			{ "id": "move_backward", "kb": "S", "pad": "Gamepad_LeftY+" },
+			{ "id": "move_left", "kb": "A", "pad": "Gamepad_LeftX-" },
+			{ "id": "move_right", "kb": "D", "pad": "Gamepad_LeftX+" },
 		],
 		"consumer": "thief_character.gd:1442",
 		"note": "PORT DECISION: IA_Move is one swizzled 2D action in the IMC; the port polls four 1D actions (Input.get_vector) with the same authored keys and deadzone",
@@ -343,7 +309,11 @@ const PORT_DECISIONS: Array[Dictionary] = [
 	},
 	{
 		"kind": "merge", "id": "primary_action",
-		"ias": ["IA_Ability_Action_Primary", "IA_Ability_Action_Primary_Tap", "IA_Ability_Action_Primary_Hold"],
+		"ias": [
+			"IA_Ability_Action_Primary",
+			"IA_Ability_Action_Primary_Tap",
+			"IA_Ability_Action_Primary_Hold",
+		],
 		"trigger": "tap+hold:0.2",
 		"consumer": "thief_character.gd:949,1183,1407",
 		"note": "PORT DECISION: the port has one press action; the authored _Tap/_Hold variants share its keys (hold 0.2 s)",
@@ -365,6 +335,75 @@ const PORT_DECISIONS: Array[Dictionary] = [
 		"note": "PORT DECISION: Pause is a DefaultInput.ini ActionMapping, not Enhanced Input (Escape/Pause/Start; Global_Pause has no Godot key)",
 	},
 ]
+
+## Cached GameData autoload for the curve reads (never a hard preload).
+static var _game_data: Node = null
+# ---------------------------------------------------------------------------
+# Table loading: producer schema -> consumer rows (no transcription fallback)
+# ---------------------------------------------------------------------------
+static var _cache: Dictionary = {}
+static var _cache_loaded: bool = false
+static var _reported: bool = false
+
+
+static func sensitivity_step_index(name: String) -> int:
+	var idx: int = SENSITIVITY_STEPS.find(name)
+	return idx if idx >= 0 else 2 # authored default: Normal
+
+
+static func sensitivity_step_name(index: int) -> String:
+	return SENSITIVITY_STEPS[clampi(index, 0, SENSITIVITY_STEPS.size() - 1)]
+
+
+static func mouse_rad_per_px(step_name: String) -> float:
+	return MOUSE_RAD_PER_PX_BASE * _sensitivity_multiplier(
+		MOUSE_LOOK_CURVE,
+		MOUSE_LOOK_MULT,
+		sensitivity_step_index(step_name),
+	)
+
+
+static func pad_look_scale(step_name: String) -> float:
+	return _sensitivity_multiplier(PAD_LOOK_CURVE, PAD_LOOK_MULT, sensitivity_step_index(step_name))
+
+
+static func pad_move_scale(step_name: String) -> float:
+	return PAD_MOVE_MULT[sensitivity_step_index(step_name)]
+
+
+## One ladder step's multiplier from the shipped curve: the 5 steps map to evenly
+## spaced x positions across the curve's authored time range (clamped by
+## construction). `fallback` is the DefaultGame.ini ladder, used when the curve
+## index, its table or the GameData autoload is unavailable.
+static func _sensitivity_multiplier(
+	curve_name: String,
+	fallback: Array[float],
+	index: int,
+) -> float:
+	var idx: int = clampi(index, 0, SENSITIVITY_STEPS.size() - 1)
+	var gd: Node = _game_data_node()
+	if (gd == null
+			or not gd.has_method("eval_standalone_curve")
+			or not gd.has_method("standalone_curve_range")):
+		return fallback[idx]
+	var span: Vector2 = gd.call("standalone_curve_range", curve_name) as Vector2
+	if is_equal_approx(span.x, span.y):
+		return fallback[idx]
+	var t: float = span.x + (float(idx) / float(SENSITIVITY_STEPS.size() - 1)) * (span.y - span.x)
+	var got: float = float(gd.call("eval_standalone_curve", curve_name, t, "Value", NAN))
+	return fallback[idx] if is_nan(got) else got
+
+
+## Nearest authored step for a legacy free-slider value (migration only).
+static func nearest_mouse_step(rad_per_px: float) -> String:
+	var best: String = "Normal"
+	var best_d: float = INF
+	for name: String in SENSITIVITY_STEPS:
+		var d: float = absf(mouse_rad_per_px(name) - rad_per_px)
+		if d < best_d:
+			best_d = d
+			best = name
+	return best
 
 
 ## Deep copy of the adapted table (91 rows on the 2026-11-25 generated file: 90
@@ -445,15 +484,6 @@ static func port_id_for_ia(ia: String) -> String:
 
 static func is_pad_key(key_name: String) -> bool:
 	return key_name.begins_with("Gamepad_")
-
-
-# ---------------------------------------------------------------------------
-# Table loading: producer schema -> consumer rows (no transcription fallback)
-# ---------------------------------------------------------------------------
-
-static var _cache: Dictionary = {}
-static var _cache_loaded: bool = false
-static var _reported: bool = false
 
 
 ## Returns {source, rows, warnings, shipping, actions, skipped_contexts,
@@ -539,7 +569,16 @@ static func _load_once() -> Dictionary:
 			else:
 				warnings.append("generated input table is not valid JSON: %s" % GENERATED_PATH)
 	warnings.append("no generated input table at %s; leaving project.godot [input] untouched (no transcription fallback)" % GENERATED_PATH)
-	return {"source": "", "rows": [] as Array, "warnings": warnings, "shipping": 0, "actions": 0, "skipped_contexts": [], "skipped_mappings": 0, "skipped_only_actions": [] as Array}
+	return {
+		"source": "",
+		"rows": [] as Array,
+		"warnings": warnings,
+		"shipping": 0,
+		"actions": 0,
+		"skipped_contexts": [],
+		"skipped_mappings": 0,
+		"skipped_only_actions": [] as Array,
+	}
 
 
 ## Adapts the producer schema (`contexts[*].mappings`) to the consumer rows.
@@ -555,7 +594,7 @@ static func _adapt_generated(doc: Dictionary) -> Dictionary:
 	var contexts_v: Variant = doc.get("contexts", null)
 	if not (contexts_v is Dictionary):
 		warnings.append("generated input table has no contexts{...} object")
-		return {"rows": [], "warnings": warnings}
+		return { "rows": [], "warnings": warnings }
 	var groups: Dictionary = {} # IA -> Array[mapping] (shipping contexts only)
 	var order: Array[String] = []
 	var skipped_contexts: Array[String] = []
@@ -726,7 +765,11 @@ static func _owner_row(ia: String, maps: Array, id: String, decision: Dictionary
 
 ## A coverage row for one authored mapping beyond the first: its own key, its own
 ## IA (so the action vocabulary stays complete), but no id and no rebind cell.
-static func _extra_row(m: Dictionary, owner_label: String, note_override: String = "") -> Dictionary:
+static func _extra_row(
+	m: Dictionary,
+	owner_label: String,
+	note_override: String = "",
+) -> Dictionary:
 	var row: Dictionary = {
 		"id": "",
 		"ia": str(m.get("action", "")),
@@ -750,7 +793,11 @@ static func _extra_row(m: Dictionary, owner_label: String, note_override: String
 ## The `IA_Move` split: each declared port id takes its authored 1D key and one
 ## signed axis of the authored 2D stick key. A key the IMC no longer binds is
 ## reported, never invented.
-static func _split_rows(decision: Dictionary, maps: Array, warnings: Array[String]) -> Array[Dictionary]:
+static func _split_rows(
+	decision: Dictionary,
+	maps: Array,
+	warnings: Array[String],
+) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var ia: String = str(decision.get("ia", ""))
 	var first: Dictionary = maps[0] as Dictionary
@@ -812,6 +859,7 @@ static func _legacy_row(decision: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------------------
 # Producer field helpers
 # ---------------------------------------------------------------------------
+
 
 ## One authored key -> the port key name(s). Wheel sign comes from the authored
 ## OSEEnhancedInputModifierRequireSign; 2D sticks expand to both signed axes.
@@ -918,7 +966,7 @@ static func _mappable_of(m: Dictionary) -> Dictionary:
 	var category: String = str(m.get("display_category", ""))
 	if label == "" and category == "":
 		return {}
-	return {"category": category, "label": label}
+	return { "category": category, "label": label }
 
 
 static func _mappable_for_key(maps: Array, key_name: String) -> Dictionary:
@@ -953,6 +1001,7 @@ static func _edge_boost_of(m: Dictionary) -> Dictionary:
 # Gamepad look edge boost (Curve_GamepadLookEdgeBoost)
 # ---------------------------------------------------------------------------
 
+
 ## Authored edge-acceleration threshold read from the `look_gamepad` row (the
 ## generated modifier's `edge_threshold`); 0.95 is the documented fallback.
 static func gamepad_look_edge_threshold() -> float:
@@ -974,7 +1023,10 @@ static func gamepad_look_edge_boost(stick_magnitude: float, seconds_at_edge: flo
 	var gd: Node = _game_data_node()
 	if gd == null or not gd.has_method("eval_standalone_curve"):
 		return 1.0
-	return maxf(1.0, float(gd.call("eval_standalone_curve", curve_name, maxf(seconds_at_edge, 0.0), "Value", 1.0)))
+	return maxf(
+		1.0,
+		float(gd.call("eval_standalone_curve", curve_name, maxf(seconds_at_edge, 0.0), "Value", 1.0)),
+	)
 
 
 static func _game_data_node() -> Node:
@@ -990,6 +1042,7 @@ static func _game_data_node() -> Node:
 # ---------------------------------------------------------------------------
 # UE key name <-> Godot event
 # ---------------------------------------------------------------------------
+
 
 ## One event per binding name; a full axis name yields two opposite events, so the
 ## caller gets an array. `Mouse2D` yields none (mouse look is read as motion).
@@ -1074,6 +1127,7 @@ static func device_for_key(key_name: String) -> String:
 # InputMap builder
 # ---------------------------------------------------------------------------
 
+
 ## Rebuilds the port's actions from the table. `overrides` is
 ## {action: {"kb": ["G"], "pad": ["Gamepad_FaceButton_Top"]}} — a device key
 ## present in an override replaces that device's authored list; the other device
@@ -1082,7 +1136,13 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 	# With no loaded table there is nothing to bind: rows() is empty and the
 	# actions already in project.godot [input] stay untouched (no transcription).
 	var use_rows: Array = table_rows if not table_rows.is_empty() else rows()
-	var report: Dictionary = {"actions": 0, "events": 0, "unbound": [] as Array[String], "expansion_unbound": [] as Array[String], "source": ""}
+	var report: Dictionary = {
+		"actions": 0,
+		"events": 0,
+		"unbound": [] as Array[String],
+		"expansion_unbound": [] as Array[String],
+		"source": "",
+	}
 	# #447: a parity-only build must not put expansion content on an authored
 	# action slot. Governance is consulted per action, not once globally, so a
 	# build cannot silently rebind the shipped thiefsign slot.
@@ -1135,7 +1195,7 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 
 ## Snapshot of one action as key names, for drift tests and the settings screen.
 static func bound_keys(id: String) -> Dictionary:
-	var out: Dictionary = {"kb": [] as Array[String], "pad": [] as Array[String]}
+	var out: Dictionary = { "kb": [] as Array[String], "pad": [] as Array[String] }
 	if not InputMap.has_action(id):
 		return out
 	for ev: InputEvent in InputMap.action_get_events(id):

@@ -153,7 +153,9 @@ func _arrive() -> void:
 	# (DropOnGroundBySource in UE is only the AuthorityMoveLoot failure
 	# disposition argument, never a failed-roll drop; GotLoot=false just
 	# plays NoLoot cues). steal_carried_item() is called at most once.
-	if mark != null and mark.has_method("has_carried_item") and mark.has_method("steal_carried_item"):
+	if (mark != null
+			and mark.has_method("has_carried_item")
+			and mark.has_method("steal_carried_item")):
 		if bool(mark.call("has_carried_item")):
 			if not _try_loot_leg():
 				_try_key_leg()

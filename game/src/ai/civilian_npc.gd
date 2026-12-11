@@ -53,19 +53,18 @@ const NavSteering := preload("res://src/ai/nav_steering.gd")
 ## Standalone prop material binding (W10-A2): the civilian GLBs ship no images,
 ## so an unbound body/head renders the glTF default white.
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-
 ## Authored: BP_NPC_Base CharMoveComp.MaxWalkSpeed = 200 cm/s = 2.0 m/s.
 const WALK_SPEED_M_S: float = 2.0
 ## Authored: BP_NPC_Base CharMoveComp sprint = 200 + 225 + 0 = 425 cm/s = 4.25 m/s.
 const FLEE_SPEED_M_S: float = 4.25
-## HARD_LIMIT: no authored wander radius (grep WanderRadius in extracted/json = 0 hits); port decision.
+## HARD_LIMIT: no authored wander radius (grep WanderRadius in extracted/json = 0 hits); port
+## decision.
 const WANDER_RADIUS_M: float = 6.0
 const IDLE_MIN_S: float = 2.0
 const IDLE_MAX_S: float = 5.0
 const ARRIVE_DIST_M: float = 0.4
 const STUCK_TIMEOUT_S: float = 8.0
 const MAX_TARGET_ATTEMPTS: int = 8
-
 ## Authored hearing sense (AIC_Civilian TATAISenseConfig_Hearing.HearingRange
 ## 2500 cm = 25.0 m, the same authored value as the guard HearingRange in
 ## guard_ai.json). The hear radius below is the authored stim MaxRange x the
@@ -81,12 +80,10 @@ const CIVILIAN_HEARING_QUERY_MASK: int = 127
 ## straight-up ceiling probe, throttled; see guard_ai WEATHER_SCOPE_*).
 const CIVILIAN_WEATHER_SCOPE_PROBE_SEC: float = 1.0
 const CIVILIAN_WEATHER_SCOPE_MOVE_M: float = 2.0
-
 ## Authored civilian stats (CT_AIStats CivilianBaseHealth / CivilianKnockoutDuration).
 const CIVILIAN_MAX_HP: float = 40.0
 const CIVILIAN_KNOCKOUT_S: float = 60.0
 const CIVILIAN_REGEN_PER_S: float = 5.0
-
 ## Behaviour timings. The authored state tree owns the structure (React to
 ## Intruder -> Flee Behavior -> In Smoke/Unconscious); the durations are port
 ## tuning with no authored seconds, so they are named here, not scattered.
@@ -95,13 +92,17 @@ const FLEE_SECONDS: float = 6.0
 const COWER_SECONDS: float = 8.0
 const CALM_COOLDOWN_S: float = 20.0
 const CALL_HELP_DELAY_S: float = 1.5
-
 const STATE_WANDER: String = "wander"
 const STATE_FLEE: String = "flee"
 const STATE_COWER: String = "cower"
 const STATE_DOWNED: String = "downed"
 
-enum Mode { WANDER, FLEE, COWER, DOWNED }
+enum Mode {
+	WANDER,
+	FLEE,
+	COWER,
+	DOWNED,
+}
 
 ## Generic clips (manifest-verified names). IdleBreak_Fidget is the only
 ## non-pose generic idle in the MM_Unarmed set; the AO_CC entries are
@@ -121,7 +122,6 @@ static var _nav_pre_sync_deferred: int = 0
 var body_res_path: String = ""
 var head_res_path: String = ""
 var wander_center: Vector3 = Vector3.ZERO
-
 var _target: Vector3 = Vector3.ZERO
 var _idle_ttl: float = 0.0
 var _stuck_ttl: float = 8.0
@@ -130,17 +130,18 @@ var _has_anims: bool = false
 var _bob_phase: float = 0.0
 var _skel: Skeleton3D = null
 ## Surface census of the last _build_meshes() bind (see material_bind_stats()).
-var _material_stats: Dictionary = {"total": 0, "bound": 0, "textured": 0, "default_white": 0}
-
+var _material_stats: Dictionary = { "total": 0, "bound": 0, "textured": 0, "default_white": 0 }
 ## W8 authored civilian behaviour state.
 var mode: int = Mode.WANDER
 var health: float = CIVILIAN_MAX_HP
+
 ## Authored AIC_Civilian escalation row for `sight_row()` (Wave2 Lane B):
 ## Fresh calm -> Vigilant after the witness/hearing reaction (`_start_flee`)
 ## -> Mindful stepping back down after cowering / waking knocked out ->
 ## Fresh once the calm cooldown expires; Drowsy while knocked out. Unknown
 ## values fall back to Fresh in `sight_row()` / `_set_escalation()`.
 const ESCALATION_ROWS: Array[String] = ["Drowsy", "Fresh", "Mindful", "Vigilant"]
+
 var escalation: String = "Fresh"
 var mode_timer: float = 0.0
 var _sight_timer: float = 0.0
@@ -241,7 +242,10 @@ func hearing_weather_multiplier() -> float:
 ## perception modifiers for the tags currently on this civilian. Applied once,
 ## in _on_noise_record; the emitter never applies it.
 func hearing_sense_multiplier() -> float:
-	var perception: float = HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, perception_tags)
+	var perception: float = HearingData.perception_range_multiplier(
+		HearingData.SENSE_HEARING,
+		perception_tags,
+	)
 	return maxf(0.0, _weather_sound_carry * perception)
 
 
@@ -343,7 +347,7 @@ func _build_meshes() -> void:
 	# is freed there). Two binds, one slot list each: the body carries 3 authored
 	# slots, the female head 6 and the male head 7. Binding MeshRoot with one path
 	# would apply the body list to the head and leave half its surfaces white.
-	_material_stats = {"total": 0, "bound": 0, "textured": 0, "default_white": 0}
+	_material_stats = { "total": 0, "bound": 0, "textured": 0, "default_white": 0 }
 	if body_inst != null:
 		_bind_materials(body_inst, body_res_path)
 	if head_inst != null:
@@ -499,7 +503,9 @@ func _physics_process(delta: float) -> void:
 	var was_calm_cooling: bool = _calm_cooldown > 0.0
 	_calm_cooldown = maxf(0.0, _calm_cooldown - delta)
 	if was_calm_cooling and _calm_cooldown <= 0.0 and mode == Mode.WANDER:
-		# Calm again after the post-cower cooldown: back to the Fresh row. WANDER-only so a stale cooldown cannot replace a newer FLEE/DOWNED escalation (FLEE/COWER/DOWNED never arm the cooldown); calm that remains uninterrupted still resets to Fresh.
+		# Calm again after the post-cower cooldown: back to the Fresh row. WANDER-only so a stale
+		# cooldown cannot replace a newer FLEE/DOWNED escalation (FLEE/COWER/DOWNED never arm the
+		# cooldown); calm that remains uninterrupted still resets to Fresh.
 		_set_escalation("Fresh")
 	_sight_timer -= delta
 	if _sight_timer <= 0.0:
@@ -595,14 +601,18 @@ func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
 
 
 ## Authored civilian sight (AIC_Civilian Fresh: 15 m, 50 deg half-angle, POV
-## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Disguise non-recognition matches the port's lack of a civilian disguise-detection row. Astral and disguised
+## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Wave-2 Lane B: astral invisibility is a
+## PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only
+## GC_Ability_AstralProjection cue VFX reference Astral). Disguise non-recognition matches the
+## port's lack of a civilian disguise-detection row. Astral and disguised
 ## thieves are not recognised: the civilian has no disguise detection row.
 func _scan_for_thief() -> void:
 	if mode == Mode.DOWNED:
 		return
 	if mode != Mode.WANDER:
 		return
-	# Cooldown decay and scan eligibility are separate: a calm civilian still scans on the elevated row while the cooldown ticks; only the escalation reset waits for expiry (above).
+	# Cooldown decay and scan eligibility are separate: a calm civilian still scans on the elevated
+	# row while the cooldown ticks; only the escalation reset waits for expiry (above).
 	if not is_inside_tree():
 		return
 	for node: Node in get_tree().get_nodes_in_group("player"):
@@ -671,7 +681,8 @@ func _start_flee(threat: Vector3) -> void:
 	NoiseBus.emit_noise(global_position, 25.0, self, "npc_yelp")
 
 
-## Wave-2 Lane B: astral silence is a PORT_DECISION (same dump finding as sight above). Authored hearing: a Heavy stimulus inside its authored radius is enough to
+## Wave-2 Lane B: astral silence is a PORT_DECISION (same dump finding as sight above). Authored
+## hearing: a Heavy stimulus inside its authored radius is enough to
 ## run. Light stimuli are ignored: the civilian has no investigation branch in
 ## this port. The radius is the authored stim MaxRange x the record surface
 ## multiplier, capped by the civilian HearingRange x the listener-side weather
@@ -705,13 +716,21 @@ func _on_noise_record(record: Dictionary) -> void:
 	var origin: Vector3 = record.get("origin", global_position)
 	var dist: float = global_position.distance_to(origin)
 	var sense_range: float = maxf(CIVILIAN_HEARING_RANGE_M, 0.0) * sense_mult
-	var radius: float = minf(float(stim.get("max_range_m", 0.0)) * float(record.get("surface_multiplier", 1.0)), sense_range)
+	var radius: float = minf(
+		float(stim.get("max_range_m", 0.0)) * float(record.get("surface_multiplier", 1.0)),
+		sense_range,
+	)
 	if dist > radius:
 		return
 	var space: PhysicsDirectSpaceState3D = null
 	if is_inside_tree() and get_world_3d() != null:
 		space = get_world_3d().direct_space_state
-	if not HearingOcclusion.clear(space, HearingOcclusion.listener_eye(self), HearingOcclusion.source_point(origin), [get_rid()]):
+	if not HearingOcclusion.clear(
+		space,
+		HearingOcclusion.listener_eye(self),
+		HearingOcclusion.source_point(origin),
+		[get_rid()],
+	):
 		heard_blocked_by_wall += 1
 		return
 	_start_flee(origin)
@@ -789,7 +808,11 @@ func _is_target_valid(candidate: Vector3) -> bool:
 				_nav_pre_sync_deferred += 1
 				if not _nav_pre_sync_warned:
 					_nav_pre_sync_warned = true
-					push_warning("[civilian_npc] navmesh snap deferred: query landed before first map sync (deferred=", _nav_pre_sync_deferred, "); target fails open until sync")
+					push_warning(
+						"[civilian_npc] navmesh snap deferred: query landed before first map sync (deferred=",
+						_nav_pre_sync_deferred,
+						"); target fails open until sync",
+					)
 				return true
 			var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, candidate)
 			var flat := Vector2(snapped.x - candidate.x, snapped.z - candidate.z)

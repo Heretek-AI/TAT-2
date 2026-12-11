@@ -97,6 +97,7 @@ static func _autoload(name: String) -> Node:
 		return (loop as SceneTree).root.get_node_or_null(name)
 	return null
 
+
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "vault_door"))

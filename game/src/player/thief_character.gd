@@ -349,6 +349,24 @@ const WALL_CLIMB_SURFACE_FALLBACK: Dictionary = { # _surfaceWallClimbSettingOver
 		"dash_duration_s": 0.1,
 	}, # WallClimbSpeed/Dash 125cm/s
 }
+## Authored scramble fallbacks (CharMoveComp, extracted values; the generated
+## character_movement.json scramble/surface_scramble_by_name rows win when
+## present -- producer `tools/parse_gameplay.py:build_scramble_ledge`).
+const SCRAMBLE_SPEED_FALLBACK_M_S: float = 1.0 # _scrambleSettings.ScrambleSpeed 100cm/s
+const SCRAMBLE_DURATION_FALLBACK_S: float = 0.25 # _scrambleSettings.duration
+const SCRAMBLE_MAX_ANGLE_FACING_FALLBACK_DEG: float = 40.0 # _scrambleSettings.MaxAngleFacing
+const SCRAMBLE_SURFACE_FALLBACK: Dictionary = { # _surfaceScrambleSettingOverrides
+	"Lattice": { # SurfaceType12
+		"scramble_speed_m_s": 2.5, # ScrambleSpeed 250cm/s
+		"duration_s": 120.0,
+		"max_angle_facing_deg": 40.0,
+	},
+	"Ivy": { # SurfaceType13
+		"scramble_speed_m_s": 1.25, # ScrambleSpeed 125cm/s
+		"duration_s": 120.0,
+		"max_angle_facing_deg": 40.0,
+	},
+}
 ## Issue #92: torso-core probe for the mantle path sweep (radius, metres). The
 ## straight lerp only ever grazes the ledge corner with the capsule bottom; the
 ## core must never cross solid. Limbs may graze the edge, the core may not.
@@ -383,6 +401,10 @@ var _health_block_data: Dictionary = {}
 ## on every fresh attach (was_climbing false -> 0).
 var _traversal_data: Dictionary = {}
 var _wall_climb_elapsed: float = 0.0
+## Cycle-4: the climb/scramble clock is per-surface -- switching the resolved
+## climb surface re-arms the dash+scramble windows (scramble settings differ
+## per surface, so elapsed time on Lattice must not age a pipe scramble).
+var _wall_climb_surface: String = ""
 var is_crouching: bool = false
 var _coop_broadcast_accum: float = 0.0
 var is_sprinting: bool = false
@@ -1030,11 +1052,43 @@ func _wall_climb_surface_name(hit: Dictionary) -> String:
 	return SurfaceResolver.surface_for_hit(hit)
 
 
-## Dash + sustained climb speeds for a resolved surface name. Base is the
-## authored 250 cm/s dash for the authored 0.1 s window; only surfaces with an
-## authored _surfaceWallClimbSettingOverrides entry (shipped: Ivy 125 cm/s)
-## keep climbing after the dash. Anything else detaches (fail-closed: no
-## invented sustained speed).
+## Authored scramble settings for a resolved surface name (Cycle-4 consumer
+## for producer rows `scramble` / `surface_scramble_by_name` in
+## character_movement.json): base `_scrambleSettings` (100 cm/s, 0.25 s,
+## MaxAngleFacing 40), overridden by `_surfaceScrambleSettingOverrides`
+## (Lattice/ST12 250 cm/s for 120 s; Ivy/ST13 125 cm/s for 120 s). Only
+## surfaces the gate admits climb at all; this never widens the gate.
+func _scramble_settings(surface: String) -> Dictionary:
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	var base_v: Variant = player.get("scramble", {})
+	var base: Dictionary = base_v if base_v is Dictionary else {}
+	var out: Dictionary = {
+		"scramble_speed_m_s": float(base.get("scramble_speed_m_s", SCRAMBLE_SPEED_FALLBACK_M_S)),
+		"duration_s": float(base.get("duration_s", SCRAMBLE_DURATION_FALLBACK_S)),
+		"max_angle_facing_deg": float(base.get("max_angle_facing_deg", SCRAMBLE_MAX_ANGLE_FACING_FALLBACK_DEG)),
+	}
+	var by_name_v: Variant = player.get("surface_scramble_by_name", {})
+	var by_name: Dictionary = by_name_v if by_name_v is Dictionary else {}
+	var rec_v: Variant = by_name.get(surface, {})
+	var rec: Dictionary = rec_v if rec_v is Dictionary else {}
+	if rec.is_empty():
+		var fb_v: Variant = SCRAMBLE_SURFACE_FALLBACK.get(surface, {})
+		var fb: Dictionary = fb_v if fb_v is Dictionary else {}
+		if not fb.is_empty():
+			rec = fb
+	if not rec.is_empty():
+		out["scramble_speed_m_s"] = float(rec.get("scramble_speed_m_s", out["scramble_speed_m_s"]))
+		out["duration_s"] = float(rec.get("duration_s", out["duration_s"]))
+		out["max_angle_facing_deg"] = float(rec.get("max_angle_facing_deg", out["max_angle_facing_deg"]))
+	return out
+
+
+## Dash + sustained climb speeds datum for a resolved surface name. Base is
+## the authored 250 cm/s dash for the authored 0.1 s window; only surfaces
+## with an authored _surfaceWallClimbSettingOverrides entry (shipped: Ivy
+## 125 cm/s) carry a sustained speed. Since Cycle-4 the vertical climb
+## velocity is governed by `_scramble_settings()`; this datum is retained
+## for the M2 pinning surface and never drives velocity.
 func _wall_climb_speeds(surface: String) -> Dictionary:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var by_name_v: Variant = player.get("surface_wall_climb_by_name", {})
@@ -3626,14 +3680,18 @@ func _mantle_move_duration(role: String) -> float:
 ## descent), so the helper skips the clear when already on the floor.
 func _detach_wall_climb() -> void:
 	is_wall_climbing = false
+	_wall_climb_surface = ""
 	if climb_down_active and not is_on_floor():
 		_end_climb_down()
 
 
-## PORT_DECISION (05-17, scoped out): the scramble system is NOT implemented
-## in the port (BP_Player_Base ScrambleSpeed 100, duration 0.25,
-## SurfaceType12/13 speeds, auto-mantle); this wall-climb tick substitutes
-## for the whole system, pending a scramble consumer.
+## Authored climb/scramble tick (Cycle-4, 05-17): the wall-climb dash
+## (250 cm/s for the authored 0.1 s WallClimbDashDuration) hands off to the
+## authored scramble settings (`_scrambleSettings` 100 cm/s / 0.25 s base;
+## Lattice ST12 250 cm/s / 120 s, Ivy ST13 125 cm/s / 120 s) instead of
+## detaching. Source: extracted/json/Character/Player/BP_Player_Base.json
+## CharMoveComp:10608-10670, producer tools/parse_gameplay.py
+## build_scramble_ledge -> character_movement.json scramble rows.
 func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	var was_climbing: bool = is_wall_climbing
 	if (is_on_floor()
@@ -3677,24 +3735,26 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	if not _wall_climb_surface_allowed(hit):
 		_detach_wall_climb()
 		return false
-	# Issue #92: authored dash timing. The 250 cm/s boost lasts exactly the
-	# authored WallClimbDashDuration (0.1 s) per attach; after the window only
-	# a surface with an authored sustained speed keeps climbing (shipped: Ivy
-	# 125 cm/s). Anything else detaches — re-pressing into the wall re-arms a
-	# fresh dash, so chained dashes on climbable faces keep the pinned E2E
-	# T1-10-E throughput while the 52 s / 130 m free climb is gone.
-	if not was_climbing:
+	# Issue #92 + Cycle-4 authored timing: `_wall_climb_speeds()` still
+	# records the authored wall-climb dash face (250 cm/s per
+	# WallClimbDashDuration 0.1 s; Ivy override 125 cm/s -- datum only, see
+	# _scramble_settings), but the VERTICAL climb velocity is the authored
+	# scramble speed from attach (base 100 cm/s for 0.25 s; Lattice ST12
+	# 250 cm/s / 120 s, Ivy ST13 125 cm/s / 120 s -- Cycle4-05 T1). Past the
+	# authored scramble duration the climb detaches -- re-pressing into the
+	# wall re-arms (was_climbing reset), so chained scrambles keep the
+	# pinned E2E T1-10-E throughput while the 52 s / 130 m free climb
+	# stays gone.
+	if not was_climbing or climb_surface != _wall_climb_surface:
 		_wall_climb_elapsed = 0.0
+	_wall_climb_surface = climb_surface
 	_wall_climb_elapsed += delta
-	var speeds: Dictionary = _wall_climb_speeds(climb_surface)
-	var dash_dur: float = float(speeds.get("dash_duration_s", WALL_CLIMB_DASH_DURATION_FALLBACK))
-	var climb_speed: float = float(speeds.get("dash_speed_m_s", WALL_CLIMB_SPEED))
-	var sustained: float = float(speeds.get("sustained_speed_m_s", -1.0))
-	if _wall_climb_elapsed > dash_dur + 0.001 and not climb_down_active:
-		if sustained <= 0.0:
-			_detach_wall_climb()
-			return false
-		climb_speed = sustained
+	var scramble: Dictionary = _scramble_settings(climb_surface)
+	var scramble_dur: float = float(scramble.get("duration_s", WALL_CLIMB_DASH_DURATION_FALLBACK))
+	var climb_speed: float = float(scramble.get("scramble_speed_m_s", WALL_CLIMB_SPEED))
+	if _wall_climb_elapsed > scramble_dur + 0.001 and not climb_down_active:
+		_detach_wall_climb()
+		return false
 	is_wall_climbing = true
 	if not was_climbing:
 		_fp_play_action("climb_wall")
@@ -6956,6 +7016,11 @@ func _update_thief_vision() -> void:
 ## Test seam: drive one wall-climb tick. Returns the private tick's result.
 func test_tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	return _tick_wall_climb(delta, wish)
+
+
+## Test seam (Cycle-4): authored scramble settings resolver for a surface.
+func test_scramble_settings_for(surface: String) -> Dictionary:
+	return _scramble_settings(surface)
 
 
 ## Test seam: enter the wire-crank channel.

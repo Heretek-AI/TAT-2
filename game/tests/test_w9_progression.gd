@@ -29,7 +29,6 @@ extends SceneTree
 ## reads or writes it, and no assertion depends on it.
 
 const Progression := preload("res://src/core/progression.gd")
-
 ## Autoload-adjacent scripts are load()ed inside _initialize() exactly like
 ## test_w7e_endgame.gd does: a const preload of a script that binds the
 ## SaveSystem autoload can trip the compile-order dependency when this file is
@@ -37,11 +36,9 @@ const Progression := preload("res://src/core/progression.gd")
 const SAVE_SCRIPT_PATH := "res://src/core/save_system.gd"
 const MISSION_SCRIPT_PATH := "res://src/missions/mission_controller.gd"
 const CATALOG_SCRIPT_PATH := "res://src/ui/unlock_catalog.gd"
-
 const TEST_DIR := "user://w9_progression"
 const XP_CURVE_PATH := "res://data/generated/tables/Gameplay/Tuning/CT_XPToLevel.json"
 const UNLOCKS_PATH := "res://data/generated/gameplay/unlocks.json"
-
 const OUT_MISSION := "Mission.Guildhall.LootTheRoom"
 const VAULT_MISSION := "Mission.Guildhall.VaultHeist"
 const MANOR_VAULT_MISSION := "Mission.OldManor.Vault"
@@ -168,10 +165,16 @@ func _check_authored_source() -> void:
 		"W9.0a project_settings.json not loaded: %s" % str(Progression.load_diagnostics()))
 	_check(Progression.fallback_count() == 0,
 		"W9.0b no fallback reads on a healthy file",
-		"W9.0b %d fallback read(s): %s" % [Progression.fallback_count(), str(Progression.load_diagnostics())])
+		"W9.0b %d fallback read(s): %s" % [
+			Progression.fallback_count(),
+			str(Progression.load_diagnostics()),
+		])
 	_check(Progression.maximum_level() == 25 and Progression.level_up_xp() == 500,
 		"W9.0c authored maximum_level=25, level_up_xp=500",
-		"W9.0c maximum_level=%d level_up_xp=%d" % [Progression.maximum_level(), Progression.level_up_xp()])
+		"W9.0c maximum_level=%d level_up_xp=%d" % [
+			Progression.maximum_level(),
+			Progression.level_up_xp(),
+		])
 	var raw: Dictionary = Progression.raw()
 	var prog_v: Variant = raw.get("progression", {})
 	_check(prog_v is Dictionary and int((prog_v as Dictionary).get("maximum_level", 0)) == 25,
@@ -215,12 +218,12 @@ func _check_trajectory() -> void:
 
 	# The cap is a level, not a currency: 500,000 XP is kept verbatim.
 	var huge: Node = _staged_save("huge_xp", {
-		"xp": 500000,
+		"xp": 500_000,
 		"progression_migrated": true,
 		"progression_schema": 1,
 	})
 	var huge_prog: Dictionary = huge.call("get_level_progress") as Dictionary
-	_check(int(huge_prog.get("level", 0)) == Progression.maximum_level() and _xp(huge) == 500000,
+	_check(int(huge_prog.get("level", 0)) == Progression.maximum_level() and _xp(huge) == 500_000,
 		"W9.1c 500,000 XP loads to level 25 and keeps every point (xp=500000)",
 		"W9.1c level=%s xp=%d (want 25 / 500000)" % [str(huge_prog.get("level", -1)), _xp(huge)])
 	huge.free()
@@ -230,7 +233,7 @@ func _check_trajectory() -> void:
 	var live: Node = _live_save("award_2000")
 	var d: Dictionary = live.call("_defaults") as Dictionary
 	d["xp"] = 1880
-	d["completed_contracts"] = {"1": {"best_score": 500, "ghost": false}}
+	d["completed_contracts"] = { "1": { "best_score": 500, "ghost": false } }
 	live.set("data", d)
 	gs.set("free_play", false)
 	gs.set("difficulty", 1)
@@ -283,9 +286,9 @@ func _check_thresholds() -> void:
 		"W9.2c cumulative mismatch: L1=%d L2=%d L5=%d L10=%d" % [
 			int(sv.call("xp_total_for_level", 1)), int(sv.call("xp_total_for_level", 2)),
 			int(sv.call("xp_total_for_level", 5)), int(sv.call("xp_total_for_level", 10))])
-	_check(int(sv.call("xp_total_for_level", 25)) == 44500
-			and int(sv.call("xp_total_for_level", 26)) == 44500
-			and int(sv.call("xp_total_for_level", 200)) == 44500,
+	_check(int(sv.call("xp_total_for_level", 25)) == 44_500
+			and int(sv.call("xp_total_for_level", 26)) == 44_500
+			and int(sv.call("xp_total_for_level", 200)) == 44_500,
 		"W9.2d total(25)=44,500 and 26+/200 clamp to 44,500",
 		"W9.2d total25=%d total26=%d total200=%d (want 44500)" % [
 			int(sv.call("xp_total_for_level", 25)), int(sv.call("xp_total_for_level", 26)),
@@ -409,8 +412,8 @@ func _check_award() -> void:
 	# the pre-clamp calculation. At xp=999990 a non-FTUE Novice completion
 	# calculates 120 XP but stores 1000000, so awarded=10 (calculated=120).
 	var clamp_d: Dictionary = sv.call("_defaults") as Dictionary
-	clamp_d["xp"] = 999990
-	clamp_d["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+	clamp_d["xp"] = 999_990
+	clamp_d["completed_contracts"] = { "1": { "best_score": 100, "ghost": false } }
 	sv.set("data", clamp_d)
 	gs.set("free_play", false)
 	gs.set("cleanout_run", false)
@@ -419,7 +422,7 @@ func _check_award() -> void:
 	gs.set("elapsed_sec", 0.0)
 	sv.call("record_contract_complete", 2, 625, true)
 	var clamp_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
-	_check(_xp(sv) == 1000000
+	_check(_xp(sv) == 1_000_000
 			and int(clamp_detail.get("awarded", -1)) == 10
 			and int(clamp_detail.get("calculated", -1)) == 120
 			and str(clamp_detail.get("reason", "")) == "credited",
@@ -462,18 +465,28 @@ func _check_award() -> void:
 			flagged.append(ln)
 	_check(call_lines.size() == 2 and guarded.is_empty() and flagged.is_empty(),
 		"W9.3l both escape paths call record_contract_complete() with no run_credits_contract() caller gate and pass objectives completeness",
-		"W9.3l call sites=%s guarded=%s unflagged=%s" % [str(call_lines), str(guarded), str(flagged)])
+		"W9.3l call sites=%s guarded=%s unflagged=%s" % [
+			str(call_lines),
+			str(guarded),
+			str(flagged),
+		])
 	root.remove_child(sv)
 	sv.free()
 
 
 ## Reset one attached save to a non-FTUE profile, award exactly once and return
 ## the XP delta. `ftue` empties completed_contracts to exercise the bonus.
-func _award_once(sv: Node, difficulty: int, tag: String, elapsed: float = 0.0, ftue: bool = false) -> int:
+func _award_once(
+	sv: Node,
+	difficulty: int,
+	tag: String,
+	elapsed: float = 0.0,
+	ftue: bool = false,
+) -> int:
 	var d: Dictionary = sv.call("_defaults") as Dictionary
 	d["xp"] = 0
 	if not ftue:
-		d["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+		d["completed_contracts"] = { "1": { "best_score": 100, "ghost": false } }
 	sv.set("data", d)
 	gs.set("free_play", false)
 	gs.set("difficulty", difficulty)
@@ -525,7 +538,10 @@ func _check_endgame() -> void:
 	var qg_manor_src: String = str(gd.call("get_mission_endgame_source", MANOR_VAULT_MISSION))
 	_check(absf(qg_manor - 480.0) < 0.001 and qg_manor_src == "quest_graph",
 		"W9.4c2 no index -> OldManor QG plan 480 s, source quest_graph",
-		"W9.4c2 no-index OldManor endgame=%s source=%s (want 480 quest_graph)" % [str(qg_manor), qg_manor_src])
+		"W9.4c2 no-index OldManor endgame=%s source=%s (want 480 quest_graph)" % [
+			str(qg_manor),
+			qg_manor_src,
+		])
 
 	# 4. The authored plan itself never moves (480 LootTheRoom / 300 VaultHeist).
 	var plan_out: Dictionary = gd.call("get_mission_plan", OUT_MISSION) as Dictionary
@@ -566,13 +582,16 @@ func _check_ftue_money() -> void:
 	fresh.call("load_save")
 	_check(_currency(fresh) == 5000 and Progression.ftue_min_thieves_den_money() == 5000,
 		"W9.5a fresh save starts with the authored 5,000 bankroll",
-		"W9.5a fresh currency=%d authored=%d" % [_currency(fresh), Progression.ftue_min_thieves_den_money()])
+		"W9.5a fresh currency=%d authored=%d" % [
+			_currency(fresh),
+			Progression.ftue_min_thieves_den_money(),
+		])
 	fresh.free()
 
 	# A profile that completed a contract is never granted money.
 	var veteran: Node = _staged_save("money_veteran", {
 		"currency": 0,
-		"completed_contracts": {"1": {"best_score": 400, "ghost": false}},
+		"completed_contracts": { "1": { "best_score": 400, "ghost": false } },
 		"progression_migrated": false,
 	})
 	_check(_currency(veteran) == 0 and bool((veteran.get("data") as Dictionary).get("progression_migrated", false)),
@@ -665,21 +684,25 @@ func _check_unlock_gating() -> void:
 		var cond: Dictionary = entry.get("condition", {}) as Dictionary
 		if int(cond.get("requires_level", 0)) == 25:
 			ships.append(str(entry.get("save_id", "")))
-			ss_data["xp"] = 44499
+			ss_data["xp"] = 44_499
 			ships_locked_below = ships_locked_below and not bool(catalog.call("conditions_met", entry))
-			ss_data["xp"] = 44500
+			ss_data["xp"] = 44_500
 			ships_locked_below = ships_locked_below and bool(catalog.call("conditions_met", entry))
 	ss_data["xp"] = xp_backup
 	var reach_ok: bool = ships.size() == 2 \
-		and int(save_prog.call("xp_total_for_level", 25)) == 44500 \
+		and int(save_prog.call("xp_total_for_level", 25)) == 44_500 \
 		and int(Progression.maximum_level()) == 25 \
 		and ships_locked_below \
-		and int(save_prog.call("level_for_xp", 44499)) == 24 \
-		and int(save_prog.call("level_for_xp", 44500)) == 25
+		and int(save_prog.call("level_for_xp", 44_499)) == 24 \
+		and int(save_prog.call("level_for_xp", 44_500)) == 25
 	save_prog.free()
 	_check(reach_ok,
 		"W9.6c level 25 (2 ModelShip rows) is reachable at 44,500 XP, locked at 44,499",
-		"W9.6c ships=%d below_ok=%s cap=%d" % [ships.size(), str(ships_locked_below), Progression.maximum_level()])
+		"W9.6c ships=%d below_ok=%s cap=%d" % [
+			ships.size(),
+			str(ships_locked_below),
+			Progression.maximum_level(),
+		])
 
 
 ## 7. Authored Guildhall mission order.
@@ -709,7 +732,10 @@ func _check_map_order() -> void:
 	var gs_script: GDScript = load("res://src/core/game_state.gd") as GDScript
 	_check(gs_script != null and int(gs_script.LADDER_INDEX_MAX) == Progression.ladder_size() - 1,
 		"W9.7d GameState.LADDER_INDEX_MAX matches EndgameDurationsByDifficulty",
-		"W9.7d const=%s ladder=%d" % [str(gs_script.LADDER_INDEX_MAX) if gs_script != null else "null", Progression.ladder_size()])
+		"W9.7d const=%s ladder=%d" % [
+			str(gs_script.LADDER_INDEX_MAX) if gs_script != null else "null",
+			Progression.ladder_size(),
+		])
 
 
 ## 8. #100: authored unlock lists are exposed and the curated-starter drift is
@@ -767,7 +793,12 @@ func _initialize() -> void:
 		"W9.0b save_system / mission_controller / unlock_catalog scripts load",
 		"W9.0b a dependency script failed to load: save=%s mission=%s catalog=%s" % [
 			str(SaveScript), str(MissionScript), str(CatalogScript)])
-	if gs == null or gd == null or ss == null or SaveScript == null or MissionScript == null or CatalogScript == null:
+	if (gs == null
+			or gd == null
+			or ss == null
+			or SaveScript == null
+			or MissionScript == null
+			or CatalogScript == null):
 		_finish()
 		return
 	_reset_dir()

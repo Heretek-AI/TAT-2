@@ -59,10 +59,8 @@ const PING_DISABLED: Array[String] = [
 	"jump", "crouch", "sprint", "lean_left", "lean_right",
 	"interact", "tool_1", "tool_2", "tool_3", "tool_4", "look_gamepad",
 ]
-
 ## Authored `GA_Lockpick.DistanceBeforeCancel = 200.0` (cm).
 const LOCKPICK_CANCEL_CM: float = 200.0
-
 const HUD_SCAN_INTERVAL: float = 0.5
 
 var _modals: Array[Dictionary] = []
@@ -82,6 +80,45 @@ func _ready() -> void:
 	_overrides = InputRebinder.overrides_from_settings(_save_settings())
 	reload_bindings()
 	_ready_done = true
+
+
+func _input(event: InputEvent) -> void:
+	InputGlyphs.note_event(event)
+	if InputGlyphs.current_device() != _device:
+		_device = InputGlyphs.current_device()
+		device_changed.emit(_device)
+	if event.is_action_pressed("change_input_mapping"):
+		var next: String = InputGlyphs.toggle_device()
+		_device = next
+		device_changed.emit(_device)
+		get_viewport().set_input_as_handled()
+		return
+	# A press that arrives while its action is gated must not survive into the
+	# physics tick (Godot polls action state, it does not respect handled events).
+	if (event is InputEventKey
+			or event is InputEventMouseButton
+			or event is InputEventJoypadButton
+			or event is InputEventJoypadMotion):
+		for action: String in _disabled_actions():
+			if InputMap.has_action(action) and event.is_action(action):
+				Input.action_release(action)
+
+
+# ---------------------------------------------------------------------------
+# Per-frame enforcement
+# ---------------------------------------------------------------------------
+
+
+func _process(delta: float) -> void:
+	if not _ready_done:
+		return
+	_scan_accum += delta
+	if _scan_accum >= HUD_SCAN_INTERVAL:
+		_scan_accum = 0.0
+		_sync_hud_modals()
+	_tick_gates()
+	_tick_chords()
+	_tick_cancel_distance()
 
 
 func _save_settings() -> Dictionary:
@@ -137,32 +174,15 @@ func reset_bindings() -> void:
 # Device tracking (authored EOSEInputHardwareType; IA_ChangeInputMapping)
 # ---------------------------------------------------------------------------
 
+
 func device() -> String:
 	return _device
-
-
-func _input(event: InputEvent) -> void:
-	InputGlyphs.note_event(event)
-	if InputGlyphs.current_device() != _device:
-		_device = InputGlyphs.current_device()
-		device_changed.emit(_device)
-	if event.is_action_pressed("change_input_mapping"):
-		var next: String = InputGlyphs.toggle_device()
-		_device = next
-		device_changed.emit(_device)
-		get_viewport().set_input_as_handled()
-		return
-	# A press that arrives while its action is gated must not survive into the
-	# physics tick (Godot polls action state, it does not respect handled events).
-	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		for action: String in _disabled_actions():
-			if InputMap.has_action(action) and event.is_action(action):
-				Input.action_release(action)
 
 
 # ---------------------------------------------------------------------------
 # Modal gating
 # ---------------------------------------------------------------------------
+
 
 ## Push (or replace) a modal gate. `disabled` is the action id list; `cancel_cm`
 ## is the authored walk-away distance (0 = no cancel).
@@ -261,22 +281,6 @@ func _to_string_array(values: Array) -> Array[String]:
 	return out
 
 
-# ---------------------------------------------------------------------------
-# Per-frame enforcement
-# ---------------------------------------------------------------------------
-
-func _process(delta: float) -> void:
-	if not _ready_done:
-		return
-	_scan_accum += delta
-	if _scan_accum >= HUD_SCAN_INTERVAL:
-		_scan_accum = 0.0
-		_sync_hud_modals()
-	_tick_gates()
-	_tick_chords()
-	_tick_cancel_distance()
-
-
 func _tick_gates() -> void:
 	if _modals.is_empty():
 		return
@@ -331,6 +335,7 @@ func _tick_cancel_distance() -> void:
 # HUD modal discovery
 # ---------------------------------------------------------------------------
 
+
 func register_hud(node: Node) -> void:
 	_hud = node
 
@@ -351,15 +356,30 @@ func _sync_hud_modals() -> void:
 		_hud = _discover_hud()
 	if not is_instance_valid(_hud):
 		return
-	_sync_auto("lockpick", _hud.has_method("is_lockpicking") and bool(_hud.call("is_lockpicking")), LOCKPICK_DISABLED, LOCKPICK_CANCEL_CM)
-	_sync_auto("map", _hud.has_method("is_map_open") and bool(_hud.call("is_map_open")), MAP_DISABLED, 0.0)
+	_sync_auto(
+		"lockpick",
+		_hud.has_method("is_lockpicking") and bool(_hud.call("is_lockpicking")),
+		LOCKPICK_DISABLED,
+		LOCKPICK_CANCEL_CM,
+	)
+	_sync_auto(
+		"map",
+		_hud.has_method("is_map_open") and bool(_hud.call("is_map_open")),
+		MAP_DISABLED,
+		0.0,
+	)
 	# The mission letter is deliberately NOT auto-polled. `is_mission_letter_open()`
 	# flips on a signal whose timing depends on sublevel streaming, and polling it
 	# made the E2E full run flake (the letter could open after the harness had
 	# already dismissed it). T05 owns the explicit push/pop inside
 	# `show_mission_letter()` / `_close_mission_letter()`; LETTER_DISABLED is ready
 	# for that call. See the T06 report call-site list.
-	_sync_auto("ping_radial", _hud.has_method("is_ping_radial_open") and bool(_hud.call("is_ping_radial_open")), PING_DISABLED, 0.0)
+	_sync_auto(
+		"ping_radial",
+		_hud.has_method("is_ping_radial_open") and bool(_hud.call("is_ping_radial_open")),
+		PING_DISABLED,
+		0.0,
+	)
 
 
 func _sync_auto(id: String, active: bool, disabled: Array[String], cancel_cm: float) -> void:

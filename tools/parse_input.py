@@ -387,6 +387,120 @@ class AssetIndex:
         return found
 
 
+# R-07: the two DA_* binding assets the AssetIndex sweep already loads
+# but build() never emitted. Paths are package-absolute; the resolved
+# InputAction is validated against the index so a dangling ref fails
+# closed instead of shipping a name the consumer cannot resolve.
+CHARACTER_BINDINGS_ASSET = "/Game/Gameplay/Input/DA_CharacterInputActions"
+ABILITY_BINDINGS_ASSET = "/Game/Gameplay/Input/DA_EnhancedAbilityInputActions"
+CHARACTER_BINDINGS_TYPE = "OSECharacterInputActionsAsset"
+ABILITY_BINDINGS_TYPE = "EnhancedAbilityInputActionsAsset"
+# Authored inventory, measured from the dumps (fail closed on drift):
+# DA_CharacterInputActions authors 5 InputAction slots; the ability
+# mapping authors 38 EAbilityInputType rows.
+EXPECTED_CHARACTER_BINDINGS = 5
+EXPECTED_ABILITY_MAPPING_ROWS = 38
+
+
+def _da_export(index: AssetIndex, package: str, want_type: str) -> dict[str, Any]:
+    """The single export of want_type in package, or Fail."""
+    table = index.tables.get(package)
+    if table is None:
+        raise Fail(f"{want_type} package {package} has no dump under {index.root}")
+    matches = [
+        table[i]
+        for i in sorted(table)
+        if isinstance(table[i], dict) and table[i].get("Type") == want_type
+    ]
+    if len(matches) != 1:
+        raise Fail(
+            f"{package}: expected exactly one {want_type} export, found {len(matches)}"
+        )
+    props = matches[0].get("Properties")
+    if not isinstance(props, dict):
+        raise Fail(f"{package}: {want_type} Properties is not an object")
+    return matches[0]
+
+
+def _binding_action(index: AssetIndex, value: Any, role: str) -> dict[str, Any]:
+    """Validate an InputAction ref against the index; return its slot row."""
+    if not is_ref(value):
+        raise Fail(f"{role}: malformed InputAction reference")
+    resolved = index.resolve(value["ObjectPath"], role=role, allowed={"InputAction"})
+    name = resolved.get("Name")
+    if not isinstance(name, str) or not name:
+        raise Fail(f"{role}: resolved InputAction has no Name")
+    return {"action": name, "action_path": value["ObjectPath"]}
+
+
+def collect_ability_bindings(index: AssetIndex) -> dict[str, Any]:
+    """Emit the DA_CharacterInputActions / DA_EnhancedAbilityInputActions
+    bindings (R-07).
+
+    Character slots ship in authored order as {slot: {action,
+    action_path}}; the ability asset ships its
+    AbilityInputToEnhancedInputActionMapping (38 rows) verbatim as a
+    key-sorted mapping plus the Confirm/Cancel refs.
+    """
+    char = _da_export(index, CHARACTER_BINDINGS_ASSET, CHARACTER_BINDINGS_TYPE)
+    char_props = char.get("Properties") or {}
+    # Property order is insertion order in the dump JSON; keep it.
+    character = {
+        slot: _binding_action(index, ref, f"DA_CharacterInputActions.{slot}")
+        for slot, ref in char_props.items()
+    }
+    if len(character) != EXPECTED_CHARACTER_BINDINGS:
+        raise Fail(
+            f"DA_CharacterInputActions: resolved {len(character)} character "
+            f"bindings, expected {EXPECTED_CHARACTER_BINDINGS}"
+        )
+
+    ability = _da_export(index, ABILITY_BINDINGS_ASSET, ABILITY_BINDINGS_TYPE)
+    ability_props = ability.get("Properties") or {}
+    rows = ability_props.get("AbilityInputToEnhancedInputActionMapping")
+    if not isinstance(rows, list):
+        raise Fail("DA_EnhancedAbilityInputActions: mapping is not a list")
+    mapping: dict[str, Any] = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("Key"), str):
+            raise Fail("DA_EnhancedAbilityInputActions: malformed mapping row")
+        key = row["Key"]
+        if key in mapping:
+            raise Fail(f"DA_EnhancedAbilityInputActions: duplicate key {key}")
+        if row.get("Value") is None:
+            # EAbilityInputType::None authors a null Value (the enum's
+            # zero slot); counted in the row total below, bound to null.
+            mapping[key] = None
+            continue
+        bound = _binding_action(
+            index, row.get("Value"), f"DA_EnhancedAbilityInputActions.{key}"
+        )
+        mapping[key] = bound["action"]
+    if len(mapping) != EXPECTED_ABILITY_MAPPING_ROWS:
+        raise Fail(
+            f"DA_EnhancedAbilityInputActions: resolved {len(mapping)} mapping "
+            f"rows, expected {EXPECTED_ABILITY_MAPPING_ROWS}"
+        )
+    return {
+        "character_asset": CHARACTER_BINDINGS_ASSET,
+        "ability_asset": ABILITY_BINDINGS_ASSET,
+        "character": character,
+        "ability": {
+            "mapping": dict(sorted(mapping.items())),
+            "confirm": _binding_action(
+                index,
+                ability_props.get("ConfirmInputAction"),
+                "DA_EnhancedAbilityInputActions.ConfirmInputAction",
+            )["action"],
+            "cancel": _binding_action(
+                index,
+                ability_props.get("CancelInputAction"),
+                "DA_EnhancedAbilityInputActions.CancelInputAction",
+            )["action"],
+        },
+    }
+
+
 def describe(
     item: dict[str, Any],
     path: str,
@@ -768,6 +882,9 @@ def build(extracted: Path) -> dict[str, Any]:
         "contexts": contexts,
         "actions": actions,
         "curves": curves,
+        # R-07: DA_* ability/character bindings (additive; consumers
+        # ignore unknown top-level keys).
+        "ability_bindings": collect_ability_bindings(index),
         "unresolved": [],
     }
 

@@ -110,7 +110,10 @@ func _run() -> void:
 		var m: Dictionary = m_var as Dictionary
 		var mp: String = str(m.get("mesh", ""))
 		var low: String = mp.to_lower()
-		var hidden: bool = m.get("hidden_in_game", false) is bool and bool(m.get("hidden_in_game", false))
+		var hidden: bool = m.get(
+			"hidden_in_game",
+			false,
+		) is bool and bool(m.get("hidden_in_game", false))
 		if low.find(DEV_MESH_PREFIX) >= 0:
 			dev_total += 1
 			if not hidden:
@@ -166,7 +169,7 @@ func _run() -> void:
 	print("TURRET_ALL authored=", authored_parts, " emitted=", all_parts,
 		" visible=", visible_parts, " hidden_basewall=", hidden_basewall,
 		" (the %d authored count includes %d invisible BaseWall plates; the gate is %d visible)" % [
-			authored_parts, hidden_basewall, EXPECTED_VISIBLE_TURRET_PARTS
+			authored_parts, hidden_basewall, EXPECTED_VISIBLE_TURRET_PARTS,
 		])
 	_check(authored_parts == 1308, "authored census is 1,308 including hidden BaseWall",
 		"authored=%d" % authored_parts)
@@ -228,7 +231,11 @@ func _run() -> void:
 		" collidable_flag_still_set=", nocollide_collidable,
 		" turret_paths_in_collision_census=", turret_in_census)
 	_check(nocollide_instances == visible_parts, "loader batches every turret instance with no_collide",
-		"instances=%d visible=%d batches=%d" % [nocollide_instances, visible_parts, nocollide_items])
+		"instances=%d visible=%d batches=%d" % [
+			nocollide_instances,
+			visible_parts,
+			nocollide_items,
+		])
 	_check(nocollide_collidable == nocollide_items,
 		"the no_collide flag (not the sublevel collide flag) is what skips collision",
 		"collidable=%d/%d" % [nocollide_collidable, nocollide_items])
@@ -239,7 +246,7 @@ func _run() -> void:
 
 	if _fails == 0:
 		print("TURRET_PROBE PASS checks=%d actors=%d visible_parts=%d hidden_parts=%d" % [
-			_checks, turret_actors, visible_parts, hidden_parts
+			_checks, turret_actors, visible_parts, hidden_parts,
 		])
 		quit(0)
 	else:

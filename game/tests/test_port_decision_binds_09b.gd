@@ -147,21 +147,6 @@ func _test_turret_friendly() -> void:
 	host.queue_free()
 
 
-class MockLoader extends Node:
-	var mat_requests: Array[String] = []
-
-	func get_material_for_ue(ue_mat_path: String) -> Material:
-		mat_requests.append(ue_mat_path)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		return m
-
-	func _get_mesh_and_shape(_ue_path: String) -> Dictionary:
-		return { "mesh": BoxMesh.new() }
-
-
 ## GAP-foyer_dressing-2 MISMATCH_CONFIRMED: POI SM_Sphere2Count records carry
 ## the MI_EmissiveShape override (materials.json:12090, MSM_Unlit). The cyan
 ## node material must bind through the loader DB (duplicated before the
@@ -173,7 +158,10 @@ func _test_foyer_node_db_bind() -> void:
 	root.add_child(host)
 	var item := MeshInstance3D.new()
 	item.mesh = BoxMesh.new()
-	item.set_meta("ue_mesh", "/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count")
+	item.set_meta(
+		"ue_mesh",
+		"/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count",
+	)
 	item.position = Vector3(28.8973, 30.4025, -58.002)
 	host.add_child(item)
 	var loader := MockLoader.new()
@@ -201,3 +189,18 @@ func _test_foyer_node_db_bind() -> void:
 		"mat=%s albedo=%s" % [str(smat), str(smat.albedo_color if smat != null else "null")],
 	)
 	host.queue_free()
+
+
+class MockLoader extends Node:
+	var mat_requests: Array[String] = []
+
+	func get_material_for_ue(ue_mat_path: String) -> Material:
+		mat_requests.append(ue_mat_path)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m
+
+	func _get_mesh_and_shape(_ue_path: String) -> Dictionary:
+		return { "mesh": BoxMesh.new() }

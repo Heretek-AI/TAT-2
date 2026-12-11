@@ -54,6 +54,7 @@ func _preset_with_gradient() -> Dictionary:
 	return {
 		"preset": "c2_04_curve_probe",
 		"weather_tag": "Weather.Type.MidnightClear",
+		"moon_light": {"pitch": -45.0, "yaw": 40.0},
 		"sky": {
 			"material": "/Game/Art/Environment/Weather/Skybox/MI_Sky_Base",
 			"overall_color": [0.001, 0.001, 0.001],
@@ -160,21 +161,31 @@ func _initialize() -> void:
 		"C2-04-5e curve upload horizon_color is absolute tone-safe (no Overall)",
 		"C2-04-5e curve upload horizon_color still Overall-scaled: %s" % str(up_h))
 
-	# ---- C2-04-4: remap site carries PORT_DECISION literal + DXIL cite ----
+	# Sun-height upload: BP RefreshMaterial stmt10 MapRangeUnclamped(
+	# Pitch,0,-90,0,1) (04-45) — pitch -45 -> t 0.5.
+	var sun_v: Variant = mat.get_shader_parameter("sky_sun_height")
+	_check((sun_v is float or sun_v is int) and absf(float(sun_v) - 0.5) < 1e-6,
+		"C2-04-4e make_sky uploads sky_sun_height = -pitch/90 (0.5 at pitch -45)",
+		"C2-04-4e sky_sun_height wrong: %s" % str(sun_v))
+
+	# ---- C2-04-4: sun-height evaluation, no view-up remap (DXIL evidence11) ----
 	var sh: String = FileAccess.get_file_as_string("res://src/core/tat_sky.gdshader")
 	_check(not sh.is_empty(), "C2-04-4a tat_sky.gdshader readable", "C2-04-4a shader empty")
 	var shnorm: String = sh.replace(" ", "").replace("\t", "")
-	_check(sh.contains("PORT_DECISION") and shnorm.contains("mix(-0.788811,0.813163,gt)"),
-		"C2-04-4b curve remap labelled PORT_DECISION at the literal remap",
-		"C2-04-4b curve remap lacks PORT_DECISION label at remap")
+	_check(not shnorm.contains("mix(-0.788811,0.813163,gt)")
+			and not shnorm.contains("clamp((up+1.0)*0.5")
+			and shnorm.contains("_sky_gradient(sky_sun_height)"),
+		"C2-04-4b curve evaluated at sky_sun_height (BP stmts31/34/37), view-up remap deleted",
+		"C2-04-4b view-up remap still present or sun-height eval missing")
 	_check(sh.contains("aba091e") or sh.contains("evidence11") or sh.contains("DXIL"),
 		"C2-04-4c remap cites DXIL/evidence11 (no invented equivalence claim)",
 		"C2-04-4c remap has no DXIL cite")
 	# Curve branch must not blend a raw curve against an Overall-scaled
 	# zenith in a different magnitude class: with Overall stripped on the
 	# curve branch, both endpoints are absolute authored colours.
-	_check(shnorm.contains("mix(z_scaled,curve_rgb,w)"),
-		"C2-04-4d curve branch blends zenith<->curve_rgb (absolute endpoints after C2-04-5 fix)",
+	_check(shnorm.contains("mix(z_scaled,curve_rgb,w)")
+			and shnorm.contains("_sky_gradient(sky_sun_height)"),
+		"C2-04-4d curve branch blends zenith<->curve_rgb at sun-height (single DXIL funnel)",
 		"C2-04-4d unexpected curve blend shape in shader")
 
 	print("CYCLE2_04_SUMMARY: fails=", fails)

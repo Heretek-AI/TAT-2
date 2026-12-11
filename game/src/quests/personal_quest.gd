@@ -106,6 +106,7 @@ static func next_stage(stage: String) -> String:
 
 # --- Autoload access -------------------------------------------------------
 
+
 static func _autoload(node_name: String) -> Node:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
@@ -131,7 +132,7 @@ static func _thief_id(thief_id: String) -> String:
 static func entry_for(thief_id: String = "") -> Dictionary:
 	var ss: Node = _save()
 	if ss == null or not ss.has_method("get_personal_quest"):
-		return {"stage": "", "owl": "none", "facts": []}
+		return { "stage": "", "owl": "none", "facts": [] }
 	return ss.call("get_personal_quest", _thief_id(thief_id)) as Dictionary
 
 
@@ -157,6 +158,7 @@ static func hydrate_facts() -> int:
 
 
 # --- Chain transitions -----------------------------------------------------
+
 
 ## Start the chain on the first Guildhall deploy (contract or free play).
 ## `start_when_completed_contract` is 0, so it is independent of progression.
@@ -240,11 +242,23 @@ static func on_deploy(map_id: String, thief_id: String = "") -> Dictionary:
 ## Returns {ok, reason, previous, stage, granted[]}.
 static func on_hub_enter(thief_id: String = "") -> Dictionary:
 	if not ParityGovernance.record_allowed(EXPANSION_PATH):
-		return {"ok": true, "reason": "parity_only", "previous": "", "stage": "", "granted": [] as Array}
+		return {
+			"ok": true,
+			"reason": "parity_only",
+			"previous": "",
+			"stage": "",
+			"granted": [] as Array,
+		}
 	var thief: String = runtime_thief(thief_id)
 	var previous: String = stage_for(thief)
 	if thief != character_id():
-		return {"ok": true, "reason": "not_spider", "previous": previous, "stage": previous, "granted": []}
+		return {
+			"ok": true,
+			"reason": "not_spider",
+			"previous": previous,
+			"stage": previous,
+			"granted": [],
+		}
 	var result: Dictionary = deliver_pending_messages(thief)
 	return {
 		"ok": bool(result.get("ok", false)),
@@ -271,7 +285,9 @@ static func _grant_beat_facts(stage: String, thief_id: String) -> Array:
 		var added: int = 0
 		if ss != null and ss.has_method("add_personal_quest_facts"):
 			added = int(ss.call("add_personal_quest_facts", _thief_id(thief_id), [fact_id]))
-		if gs != null and gs.has_method("grant_fact") and not bool(gs.call("has_clue_fact", fact_id)):
+		if (gs != null
+				and gs.has_method("grant_fact")
+				and not bool(gs.call("has_clue_fact", fact_id))):
 			gs.call("grant_fact", fact_id, {}, "personal_quest")
 		if added > 0:
 			granted.append(fact_id)
@@ -298,10 +314,16 @@ static func _apply_beat_owl(stage: String, thief_id: String) -> void:
 static func record(stage: String, thief_id: String = "") -> Dictionary:
 	var clean: String = stage.strip_edges()
 	if not is_valid_stage(clean) or clean == "":
-		return {"ok": false, "reason": "invalid_stage", "stage": stage_for(thief_id)}
+		return { "ok": false, "reason": "invalid_stage", "stage": stage_for(thief_id) }
 	var current: String = stage_for(thief_id)
 	if current == clean:
-		return {"ok": true, "reason": "already", "previous": current, "stage": current, "granted": []}
+		return {
+			"ok": true,
+			"reason": "already",
+			"previous": current,
+			"stage": current,
+			"granted": [],
+		}
 	if stage_index(clean) != stage_index(current) + 1:
 		return {
 			"ok": false,
@@ -314,7 +336,13 @@ static func record(stage: String, thief_id: String = "") -> Dictionary:
 	if not beat_for(clean).is_empty():
 		for fact_v: Variant in (beat_for(clean).get("grants", []) as Array):
 			if never_grant_fact_ids().has(str(fact_v)):
-				return {"ok": false, "reason": "suppressed_fact", "previous": current, "stage": current, "granted": []}
+				return {
+					"ok": false,
+					"reason": "suppressed_fact",
+					"previous": current,
+					"stage": current,
+					"granted": [],
+				}
 	var granted: Array = _grant_beat_facts(clean, thief_id)
 	_apply_beat_owl(clean, thief_id)
 	var ss: Node = _save()
@@ -322,7 +350,13 @@ static func record(stage: String, thief_id: String = "") -> Dictionary:
 		ss.call("set_personal_quest_stage", _thief_id(thief_id), clean)
 	# SaveSystem may have auto-advanced from the granted facts (e.g. HandedOff
 	# implies delivered); report the stored stage, not the request.
-	return {"ok": true, "reason": "advanced", "previous": current, "stage": stage_for(thief_id), "granted": granted}
+	return {
+		"ok": true,
+		"reason": "advanced",
+		"previous": current,
+		"stage": stage_for(thief_id),
+		"granted": granted,
+	}
 
 
 ## Pending electrotype messages: letter -> electrotype on the Den return or the
@@ -330,9 +364,9 @@ static func record(stage: String, thief_id: String = "") -> Dictionary:
 static func deliver_pending_messages(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("electrotype"):
-		return {"ok": true, "reason": "already", "stage": current, "granted": []}
+		return { "ok": true, "reason": "already", "stage": current, "granted": [] }
 	if current != "letter":
-		return {"ok": false, "reason": "not_pending", "stage": current, "granted": []}
+		return { "ok": false, "reason": "not_pending", "stage": current, "granted": [] }
 	return record("electrotype", thief_id)
 
 
@@ -340,9 +374,9 @@ static func deliver_pending_messages(thief_id: String = "") -> Dictionary:
 static func acquire_owl(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("carrying"):
-		return {"ok": true, "reason": "already", "stage": current, "granted": []}
+		return { "ok": true, "reason": "already", "stage": current, "granted": [] }
 	if current != "located":
-		return {"ok": false, "reason": "not_located", "stage": current, "granted": []}
+		return { "ok": false, "reason": "not_located", "stage": current, "granted": [] }
 	return record("carrying", thief_id)
 
 
@@ -351,9 +385,9 @@ static func acquire_owl(thief_id: String = "") -> Dictionary:
 static func deliver_owl(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("delivered"):
-		return {"ok": true, "reason": "already", "stage": current, "granted": []}
+		return { "ok": true, "reason": "already", "stage": current, "granted": [] }
 	if current != "carrying":
-		return {"ok": false, "reason": "not_carrying", "stage": current, "granted": []}
+		return { "ok": false, "reason": "not_carrying", "stage": current, "granted": [] }
 	return record("delivered", thief_id)
 
 
@@ -361,9 +395,9 @@ static func deliver_owl(thief_id: String = "") -> Dictionary:
 static func deliver_info(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("info"):
-		return {"ok": true, "reason": "already", "stage": current, "granted": []}
+		return { "ok": true, "reason": "already", "stage": current, "granted": [] }
 	if current != "delivered":
-		return {"ok": false, "reason": "not_delivered", "stage": current, "granted": []}
+		return { "ok": false, "reason": "not_delivered", "stage": current, "granted": [] }
 	return record("info", thief_id)
 
 
@@ -372,13 +406,14 @@ static func deliver_info(thief_id: String = "") -> Dictionary:
 static func close_info(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if current == "complete":
-		return {"ok": true, "reason": "already", "stage": current, "granted": []}
+		return { "ok": true, "reason": "already", "stage": current, "granted": [] }
 	if current != "info":
-		return {"ok": false, "reason": "not_info", "stage": current, "granted": []}
+		return { "ok": false, "reason": "not_info", "stage": current, "granted": [] }
 	return record("complete", thief_id)
 
 
 # --- Spawn pins ------------------------------------------------------------
+
 
 ## Anchors active for a map at the current stage **for one thief**. A
 ## non-Spider thief always gets an empty plan, even if its record somehow holds

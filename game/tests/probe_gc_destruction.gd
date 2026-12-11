@@ -54,7 +54,6 @@ extends SceneTree
 const LEVELS_ROOT := "res://data/generated/levels/"
 const GUILDHALL_LOOT := "res://data/generated/levels/Guildhall/Guildhall_Loot.tatlevel.json"
 const ENV_GC_LAYERS := "TAT2_GC_LAYERS"
-
 const EXPECTED_COMPONENTS := 336
 const EXPECTED_HIDDEN := 336
 const EXPECTED_VISIBLE_EMITTED := 0
@@ -127,7 +126,11 @@ func _collect_levels(dir_path: String, out: Array[String]) -> void:
 	da.list_dir_end()
 
 
-func _collect_gc_nodes(node: Node, leaves: Array[MeshInstance3D], broken: Array[MeshInstance3D]) -> void:
+func _collect_gc_nodes(
+	node: Node,
+	leaves: Array[MeshInstance3D],
+	broken: Array[MeshInstance3D],
+) -> void:
 	for child: Node in node.get_children():
 		if child is MeshInstance3D:
 			var mi: MeshInstance3D = child as MeshInstance3D
@@ -250,7 +253,12 @@ func _make_loader() -> Node:
 	return ll
 
 
-func _build_containers(loader: Node, loot_records: Array, host: Node3D, pair_failures: Array) -> Array:
+func _build_containers(
+	loader: Node,
+	loot_records: Array,
+	host: Node3D,
+	pair_failures: Array,
+) -> Array:
 	var out: Array = []
 	var ContainerScript: GDScript = load("res://src/interact/loot_container.gd") as GDScript
 	for i in range(loot_records.size()):
@@ -304,12 +312,25 @@ func _run() -> void:
 	_check(int(census["stats_components"]) == EXPECTED_COMPONENTS, "authored GC components",
 		"%d (expected %d)" % [int(census["stats_components"]), EXPECTED_COMPONENTS])
 	_check(int(census["stats_hidden"]) == EXPECTED_HIDDEN, "authored GC hidden",
-		"%d/%d (expected %d/%d)" % [int(census["stats_hidden"]), int(census["stats_components"]), EXPECTED_HIDDEN, EXPECTED_COMPONENTS])
+		"%d/%d (expected %d/%d)" % [
+			int(census["stats_hidden"]),
+			int(census["stats_components"]),
+			EXPECTED_HIDDEN,
+			EXPECTED_COMPONENTS,
+		])
 	_check(int(census["components"]) == EXPECTED_PLACEMENTS and int(census["hidden"]) == int(census["components"]),
 		"placement records (LevelInstance copies included)",
-		"components=%d hidden=%d (expected %d/%d)" % [int(census["components"]), int(census["hidden"]), EXPECTED_PLACEMENTS, EXPECTED_PLACEMENTS])
+		"components=%d hidden=%d (expected %d/%d)" % [
+			int(census["components"]),
+			int(census["hidden"]),
+			EXPECTED_PLACEMENTS,
+			EXPECTED_PLACEMENTS,
+		])
 	_check(int(census["components"]) == int(census["stats_components"]) + 39, "LevelInstance GC placements accounted",
-		"%d authored + 39 merged copies = %d" % [int(census["stats_components"]), int(census["components"])])
+		"%d authored + 39 merged copies = %d" % [
+			int(census["stats_components"]),
+			int(census["components"]),
+		])
 	_check(int(census["visible_missing_mesh"]) == 0, "visible GC without a mesh (fail-loud class)",
 		"%d" % int(census["visible_missing_mesh"]))
 	_check(int(census["missing_mesh"]) == 0, "any GC without a mesh",
@@ -321,12 +342,25 @@ func _run() -> void:
 	_check(int(census["stats_leaves"]) == EXPECTED_LEAVES, "authored intact leaf records",
 		"%d (expected %d)" % [int(census["stats_leaves"]), EXPECTED_LEAVES])
 	_check(int(census["leaves"]) == EXPECTED_PLACEMENT_LEAVES, "intact leaf placements",
-		"%d (expected %d = 166 authored + 2 copies)" % [int(census["leaves"]), EXPECTED_PLACEMENT_LEAVES])
+		"%d (expected %d = 166 authored + 2 copies)" % [
+			int(census["leaves"]),
+			EXPECTED_PLACEMENT_LEAVES,
+		])
 	_check(int(census["stats_fallback_broken"]) == EXPECTED_FALLBACK_BROKEN, "GC_ChestTrunkALid labelled fallback",
-		"%d (expected %d; the authored dump auto-instances only the intact lid, no fracture mesh)" % [int(census["stats_fallback_broken"]), EXPECTED_FALLBACK_BROKEN])
+		"%d (expected %d; the authored dump auto-instances only the intact lid, no fracture mesh)" % [
+			int(census["stats_fallback_broken"]),
+			EXPECTED_FALLBACK_BROKEN,
+		])
 	_check(int(census["stats_sibling_smc"]) == EXPECTED_SIBLING_SMC, "bookcase GC sibling-SMC fallback",
-		"%d (expected %d; GC_BookCaseUpperB_DoorWindow_01 authors a null AutoInstanceMeshes mesh)" % [int(census["stats_sibling_smc"]), EXPECTED_SIBLING_SMC])
-	_check(int(census["unresolved"]) == 0, "unresolved GC records", "%d" % int(census["unresolved"]))
+		"%d (expected %d; GC_BookCaseUpperB_DoorWindow_01 authors a null AutoInstanceMeshes mesh)" % [
+			int(census["stats_sibling_smc"]),
+			EXPECTED_SIBLING_SMC,
+		])
+	_check(
+		int(census["unresolved"]) == 0,
+		"unresolved GC records",
+		"%d" % int(census["unresolved"]),
+	)
 	# Phase 3B.4: pin the fallback to authored truth. The real
 	# Destructibles/GeometryCollections/GC_ChestTrunkALid dump carries ONE
 	# AutoInstanceMeshes entry (SM_ChestTrunkALid, NumInstances=51) and no
@@ -345,7 +379,12 @@ func _run() -> void:
 			and int(census["broken_fallback_rows"]) == int(census["stats_fallback_broken"])
 			and int(census["broken_fallback_mesh_ok"]) == int(census["broken_fallback_rows"]),
 		"fallback rows use the authored _Broken sibling mesh",
-		"rows=%d _Broken=%d authored=%d expected=%d" % [int(census["broken_fallback_rows"]), int(census["broken_fallback_mesh_ok"]), int(census["stats_fallback_broken"]), EXPECTED_FALLBACK_BROKEN])
+		"rows=%d _Broken=%d authored=%d expected=%d" % [
+			int(census["broken_fallback_rows"]),
+			int(census["broken_fallback_mesh_ok"]),
+			int(census["stats_fallback_broken"]),
+			EXPECTED_FALLBACK_BROKEN,
+		])
 
 	# --- 2. Real Guildhall_Loot load, GC layers on --------------------------
 	OS.set_environment(ENV_GC_LAYERS, "on")
@@ -444,12 +483,21 @@ func _run() -> void:
 		static_leaves.size(), str(static_kinds)])
 	_check(int(broken_kinds.get("chest", 0)) == 48 and int(broken_kinds.get("display_case", 0)) == 31,
 		"broken layers are 48 chest + 31 display-case",
-		"chest=%d display_case=%d" % [int(broken_kinds.get("chest", 0)), int(broken_kinds.get("display_case", 0))])
+		"chest=%d display_case=%d" % [
+			int(broken_kinds.get("chest", 0)),
+			int(broken_kinds.get("display_case", 0)),
+		])
 	_check(int(broken_kinds.get("bookcase", 0)) == 16, "16 bookcase broken layers",
-		"%d on %d actors (2 doors each)" % [int(broken_kinds.get("bookcase", 0)), broken_only_owners.size()])
+		"%d on %d actors (2 doors each)" % [
+			int(broken_kinds.get("bookcase", 0)),
+			broken_only_owners.size(),
+		])
 	_check(int(leaf_kinds.get("chest", 0)) == 48 and int(leaf_kinds.get("display_case", 0)) == 31,
 		"intact leaves are 48 chest + 31 display-case",
-		"chest=%d display_case=%d" % [int(leaf_kinds.get("chest", 0)), int(leaf_kinds.get("display_case", 0))])
+		"chest=%d display_case=%d" % [
+			int(leaf_kinds.get("chest", 0)),
+			int(leaf_kinds.get("display_case", 0)),
+		])
 	_check(owners_leaf.size() == 87 and paired_owners == 87, "87 owners have both leaf and broken",
 		"leaf_owners=%d paired=%d" % [owners_leaf.size(), paired_owners])
 	_check(broken_only_owners.is_empty(),
@@ -461,7 +509,11 @@ func _run() -> void:
 	_check(static_leaves.size() == EXPECTED_GC_STATIC_LEAVES_BOUND
 			and int(static_kinds.get("bookcase", 0)) == EXPECTED_GC_STATIC_LEAVES_BOUND,
 		"bookcase intact panes bound from the static batch",
-		"%d panes (expected %d), kinds=%s" % [static_leaves.size(), EXPECTED_GC_STATIC_LEAVES_BOUND, str(static_kinds)])
+		"%d panes (expected %d), kinds=%s" % [
+			static_leaves.size(),
+			EXPECTED_GC_STATIC_LEAVES_BOUND,
+			str(static_kinds),
+		])
 	_check(int(res.get("gc_static_leaves_bound", -1)) == EXPECTED_GC_STATIC_LEAVES_BOUND
 			and int(res.get("gc_static_leaves_unmatched", -1)) == EXPECTED_GC_STATIC_LEAVES_UNMATCHED
 			and int(res.get("gc_static_leaf_multi", -1)) == 0,
@@ -477,7 +529,14 @@ func _run() -> void:
 	var host_off := Node3D.new()
 	host_off.name = "GCHostOff"
 	root.add_child(host_off)
-	var res_off: Dictionary = loader_off.call("load_sublevels", paths, host_off, null, 8, true) as Dictionary
+	var res_off: Dictionary = loader_off.call(
+		"load_sublevels",
+		paths,
+		host_off,
+		null,
+		8,
+		true,
+	) as Dictionary
 	OS.set_environment(ENV_GC_LAYERS, "on")
 	var same_shapes: bool = int(res.get("collision_shapes", -1)) == int(res_off.get("collision_shapes", -2))
 	var same_bodies: bool = int(res.get("collision_bodies", -1)) == int(res_off.get("collision_bodies", -2))
@@ -491,27 +550,45 @@ func _run() -> void:
 			int(res.get("collision_bodies", -1)), int(res_off.get("collision_bodies", -1))])
 	_check(int(res_off.get("gc_layers_built", -1)) == 0 and int(res_off.get("gc_leaves_built", -1)) == 0,
 		"TAT2_GC_LAYERS=off disables the layers",
-		"layers=%d leaves=%d" % [int(res_off.get("gc_layers_built", -1)), int(res_off.get("gc_leaves_built", -1))])
+		"layers=%d leaves=%d" % [
+			int(res_off.get("gc_layers_built", -1)),
+			int(res_off.get("gc_leaves_built", -1)),
+		])
 
 	# --- 4. Break one chest and one display case ----------------------------
 	var pair_failures: Array = []
-	var containers: Array = _build_containers(loader, res.get("loot_containers", []) as Array, host, pair_failures)
+	var containers: Array = _build_containers(
+		loader,
+		res.get("loot_containers", []) as Array,
+		host,
+		pair_failures,
+	)
 	var destructible_records: int = 0
 	for lr_var: Variant in (res.get("loot_containers", []) as Array):
 		if lr_var is Dictionary:
 			var lr: Dictionary = lr_var as Dictionary
 			var lrc: String = str(lr.get("class", ""))
-			if lrc.find("ChestTrunk") >= 0 or lrc.find("DisplayCaseA") >= 0 or lrc.find("Bookcase") >= 0:
+			if (lrc.find("ChestTrunk") >= 0
+					or lrc.find("DisplayCaseA") >= 0
+					or lrc.find("Bookcase") >= 0):
 				destructible_records += 1
 	_check(destructible_records == 87 and containers.size() == 87 and pair_failures.is_empty(),
 		"every authored chest/display-case/bookcase container has a bound pair",
-		"records=%d built=%d failures=%s" % [destructible_records, containers.size(), str(pair_failures)])
+		"records=%d built=%d failures=%s" % [
+			destructible_records,
+			containers.size(),
+			str(pair_failures),
+		])
 	var chest: Node = _first_of(containers, "ChestTrunk")
 	var case: Node = _first_of(containers, "DisplayCaseA")
 	var bookcase: Node = _first_of(containers, "Bookcase")
 	_check(chest != null, "chest container found", "class=BP_ChestTrunk_MajorLoot_C")
 	_check(case != null, "display-case container found", "class=BP_DisplayCaseA_MajorLoot_C")
-	_check(bookcase != null, "bookcase container found", "class=BP_Manor_Bookcase_Cabinet_MinorLoot_C")
+	_check(
+		bookcase != null,
+		"bookcase container found",
+		"class=BP_Manor_Bookcase_Cabinet_MinorLoot_C",
+	)
 	var chest_leaf: Node3D = null
 	var chest_broken: Node3D = null
 	var case_leaf: Node3D = null
@@ -519,15 +596,24 @@ func _run() -> void:
 	var book_leaves: Array = []
 	var book_broken: Array = []
 	if chest != null:
-		var cgv: Dictionary = loader.call("gc_visuals_for", str(chest.get("owner_name"))) as Dictionary
+		var cgv: Dictionary = loader.call(
+			"gc_visuals_for",
+			str(chest.get("owner_name")),
+		) as Dictionary
 		chest_leaf = _first_valid(cgv.get("leaves", []) as Array)
 		chest_broken = _first_valid(cgv.get("broken", []) as Array)
 	if case != null:
-		var cgv2: Dictionary = loader.call("gc_visuals_for", str(case.get("owner_name"))) as Dictionary
+		var cgv2: Dictionary = loader.call(
+			"gc_visuals_for",
+			str(case.get("owner_name")),
+		) as Dictionary
 		case_leaf = _first_valid(cgv2.get("leaves", []) as Array)
 		case_broken = _first_valid(cgv2.get("broken", []) as Array)
 	if bookcase != null:
-		var cgv3: Dictionary = loader.call("gc_visuals_for", str(bookcase.get("owner_name"))) as Dictionary
+		var cgv3: Dictionary = loader.call(
+			"gc_visuals_for",
+			str(bookcase.get("owner_name")),
+		) as Dictionary
 		book_leaves = cgv3.get("leaves", []) as Array
 		book_broken = cgv3.get("broken", []) as Array
 	_check(chest_leaf != null and chest_broken != null, "chest bindings resolved",
@@ -538,18 +624,36 @@ func _run() -> void:
 		"bookcase bindings resolved (2 static panes + 2 broken overlays)",
 		"leaves=%d broken=%d" % [book_leaves.size(), book_broken.size()])
 
-	var chest_signals: Dictionary = {"n": 0}
-	var case_signals: Dictionary = {"n": 0}
-	var book_signals: Dictionary = {"n": 0}
+	var chest_signals: Dictionary = { "n": 0 }
+	var case_signals: Dictionary = { "n": 0 }
+	var book_signals: Dictionary = { "n": 0 }
 	if chest != null:
-		chest.connect("broken_changed", func(_b: bool) -> void: chest_signals["n"] = int(chest_signals["n"]) + 1)
-		chest.connect("container_broken", func(_c: Node, _a: Node) -> void: chest_signals["n"] = int(chest_signals["n"]) + 10)
+		chest.connect(
+			"broken_changed",
+			func(_b: bool) -> void: chest_signals["n"] = int(chest_signals["n"]) + 1,
+		)
+		chest.connect(
+			"container_broken",
+			func(_c: Node, _a: Node) -> void: chest_signals["n"] = int(chest_signals["n"]) + 10,
+		)
 	if case != null:
-		case.connect("broken_changed", func(_b: bool) -> void: case_signals["n"] = int(case_signals["n"]) + 1)
-		case.connect("container_broken", func(_c: Node, _a: Node) -> void: case_signals["n"] = int(case_signals["n"]) + 10)
+		case.connect(
+			"broken_changed",
+			func(_b: bool) -> void: case_signals["n"] = int(case_signals["n"]) + 1,
+		)
+		case.connect(
+			"container_broken",
+			func(_c: Node, _a: Node) -> void: case_signals["n"] = int(case_signals["n"]) + 10,
+		)
 	if bookcase != null:
-		bookcase.connect("broken_changed", func(_b: bool) -> void: book_signals["n"] = int(book_signals["n"]) + 1)
-		bookcase.connect("container_broken", func(_c: Node, _a: Node) -> void: book_signals["n"] = int(book_signals["n"]) + 10)
+		bookcase.connect(
+			"broken_changed",
+			func(_b: bool) -> void: book_signals["n"] = int(book_signals["n"]) + 1,
+		)
+		bookcase.connect(
+			"container_broken",
+			func(_c: Node, _a: Node) -> void: book_signals["n"] = int(book_signals["n"]) + 10,
+		)
 
 	if chest != null and chest_leaf != null and chest_broken != null:
 		_check(chest_leaf.visible and not chest_broken.visible, "chest intact before break",

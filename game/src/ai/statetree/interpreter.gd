@@ -76,19 +76,16 @@ extends RefCounted
 
 const TreeModel = preload("res://src/ai/statetree/tree_model.gd")
 const Bindings = preload("res://src/ai/statetree/bindings.gd")
-
 ## Frame status values (same numbering as the bindings' run status).
 const RUNNING: int = 0
 const RUNNING_LATENT: int = 1
 const SUCCEEDED: int = 2
 const FAILED: int = 3
 const UNSET: int = 4
-
 ## Enter results.
 const ENTER_OK: int = 0
 const ENTER_FALSE: int = 1
 const ENTER_UNKNOWN: int = 2
-
 const MAX_FRAMES: int = 32
 
 var trees: Dictionary = {}
@@ -97,7 +94,6 @@ var bindings: RefCounted = null
 var trace: RefCounted = null
 ## Merged into every trace row (the shadow runner puts the guard identity here).
 var trace_context: Dictionary = {}
-
 var frames: Array[Dictionary] = []
 var pending_events: Array[Dictionary] = []
 var tick_events: Array[Dictionary] = []
@@ -105,7 +101,6 @@ var time_s: float = 0.0
 var ticks: int = 0
 var running: bool = false
 var tree_status: int = RUNNING
-
 ## Diagnostics, all measured (never reset unless `reset_stats()` is called).
 var stats: Dictionary = {
 	"entries": 0,
@@ -135,14 +130,18 @@ var visited: Dictionary = {}
 var transitions_fired: Array[Dictionary] = []
 var blocks: Array[Dictionary] = []
 var unknown_conditions: Dictionary = {}
-
 var _pending_transition: Dictionary = {}
 var _pending_remaining: float = 0.0
 var _pending_frame_key: String = ""
 var _enter_depth: int = 0
 
 
-func setup(p_trees: Dictionary, p_tree_name: String, p_bindings: RefCounted, p_trace: RefCounted = null) -> void:
+func setup(
+	p_trees: Dictionary,
+	p_tree_name: String,
+	p_bindings: RefCounted,
+	p_trace: RefCounted = null,
+) -> void:
 	trees = p_trees
 	tree_name = p_tree_name
 	bindings = p_bindings
@@ -170,7 +169,7 @@ func start() -> bool:
 	var result: int = _enter_state(tree_name, entry)
 	if result == ENTER_OK:
 		running = true
-		_emit({"kind": "start", "tree": tree_name, "state": entry, "path": current_path()})
+		_emit({ "kind": "start", "tree": tree_name, "state": entry, "path": current_path() })
 		return true
 	_record_block(tree_name, entry, "enter", "root refused to enter (%s)" % _enter_name(result))
 	return false
@@ -179,7 +178,7 @@ func start() -> bool:
 func push_event(tag: String, payload: Dictionary = {}) -> void:
 	if tag == "":
 		return
-	pending_events.append({"tag": tag, "payload": payload, "t": time_s})
+	pending_events.append({ "tag": tag, "payload": payload, "t": time_s })
 	stats["events"] = int(stats["events"]) + 1
 
 
@@ -356,7 +355,7 @@ func _enter_state(tree: String, state_index: int) -> int:
 				frame["has_child"] = true
 				frame["child"] = RUNNING
 			else:
-				_emit({"kind": "linked_refused", "tree": target, "state": target_entry, "result": _enter_name(linked_result)})
+				_emit({ "kind": "linked_refused", "tree": target, "state": target_entry, "result": _enter_name(linked_result) })
 		else:
 			_record_block(tree, state_index, "link", "linked asset '%s' has no entry" % target)
 	elif TreeModel.is_local_link(tree_dict, state_index):
@@ -451,7 +450,7 @@ func _exit_to(depth: int) -> void:
 				bindings.task_exit(instance)
 		frames.pop_back()
 		stats["exits"] = int(stats["exits"]) + 1
-		_emit({"kind": "exit", "tree": str(frame["tree"]), "state": int(frame["state"]), "name": str(frame["name"])})
+		_emit({ "kind": "exit", "tree": str(frame["tree"]), "state": int(frame["state"]), "name": str(frame["name"]) })
 
 
 # ---------------------------------------------------------------------------
@@ -502,7 +501,10 @@ func _state_bags(tree: String, state_index: int) -> Dictionary:
 ## `{"tag": String, "payload_struct": String}` or {} for the state's
 ## `RequiredEventToEnter`.
 func _required_event(tree: String, state_index: int) -> Dictionary:
-	var gate: Variant = TreeModel.state(trees.get(tree, {}), state_index).get("required_event_to_enter", {})
+	var gate: Variant = TreeModel.state(
+		trees.get(tree, {}),
+		state_index,
+	).get("required_event_to_enter", {})
 	return gate if gate is Dictionary else {}
 
 
@@ -622,9 +624,19 @@ func _enter_tasks(frame: Dictionary) -> void:
 		if bindings != null:
 			instance = bindings.task_enter(node, ctx)
 		if instance.is_empty():
-			instance = {"task": name, "status": UNSET, "state": int(frame["state"]), "unsupported": true}
+			instance = {
+				"task": name,
+				"status": UNSET,
+				"state": int(frame["state"]),
+				"unsupported": true,
+			}
 			stats["tasks_unset"] = int(stats["tasks_unset"]) + 1
-			_record_block(str(frame["tree"]), int(frame["state"]), "task", "unsupported task '%s'" % name)
+			_record_block(
+				str(frame["tree"]),
+				int(frame["state"]),
+				"task",
+				"unsupported task '%s'" % name,
+			)
 			_emit({
 				"kind": "task_block", "task": name, "state": int(frame["state"]),
 				"name": str(frame["name"]), "node": int(node.get("node_index", -1)),
@@ -665,7 +677,7 @@ func _tick_tasks(delta: float) -> void:
 				instance["status"] = status
 				if status == SUCCEEDED:
 					stats["tasks_succeeded"] = int(stats["tasks_succeeded"]) + 1
-					_emit({"kind": "task_succeeded", "task": str(instance.get("task", "")), "state": int(frame["state"])})
+					_emit({ "kind": "task_succeeded", "task": str(instance.get("task", "")), "state": int(frame["state"]) })
 				elif status == FAILED:
 					stats["tasks_failed"] = int(stats["tasks_failed"]) + 1
 			if status == FAILED:
@@ -728,7 +740,8 @@ func _resolve_terminal_fallback() -> void:
 	for i: int in range(frames.size() - 1, -1, -1):
 		var frame: Dictionary = frames[i]
 		var status: int = int(frame.get("status", RUNNING))
-		if (status != SUCCEEDED and status != FAILED) or bool(frame.get("completion_consumed", false)):
+		if ((status != SUCCEEDED and status != FAILED)
+				or bool(frame.get("completion_consumed", false))):
 			continue
 		frame["completion_consumed"] = true
 		var parent_status: int = status
@@ -765,11 +778,14 @@ func _completion_candidates() -> Array:
 		if status == SUCCEEDED:
 			trigger_ok = "OnStateSucceeded"
 		var tree_dict: Dictionary = _tree_of(frame)
-		for tr: Dictionary in TreeModel.state(tree_dict, int(frame["state"])).get("transitions", []):
+		for tr: Dictionary in TreeModel.state(
+			tree_dict,
+			int(frame["state"]),
+		).get("transitions", []):
 			var trigger: String = str(tr.get("trigger", ""))
 			if trigger != "OnStateCompleted" and trigger != trigger_ok:
 				continue
-			out.append({"frame": i, "transition": tr})
+			out.append({ "frame": i, "transition": tr })
 	return out
 
 
@@ -778,9 +794,12 @@ func _tick_candidates() -> Array:
 	for i: int in range(frames.size()):
 		var frame: Dictionary = frames[i]
 		var tree_dict: Dictionary = _tree_of(frame)
-		for tr: Dictionary in TreeModel.state(tree_dict, int(frame["state"])).get("transitions", []):
+		for tr: Dictionary in TreeModel.state(
+			tree_dict,
+			int(frame["state"]),
+		).get("transitions", []):
 			if str(tr.get("trigger", "")) == "OnTick":
-				out.append({"frame": i, "transition": tr})
+				out.append({ "frame": i, "transition": tr })
 	return out
 
 
@@ -791,7 +810,10 @@ func _event_candidates() -> Array:
 	for i: int in range(frames.size()):
 		var frame: Dictionary = frames[i]
 		var tree_dict: Dictionary = _tree_of(frame)
-		for tr: Dictionary in TreeModel.state(tree_dict, int(frame["state"])).get("transitions", []):
+		for tr: Dictionary in TreeModel.state(
+			tree_dict,
+			int(frame["state"]),
+		).get("transitions", []):
 			if str(tr.get("trigger", "")) != "OnEvent":
 				continue
 			for event: Dictionary in tick_events:
@@ -799,7 +821,7 @@ func _event_candidates() -> Array:
 				if bindings != null:
 					matched = bindings.event_matches(tr, event)
 				if matched == Bindings.COND_TRUE:
-					out.append({"frame": i, "transition": tr, "event": event})
+					out.append({ "frame": i, "transition": tr, "event": event })
 					break
 	return out
 
@@ -831,7 +853,7 @@ func _collect_and_apply(candidates: Array, completion_pass: bool) -> bool:
 		var verdict: Dictionary = _evaluate_transition_conditions(tr, frame)
 		if not bool(verdict["ok"]):
 			if not (verdict["unmet"] as Array).is_empty():
-				unmet.append({"transition": int(tr.get("index", -1)), "state": int(frame["state"]), "unmet": verdict["unmet"]})
+				unmet.append({ "transition": int(tr.get("index", -1)), "state": int(frame["state"]), "unmet": verdict["unmet"] })
 			continue
 		# "The first Transition that succeeds **and leads to State selection** is
 		# selected." A candidate whose target cannot be entered is skipped and the
@@ -857,7 +879,7 @@ func _collect_and_apply(candidates: Array, completion_pass: bool) -> bool:
 			_pending_transition = tr
 			_pending_remaining = float(tr.get("delay_s", 0.0))
 			_pending_frame_key = _frame_key(frame_index)
-			_emit({"kind": "transition_armed", "transition": int(tr.get("index", -1)), "delay_s": _pending_remaining})
+			_emit({ "kind": "transition_armed", "transition": int(tr.get("index", -1)), "delay_s": _pending_remaining })
 			return false
 		_apply_transition(tr)
 		if candidate.has("event"):
@@ -911,7 +933,7 @@ func _evaluate_transition_conditions(tr: Dictionary, frame: Dictionary) -> Dicti
 			})
 			if value == Bindings.COND_UNKNOWN:
 				stats["unknown_transition_votes"] = int(stats["unknown_transition_votes"]) + 1
-	return {"ok": unmet.is_empty(), "unmet": unmet}
+	return { "ok": unmet.is_empty(), "unmet": unmet }
 
 
 func _apply_transition(tr: Dictionary) -> bool:
@@ -929,7 +951,7 @@ func _apply_transition(tr: Dictionary) -> bool:
 		"fallback": str(tr.get("fallback", "None")),
 	}
 	transitions_fired.append(fired)
-	_emit({"kind": "transition", "chosen": fired, "path": current_path()})
+	_emit({ "kind": "transition", "chosen": fired, "path": current_path() })
 	# Find the owning frame (deepest frame whose tree AND state match the owner).
 	# Matching on the state index alone picks the wrong tree whenever a
 	# LinkedAsset is active and both trees have a state with that index.
@@ -953,7 +975,12 @@ func _apply_transition(tr: Dictionary) -> bool:
 			return false
 		var entered: int = _select_target(owner_tree, target, str(tr.get("fallback", "None")))
 		if entered < 0:
-			_record_block(owner_tree, target, "transition", "target refused (fallback %s)" % str(tr.get("fallback", "None")))
+			_record_block(
+				owner_tree,
+				target,
+				"transition",
+				"target refused (fallback %s)" % str(tr.get("fallback", "None")),
+			)
 			return false
 		fired["entered_state"] = entered
 		return true
@@ -1098,16 +1125,24 @@ func _link_parent_child(depth: int) -> void:
 
 func _record_block(tree: String, state_index: int, kind: String, reason: String) -> void:
 	stats["blocks"] = int(stats["blocks"]) + 1
-	var row: Dictionary = {"tree": tree, "state": state_index, "kind": kind, "reason": reason, "t": time_s, "tick": ticks}
+	var row: Dictionary = {
+		"tree": tree,
+		"state": state_index,
+		"kind": kind,
+		"reason": reason,
+		"t": time_s,
+		"tick": ticks,
+	}
 	# Keep one row per (state, kind, reason): a 60 Hz block would otherwise grow
 	# without bound and say the same thing.
 	for existing: Dictionary in blocks:
-		if int(existing.get("state", -1)) == state_index and str(existing.get("reason", "")) == reason:
+		if (int(existing.get("state", -1)) == state_index
+				and str(existing.get("reason", "")) == reason):
 			existing["count"] = int(existing.get("count", 1)) + 1
 			return
 	row["count"] = 1
 	blocks.append(row)
-	_emit({"kind": "block", "tree": tree, "state": state_index, "block": kind, "reason": reason})
+	_emit({ "kind": "block", "tree": tree, "state": state_index, "block": kind, "reason": reason })
 
 
 func _emit(row: Dictionary) -> void:

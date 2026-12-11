@@ -6,6 +6,13 @@ extends SceneTree
 
 const MISSION_SCRIPT_PATH := "res://src/missions/mission_controller.gd"
 
+var fails: int = 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _make_mc() -> Node:
 	var gs: Node = root.get_node_or_null("GameState")
 	if gs != null:
@@ -19,8 +26,6 @@ func _make_mc() -> Node:
 	mc.call("_setup_environment")
 	return mc
 
-var fails: int = 0
-
 
 func _check(cond: bool, msg: String) -> void:
 	if cond:
@@ -29,9 +34,6 @@ func _check(cond: bool, msg: String) -> void:
 		fails += 1
 		printerr("W1C_VOID_SAMPLE CHECK FAIL ", msg)
 
-
-func _init() -> void:
-	call_deferred("_run")
 
 func _run() -> void:
 	var mc: Node = _make_mc()
@@ -52,9 +54,45 @@ func _run() -> void:
 	if we != null:
 		e = we.environment
 	if e != null:
-		print("W1C_VOID_SAMPLE ambient_source=", e.ambient_light_source, " ambient_color=", e.ambient_light_color, " ambient_energy=", e.ambient_light_energy, " ambient_sky_contrib=", e.ambient_light_sky_contribution)
-		print("W1C_VOID_SAMPLE fog_enabled=", e.fog_enabled, " fog_density=", e.fog_density, " fog_light_color=", e.fog_light_color, " fog_light_energy=", e.fog_light_energy, " fog_sky_affect=", e.fog_sky_affect, " fog_height_density=", e.fog_height_density, " background_mode=", e.background_mode, " sky=", e.sky != null, " sky_contrib=", e.ambient_light_sky_contribution)
-		print("W1C_VOID_SAMPLE tonemap_mode=", e.tonemap_mode, " tonemap_exposure=", e.tonemap_exposure, " glow=", e.glow_enabled, e.glow_intensity)
+		print(
+			"W1C_VOID_SAMPLE ambient_source=",
+			e.ambient_light_source,
+			" ambient_color=",
+			e.ambient_light_color,
+			" ambient_energy=",
+			e.ambient_light_energy,
+			" ambient_sky_contrib=",
+			e.ambient_light_sky_contribution,
+		)
+		print(
+			"W1C_VOID_SAMPLE fog_enabled=",
+			e.fog_enabled,
+			" fog_density=",
+			e.fog_density,
+			" fog_light_color=",
+			e.fog_light_color,
+			" fog_light_energy=",
+			e.fog_light_energy,
+			" fog_sky_affect=",
+			e.fog_sky_affect,
+			" fog_height_density=",
+			e.fog_height_density,
+			" background_mode=",
+			e.background_mode,
+			" sky=",
+			e.sky != null,
+			" sky_contrib=",
+			e.ambient_light_sky_contribution,
+		)
+		print(
+			"W1C_VOID_SAMPLE tonemap_mode=",
+			e.tonemap_mode,
+			" tonemap_exposure=",
+			e.tonemap_exposure,
+			" glow=",
+			e.glow_enabled,
+			e.glow_intensity,
+		)
 		for d in [20.0, 30.0, 60.0]:
 			var t: float = exp(-e.fog_density * d)
 			print("W1C_VOID_SAMPLE fog_transmittance distance=", d, " t=", t)
@@ -67,7 +105,14 @@ func _run() -> void:
 				if l is Light3D and (l as Light3D).global_position.distance_to(sample) <= 16.0:
 					near_count += 1
 					near_names.append(str((l as Light3D).name))
-		print("W1C_VOID_SAMPLE sample=", sample, " registered_lights_within_16m=", near_count, " names=", near_names)
+		print(
+			"W1C_VOID_SAMPLE sample=",
+			sample,
+			" registered_lights_within_16m=",
+			near_count,
+			" names=",
+			near_names,
+		)
 	# Sprint Wave-3 W4 (audit 08 P1): ASSERTIONS against authored bounds.
 	# The old probe printed samples with no fails var and bare quit() -- a
 	# broken atmosphere still printed the marker and suite 135 PASSed.
@@ -76,9 +121,18 @@ func _run() -> void:
 	# fog_sky_affect 0.0 (W2 single-owner; UE fog never occludes the dome).
 	if e != null:
 		_check(e.fog_enabled, "fog enabled on guildhall preset")
-		_check(is_equal_approx(e.fog_density, 0.16 * 0.03), "fog density authored 0.0048 (got %s)" % str(e.fog_density))
-		_check(is_equal_approx(e.fog_sky_affect, 0.0), "fog_sky_affect authored 0.0 (got %s)" % str(e.fog_sky_affect))
-		_check(e.ambient_light_energy > 0.05 and e.ambient_light_energy <= 1.0, "ambient energy in authored band (got %s)" % str(e.ambient_light_energy))
+		_check(
+			is_equal_approx(e.fog_density, 0.16 * 0.03),
+			"fog density authored 0.0048 (got %s)" % str(e.fog_density),
+		)
+		_check(
+			is_equal_approx(e.fog_sky_affect, 0.0),
+			"fog_sky_affect authored 0.0 (got %s)" % str(e.fog_sky_affect),
+		)
+		_check(
+			e.ambient_light_energy > 0.05 and e.ambient_light_energy <= 1.0,
+			"ambient energy in authored band (got %s)" % str(e.ambient_light_energy),
+		)
 		_check(e.sky != null, "real sky built")
 		var t30: float = exp(-e.fog_density * 30.0)
 		_check(t30 > 0.80 and t30 < 0.95, "30 m transmittance in authored band (got %.3f)" % t30)

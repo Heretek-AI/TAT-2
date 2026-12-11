@@ -24,20 +24,6 @@ var fails: int = 0
 var checks: int = 0
 
 
-class PlayerStub extends CharacterBody3D:
-	func _ready() -> void:
-		add_to_group("player")
-		collision_layer = 2
-		collision_mask = 1
-		var cap := CapsuleShape3D.new()
-		cap.radius = 0.30
-		cap.height = 1.70
-		var cs := CollisionShape3D.new()
-		cs.shape = cap
-		cs.position = Vector3(0.0, 0.85, 0.0)
-		add_child(cs)
-
-
 func _init() -> void:
 	call_deferred("_run")
 
@@ -74,7 +60,7 @@ func _overlap(gate: Node, body: Node3D, frames: int = 4) -> int:
 
 func _objectives(gs: Node, done: bool) -> void:
 	gs.call("set_mission_objectives", [
-		{"id": "w9p2_continuity", "target": 1, "current": 1 if done else 0, "done": done},
+		{ "id": "w9p2_continuity", "target": 1, "current": 1 if done else 0, "done": done },
 	], 0)
 
 
@@ -110,7 +96,11 @@ func _run() -> void:
 	print("ENDGAME_CONTINUITY dormant extracted=%d available=%s phase=%s" % [
 		n, str(gate.call("is_available")), str(gs.get("phase"))])
 	_check(n == 0, "a dormant gate emits nothing in the endgame", "dormant gate emitted %d" % n)
-	_check(int(gate.get("use_count")) == 0, "dormant overlap is not a use", "use_count=%d" % int(gate.get("use_count")))
+	_check(
+		int(gate.get("use_count")) == 0,
+		"dormant overlap is not a use",
+		"use_count=%d" % int(gate.get("use_count")),
+	)
 
 	# 2. Activated + endgame but objectives incomplete: still no extraction.
 	_objectives(gs, false)
@@ -127,7 +117,11 @@ func _run() -> void:
 	print("ENDGAME_CONTINUITY complete extracted=%d use_count=%d" % [n, int(gate.get("use_count"))])
 	_check(n == 1, "one body entry on an available endgame gate emits exactly one extracted",
 		"emitted %d" % n)
-	_check(int(gate.get("use_count")) == 1, "extraction counts one use", "use_count=%d" % int(gate.get("use_count")))
+	_check(
+		int(gate.get("use_count")) == 1,
+		"extraction counts one use",
+		"use_count=%d" % int(gate.get("use_count")),
+	)
 
 	# 4. 240 s cycle -> re-arm on the next endgame tick, no state loss.
 	gs.call("set_escape_markers", [{
@@ -155,7 +149,10 @@ func _run() -> void:
 		"re-arm restores is_available() immediately (same tick)",
 		"gate unavailable after re-arm")
 	_check(int(gate.get("rearm_count")) == rearm_before + 1,
-		"rearm_count grows on the re-arm", "rearm_count=%d want %d" % [int(gate.get("rearm_count")), rearm_before + 1])
+		"rearm_count grows on the re-arm", "rearm_count=%d want %d" % [
+			int(gate.get("rearm_count")),
+			rearm_before + 1,
+		])
 	_check(int(gs.call("active_escape_count")) == count_before,
 		"GameState.active_escape_count() is unchanged across the re-arm",
 		"count %d -> %d" % [count_before, int(gs.call("active_escape_count"))])
@@ -181,12 +178,33 @@ func _run() -> void:
 	_check(not bool(gate.call("activate")),
 		"activate() refuses forever after collapse", "collapsed gate re-activated")
 	_check(int(gate.get("rearm_count")) == rearm_at_collapse,
-		"a collapsed gate never re-arms", "rearm_count moved %d -> %d" % [rearm_at_collapse, int(gate.get("rearm_count"))])
+		"a collapsed gate never re-arms", "rearm_count moved %d -> %d" % [
+			rearm_at_collapse,
+			int(gate.get("rearm_count")),
+		])
 	n = await _overlap(gate, body)
 	print("ENDGAME_CONTINUITY collapsed extracted=%d activated=%s active=%s" % [
 		n, str(gate.get("activated")), str(gate.get("active"))])
-	_check(n == 0, "a collapsed gate emits nothing on a body overlap", "collapsed gate emitted %d" % n)
+	_check(
+		n == 0,
+		"a collapsed gate emits nothing on a body overlap",
+		"collapsed gate emitted %d" % n,
+	)
 
 	var ok: bool = fails == 0
 	print("ENDGAME_CONTINUITY ", "PASS" if ok else "FAIL", " checks=%d" % checks)
 	quit(0 if ok else 1)
+
+
+class PlayerStub extends CharacterBody3D:
+	func _ready() -> void:
+		add_to_group("player")
+		collision_layer = 2
+		collision_mask = 1
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.30
+		cap.height = 1.70
+		var cs := CollisionShape3D.new()
+		cs.shape = cap
+		cs.position = Vector3(0.0, 0.85, 0.0)
+		add_child(cs)

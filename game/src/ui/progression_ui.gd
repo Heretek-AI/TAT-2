@@ -33,50 +33,6 @@ const SCROLL_MIN_HEIGHT: int = 470
 const UNLOCK_LADDER_COUNT: int = 5
 const AUTHORED_CONTRACT_ORDERS: int = 16
 
-## Slanted KF07 XP bar, copied from `LedgerUI.XpBar`
-## (game/src/ui/ledger_ui.gd:34-73) so the level card is identical everywhere.
-class XpBar extends Control:
-	const SKEW: float = 9.0
-	var ratio: float = 0.0
-	var fill_color: Color = Color(0.30, 0.75, 0.72)
-	var bg_color: Color = Color(0.045, 0.09, 0.11, 0.95)
-	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
-
-	func set_ratio(value: float) -> void:
-		var next: float = clampf(value, 0.0, 1.0)
-		if is_equal_approx(next, ratio):
-			return
-		ratio = next
-		queue_redraw()
-
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			queue_redraw()
-
-	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
-		if w <= 1.0 or h <= 1.0:
-			return
-		var skew: float = minf(SKEW, w * 0.08)
-		var outer: PackedVector2Array = PackedVector2Array([
-			Vector2(skew, 0.0), Vector2(w, 0.0),
-			Vector2(w - skew, h), Vector2(0.0, h),
-		])
-		draw_colored_polygon(outer, bg_color)
-		var span: float = w - skew
-		if ratio > 0.001:
-			var top: float = skew + ratio * span
-			var bottom: float = ratio * span
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(skew, 0.0), Vector2(top, 0.0),
-				Vector2(bottom, h), Vector2(0.0, h),
-			]), fill_color)
-		var closed_poly: PackedVector2Array = outer.duplicate()
-		closed_poly.append(outer[0])
-		draw_polyline(closed_poly, border_color, 1.5, true)
-
-
 var _built: bool = false
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -94,6 +50,26 @@ var _catalog: RefCounted = null
 func _ready() -> void:
 	visible = false
 	_ensure_built()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var escaped: bool = event.is_action_pressed("ui_cancel")
+	if event is InputEventKey:
+		var key: InputEventKey = event as InputEventKey
+		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
+			escaped = true
+	if escaped:
+		# W10-A INV-1c.6/INV-1c.7: Progression's live opener is the Ledger
+		# (`ledger_ui._open_progression()`), not the HUD, so the stamp lives on
+		# FocusNav (which every screen preloads) instead of a HUD-side `closed`
+		# connection. The HUD's `_process` pause poll reads it for exactly this
+		# frame, because `set_input_as_handled()` does not clear the `pause`
+		# action state.
+		FocusNavScript.mark_escape_consumed()
+		close()
+		get_viewport().set_input_as_handled()
 
 
 func open_progression() -> void:
@@ -121,27 +97,8 @@ func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_panel)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		return
-	var escaped: bool = event.is_action_pressed("ui_cancel")
-	if event is InputEventKey:
-		var key: InputEventKey = event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
-			escaped = true
-	if escaped:
-		# W10-A INV-1c.6/INV-1c.7: Progression's live opener is the Ledger
-		# (`ledger_ui._open_progression()`), not the HUD, so the stamp lives on
-		# FocusNav (which every screen preloads) instead of a HUD-side `closed`
-		# connection. The HUD's `_process` pause poll reads it for exactly this
-		# frame, because `set_input_as_handled()` does not clear the `pause`
-		# action state.
-		FocusNavScript.mark_escape_consumed()
-		close()
-		get_viewport().set_input_as_handled()
-
-
 # --- construction ----------------------------------------------------------
+
 
 func _ensure_built() -> void:
 	if _built:
@@ -265,6 +222,7 @@ func _build_level_block() -> Control:
 
 # --- refresh ---------------------------------------------------------------
 
+
 func _refresh() -> void:
 	if _panel == null:
 		return
@@ -309,7 +267,12 @@ func _refresh_stats(gs: Node) -> void:
 	var assets_label: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.TotalAssets", "")
 	var ss: Node = _autoload("SaveSystem")
 	if assets_label != "" and ss != null and ss.has_method("get_currency"):
-		_add_row(_stats_box, assets_label, "(£) " + _money(int(ss.call("get_currency"))), ThemeScript.GOLD)
+		_add_row(
+			_stats_box,
+			assets_label,
+			"(£) " + _money(int(ss.call("get_currency"))),
+			ThemeScript.GOLD,
+		)
 
 
 func _add_stat(box: VBoxContainer, key: String, value: int, available: bool) -> void:
@@ -345,7 +308,11 @@ func _refresh_contracts(gs: Node) -> void:
 		return
 	var rows_added: int = 0
 	for order: int in orders:
-		var label: String = UIStringsScript.st_text("ST_Screens", "Screen.Contract.Number", "").replace("{number}", str(order))
+		var label: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.Contract.Number",
+			"",
+		).replace("{number}", str(order))
 		if label == "":
 			continue
 		var complete: bool = _contract_completed(order)
@@ -428,13 +395,14 @@ func _unlock_row(entry: Dictionary) -> Control:
 
 # --- data access -----------------------------------------------------------
 
+
 func _level_progress() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_level_progress"):
 		var value: Variant = ss.call("get_level_progress")
 		if value is Dictionary:
 			return value as Dictionary
-	return {"level": 1, "xp_in_level": 0, "xp_needed": ProgressionScript.level_up_xp()}
+	return { "level": 1, "xp_in_level": 0, "xp_needed": ProgressionScript.level_up_xp() }
 
 
 func _payout() -> Dictionary:
@@ -530,6 +498,7 @@ func _node_has(node: Node, property: String) -> bool:
 
 # --- small UI helpers ------------------------------------------------------
 
+
 func _box(node_name: String) -> VBoxContainer:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.name = node_name
@@ -538,7 +507,12 @@ func _box(node_name: String) -> VBoxContainer:
 	return box
 
 
-func _add_row(box: VBoxContainer, label_text: String, value_text: String, value_color: Color) -> void:
+func _add_row(
+	box: VBoxContainer,
+	label_text: String,
+	value_text: String,
+	value_color: Color,
+) -> void:
 	if box == null or label_text == "":
 		return
 	var row: HBoxContainer = HBoxContainer.new()
@@ -595,3 +569,58 @@ func _play_ui(cue: String) -> void:
 	var am: Node = _autoload("AudioManager")
 	if am != null and am.has_method("play_ui"):
 		am.call("play_ui", cue)
+
+
+## Slanted KF07 XP bar, copied from `LedgerUI.XpBar`
+## (game/src/ui/ledger_ui.gd:34-73) so the level card is identical everywhere.
+class XpBar extends Control:
+	const SKEW: float = 9.0
+
+
+	var ratio: float = 0.0
+
+
+	var fill_color: Color = Color(0.30, 0.75, 0.72)
+
+
+	var bg_color: Color = Color(0.045, 0.09, 0.11, 0.95)
+
+
+	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
+
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			queue_redraw()
+
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w <= 1.0 or h <= 1.0:
+			return
+		var skew: float = minf(SKEW, w * 0.08)
+		var outer: PackedVector2Array = PackedVector2Array([
+			Vector2(skew, 0.0), Vector2(w, 0.0),
+			Vector2(w - skew, h), Vector2(0.0, h),
+		])
+		draw_colored_polygon(outer, bg_color)
+		var span: float = w - skew
+		if ratio > 0.001:
+			var top: float = skew + ratio * span
+			var bottom: float = ratio * span
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(skew, 0.0), Vector2(top, 0.0),
+				Vector2(bottom, h), Vector2(0.0, h),
+			]), fill_color)
+		var closed_poly: PackedVector2Array = outer.duplicate()
+		closed_poly.append(outer[0])
+		draw_polyline(closed_poly, border_color, 1.5, true)
+
+
+	func set_ratio(value: float) -> void:
+		var next: float = clampf(value, 0.0, 1.0)
+		if is_equal_approx(next, ratio):
+			return
+		ratio = next
+		queue_redraw()

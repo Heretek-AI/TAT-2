@@ -112,8 +112,24 @@ func _run() -> void:
 	var guildhall: Node = _load_mission(4)
 	var guildhall_ready: bool = await _wait_mission(guildhall, true)
 	if not guildhall_ready:
-		_check(false, "Guildhall mission with personal actors", "Guildhall did not load the intro actor")
-		await _cleanup(guildhall, ss, live_backup, save_path, had_file, file_backup, gs, gs_thief, gs_free, gs_free_pending, gs_facts)
+		_check(
+			false,
+			"Guildhall mission with personal actors",
+			"Guildhall did not load the intro actor",
+		)
+		await _cleanup(
+			guildhall,
+			ss,
+			live_backup,
+			save_path,
+			had_file,
+			file_backup,
+			gs,
+			gs_thief,
+			gs_free,
+			gs_free_pending,
+			gs_facts,
+		)
 		quit(1)
 		return
 	_check(str(PersonalQuestScript.stage_for("spider")) == "intro", "deploy starts intro")
@@ -122,20 +138,38 @@ func _run() -> void:
 	var note: Node = note_rec.get("node", null) as Node
 	if note != null:
 		var np: Vector3 = (note as Node3D).global_position
-		_check(Vector2(np.x + 26.8541, np.z + 9.4431).length() < 0.1 and absf(np.y - 28.0021) < 3.0, "note is grounded at the Library pin", "note pos=%s" % str(np))
+		_check(
+			Vector2(np.x + 26.8541, np.z + 9.4431).length() < 0.1 and absf(np.y - 28.0021) < 3.0,
+			"note is grounded at the Library pin",
+			"note pos=%s" % str(np),
+		)
 		_check(note.is_in_group("interactables"), "note is interactable")
 		var player: Node = guildhall.get("player") as Node
 		note.call("interact", player)
 		await process_frame
-	_check(str(PersonalQuestScript.stage_for("spider")) == "letter", "reading the note advances letter")
-	_check(_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_01:FoundLetter"), "FoundLetter journaled")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "letter",
+		"reading the note advances letter",
+	)
+	_check(
+		_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_01:FoundLetter"),
+		"FoundLetter journaled",
+	)
 
 	# Den return (the Den itself is a separate hub scene; this is its hook).
 	var hub: Dictionary = PersonalQuestScript.on_hub_enter()
-	_check(str(PersonalQuestScript.stage_for("spider")) == "electrotype", "hub delivers pending messages", str(hub))
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "electrotype",
+		"hub delivers pending messages",
+		str(hub),
+	)
 	# Next Guildhall deploy/entry: locate the Owl and repin it in this loaded map.
 	var deploy: Dictionary = PersonalQuestScript.on_deploy("guildhall")
-	_check(str(PersonalQuestScript.stage_for("spider")) == "located", "next deploy locates the Owl", str(deploy))
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "located",
+		"next deploy locates the Owl",
+		str(deploy),
+	)
 	if guildhall.has_method("_spawn_personal_quest_actors"):
 		guildhall.call("_spawn_personal_quest_actors")
 	await _wait_tree(3)
@@ -144,14 +178,27 @@ func _run() -> void:
 	var owl: Node = owl_rec.get("node", null) as Node
 	if owl != null:
 		var op: Vector3 = (owl as Node3D).global_position
-		_check(Vector2(op.x + 31.6286, op.z + 43.9759).length() < 0.1 and absf(op.y - 36.4655) < 3.0, "Owl is grounded at the Vault pin", "owl pos=%s" % str(op))
+		_check(
+			Vector2(op.x + 31.6286, op.z + 43.9759).length() < 0.1 and absf(op.y - 36.4655) < 3.0,
+			"Owl is grounded at the Vault pin",
+			"owl pos=%s" % str(op),
+		)
 		_check(str(owl.call("get_interact_prompt")) == "[E] Take Theban Owl", "Owl prompt is Take")
 		var player2: Node = guildhall.get("player") as Node
 		owl.call("interact", player2)
 		await _wait_tree(3)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "carrying" and str(PersonalQuestScript.owl_for("spider")) == "held", "Owl pickup -> carrying/held")
-	_check(int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before, "Owl pickup adds no loot")
-	_check(int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before, "Owl pickup adds no currency")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "carrying" and str(PersonalQuestScript.owl_for("spider")) == "held",
+		"Owl pickup -> carrying/held",
+	)
+	_check(
+		int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before,
+		"Owl pickup adds no loot",
+	)
+	_check(
+		int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before,
+		"Owl pickup adds no currency",
+	)
 	_check(not bool(gs.get("quest_item_acquired")), "Owl pickup sets no quest_item_acquired")
 
 	var courier_rec: Dictionary = _actor(guildhall, "courier")
@@ -159,17 +206,33 @@ func _run() -> void:
 	var courier: Node = courier_rec.get("node", null) as Node
 	if courier != null:
 		var cp: Vector3 = (courier as Node3D).global_position
-		_check(Vector2(cp.x - 35.9, cp.z + 22.728).length() < 0.1 and absf(cp.y - 27.0019) < 3.0, "courier is grounded at the Lounge pin", "courier pos=%s" % str(cp))
+		_check(
+			Vector2(cp.x - 35.9, cp.z + 22.728).length() < 0.1 and absf(cp.y - 27.0019) < 3.0,
+			"courier is grounded at the Lounge pin",
+			"courier pos=%s" % str(cp),
+		)
 		_check(str(courier.call("get_interact_prompt")) == "[E] Talk", "courier prompt is [E] Talk")
 		var player3: Node = guildhall.get("player") as Node
 		courier.call("interact", player3)
 		await _wait_tree(2)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "delivered" and str(PersonalQuestScript.owl_for("spider")) == "delivered", "courier hand-off -> delivered")
-	_check(_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_03:HandedOff"), "03:HandedOff journaled")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "delivered" and str(PersonalQuestScript.owl_for("spider")) == "delivered",
+		"courier hand-off -> delivered",
+	)
+	_check(
+		_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_03:HandedOff"),
+		"03:HandedOff journaled",
+	)
 	var hud: Node = guildhall.get("hud") as Node
-	_check(hud != null and hud.has_method("is_npc_dialogue_open") and bool(hud.call("is_npc_dialogue_open")), "courier opens the HUD conversation modal")
+	_check(
+		hud != null and hud.has_method("is_npc_dialogue_open") and bool(hud.call("is_npc_dialogue_open")),
+		"courier opens the HUD conversation modal",
+	)
 	var dlg: Node = hud.get_node_or_null("NpcClueDialogue") if hud != null else null
-	_check(dlg != null and str(dlg.call("body_text")) == "Aye, it's a Langnacht night tonight. I'll take the goods.", "courier shows the shipped 03 line")
+	_check(
+		dlg != null and str(dlg.call("body_text")) == "Aye, it's a Langnacht night tonight. I'll take the goods.",
+		"courier shows the shipped 03 line",
+	)
 	if dlg != null:
 		dlg.call("close")
 	await _free_mission(guildhall)
@@ -178,8 +241,24 @@ func _run() -> void:
 	var manor: Node = _load_mission(3)
 	var manor_ready: bool = await _wait_mission(manor, true)
 	if not manor_ready:
-		_check(false, "Old Manor mission with the informant", "Old Manor did not load the informant")
-		await _cleanup(manor, ss, live_backup, save_path, had_file, file_backup, gs, gs_thief, gs_free, gs_free_pending, gs_facts)
+		_check(
+			false,
+			"Old Manor mission with the informant",
+			"Old Manor did not load the informant",
+		)
+		await _cleanup(
+			manor,
+			ss,
+			live_backup,
+			save_path,
+			had_file,
+			file_backup,
+			gs,
+			gs_thief,
+			gs_free,
+			gs_free_pending,
+			gs_facts,
+		)
 		quit(1)
 		return
 	var inf_rec: Dictionary = _actor(manor, "informant")
@@ -187,8 +266,15 @@ func _run() -> void:
 	var informant: Node = inf_rec.get("node", null) as Node
 	if informant != null:
 		var ip: Vector3 = (informant as Node3D).global_position
-		_check(Vector2(ip.x - 1.5, ip.z - 13.0).length() < 0.1 and ip.y > 5.0, "informant is grounded in the Courtyard", "informant pos=%s" % str(ip))
-		_check(str(informant.call("get_interact_prompt")) == "[E] Talk", "informant prompt is [E] Talk")
+		_check(
+			Vector2(ip.x - 1.5, ip.z - 13.0).length() < 0.1 and ip.y > 5.0,
+			"informant is grounded in the Courtyard",
+			"informant pos=%s" % str(ip),
+		)
+		_check(
+			str(informant.call("get_interact_prompt")) == "[E] Talk",
+			"informant prompt is [E] Talk",
+		)
 		var player4: Node = manor.get("player") as Node
 		informant.call("interact", player4)
 		await _wait_tree(2)
@@ -196,16 +282,25 @@ func _run() -> void:
 	_check(_journal_ids(gs).has("DT_ClueFacts_Personal_Spider_04:GotInfo"), "04:GotInfo journaled")
 	var hud2: Node = manor.get("hud") as Node
 	var dlg2: Node = hud2.get_node_or_null("NpcClueDialogue") if hud2 != null else null
-	_check(dlg2 != null and str(dlg2.call("body_text")).begins_with("I heard you're looking for dirt on Mallick."), "informant shows the shipped 04 line")
+	_check(
+		dlg2 != null and str(dlg2.call("body_text")).begins_with("I heard you're looking for dirt on Mallick."),
+		"informant shows the shipped 04 line",
+	)
 	if dlg2 != null:
 		dlg2.call("close")
 	if informant != null:
 		var player5: Node = manor.get("player") as Node
 		informant.call("interact", player5)
 		await _wait_tree(2)
-	_check(str(PersonalQuestScript.stage_for("spider")) == "complete", "informant follow-up closes the chain")
+	_check(
+		str(PersonalQuestScript.stage_for("spider")) == "complete",
+		"informant follow-up closes the chain",
+	)
 	var dlg3: Node = hud2.get_node_or_null("NpcClueDialogue") if hud2 != null else null
-	_check(dlg3 != null and str(dlg3.call("body_text")) == "We're done here. I have nothing else for you.", "informant follow-up is the shipped 04 line")
+	_check(
+		dlg3 != null and str(dlg3.call("body_text")) == "We're done here. I have nothing else for you.",
+		"informant follow-up is the shipped 04 line",
+	)
 	if dlg3 != null:
 		dlg3.call("close")
 	await _free_mission(manor)
@@ -220,24 +315,65 @@ func _run() -> void:
 		"DT_ClueFacts_Personal_Spider_03:Reminder",
 		"DT_ClueFacts_Personal_Spider_04:Renegade",
 	]:
-		_check(not facts.has(bad) and not gs.call("has_clue_fact", bad), "suppressed fact absent: " + bad)
-	_check(int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before, "chain banks no loot")
-	_check(int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before, "chain banks no currency")
-	_check((gs.get("mission_objectives") as Array).size() == objectives_before, "chain adds no objective")
+		_check(
+			not facts.has(bad) and not gs.call("has_clue_fact", bad),
+			"suppressed fact absent: " + bad,
+		)
+	_check(
+		int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before,
+		"chain banks no loot",
+	)
+	_check(
+		int((ss.get("data") as Dictionary).get("currency", 0)) == currency_before,
+		"chain banks no currency",
+	)
+	_check(
+		(gs.get("mission_objectives") as Array).size() == objectives_before,
+		"chain adds no objective",
+	)
 
 	_print_chain()
-	await _cleanup(null, ss, live_backup, save_path, had_file, file_backup, gs, gs_thief, gs_free, gs_free_pending, gs_facts)
+	await _cleanup(
+		null,
+		ss,
+		live_backup,
+		save_path,
+		had_file,
+		file_backup,
+		gs,
+		gs_thief,
+		gs_free,
+		gs_free_pending,
+		gs_facts,
+	)
 	print("PERSONAL QUEST ", "PASS" if fails == 0 else "FAIL", " checks=", checks, " fails=", fails)
 	quit(0 if fails == 0 else 1)
 
 
 func _print_chain() -> void:
-	print("PERSONAL QUEST stage=", PersonalQuestScript.stage_for("spider"), " owl=", PersonalQuestScript.owl_for("spider"))
+	print(
+		"PERSONAL QUEST stage=",
+		PersonalQuestScript.stage_for("spider"),
+		" owl=",
+		PersonalQuestScript.owl_for("spider"),
+	)
 	for fact_v: Variant in PersonalQuestScript.facts_for("spider"):
 		print("PERSONAL QUEST fact=", str(fact_v))
 
 
-func _cleanup(mission: Node, ss: Node, live_backup: Dictionary, save_path: String, had_file: bool, file_backup: String, gs: Node, thief: String, free: bool, free_pending: bool, facts: Array) -> void:
+func _cleanup(
+	mission: Node,
+	ss: Node,
+	live_backup: Dictionary,
+	save_path: String,
+	had_file: bool,
+	file_backup: String,
+	gs: Node,
+	thief: String,
+	free: bool,
+	free_pending: bool,
+	facts: Array,
+) -> void:
 	if mission != null and is_instance_valid(mission):
 		await _free_mission(mission)
 	ss.set("data", live_backup)

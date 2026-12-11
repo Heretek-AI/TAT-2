@@ -1262,6 +1262,12 @@ func _mission_map_id(row_key: String, row: Dictionary = {}) -> String:
 	if "tutorial" in low:
 		# Steam's tutorial is the FTUE map set, not a Jaspering Hall scene.
 		return "ftue"
+	# Authored DT_Missions_Example template rows (CDT_Missions composite):
+	# Multi/Vault declare no QuestGraph; Clue declares the Developers
+	# localization graph — none is a playable map. Route to "example"
+	# without the unknown-row warning (producer: parse_quests.py).
+	if low in ["mission.example.multi", "mission.example.vault", "mission.example.clue"]:
+		return "example"
 	_note_map_fallback(row_key, "unrecognized mission row routes to example")
 	return "example"
 

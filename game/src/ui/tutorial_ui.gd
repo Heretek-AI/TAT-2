@@ -27,12 +27,10 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const TutorialTextScript := preload("res://src/ui/tutorial_text.gd")
-
 const PANEL_MIN_SIZE: Vector2 = Vector2(1100, 660)
 const DIM_COLOR: Color = Color(0.008, 0.012, 0.025, 0.86)
 const SCROLL_MIN_HEIGHT: int = 450
 const TAB_WIDTH: int = 240
-
 const TUTORIAL_TABLE: String = "ST_Tutorial"
 ## Generated FTUE movie index (`tools/convert_videos.py`): the screen reads it to
 ## verify the authored video ids. Playback stays blocked (no VideoStreamPlayer in
@@ -40,7 +38,6 @@ const TUTORIAL_TABLE: String = "ST_Tutorial"
 const VIDEOS_PATH: String = "res://data/generated/videos.json"
 const INFO_TABLE: String = "ST_Tutorial_Infographics"
 const DEN_TABLE: String = "ST_Tutorial_ThievesDen"
-
 const CATEGORY_OBJECTIVES: String = "objectives"
 const CATEGORY_CONTROLS: String = "controls"
 const CATEGORY_INFOGRAPHICS: String = "infographics"
@@ -51,7 +48,6 @@ const CATEGORY_ORDER: Array[String] = [
 	CATEGORY_OBJECTIVES, CATEGORY_CONTROLS, CATEGORY_INFOGRAPHICS,
 	CATEGORY_STORY, CATEGORY_DEN,
 ]
-
 ## PORT LABELS (3): the authored tables have no category-title rows for these.
 const PORT_OBJECTIVES: String = "Objectives"
 const PORT_INFOGRAPHICS: String = "Infographics"
@@ -60,7 +56,6 @@ const PORT_DEN: String = "Thieves' Den"
 ## emitted only when an authored table has no body for a row that videos.json
 ## does ship; today every such row has prose, so zero are rendered.
 const PORT_VIDEO: String = "[ VIDEO ]"
-
 ## Authored video ids from `game/data/generated/videos.json` (15 FTUE movies).
 ## The row -> video binding is a labelled port inference from the id names (the
 ## UE blueprint that owns the binding is not in the extract); it is used ONLY to
@@ -73,7 +68,6 @@ const VIDEO_ROW_IDS: Dictionary = {
 	"Tut_Info_Take_Down": "Takedown_01_video",
 	"Tut_Info_Lockpicking": "lockpicking_tutorial_video",
 }
-
 ## Authored videos with NO port trigger (FileMediaSource dumps are NOT_EXTRACTED,
 ## so triggers are inferred from UMG infographic layouts + port rows). These 8
 ## have no matching tutorial row / briefing screen in the port, so they are not
@@ -88,7 +82,6 @@ const UNBOUND_VIDEOS: Dictionary = {
 	"Walking_Noise_Tutorial_Video": "no Tut_Info_* row / briefing trigger in port",
 	"IntroCutscene_animatic_v2": "no briefing/intro screen trigger in port",
 }
-
 ## #264 engine boot movie: SplashScreen ships in videos.json (15th entry,
 ## TAT/Content/Movies/SplashScreen.mp4) but has no FileMediaSource in the
 ## extraction, so it is outside the 14 authored Widget bindings above and not
@@ -99,6 +92,7 @@ const BOOT_VIDEO: Dictionary = {
 }
 
 static var _video_index: Dictionary = {}
+
 var _built: bool = false
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -173,6 +167,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- construction ----------------------------------------------------------
 
+
 func _ensure_built() -> void:
 	if _built:
 		return
@@ -207,7 +202,11 @@ func _ensure_built() -> void:
 	var title: Label = Label.new()
 	title.name = "TutorialTitle"
 	# Authored entry label for the tutorial menu item.
-	title.text = UIStringsScript.st_text("ST_Settings", "Settings.Gameplay.ShowTutorials", "").to_upper()
+	title.text = UIStringsScript.st_text(
+		"ST_Settings",
+		"Settings.Gameplay.ShowTutorials",
+		"",
+	).to_upper()
 	title.add_theme_font_size_override("font_size", ThemeScript.PX_HEADER)
 	title.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	_apply_font(title, ThemeScript.font_display())
@@ -283,6 +282,7 @@ func _build_tabs() -> void:
 
 # --- authored index --------------------------------------------------------
 
+
 ## Build the category index from the three authored tables' own row order.
 ## Prefix rules mirror the shipped FTUE flow (objective prompts, control
 ## prompts, infographics, Fey/clue/contract story rows, Thieves' Den walkthrough);
@@ -336,7 +336,7 @@ func _append_table(table_name: String) -> void:
 		var body: String = str(rows[key_v])
 		var category: String = _classify(table_name, key)
 		var list: Array = _groups.get(category, []) as Array
-		list.append({"key": key, "body": body, "table": table_name})
+		list.append({ "key": key, "body": body, "table": table_name })
 		_groups[category] = list
 
 
@@ -394,6 +394,7 @@ func _first_category() -> String:
 
 
 # --- page ------------------------------------------------------------------
+
 
 func _show_category(key: String) -> void:
 	if key == "":
@@ -467,7 +468,8 @@ func _entry_card(entry: Dictionary) -> Control:
 		# must not become a 25-stop focus chain that never scrolls into view).
 		rich.focus_mode = Control.FOCUS_NONE
 		vb.add_child(rich)
-	elif str(VIDEO_ROW_IDS.get(key, "")) != "" and _video_index.has(str(VIDEO_ROW_IDS.get(key, ""))):
+	elif (str(VIDEO_ROW_IDS.get(key, "")) != ""
+			and _video_index.has(str(VIDEO_ROW_IDS.get(key, "")))):
 		var marker: Label = Label.new()
 		marker.text = PORT_VIDEO
 		marker.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
@@ -478,6 +480,7 @@ func _entry_card(entry: Dictionary) -> Control:
 
 
 # --- helpers ---------------------------------------------------------------
+
 
 func _on_start_pressed() -> void:
 	_play_ui("click")

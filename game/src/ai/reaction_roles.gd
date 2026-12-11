@@ -68,6 +68,24 @@ const LIGHT_ROW_STIM_TAGS: Array[String] = [
 	"landed",
 	"sprinting_panting",
 ]
+## Drop expired events so a long session does not grow the registry. A hearing
+## event lives for its grace window plus one second of slack (late listeners
+## must still read Standby from the same id), a fixer event likewise. 06-06:
+## a COMBAT event is never pruned while its claims are non-empty (DT Combat
+## `EndEventWhenNoConditionalRolesAssigned=false`); empty combat events expire
+## at grace+1 s (target-loss age, since release keeps opened_ms — 06-32).
+## PORT_DECISION (CR457 #39 adjudication, C2-06-3/06-04): downed-body events
+## ("vision.guard_downed", synthetic id per body in guard_ai) are RETAINED
+## by prune until release_body_event() — expiring them on the hearing grace
+## would reopen the per-body cap for a late witness reusing the same
+## synthetic id while the body is still down. DT_StimProperties authors
+## GuardDowned Heavy severity only; DT_ReactionEvents has no GuardDowned
+## row and no UE lifecycle dump found authorises expiry — this retention
+## is an owner decision, not authored expiry semantics (do not claim
+## authored lifecycle). The retained set is bounded by downed bodies per
+## scene; reset() (scene teardown) and release_body_event() (body
+## recovery/scene exit) free them.
+const BODY_STIM_TAG := "vision.guard_downed"
 
 ## 06-07: event_ids already claimed once. A late re-claim of the same id after
 ## prune must not recreate a fresh cap for that stimulus.
@@ -298,26 +316,6 @@ static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> Stri
 		_granted_fixer += 1
 		return ROLE_FIXER
 	return ROLE_NONE
-
-
-## Drop expired events so a long session does not grow the registry. A hearing
-## event lives for its grace window plus one second of slack (late listeners
-## must still read Standby from the same id), a fixer event likewise. 06-06:
-## a COMBAT event is never pruned while its claims are non-empty (DT Combat
-## `EndEventWhenNoConditionalRolesAssigned=false`); empty combat events expire
-## at grace+1 s (target-loss age, since release keeps opened_ms — 06-32).
-## PORT_DECISION (CR457 #39 adjudication, C2-06-3/06-04): downed-body events
-## ("vision.guard_downed", synthetic id per body in guard_ai) are RETAINED
-## by prune until release_body_event() — expiring them on the hearing grace
-## would reopen the per-body cap for a late witness reusing the same
-## synthetic id while the body is still down. DT_StimProperties authors
-## GuardDowned Heavy severity only; DT_ReactionEvents has no GuardDowned
-## row and no UE lifecycle dump found authorises expiry — this retention
-## is an owner decision, not authored expiry semantics (do not claim
-## authored lifecycle). The retained set is bounded by downed bodies per
-## scene; reset() (scene teardown) and release_body_event() (body
-## recovery/scene exit) free them.
-const BODY_STIM_TAG := "vision.guard_downed"
 
 
 static func release_body_event(event_id: int) -> void:

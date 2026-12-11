@@ -1690,11 +1690,62 @@ def _run(GEN_DIR: Path) -> int:
             pick: str = stream_pick or fb or ref_pick
             if pick != "":
                 texs["albedo"] = pick
+            # C4 materials-binding (TEXVAL0): MaterialLayer instances
+            # (ML/Ml_* masters) author their Diffuse ONLY as the layer-0
+            # CachedExpressionData TextureValues entry (RuntimeEntries[3]
+            # "Diffuse"/Index 0): MI_Newspaper's TPV holds only Custom Noise,
+            # its Diffuse lives in MLl_Newspaper's TPV and in its own
+            # TextureValues[1]. The dict from _extract_cached_defaults keys
+            # by name and keeps the LAST layer, so it cannot be used here.
+            # Promote only that Index-0 entry, guarded by the bound normal's
+            # family: same texture as the pick -> relabel authored; different
+            # texture sharing the normal family -> rebind as authored (the
+            # PlasterOldA case: stream picked generic T_Plaster_D04 while the
+            # layer authors T_PlasterOldA_D beside T_PlasterOldA_N); family
+            # mismatch -> keep the counted guess, never silence it.
+            texval0: str = ""
+            if exp.get("Type") != "Material":
+                _ced = exp.get("CachedExpressionData") or {}
+                _re3 = (_ced.get("RuntimeEntries[3]") or {}).get(
+                    "ParameterInfoSet"
+                ) or []
+                _tvals = _ced.get("TextureValues") or []
+                for _ti, _te in enumerate(_re3):
+                    if (
+                        isinstance(_te, dict)
+                        and _te.get("Name") == "Diffuse"
+                        and _te.get("Index") == 0
+                        and _ti < len(_tvals)
+                        and isinstance(_tvals[_ti], dict)
+                    ):
+                        texval0 = ue_to_res_png(_tvals[_ti].get("AssetPathName") or "")
+                        break
+            texval_authored: bool = False
+            if (
+                texval0
+                and _is_albedo_stem(Path(texval0).stem.lower(), allow_ui_map)
+                and not _is_painterly_albedo(texval0)
+            ):
+                _norm_bound = str(texs.get("normal", "") or texs.get("orm", ""))
+                _fam_ok = bool(_norm_bound) and _texture_family(
+                    Path(texval0).stem
+                ) == _texture_family(Path(_norm_bound).stem)
+                # Same texture as the pick promotes only when no conflicting
+                # normal family is bound; a matching family rebinds.
+                if texval0 == pick and (not _norm_bound or _fam_ok):
+                    texval_authored = True
+                elif _fam_ok:
+                    texs["albedo"] = texval0
+                    pick = texval0
+                    texval_authored = True
             # P1-3 sentinel: record HOW the albedo was bound. "authored"
-            # (UE parameter) > stream-ranked/single > stem-direct > ranked >
+            # (UE parameter, or the layer-0 cached Diffuse above) >
+            # stream-ranked/single > stem-direct > ranked >
             # reference-ranked > category (generic family guess). Anything
             # reading materials.json must be able to tell a guess from truth.
-            if stream_pick != "" and pick == stream_pick:
+            if texval_authored:
+                albedo_source = "authored"
+            elif stream_pick != "" and pick == stream_pick:
                 albedo_source = "stream-single" if stream_single else "stream-ranked"
             elif fb != "" and pick == fb:
                 albedo_source = "fallback-" + fb_tier
@@ -1951,7 +2002,12 @@ def _run(GEN_DIR: Path) -> int:
     # instance-diffuse / 5 companion-diffuse / 0 reference-ranked of 1629
     # materials); a re-extract that widens any guess pool fails here instead
     # of shipping wider invention silently.
-    # Lowering a count (healing a guess into authored/stream) stays legal.
+    # C4 TEXVAL0: the caps are ceilings, not targets. Lowering a count
+    # (healing a guess into authored) stays legal and is the point: the
+    # layer-0 Diffuse promotion cuts stream-ranked 289 -> 82, stream-single
+    # 26 -> 16, instance-diffuse 10 -> 0 measured on-disk 2026-12-11 (see
+    # docs/loop/cycle4_correctness/materials_binding_diagnosis.md). Caps
+    # stay at the census maxima so any NEW guessing still fails closed.
     # C2-01-001 (Cycle-2 Phase C): `reference-ranked` joins the counted guess
     # pool at cap 0. It was assigned at the rank site but omitted from this
     # gate, so a re-extract that started ranking from ReferencedTextures

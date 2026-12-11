@@ -13,12 +13,21 @@ extends RefCounted
 ##     "name":          String,   # authored marker actor name (C_20 report)
 ##     "spawn_bucket":  String,   # authored SpawnBucket asset name
 ##     "spawn_layers":  Array,    # authored Layers entries
+##     "spawn_type":    String,   # authored SpawnType ("" when absent)
+##     "spawn_group":   String,   # authored SpawnGroup tag ("" / "None" = none)
 ##   }
 ##
-## PARITY_APPROX (until a live Contract 02 capture): the shipped game chooses a
-## guard from an authored SpawnBucket/Layers pair. This port selects one marker
-## per authored layer first, then fills from the remaining guard-bucket markers
-## in authored order. The 4/6/8 difficulty count is a labelled PORT_DECISION.
+## Authored selection (Cycle-4 strip, BC-72): guards spawn from SpawnGroup
+## membership, not a concurrency cap. Verified census: Guildhall authors 116
+## BP_MissionSpawner_Character spawners, every one SpawnType=Always with
+## SpawnGroup=None (extracted/json/Maps/Guildhall/Guildhall_Gameplay.json),
+## and DA_Guildhall_SpawnData's 90 SpawnGroups (OldManor 83, FTUE 5) govern
+## ITEM groups only -- `FTATSpawnGroup{SpawnGroupTag, SpawnCount,
+## Modifiers}` (`tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2754-2760`).
+## No guard-tagged SpawnGroup exists, so the former 4/6/8 difficulty cap and
+## one-per-layer pick are deleted: every Always/ungrouped member spawns, in
+## authored order. A row with missing authored spawn data is NOT a member
+## (fail-closed; the caller counts the error -- never invented spawns).
 class_name GuardPlacement
 
 ## Authored guard buckets. The producer emits the asset name
@@ -80,48 +89,26 @@ static func eligible_spawn(marker: Vector3, bucket: String, anchor: Vector3) -> 
 	return d > SPAWN_MIN_M and d < SPAWN_MAX_M
 
 
-## Deterministic authored-layer-aware selection:
-##   1. one marker per authored `spawn_layer`, in authored order (a marker
-##      claims every layer it carries, so a shared layer is never doubled);
-##   2. fill from the remaining eligible guard-bucket markers in authored order.
-## No storey merge: the 5 m floor clustering collapsed an 18-marker chain and
-## let a Hauntstable marker stand in for the authored Lounge guard.
-static func pick(rows: Array, limit: int) -> Array[Dictionary]:
+## True only for an authored Always spawner with no SpawnGroup (the guard
+## census shape: `SpawnType=Always`, `SpawnGroup=None`). Percent-chance and
+## grouped spawners belong to the item-group machinery
+## (`FTATSpawnGroup`, TAT.hpp:2754-2760), never to guard membership.
+static func is_always_ungrouped(row: Dictionary) -> bool:
+	var spawn_type: String = str(row.get("spawn_type", "")).strip_edges().to_lower()
+	var spawn_group: String = str(row.get("spawn_group", "")).strip_edges()
+	return spawn_type == "always" and spawn_group in ["", "None"]
+
+
+## Authored spawn-group membership selection: every `is_always_ungrouped`
+## row, in authored order. No cap, no layer dedupe (Cycle-4 BC-72 strip).
+## Rows missing authored spawn data are refused, never spawned.
+static func pick(rows: Array) -> Array[Dictionary]:
 	var chosen: Array[Dictionary] = []
-	if limit <= 0 or rows.is_empty():
-		return chosen
 	var ordered: Array = rows.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("order", 0)) < int(b.get("order", 0))
 	)
-	var used_layers: Dictionary = {}
-	var chosen_idx: Dictionary = {}
-	for idx: int in range(ordered.size()):
-		if chosen.size() >= limit:
-			break
-		var row: Dictionary = ordered[idx] as Dictionary
-		var layers_v: Variant = row.get("spawn_layers", [])
-		if not (layers_v is Array):
-			continue
-		var fresh: bool = false
-		for layer_v: Variant in (layers_v as Array):
-			var layer: String = str(layer_v)
-			if layer != "" and not used_layers.has(layer):
-				fresh = true
-				break
-		if not fresh:
-			continue
-		chosen.append(row)
-		chosen_idx[idx] = true
-		for layer_v: Variant in (layers_v as Array):
-			var layer: String = str(layer_v)
-			if layer != "":
-				used_layers[layer] = true
-	if chosen.size() < limit:
-		for idx: int in range(ordered.size()):
-			if chosen.size() >= limit:
-				break
-			if chosen_idx.has(idx):
-				continue
-			chosen.append(ordered[idx] as Dictionary)
+	for row_v: Variant in ordered:
+		if row_v is Dictionary and is_always_ungrouped(row_v as Dictionary):
+			chosen.append(row_v as Dictionary)
 	return chosen

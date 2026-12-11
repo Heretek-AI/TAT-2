@@ -1,4 +1,8 @@
 extends SceneTree
+
+const SKYLINE_PATH: String = "res://data/expansion/prep_skyline.json"
+const OUTFITS_PATH: String = "res://data/generated/tables/Character/Player/DT_CharacterOutfitsMetadata.json"
+
 ## W7V focused structural checks:
 ##   * Wardrobe defaults (BowlerA / Default / Default, not alphabetic AltA).
 ##   * Chameleon = authored ThiefCotter body/head; 18/18 Head rows mapped,
@@ -18,18 +22,18 @@ extends SceneTree
 var WARDROBE_SCRIPT: GDScript = null
 var LEDGER_SCRIPT: GDScript = null
 var PREP_SCRIPT: GDScript = null
-const SKYLINE_PATH: String = "res://data/expansion/prep_skyline.json"
-const OUTFITS_PATH: String = "res://data/generated/tables/Character/Player/DT_CharacterOutfitsMetadata.json"
-
 var fails: int = 0
 var checks: int = 0
+
 
 func _init() -> void:
 	call_deferred("_run")
 
+
 func _wait(n: int) -> void:
 	for _i: int in range(n):
 		await process_frame
+
 
 func _check(ok: bool, what: String, detail: String = "") -> void:
 	checks += 1
@@ -38,6 +42,7 @@ func _check(ok: bool, what: String, detail: String = "") -> void:
 	else:
 		fails += 1
 		printerr("FAIL: ", what, (" | " + detail) if detail != "" else "")
+
 
 func _rows() -> Dictionary:
 	var f: FileAccess = FileAccess.open(OUTFITS_PATH, FileAccess.READ)
@@ -50,6 +55,7 @@ func _rows() -> Dictionary:
 	var d: Dictionary = parsed as Dictionary
 	var r: Variant = d.get("rows", {})
 	return r as Dictionary if r is Dictionary else {}
+
 
 func _run() -> void:
 	WARDROBE_SCRIPT = load("res://src/ui/wardrobe_ui.gd") as GDScript
@@ -65,7 +71,9 @@ func _run() -> void:
 	print("W7V_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails > 0 else 0)
 
+
 # --- Wardrobe / Chameleon -------------------------------------------------
+
 
 func _wardrobe_checks() -> void:
 	var save: Node = root.get_node_or_null("/root/SaveSystem")
@@ -117,7 +125,10 @@ func _wardrobe_checks() -> void:
 	_check(body_alt.find("ThiefCotter_AltA") >= 0 and body_alt_b.find("PatternB") >= 0,
 		"W7V.12 Chameleon AltA / PatternB body meshes resolve to Cotter",
 		"alt=%s altB=%s" % [body_alt, body_alt_b])
-	_check(ResourceLoader.exists(body_path), "W7V.13 Chameleon default body GLB exists on disk (%s)" % body_path)
+	_check(
+		ResourceLoader.exists(body_path),
+		"W7V.13 Chameleon default body GLB exists on disk (%s)" % body_path,
+	)
 
 	var rows: Dictionary = _rows()
 	var head_keys: Array[String] = []
@@ -175,7 +186,9 @@ func _wardrobe_checks() -> void:
 	wd.queue_free()
 	await _wait(3)
 
+
 # --- KF11 prep stage ------------------------------------------------------
+
 
 func _load_skyline() -> Dictionary:
 	var f: FileAccess = FileAccess.open(SKYLINE_PATH, FileAccess.READ)
@@ -185,11 +198,13 @@ func _load_skyline() -> Dictionary:
 	f.close()
 	return parsed as Dictionary if parsed is Dictionary else {}
 
+
 func _screen_frac(cam: Camera3D, p: Vector3) -> Vector2:
 	var vp: Vector2 = Vector2(cam.get_viewport().size)
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return Vector2(-1, -1)
 	return cam.unproject_position(p) / vp
+
 
 func _prep_checks() -> void:
 	var data: Dictionary = _load_skyline()
@@ -199,7 +214,10 @@ func _prep_checks() -> void:
 	_check(str(data.get("source", "")).to_lower().find("expansion") >= 0,
 		"W7V.24 skyline layout names itself TAT-2 expansion content")
 	var pieces: Array = data.get("pieces", []) as Array
-	_check(pieces.size() >= 6, "W7V.25 skyline has a full distant-city set (%d pieces)" % pieces.size())
+	_check(
+		pieces.size() >= 6,
+		"W7V.25 skyline has a full distant-city set (%d pieces)" % pieces.size(),
+	)
 	var shipped: int = 0
 	var ids: Dictionary = {}
 	for p_v: Variant in pieces:
@@ -208,7 +226,13 @@ func _prep_checks() -> void:
 		if mesh.begins_with("/Game/Art/Environment/Skybox/"):
 			shipped += 1
 		ids[str(p.get("id", ""))] = true
-	_check(shipped == pieces.size(), "W7V.26 every skyline mesh reuses a shipped Skybox asset (%d/%d)" % [shipped, pieces.size()])
+	_check(
+		shipped == pieces.size(),
+		"W7V.26 every skyline mesh reuses a shipped Skybox asset (%d/%d)" % [
+			shipped,
+			pieces.size(),
+		],
+	)
 	_check(ids.size() == pieces.size(), "W7V.27 skyline piece ids are unique (%d)" % ids.size())
 
 	var mp: Control = PREP_SCRIPT.new() as Control
@@ -232,7 +256,10 @@ func _prep_checks() -> void:
 		"fov=%.2f keep=%d" % [cam.fov, cam.keep_aspect])
 	var sky_nodes: Array[Node] = mp.find_children("PrepSkyline_*", "MeshInstance3D", true, false)
 	_check(sky_nodes.size() == pieces.size(),
-		"W7V.30 prep skyline spawns every tracked piece (%d/%d)" % [sky_nodes.size(), pieces.size()])
+		"W7V.30 prep skyline spawns every tracked piece (%d/%d)" % [
+			sky_nodes.size(),
+			pieces.size(),
+		])
 	var bad_group: int = 0
 	var bad_meta: int = 0
 	var collision: int = 0
@@ -249,9 +276,21 @@ func _prep_checks() -> void:
 			shadow += 1
 		if mi.mesh == null:
 			collision += 1
-	_check(bad_group == 0, "W7V.31 every skyline piece is in the prep_skyline group", "bad=%d" % bad_group)
-	_check(bad_meta == 0, "W7V.32 every skyline piece carries meta expansion=true", "bad=%d" % bad_meta)
-	_check(collision == 0, "W7V.33 skyline pieces are decorative (no children/collision, mesh present)", "bad=%d" % collision)
+	_check(
+		bad_group == 0,
+		"W7V.31 every skyline piece is in the prep_skyline group",
+		"bad=%d" % bad_group,
+	)
+	_check(
+		bad_meta == 0,
+		"W7V.32 every skyline piece carries meta expansion=true",
+		"bad=%d" % bad_meta,
+	)
+	_check(
+		collision == 0,
+		"W7V.33 skyline pieces are decorative (no children/collision, mesh present)",
+		"bad=%d" % collision,
+	)
 	_check(shadow == 0, "W7V.34 skyline pieces cast no shadows", "bad=%d" % shadow)
 	_check(mp.find_children("PrepSkyline_*", "StaticBody3D", true, false).is_empty()
 			and mp.find_children("PrepSkyline_*", "CollisionShape3D", true, false).is_empty(),
@@ -303,7 +342,10 @@ func _prep_checks() -> void:
 			mx = Vector2(maxf(mx.x, s.x), maxf(mx.y, s.y))
 		# The skinned rest AABB is a T-pose (arms wide) and is centred on the
 		# mesh pivot, not the subject; project the dummy's chest instead.
-		var centre: Vector2 = _screen_frac(cam, (mp.find_child("MissionLobbyThiefAnchor", true, false) as Node3D).global_position + Vector3(0.0, 0.9, 0.0))
+		var centre: Vector2 = _screen_frac(
+			cam,
+			(mp.find_child("MissionLobbyThiefAnchor", true, false) as Node3D).global_position + Vector3(0.0, 0.9, 0.0),
+		)
 		var centre_x: float = centre.x
 		_check(centre_x >= 0.70 and centre_x <= 0.84,
 			"W7V.40 thief centre x in the KF11 band 0.70-0.84 (%.3f)" % centre_x,
@@ -316,7 +358,9 @@ func _prep_checks() -> void:
 	mp.queue_free()
 	await _wait(3)
 
+
 # --- Ledger Black Market 3D preview ---------------------------------------
+
 
 func _ledger_checks() -> void:
 	var led: Control = LEDGER_SCRIPT.new() as Control

@@ -197,11 +197,13 @@ var free_play: bool = false
 ## (Mission.Guildhall.LootTheRoom). READY stages GameState.begin_cleanout():
 ## free_play stays false, the haul banks, the hosting contract is not credited.
 var side_mission_id: String = ""
+
 ## C3-13 (02-56 removal): harness-only switch replacing the ship-code
 ## TAT2_UI_NO_STAGE env gate. Test suites set this STATIC flag on the
 ## script before building prep (never an exported env in shipped paths);
 ## unset/false builds the authored stage unconditionally.
 static var skip_stage_for_test: bool = false
+
 var _location_body: Label
 var _location_title_lbl: Label
 var _location_art: TextureRect

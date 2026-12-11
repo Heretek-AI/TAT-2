@@ -267,7 +267,37 @@ func _run() -> void:
 	# Inside the authored 2.0 m cancel radius, as a real lockpicker is.
 	dummy.global_position = Vector3(0.8, 0.0, 0.0)
 	var fb_health: float = dummy.health
+	# Cycle4-05 T4: working-pick tick loudness is the authored LockPicked row
+	# (DT_HearingStimProperties LockPicked MaxRange 300.0 cm = 3.0 m;
+	# hearing_data.gd maps "lockpick" -> AI.Stim.Hearing.LockPicking.Picked),
+	# not the invented 4.0. Capture the headless-fallback emission.
+	var tick_records: Array = []
+	var tick_cb: Callable = func(rec: Dictionary) -> void:
+		if str(rec.get("tag", "")) == "lockpick":
+			tick_records.append(rec)
+	var nb_fb: Node = root.get_node_or_null("/root/NoiseBus")
+	if nb_fb != null:
+		nb_fb.connect("noise_record_emitted", tick_cb)
 	door.call("interact", dummy)
+	if nb_fb != null:
+		nb_fb.disconnect("noise_record_emitted", tick_cb)
+	var tick_rec: Dictionary = tick_records[0] as Dictionary if tick_records.size() > 0 else {}
+	_check(tick_records.size() == 1
+			and str(tick_rec.get("stim_tag", "")) == "AI.Stim.Hearing.LockPicking.Picked"
+			and is_equal_approx(float(tick_rec.get("base_loudness_m", -1.0)), 3.0),
+		"door lockpick tick emits authored LockPicked 3.0 m (DT MaxRange 300 cm)",
+		"tick records=%d stim=%s base=%.2f want Picked/3.0" % [
+			tick_records.size(), str(tick_rec.get("stim_tag", "")),
+			float(tick_rec.get("base_loudness_m", -1.0))])
+	# All three tick sites (HUD branch, headless fallback, off-tree) share
+	# the authored 3.0; census the source so no 4.0 site survives.
+	var door_src: String = FileAccess.get_file_as_string(DOOR_SCRIPT)
+	_check(door_src.count('emit_noise(global_position, 4.0, _noise_source(), "lockpick")') == 0
+			and door_src.count('emit_noise(global_position, 3.0, _noise_source(), "lockpick")') == 3,
+		"all swinging_door lockpick tick sites emit authored 3.0 m",
+		"4.0 sites=%d 3.0 sites=%d want 0/3" % [
+			door_src.count('emit_noise(global_position, 4.0, _noise_source(), "lockpick")'),
+			door_src.count('emit_noise(global_position, 3.0, _noise_source(), "lockpick")')])
 	_check(bool(door.get("is_lockpicking")), "headless door fallback starts its timed unlock",
 		"door did not enter the fallback branch")
 	await _wait(2) # let the fallback's SceneTreeTimer start

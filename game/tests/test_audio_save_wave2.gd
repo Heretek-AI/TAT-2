@@ -43,7 +43,11 @@ func _initialize() -> void:
 	var am: Node = root.get_node_or_null("AudioManager")
 	var ss: Node = root.get_node_or_null("SaveSystem")
 	var gs: Node = root.get_node_or_null("GameState")
-	_check(am != null, "W2AUD0 AudioManager autoload present", "W2AUD0 AudioManager autoload missing")
+	_check(
+		am != null,
+		"W2AUD0 AudioManager autoload present",
+		"W2AUD0 AudioManager autoload missing",
+	)
 	if am == null:
 		_finish()
 		return
@@ -61,6 +65,7 @@ func _initialize() -> void:
 
 
 # --- H-H08: _is_indoor type error + exclusion semantics ---------------------
+
 
 func _check_indoor_exclusion(am: Node) -> void:
 	var player := CharacterBody3D.new()
@@ -95,7 +100,11 @@ func _check_indoor_exclusion(am: Node) -> void:
 	for _i: int in range(3):
 		await physics_frame
 	var indoor: bool = bool(am.call("_is_indoor"))
-	_check(indoor, "W2AUD1 _is_indoor() runs with PhysicsBody3D collision exceptions and sees the ceiling", "W2AUD1 _is_indoor() returned false with a ceiling overhead (or raised the Array[RID] type error)")
+	_check(
+		indoor,
+		"W2AUD1 _is_indoor() runs with PhysicsBody3D collision exceptions and sees the ceiling",
+		"W2AUD1 _is_indoor() returned false with a ceiling overhead (or raised the Array[RID] type error)",
+	)
 
 	# The exclusion set must still be honored: excluding the ceiling makes the
 	# ceiling probe miss and report outdoors.
@@ -103,7 +112,11 @@ func _check_indoor_exclusion(am: Node) -> void:
 	for _i: int in range(2):
 		await physics_frame
 	var excluded_indoor: bool = bool(am.call("_is_indoor"))
-	_check(not excluded_indoor, "W2AUD2 _is_indoor() honors collision exceptions (excluded ceiling -> outdoors)", "W2AUD2 excluded ceiling still counted as indoor (semantics lost)")
+	_check(
+		not excluded_indoor,
+		"W2AUD2 _is_indoor() honors collision exceptions (excluded ceiling -> outdoors)",
+		"W2AUD2 excluded ceiling still counted as indoor (semantics lost)",
+	)
 
 	player.remove_from_group("player")
 	player.queue_free()
@@ -114,6 +127,7 @@ func _check_indoor_exclusion(am: Node) -> void:
 
 
 # --- H-H08: authored surfaces survive the map rule --------------------------
+
 
 func _check_scene_surface(am: Node, gs: Node) -> void:
 	if gs == null:
@@ -126,28 +140,48 @@ func _check_scene_surface(am: Node, gs: Node) -> void:
 		["guildhall", "glass", "glass", "W2AUD5 Guildhall keeps the authored glass"],
 		["thieves_den", "carpet", "carpet", "W2AUD6 Thieves Den keeps the authored carpet"],
 		["old_manor", "Carpet", "carpet", "W2AUD7 authored surface name is case-insensitive"],
-		["guildhall", "stone", "wet", "W2AUD8 Guildhall still defaults generic stone to wet outside"],
-		["thieves_den", "stone", "wood", "W2AUD9 Thieves Den still defaults generic stone to timber"],
-		["old_manor", "stone", "stone", "W2AUD10 Old Manor still defaults generic stone to stone outside"],
+		[
+			"guildhall",
+			"stone",
+			"wet",
+			"W2AUD8 Guildhall still defaults generic stone to wet outside",
+		],
+		[
+			"thieves_den",
+			"stone",
+			"wood",
+			"W2AUD9 Thieves Den still defaults generic stone to timber",
+		],
+		[
+			"old_manor",
+			"stone",
+			"stone",
+			"W2AUD10 Old Manor still defaults generic stone to stone outside",
+		],
 	]
 	for c: Array in cases:
 		gs.set("active_map_id", str(c[0]))
 		var got: String = str(am.call("_scene_surface", str(c[1])))
-		_check(got == str(c[2]), str(c[3]) + " (%s+%s -> %s)" % [str(c[0]), str(c[1]), got], str(c[3]) + " (%s+%s -> %s, want %s)" % [str(c[0]), str(c[1]), got, str(c[2])])
+		_check(
+			got == str(c[2]),
+			str(c[3]) + " (%s+%s -> %s)" % [str(c[0]), str(c[1]), got],
+			str(c[3]) + " (%s+%s -> %s, want %s)" % [str(c[0]), str(c[1]), got, str(c[2])],
+		)
 	gs.set("active_map_id", map_snap)
 
 
 # --- H-H09: XP award (KF104-KF105) + No Contract + Cleanout ----------------
+
 
 func _carried_reference() -> Array:
 	# 2 major + 9 minor carried items -> 12 + 18 loot XP at the authored 6 and
 	# 2 weights (KF105), and no quest relic in the count.
 	var carried: Array = []
 	for i: int in range(2):
-		carried.append({"name": "M%d" % i, "tier": "major", "value": 100, "is_quest_item": false})
+		carried.append({ "name": "M%d" % i, "tier": "major", "value": 100, "is_quest_item": false })
 	for i: int in range(9):
-		carried.append({"name": "m%d" % i, "tier": "minor", "value": 20, "is_quest_item": false})
-	carried.append({"name": "Quest Relic", "tier": "major", "value": 500, "is_quest_item": true})
+		carried.append({ "name": "m%d" % i, "tier": "minor", "value": 20, "is_quest_item": false })
+	carried.append({ "name": "Quest Relic", "tier": "major", "value": 500, "is_quest_item": true })
 	return carried
 
 
@@ -155,8 +189,8 @@ func _xp_fixture(ss: Node, credits_contract: bool = true, xp: int = 1000) -> Dic
 	var data: Dictionary = ss.call("_defaults") as Dictionary
 	data["xp"] = xp
 	if credits_contract:
-		data["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
-	data["last_match"] = {"carried": _carried_reference()}
+		data["completed_contracts"] = { "1": { "best_score": 100, "ghost": false } }
+	data["last_match"] = { "carried": _carried_reference() }
 	ss.set("data", data)
 	return data
 
@@ -198,7 +232,11 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 	var delta: int = int((ss.get("data") as Dictionary).get("xp", 0)) - before
 	_check(int(detail.get("awarded", -1)) == 150 and delta == 150,
 		"W2SAV1 credited reference run awards the KF105 +150 (100 getaway + 20 mission + 12 major + 18 minor)",
-		"W2SAV1 credited award=%s delta=%d (want 150); detail=%s" % [str(detail.get("awarded", "")), delta, str(detail)])
+		"W2SAV1 credited award=%s delta=%d (want 150); detail=%s" % [
+			str(detail.get("awarded", "")),
+			delta,
+			str(detail),
+		])
 	_check(int(major_d.get("count", -1)) == 2 and int(major_d.get("xp", -1)) == 12 and int(minor_d.get("count", -1)) == 9 and int(minor_d.get("xp", -1)) == 18,
 		"W2SAV2 loot XP is the authored weight x count and quest relics stay excluded",
 		"W2SAV2 major=%s minor=%s (want 2/12 and 9/18)" % [str(major_d), str(minor_d)])
@@ -221,8 +259,16 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 	var nc_delta: int = int((ss.get("data") as Dictionary).get("xp", 0)) - before_nc
 	_check(int(nc_detail.get("awarded", -1)) == 130 and nc_delta == 130 and bool(nc_detail.get("no_contract", false)) and str(nc_detail.get("reason", "")) == "credited",
 		"W2SAV4 No Contract getaway awards +130 with no_contract=true (win 80 + mission 20 + loot 30; review U1: free-play objectives complete)",
-		"W2SAV4 No Contract award=%s delta=%d detail=%s (want 130, no_contract=true, reason=credited)" % [str(nc_detail.get("awarded", "")), nc_delta, str(nc_detail)])
-	_check(str(nc_cc) == str(cc_before), "W2SAV5 No Contract writes no contract completion row", "W2SAV5 No Contract wrote a completion row: %s (want %s)" % [str(nc_cc), str(cc_before)])
+		"W2SAV4 No Contract award=%s delta=%d detail=%s (want 130, no_contract=true, reason=credited)" % [
+			str(nc_detail.get("awarded", "")),
+			nc_delta,
+			str(nc_detail),
+		])
+	_check(
+		str(nc_cc) == str(cc_before),
+		"W2SAV5 No Contract writes no contract completion row",
+		"W2SAV5 No Contract wrote a completion row: %s (want %s)" % [str(nc_cc), str(cc_before)],
+	)
 
 	# KF104-KF105: the one-time +60 FTUE credit must not repeat on No Contract
 	# runs (they write no completion row to consume it). A fresh profile must
@@ -271,6 +317,7 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 
 # --- H-H09: corrupt load refuses the write ---------------------------------
 
+
 func _check_corrupt_write_refusal() -> void:
 	_reset_dir()
 	# Loaded lazily: save_system.gd references the GameData autoload, which is
@@ -284,7 +331,11 @@ func _check_corrupt_write_refusal() -> void:
 	var path: String = TEST_DIR + "/corrupt.json"
 	var garbage: String = "{broken json,,"
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	_check(f != null, "W2SAV7 corrupt fixture writable", "W2SAV7 could not write the corrupt fixture")
+	_check(
+		f != null,
+		"W2SAV7 corrupt fixture writable",
+		"W2SAV7 could not write the corrupt fixture",
+	)
 	if f == null:
 		_reset_dir()
 		return
@@ -300,14 +351,27 @@ func _check_corrupt_write_refusal() -> void:
 		"W2SAV8 corrupt load quarantines the original bytes and reports the failure",
 		"W2SAV8 corrupt load failure=%s backup=%s" % [str(failure), backup])
 	var err: int = int(sv.call("write_save"))
-	_check(err != OK, "W2SAV9 write_save() refuses after a corrupt load (fails closed)", "W2SAV9 write_save() returned OK after a corrupt load")
-	_check(not FileAccess.file_exists(path), "W2SAV10 a refused write mints nothing at save_path", "W2SAV10 a refused write recreated the corrupt save at save_path")
-	_check(not FileAccess.file_exists(str(sv.call("tmp_path"))), "W2SAV11 a refused write leaves no .tmp behind", "W2SAV11 a refused write left a .tmp behind")
+	_check(
+		err != OK,
+		"W2SAV9 write_save() refuses after a corrupt load (fails closed)",
+		"W2SAV9 write_save() returned OK after a corrupt load",
+	)
+	_check(
+		not FileAccess.file_exists(path),
+		"W2SAV10 a refused write mints nothing at save_path",
+		"W2SAV10 a refused write recreated the corrupt save at save_path",
+	)
+	_check(
+		not FileAccess.file_exists(str(sv.call("tmp_path"))),
+		"W2SAV11 a refused write leaves no .tmp behind",
+		"W2SAV11 a refused write left a .tmp behind",
+	)
 	sv.free()
 	_reset_dir()
 
 
 # --- helpers ---------------------------------------------------------------
+
 
 func _abs(path: String) -> String:
 	return ProjectSettings.globalize_path(path)

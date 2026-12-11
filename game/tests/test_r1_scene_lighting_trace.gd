@@ -31,6 +31,10 @@ var checks: int = 0
 var _ll: Node = null
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, label: String) -> void:
 	checks += 1
 	if cond:
@@ -38,10 +42,6 @@ func _check(cond: bool, label: String) -> void:
 	else:
 		fails += 1
 		printerr("R1_SCENE FAIL ", label)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _run() -> void:
@@ -53,13 +53,20 @@ func _run() -> void:
 	# --- parlor red fire glow (R1 fix) --------------------------------------
 	var fire: Color = NiagaraLibrary.material_tint("/Game/Art/Effects/Fireplace/NS_Fireplace")
 	_check(absf(fire.r - 0.8) < 0.0001 and absf(fire.g - 0.0778) < 0.0001 and absf(fire.b) < 0.0001,
-		"fireplace tint is the authored FlameColor (%.3f, %.4f, %.3f), not the atlas Color 1" % [fire.r, fire.g, fire.b])
+		"fireplace tint is the authored FlameColor (%.3f, %.4f, %.3f), not the atlas Color 1" % [
+			fire.r,
+			fire.g,
+			fire.b,
+		])
 
 	# --- tint-chain precedence (candle guard) --------------------------------
-	var both: Color = _ll.call("_niagara_param_colour", {"Color1": Color(1.0, 0.3, 0.0), "Color2": Color(1.0, 0.12, 0.0)})
+	var both: Color = _ll.call(
+		"_niagara_param_colour",
+		{ "Color1": Color(1.0, 0.3, 0.0), "Color2": Color(1.0, 0.12, 0.0) },
+	)
 	_check(both.is_equal_approx(Color(1.0, 0.3, 0.0)),
 		"explicit Color1 wins over the late stops (candle fleet unchanged)")
-	var late: Color = _ll.call("_niagara_param_colour", {"Color2": Color(0.5, 0.1, 0.0)})
+	var late: Color = _ll.call("_niagara_param_colour", { "Color2": Color(0.5, 0.1, 0.0) })
 	_check(late.is_equal_approx(Color(0.5, 0.1, 0.0)),
 		"late stop resolves when no early colour is authored")
 	var none: Color = _ll.call("_niagara_param_colour", {})
@@ -75,9 +82,12 @@ func _run() -> void:
 		"zero intensity hits the floor, never zero-energy black")
 
 	# --- night grade anchors ---------------------------------------------------
-	var gloomy: Dictionary = {"preset": "gloomy", "sky": {"intensity": 2.0, "light_color": [1.0, 1.0, 1.0]}}
+	var gloomy: Dictionary = {
+		"preset": "gloomy",
+		"sky": { "intensity": 2.0, "light_color": [1.0, 1.0, 1.0] },
+	}
 	_check(WeatherProfile.is_night_preset(gloomy), "gloomy is a night preset")
-	_check(not WeatherProfile.is_night_preset({"preset": "dense_fog_old_manor"}),
+	_check(not WeatherProfile.is_night_preset({ "preset": "dense_fog_old_manor" }),
 		"old manor fog keeps its own grade (no unmeasured edit)")
 	_check(absf(float(WeatherProfile.ambient_energy(gloomy)) - 0.16) < 0.0001,
 		"flat-skylight substitute: gloomy 2.0 -> 0.16 ambient")
@@ -87,12 +97,12 @@ func _run() -> void:
 		"night grade is AGX at 1.15 exposure (KF16 gate calibration)")
 
 	# --- fog-energy clamp anchors ----------------------------------------------
-	_check(absf(WeatherProfile._clamped_fog_compensation(29.9, false, {"preset": "gloomy"}) - 8.0) < 0.0001,
+	_check(absf(WeatherProfile._clamped_fog_compensation(29.9, false, { "preset": "gloomy" }) - 8.0) < 0.0001,
 		"gloomy fog compensation clamps at 8x (cool interior wash anchor)")
-	_check(absf(WeatherProfile._clamped_fog_compensation(13.4, false, {"preset": "midnight_clear_thieves_den"}) - 2.0) < 0.0001,
+	_check(absf(WeatherProfile._clamped_fog_compensation(13.4, false, { "preset": "midnight_clear_thieves_den" }) - 2.0) < 0.0001,
 		"den fog compensation caps at 2x (no blue attic veil)")
 	# Sprint Wave-3 W2 (audit 04 P1): no luminance floor; authored hue verbatim.
-	var haze: Variant = WeatherProfile.fog_haze_color({"sky": {"cloud_color": [0.2549, 0.2627, 0.2784]}})
+	var haze: Variant = WeatherProfile.fog_haze_color({ "sky": { "cloud_color": [0.2549, 0.2627, 0.2784] } })
 	_check(haze is Color and absf((haze as Color).g - 0.2627) < 0.006
 		and absf((haze as Color).r / maxf((haze as Color).g, 0.0001) - 0.2549 / 0.2627) < 0.05,
 		"fog haze keeps the authored hue at the authored luminance (got %s)" % str(haze))

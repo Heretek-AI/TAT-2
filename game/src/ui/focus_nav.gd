@@ -29,7 +29,6 @@ extends RefCounted
 const FOCUS_STYLEBOX: String = "focus"
 
 static var _remembered: Control = null
-
 ## W10-A INV-1c: shared "this frame's Escape is already spent" stamp. Screens
 ## that close on Escape call `mark_escape_consumed()`; the HUD's `_process`
 ## pause poll skips the `pause` action only on that exact frame. This is the

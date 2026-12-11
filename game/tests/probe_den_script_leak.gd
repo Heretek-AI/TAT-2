@@ -25,6 +25,7 @@ extends SceneTree
 ## per interactable) and 1 on the guard carry proxy, all 7 still alive after
 ## free. After the checked-in/preloaded refactor all three counts are 0.
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -86,7 +87,10 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		guard.set_physics_process(false)
-		guard.call("set_carried_item", {"name": "Probe Key", "kind": "key", "id": "probe_key", "value": 10})
+		guard.call(
+			"set_carried_item",
+			{ "name": "Probe Key", "kind": "key", "id": "probe_key", "value": 10 },
+		)
 		await process_frame
 		_collect_runtime_scripts(guard, guard_scripts)
 		runtime_guard = guard_scripts.size()
@@ -134,7 +138,7 @@ func _collect_runtime_scripts(node: Node, out: Dictionary) -> void:
 	if scr is GDScript:
 		var gd: GDScript = scr as GDScript
 		if str(gd.resource_path) == "" and str(gd.source_code) != "":
-			out[gd.get_instance_id()] = {"ref": weakref(gd), "path": str(node.get_path())}
+			out[gd.get_instance_id()] = { "ref": weakref(gd), "path": str(node.get_path()) }
 	for child: Node in node.get_children():
 		_collect_runtime_scripts(child, out)
 

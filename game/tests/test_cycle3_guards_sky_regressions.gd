@@ -6,6 +6,8 @@ extends SceneTree
 ## Pins:
 ##  C3-1 empty plan -> 0 invented spawns + counted error (not 4 hardcoded).
 ##  C3-2 skipped markers never back-filled (1 grounded stays exactly 1).
+##  C4 caps 4/6/8 removed: 9 grounded Always markers spawn 9 guards (exceeds
+##     every former cap); LOSE_SIGHT_RANGE default is GuardBase 25.0 m.
 ##  C3-3/4 lamp twins bind lazily after a late spot/mission_ctrl appears.
 ##  C3-5 deco dedupe-by-name at loader append sites; hub refuses at !=4.
 ##  C3-6 menu volumetric env equals WeatherProfile owner output (no stamps).
@@ -93,7 +95,7 @@ func _c3_1_2_guards() -> void:
 	await process_frame
 	var guards_before_empty: int = _guard_child_count(mc_empty)
 	mc_empty.call("_spawn_guards", [
-		{"pos": Vector3(0.0, 0.0, 0.0), "spawn_bucket": "Hauntstable", "spawn_layers": [], "name": "M_bad"},
+		{"pos": Vector3(0.0, 0.0, 0.0), "spawn_bucket": "Hauntstable", "spawn_layers": [], "spawn_type": "always", "spawn_group": "", "name": "M_bad"},
 	], anchor, [])
 	var empty_count: int = _guard_child_count(mc_empty) - guards_before_empty
 	var err_count: int = int(mc_empty.get_meta("guard_spawn_error_count", 0))
@@ -102,8 +104,8 @@ func _c3_1_2_guards() -> void:
 		"guard_delta=%d guard_errors=%d" % [empty_count, err_count])
 	mc_empty.queue_free()
 	await process_frame
-	# Back-fill leg: 1 grounded + 2 ungrounded (floating high, own floor absent),
-	# limit Novice=4. Fail-before: back-filled to 4 (or 3 here + invented 4th).
+	# Back-fill leg: 1 grounded + 2 ungrounded (floating high, own floor absent).
+	# Fail-before: back-filled to the former Novice cap of 4.
 	var good := Vector3(0.0, 0.0, 0.0)
 	var high_a := Vector3(10.0, 30.0, 0.0)
 	var high_b := Vector3(20.0, 30.0, 20.0)
@@ -111,18 +113,71 @@ func _c3_1_2_guards() -> void:
 	root.add_child(mc_mix)
 	await process_frame
 	var guards_before_mix: int = _guard_child_count(mc_mix)
-	# GameState may default to a non-Novice difficulty; either way the plan
-	# must contain only prepared rows, so guards <= prepared (1).
+	# The plan must contain only prepared rows, so guards == prepared (1).
 	mc_mix.call("_spawn_guards", [
-		{"pos": good, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_a"], "name": "M_good"},
-		{"pos": high_a, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_b"], "name": "M_high_a"},
-		{"pos": high_b, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_c"], "name": "M_high_b"},
+		{"pos": good, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_a"], "spawn_type": "always", "spawn_group": "", "name": "M_good"},
+		{"pos": high_a, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_b"], "spawn_type": "always", "spawn_group": "", "name": "M_high_a"},
+		{"pos": high_b, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_c"], "spawn_type": "always", "spawn_group": "", "name": "M_high_b"},
 	], anchor, [])
 	var mix_children: int = _guard_child_count(mc_mix) - guards_before_mix
 	_check(mix_children == 1,
 		"C3-2 skipped markers are not back-filled (exactly the 1 grounded guard)",
 		"guard_delta=%d (fail-before back-fill/invented > 1)" % mix_children)
 	mc_mix.queue_free()
+	await process_frame
+	# C4 cap-strip leg: 9 grounded Always/None markers on ONE shared layer
+	# spawn 9 guards -- exceeding every former 4/6/8 cap and proving layers
+	# no longer dedupe. Authored census: Guildhall 116x SpawnType=Always,
+	# SpawnGroup=None (extracted Guildhall_Gameplay.json; DA_Guildhall_
+	# SpawnData 90 item-only SpawnGroups, TAT.hpp:2754-2760).
+	var mc_many: Node = mc_script.new()
+	root.add_child(mc_many)
+	await process_frame
+	var guards_before_many: int = _guard_child_count(mc_many)
+	var many: Array = []
+	for k: int in range(9):
+		many.append({
+			"pos": Vector3(float(k) * 2.0, 0.0, 0.0),
+			"spawn_bucket": "StandardGuards_Bouncers",
+			"spawn_layers": ["Security_Test"],
+			"spawn_type": "always",
+			"spawn_group": "",
+			"name": "M_many_%d" % k,
+		})
+	mc_many.call("_spawn_guards", many, anchor, [])
+	var many_children: int = _guard_child_count(mc_many) - guards_before_many
+	_check(many_children == 9,
+		"C4 guard caps removed: 9 Always markers spawn 9 guards (former caps 4/6/8)",
+		"guard_delta=%d (fail-before capped pick <= 8)" % many_children)
+	mc_many.queue_free()
+	await process_frame
+	# C4 missing-group leg: a bucket-bearing record with NO authored spawn
+	# data spawns nothing and counts an error (never invented spawns).
+	var mc_nogroup: Node = mc_script.new()
+	root.add_child(mc_nogroup)
+	await process_frame
+	var guards_before_ng: int = _guard_child_count(mc_nogroup)
+	mc_nogroup.call("_spawn_guards", [
+		{"pos": good, "spawn_bucket": "StandardGuards_Bouncers", "spawn_layers": ["L_a"], "name": "M_nogroup"},
+	], anchor, [])
+	var ng_children: int = _guard_child_count(mc_nogroup) - guards_before_ng
+	var ng_errors: int = int(mc_nogroup.get_meta("guard_spawn_error_count", 0))
+	_check(ng_children == 0 and ng_errors >= 1,
+		"C4 missing authored spawn-group data fails closed (0 spawns + counted error)",
+		"guard_delta=%d guard_errors=%d" % [ng_children, ng_errors])
+	mc_nogroup.queue_free()
+	await process_frame
+	# C4 lose-sight pin: the unpinned default object is GuardBase Fresh
+	# LoseSightRadius 2500 cm = 25.0 m (extracted AIC_GuardBase.json:1449;
+	# Bouncer 3000 cm at AIC_Bouncer.json:365 is the escalation-row value,
+	# not the default). Fail-before: 30.0 (the Bouncer value).
+	var guard_script: GDScript = load("res://src/ai/guard_ai.gd") as GDScript
+	var lose_v: Variant = null
+	if guard_script != null:
+		lose_v = guard_script.get_script_constant_map().get("LOSE_SIGHT_RANGE", null)
+	_check(lose_v is float and is_equal_approx(float(lose_v), 25.0),
+		"C4 LOSE_SIGHT_RANGE default is GuardBase 25.0 m (AIC_GuardBase.json:1449)",
+		"LOSE_SIGHT_RANGE=%s (fail-before Bouncer 30.0)" % str(lose_v))
 	floor_body.queue_free()
 	await process_frame
 

@@ -434,7 +434,11 @@ func _run_c2_06_h49(arena: Node3D) -> void:
 		and int(g.get("state")) != 0
 		and str(g.get("last_investigation_kind")) == "long",
 		"C2-06-1 authored break stim reaches investigator (stim=%s state=%d kind=%s)"
-		% [str(g.get("last_heard_stim_tag")), int(g.get("state")), str(g.get("last_investigation_kind"))],
+		% [
+			str(g.get("last_heard_stim_tag")),
+			int(g.get("state")),
+			str(g.get("last_investigation_kind")),
+		],
 	)
 	g.call("_set_state", 0)
 	g.set("last_heard_tag", "")

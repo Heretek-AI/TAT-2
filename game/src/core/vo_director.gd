@@ -46,75 +46,124 @@ extends RefCounted
 ## 122 pins that gap by name; it is authored data, not a director defect.
 const GUARD_CUES: Dictionary = {
 	"NEUTRAL>SUSPICIOUS": [
-		{"verb": "ThiefSeen", "state": "VisionStim", "priority": 20, "cooldown_s": 6.0},
+		{ "verb": "ThiefSeen", "state": "VisionStim", "priority": 20, "cooldown_s": 6.0 },
 	],
 	"NEUTRAL>SEARCH": [
-		{"verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 15, "cooldown_s": 8.0},
-		{"verb": "NoiseHeard", "state": "LowSeverityNoiseSearching", "priority": 10, "cooldown_s": 8.0},
+		{ "verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 15, "cooldown_s": 8.0 },
+		{
+			"verb": "NoiseHeard",
+			"state": "LowSeverityNoiseSearching",
+			"priority": 10,
+			"cooldown_s": 8.0,
+		},
 	],
 	"SUSPICIOUS>NEUTRAL": [
-		{"verb": "ThiefObserved", "state": "LostTargetToPatrol", "priority": 10, "cooldown_s": 10.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "LostTargetToPatrol",
+			"priority": 10,
+			"cooldown_s": 10.0,
+		},
 	],
 	"SUSPICIOUS>ALERTED": [
-		{"verb": "CallForHelp", "state": "CallForGuards", "priority": 40, "cooldown_s": 8.0},
-		{"verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0},
+		{ "verb": "CallForHelp", "state": "CallForGuards", "priority": 40, "cooldown_s": 8.0 },
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0 },
 	],
 	"SUSPICIOUS>SEARCH": [
-		{"verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 15, "cooldown_s": 8.0},
-		{"verb": "NoiseHeard", "state": "LowSeverityNoiseSearching", "priority": 10, "cooldown_s": 8.0},
+		{ "verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 15, "cooldown_s": 8.0 },
+		{
+			"verb": "NoiseHeard",
+			"state": "LowSeverityNoiseSearching",
+			"priority": 10,
+			"cooldown_s": 8.0,
+		},
 	],
 	"ALERTED>COMBAT": [
-		{"verb": "ThiefObserved", "state": "ChasingThiefFighting", "priority": 50, "cooldown_s": 8.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefFighting",
+			"priority": 50,
+			"cooldown_s": 8.0,
+		},
 	],
 	"ALERTED>SEARCH": [
-		{"verb": "ThiefObserved", "state": "ChasingThiefLostTargetSearching", "priority": 25, "cooldown_s": 8.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefLostTargetSearching",
+			"priority": 25,
+			"cooldown_s": 8.0,
+		},
 	],
 	"ALERTED>NEUTRAL": [
-		{"verb": "ThiefObserved", "state": "LostTargetToPatrol", "priority": 10, "cooldown_s": 10.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "LostTargetToPatrol",
+			"priority": 10,
+			"cooldown_s": 10.0,
+		},
 	],
 	"COMBAT>ALERTED": [
-		{"verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0},
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0 },
 	],
 	"COMBAT>SEARCH": [
-		{"verb": "ThiefObserved", "state": "ChasingThiefLostTargetSearching", "priority": 25, "cooldown_s": 8.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefLostTargetSearching",
+			"priority": 25,
+			"cooldown_s": 8.0,
+		},
 	],
 	"COMBAT>NEUTRAL": [
-		{"verb": "ThiefObserved", "state": "LostTargetToPatrol", "priority": 10, "cooldown_s": 10.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "LostTargetToPatrol",
+			"priority": 10,
+			"cooldown_s": 10.0,
+		},
 	],
 	"SEARCH>ALERTED": [
-		{"verb": "ThiefObserved", "state": "ChasingThiefLostTargetFound", "priority": 35, "cooldown_s": 8.0},
-		{"verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefLostTargetFound",
+			"priority": 35,
+			"cooldown_s": 8.0,
+		},
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0 },
 	],
 	"SEARCH>NEUTRAL": [
-		{"verb": "ThiefObserved", "state": "LostTargetToPatrol", "priority": 10, "cooldown_s": 10.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "LostTargetToPatrol",
+			"priority": 10,
+			"cooldown_s": 10.0,
+		},
 	],
 	"NEUTRAL>KNOCKED_OUT": [
-		{"verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0},
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
 	],
 	"SUSPICIOUS>KNOCKED_OUT": [
-		{"verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0},
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
 	],
 	"SEARCH>KNOCKED_OUT": [
-		{"verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0},
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
 	],
 	"ALERTED>KNOCKED_OUT": [
-		{"verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0},
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
 	],
 	"COMBAT>KNOCKED_OUT": [
-		{"verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0},
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
 	],
 	"KNOCKED_OUT>NEUTRAL": [
-		{"verb": "WakingUp", "state": "RevivedSelf", "priority": 15, "cooldown_s": 20.0},
-		{"verb": "IdleAloneOnPatrol", "state": "Idle", "priority": 5, "cooldown_s": 20.0},
+		{ "verb": "WakingUp", "state": "RevivedSelf", "priority": 15, "cooldown_s": 20.0 },
+		{ "verb": "IdleAloneOnPatrol", "state": "Idle", "priority": 5, "cooldown_s": 20.0 },
 	],
 	"KNOCKED_OUT>ALERTED": [
-		{"verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 10.0},
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 10.0 },
 	],
 	"KNOCKED_OUT>SUSPICIOUS": [
-		{"verb": "ThiefSeen", "state": "VisionStim", "priority": 20, "cooldown_s": 10.0},
+		{ "verb": "ThiefSeen", "state": "VisionStim", "priority": 20, "cooldown_s": 10.0 },
 	],
 }
-
 ## Guard exertion/attack barks, keyed by a port beat. The speaker is the guard's
 ## own authored speaker (`Enforcer1` / `Hauntstable1`), supplied by the caller;
 ## a speaker that never recorded the triple is skipped, never borrowed.
@@ -131,16 +180,20 @@ const GUARD_CUES: Dictionary = {
 ##   * attacking     -> GuardAi._play_guard_attack(), the melee swing
 const GUARD_BEAT_CUES: Dictionary = {
 	"taking_damage": [
-		{"verb": "ExertionCombat", "state": "TakingDamage", "priority": 55, "cooldown_s": 6.0},
+		{ "verb": "ExertionCombat", "state": "TakingDamage", "priority": 55, "cooldown_s": 6.0 },
 	],
 	"attacking": [
-		{"verb": "ExertionCombat", "state": "Attacking", "priority": 45, "cooldown_s": 5.0},
+		{ "verb": "ExertionCombat", "state": "Attacking", "priority": 45, "cooldown_s": 5.0 },
 	],
 	"knocked_out_thief": [
-		{"verb": "ThiefObserved", "state": "ChasingThiefKnockOutThief", "priority": 55, "cooldown_s": 30.0},
+		{
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefKnockOutThief",
+			"priority": 55,
+			"cooldown_s": 30.0,
+		},
 	],
 }
-
 ## Port cue -> authored candidate triples for the player/quest beats. Speaker is
 ## part of the row because these lines belong to a specific authored character.
 ## `caller` documents the shipping trigger; `caller: none` is an authored line
@@ -149,63 +202,146 @@ const GUARD_BEAT_CUES: Dictionary = {
 const EVENT_CUES: Dictionary = {
 	# caller: LootInventory.carry(), major tier only (port tiers are minor/major).
 	"loot_pickup_major": [
-		{"speaker": "Player", "verb": "PickupLoot", "state": "Major", "priority": 15, "cooldown_s": 25.0},
+		{
+			"speaker": "Player",
+			"verb": "PickupLoot",
+			"state": "Major",
+			"priority": 15,
+			"cooldown_s": 25.0,
+		},
 	],
 	# caller: LootInventory.carry(), quest/contract relic (is_quest_item).
 	"match_loot_picked": [
-		{"speaker": "TalkingLoot01", "verb": "MatchLootIsPickedUp", "state": "", "priority": 15, "cooldown_s": 60.0},
+		{
+			"speaker": "TalkingLoot01",
+			"verb": "MatchLootIsPickedUp",
+			"state": "",
+			"priority": 15,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: LootInventory.carry(), first non-quest entry of a run.
 	"carrying_loot": [
-		{"speaker": "TalkingLoot01", "verb": "PlayerIsCarryingLoot", "state": "", "priority": 10, "cooldown_s": 60.0},
+		{
+			"speaker": "TalkingLoot01",
+			"verb": "PlayerIsCarryingLoot",
+			"state": "",
+			"priority": 10,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: none — the port has no drop-carried-loot action.
 	"loot_dropped": [
-		{"speaker": "TalkingLoot01", "verb": "LootIsDropped", "state": "", "priority": 10, "cooldown_s": 60.0},
+		{
+			"speaker": "TalkingLoot01",
+			"verb": "LootIsDropped",
+			"state": "",
+			"priority": 10,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: LootStash.deposit_all() success.
 	"stash_deposit": [
-		{"speaker": "Player", "verb": "StashInteract", "state": "StoringLoot", "priority": 15, "cooldown_s": 20.0},
+		{
+			"speaker": "Player",
+			"verb": "StashInteract",
+			"state": "StoringLoot",
+			"priority": 15,
+			"cooldown_s": 20.0,
+		},
 	],
 	# caller: GameState.phase_changed -> endgame.
 	"escape_phase": [
-		{"speaker": "Player", "verb": "EscapePhaseStarted", "state": "", "priority": 30, "cooldown_s": 30.0},
+		{
+			"speaker": "Player",
+			"verb": "EscapePhaseStarted",
+			"state": "",
+			"priority": 30,
+			"cooldown_s": 30.0,
+		},
 	],
 	# caller: none — the mission begin already plays the authored fairy intro pin
 	# (`Play_tristan_fairy_ftue_intro_01`); a second simultaneous line would be a
 	# mix change, not a fix. Kept mapped so a future briefing hook can pick it.
 	"main_quest_intro": [
-		{"speaker": "Player", "verb": "MainQuestIntro", "state": "Generic", "priority": 20, "cooldown_s": 60.0},
+		{
+			"speaker": "Player",
+			"verb": "MainQuestIntro",
+			"state": "Generic",
+			"priority": 20,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: AudioManager on the disguise_changed signal when integrity hits 0.
 	"disguise_ending": [
-		{"speaker": "Player", "verb": "DisguiseEnding", "state": "", "priority": 25, "cooldown_s": 30.0},
+		{
+			"speaker": "Player",
+			"verb": "DisguiseEnding",
+			"state": "",
+			"priority": 25,
+			"cooldown_s": 30.0,
+		},
 	],
 	# caller: none — no authored new-objective pop-up hook exists yet.
 	"new_objective": [
-		{"speaker": "FairyTristan", "verb": "PopUp", "state": "NewObjective", "priority": 20, "cooldown_s": 60.0},
+		{
+			"speaker": "FairyTristan",
+			"verb": "PopUp",
+			"state": "NewObjective",
+			"priority": 20,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: none — no vault opening interaction path yet.
 	"opening_vault": [
-		{"speaker": "Player", "verb": "OpeningVault", "state": "", "priority": 20, "cooldown_s": 60.0},
+		{
+			"speaker": "Player",
+			"verb": "OpeningVault",
+			"state": "",
+			"priority": 20,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: none — POI is a level/art term in this port, not a gameplay event.
 	"poi_entered": [
-		{"speaker": "Player", "verb": "POI", "state": "Entered", "priority": 10, "cooldown_s": 60.0},
+		{
+			"speaker": "Player",
+			"verb": "POI",
+			"state": "Entered",
+			"priority": 10,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: none — single-player build, no revive action.
 	"reviving_teammate": [
-		{"speaker": "Player", "verb": "Reviving", "state": "Teammate", "priority": 20, "cooldown_s": 60.0},
+		{
+			"speaker": "Player",
+			"verb": "Reviving",
+			"state": "Teammate",
+			"priority": 20,
+			"cooldown_s": 60.0,
+		},
 	],
 	# caller: none — the port's loot tiers are minor/major, not mission/story.
 	"pickup_loot_mission": [
-		{"speaker": "Player", "verb": "PickupLoot", "state": "Mission", "priority": 15, "cooldown_s": 60.0},
+		{
+			"speaker": "Player",
+			"verb": "PickupLoot",
+			"state": "Mission",
+			"priority": 15,
+			"cooldown_s": 60.0,
+		},
 	],
 	"pickup_loot_story": [
-		{"speaker": "Player", "verb": "PickupLoot", "state": "Story", "priority": 15, "cooldown_s": 60.0},
+		{
+			"speaker": "Player",
+			"verb": "PickupLoot",
+			"state": "Story",
+			"priority": 15,
+			"cooldown_s": 60.0,
+		},
 	],
 }
-
 ## A lower-priority line is suppressed for this long after a higher-priority one.
 const PRIORITY_HOLD_S: float = 2.0
 
@@ -216,7 +352,7 @@ var _cooldowns: Dictionary = {}
 ## key -> next variant offset.
 var _rotation: Dictionary = {}
 var _last_priority: int = -1
-var _last_priority_at: float = -100000.0
+var _last_priority_at: float = -100_000.0
 var _last_pick: Dictionary = {}
 var _picks: int = 0
 var _refusals: int = 0
@@ -262,7 +398,12 @@ func triple_count() -> int:
 ## Picks the authored line for a guard alertness transition.
 ## [param previous]/[param next] are the guard state names (`NEUTRAL`,
 ## `SUSPICIOUS`, `ALERTED`, `COMBAT`, `SEARCH`, `KNOCKED_OUT`).
-func vo_pick_transition(previous: String, next: String, speaker: String, now_s: float) -> Dictionary:
+func vo_pick_transition(
+	previous: String,
+	next: String,
+	speaker: String,
+	now_s: float,
+) -> Dictionary:
 	var cue: String = "%s>%s" % [previous.strip_edges().to_upper(), next.strip_edges().to_upper()]
 	if not GUARD_CUES.has(cue):
 		return _refuse(cue, "unknown_cue", "no authored guard mapping for '%s'" % cue)
@@ -297,7 +438,13 @@ func vo_pick(cue: String, rows: Array, speaker: String, now_s: float) -> Diction
 
 
 ## Seconds before the exact `(speaker, verb, state)` triple may play again.
-func cooldown_remaining(speaker: String, verb: String, state: String, now_s: float, cooldown_s: float) -> float:
+func cooldown_remaining(
+	speaker: String,
+	verb: String,
+	state: String,
+	now_s: float,
+	cooldown_s: float,
+) -> float:
 	var key: String = _key(speaker, verb, state)
 	if not _cooldowns.has(key):
 		return 0.0
@@ -312,7 +459,7 @@ func reset() -> void:
 	_cooldowns = {}
 	_rotation = {}
 	_last_priority = -1
-	_last_priority_at = -100000.0
+	_last_priority_at = -100_000.0
 	_last_pick = {}
 	_picks = 0
 	_refusals = 0
@@ -326,7 +473,7 @@ func reset_cooldowns() -> void:
 	_cooldowns = {}
 	_rotation = {}
 	_last_priority = -1
-	_last_priority_at = -100000.0
+	_last_priority_at = -100_000.0
 	_last_pick = {}
 
 
@@ -382,7 +529,7 @@ func _pick(cue: String, rows: Array, speaker_override: String, now_s: float) -> 
 	if not _loaded:
 		return _refuse(cue, "index_absent", "audio_wwise.json VO index is absent")
 	var best: Dictionary = {}
-	var best_priority: int = -1000000
+	var best_priority: int = -1_000_000
 	var saw_triple: bool = false
 	var saw_zero: bool = false
 	var saw_cooldown: bool = false
@@ -456,7 +603,12 @@ func _pick(cue: String, rows: Array, speaker_override: String, now_s: float) -> 
 		"verb": str(best["verb"]),
 		"state": str(best["state"]),
 		"priority": int(best["priority"]),
-		"media_count": _media_count(str(best["speaker"]), str(best["verb"]), str(best["state"]), event),
+		"media_count": _media_count(
+			str(best["speaker"]),
+			str(best["verb"]),
+			str(best["state"]),
+			event,
+		),
 		"reason": "ok",
 	}
 	return _last_pick.duplicate(true)

@@ -23,6 +23,10 @@ var fails: int = 0
 var passed: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 	if cond:
 		passed += 1
@@ -30,10 +34,6 @@ func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 	else:
 		fails += 1
 		printerr("FAIL: ", fail_msg)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _run() -> void:
@@ -86,23 +86,39 @@ func _run() -> void:
 	await process_frame
 
 	var clear_db: float = float(am.call("occlusion_gain_db", Vector3(0.0, 1.5, -8.0)))
-	_check(is_equal_approx(clear_db, 0.0), "clear path -> 0 dB", "clear path reported %.2f dB" % clear_db)
+	_check(
+		is_equal_approx(clear_db, 0.0),
+		"clear path -> 0 dB",
+		"clear path reported %.2f dB" % clear_db,
+	)
 
 	var blocked_db: float = float(am.call("occlusion_gain_db", Vector3(0.0, 1.5, 9.0)))
-	_check(absf(blocked_db) > 0.5, "wall -> attenuation (%.2f dB)" % blocked_db, "wall reported %.2f dB (occlusion never applied)" % blocked_db)
+	_check(
+		absf(blocked_db) > 0.5,
+		"wall -> attenuation (%.2f dB)" % blocked_db,
+		"wall reported %.2f dB (occlusion never applied)" % blocked_db,
+	)
 
 	var feet_db: float = float(am.call("occlusion_gain_db", Vector3(0.0, 0.1, 0.2)))
 	_check(is_equal_approx(feet_db, 0.0), "own feet -> 0 dB", "own feet reported %.2f dB" % feet_db)
 
 	# Inside 1.0 m the ray is skipped entirely (emitter at the listener).
 	var near_db: float = float(am.call("occlusion_gain_db", Vector3(0.0, 1.5, -1.2)))
-	_check(is_equal_approx(near_db, 0.0), "emitter at listener -> 0 dB", "emitter at listener reported %.2f dB" % near_db)
+	_check(
+		is_equal_approx(near_db, 0.0),
+		"emitter at listener -> 0 dB",
+		"emitter at listener reported %.2f dB" % near_db,
+	)
 
 	# The discriminating case: a source in front of the player, listener behind
 	# it. The player's capsule is on the segment, so only the exclusion keeps
 	# this at 0 dB; a broken/empty exclusion reports the wall attenuation here.
 	var through_body_db: float = float(am.call("occlusion_gain_db", Vector3(0.0, 1.5, 0.6)))
-	_check(is_equal_approx(through_body_db, 0.0), "player body excluded from the occlusion ray", "player body not excluded: %.2f dB through the capsule" % through_body_db)
+	_check(
+		is_equal_approx(through_body_db, 0.0),
+		"player body excluded from the occlusion ray",
+		"player body not excluded: %.2f dB through the capsule" % through_body_db,
+	)
 
 	print("AUDIO_OCCLUSION_SUMMARY fails=%d passed=%d" % [fails, passed])
 	quit(1 if fails > 0 else 0)

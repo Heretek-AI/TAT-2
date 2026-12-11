@@ -1,29 +1,6 @@
 extends SceneTree
-## W6U2 focused truth test: authored Black Market catalog, KF07/KF08 Ledger,
-## KF03/KF04 Wardrobe and the one-time save-id migration.
-##
-## Run:
-##   XDG_DATA_HOME=/tmp/opencode/w6u2-data tools/godot --headless --path game \
-##     --script res://tests/test_w6u2_catalog.gd
-##
-## What is pinned:
-##   * unlocks.json carries 68 rows in four authored columns (7 tools, 7 guild
-##     perks, 28 Spider cosmetics, 26 Chameleon cosmetics), 55 authored prices,
-##     68 unique save ids and 68 resolvable authored icons.
-##   * save ids match what SaveSystem stores, and a purchase round-trips by
-##     save id (the catalog, not the UI, owns the price).
-##   * KF08's four visible prices are the Level-4-unlocked Spider cosmetics, so
-##     the padlock/price/check states come from the structured gates.
-##   * the Ledger has no "PRICE UNKNOWN" state and a locked row cannot be
-##     bought even if the handler is called directly.
-##   * the Wardrobe is a three-column KF03/KF04 layout with no APPLY, four
-##     slots (1 and 4 signature), an authored candidate row and real locks.
-##   * a legacy save is migrated once: short ids become catalog ids, unknown
-##     ids survive, and a second load is a no-op.
 
-var CatalogScript: GDScript = null
 const CATALOG_PATH := "res://data/generated/gameplay/unlocks.json"
-
 const EXPECTED_COLUMNS := {
 	"tools": 7,
 	"guild_perks": 7,
@@ -72,6 +49,29 @@ const PERK_SOURCE_IDS := {
 	"Thief.Chameleon": "chameleon",
 }
 
+## W6U2 focused truth test: authored Black Market catalog, KF07/KF08 Ledger,
+## KF03/KF04 Wardrobe and the one-time save-id migration.
+##
+## Run:
+##   XDG_DATA_HOME=/tmp/opencode/w6u2-data tools/godot --headless --path game \
+##     --script res://tests/test_w6u2_catalog.gd
+##
+## What is pinned:
+##   * unlocks.json carries 68 rows in four authored columns (7 tools, 7 guild
+##     perks, 28 Spider cosmetics, 26 Chameleon cosmetics), 55 authored prices,
+##     68 unique save ids and 68 resolvable authored icons.
+##   * save ids match what SaveSystem stores, and a purchase round-trips by
+##     save id (the catalog, not the UI, owns the price).
+##   * KF08's four visible prices are the Level-4-unlocked Spider cosmetics, so
+##     the padlock/price/check states come from the structured gates.
+##   * the Ledger has no "PRICE UNKNOWN" state and a locked row cannot be
+##     bought even if the handler is called directly.
+##   * the Wardrobe is a three-column KF03/KF04 layout with no APPLY, four
+##     slots (1 and 4 signature), an authored candidate row and real locks.
+##   * a legacy save is migrated once: short ids become catalog ids, unknown
+##     ids survive, and a second load is a no-op.
+
+var CatalogScript: GDScript = null
 var fails: int = 0
 var _save: Node = null
 var _saved_data: Dictionary = {}
@@ -225,10 +225,10 @@ func _check_conditions(catalog: RefCounted) -> void:
 	data["xp"] = 1500
 	data["level"] = 4
 	data["completed_contracts"] = {
-		"1": {"best_score": 100, "ghost": false},
-		"2": {"best_score": 100, "ghost": false},
+		"1": { "best_score": 100, "ghost": false },
+		"2": { "best_score": 100, "ghost": false },
 	}
-	data["currency"] = 26275
+	data["currency"] = 26_275
 	_check(int(save.call("level_for_xp", 1500)) == 4,
 		"W6U2.14 1500 XP is Level 4 under the authored curve",
 		"W6U2.14 1500 XP resolved to another level")
@@ -264,22 +264,22 @@ func _check_conditions(catalog: RefCounted) -> void:
 		"W6U2.17 a gated row is not locked")
 
 	# Contract 3 unlocks the Chameleon; contract 1 must not.
-	data["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+	data["completed_contracts"] = { "1": { "best_score": 100, "ghost": false } }
 	_check(not bool(save.call("is_thief_unlocked", "chameleon")),
 		"W6U2.18a contract 1 does not unlock the Chameleon",
 		"W6U2.18a any contract still unlocks the Chameleon")
-	data["completed_contracts"] = {"3": {"best_score": 100, "ghost": false}}
+	data["completed_contracts"] = { "3": { "best_score": 100, "ghost": false } }
 	_check(bool(save.call("is_thief_unlocked", "chameleon")),
 		"W6U2.18b contract 3 unlocks the Chameleon",
 		"W6U2.18b contract 3 does not unlock the Chameleon")
 	var chameleon: Dictionary = catalog.entry("chameleon")
-	_check(CatalogScript.price_of(chameleon) == 10000 and CatalogScript.requires_contract(chameleon) == 3,
+	_check(CatalogScript.price_of(chameleon) == 10_000 and CatalogScript.requires_contract(chameleon) == 3,
 		"W6U2.18c Thief.Chameleon is £10,000 + Contract 3",
 		"W6U2.18c Thameleon row drifted: price=%d contract=%d" % [
 			CatalogScript.price_of(chameleon), CatalogScript.requires_contract(chameleon)])
 	data["completed_contracts"] = {
-		"1": {"best_score": 100, "ghost": false},
-		"2": {"best_score": 100, "ghost": false},
+		"1": { "best_score": 100, "ghost": false },
+		"2": { "best_score": 100, "ghost": false },
 	}
 	data["unlocked_perks"] = (data["unlocked_perks"] as Array).duplicate()
 	_check(not bool(save.call("is_thief_unlocked", "chameleon")),
@@ -303,7 +303,10 @@ func _check_ledger(catalog: RefCounted) -> void:
 	var xp: Label = ledger.get("_xp_lbl") as Label
 	_check(level != null and level.text == "Level 4" and xp != null and xp.text == "0/500",
 		"W6U2.21 KF07 Level + XP header (Level 4, 0/500)",
-		"W6U2.21 header: %s %s" % [level.text if level != null else "?", xp.text if xp != null else "?"])
+		"W6U2.21 header: %s %s" % [
+			level.text if level != null else "?",
+			xp.text if xp != null else "?",
+		])
 	var portrait: TextureRect = ledger.get("_portrait") as TextureRect
 	_check(portrait != null and portrait.texture != null, "W6U2.22 KF07 portrait texture loads",
 		"W6U2.22 portrait texture missing")
@@ -318,7 +321,7 @@ func _check_ledger(catalog: RefCounted) -> void:
 	var tables: HBoxContainer = ledger.get("_tables_row") as HBoxContainer
 	var right: HBoxContainer = ledger.get("_right_tables_row") as HBoxContainer
 	var row_counts: Dictionary = {}
-	var states: Dictionary = {"purchased": 0, "locked": 0, "buy": 0}
+	var states: Dictionary = { "purchased": 0, "locked": 0, "buy": 0 }
 	if tables != null and right != null:
 		for host: HBoxContainer in [tables, right]:
 			for child: Node in host.get_children():
@@ -374,7 +377,10 @@ func _check_ledger(catalog: RefCounted) -> void:
 	var bob_owned: bool = bool(_save.call("is_unlocked", "cosmetics", bob_id))
 	var bob_funds: int = int(_save.call("get_currency"))
 	_check(bob_owned and bob_funds == before - 7500,
-		"W6U2.30 BUY charges the authored price and owns the save id (£%d -> £%d)" % [before, bob_funds],
+		"W6U2.30 BUY charges the authored price and owns the save id (£%d -> £%d)" % [
+			before,
+			bob_funds,
+		],
 		"W6U2.30 purchase failed: owned=%s currency=%d" % [str(bob_owned), bob_funds])
 
 	# Insufficient funds: another priced row with an empty purse.
@@ -390,7 +396,7 @@ func _check_ledger(catalog: RefCounted) -> void:
 		"W6U2.31 insufficient funds path did not report")
 
 	# Locked row: the handler must refuse even when called directly.
-	(_save.get("data") as Dictionary)["currency"] = 26275
+	(_save.get("data") as Dictionary)["currency"] = 26_275
 	var locked_id: String = "Outfit.Spider.Head.TopHatA"
 	ledger.call("_on_item_pressed", locked_id)
 	var locked_before: int = int(_save.call("get_currency"))
@@ -472,7 +478,9 @@ func _check_wardrobe(catalog: RefCounted) -> void:
 	for i: int in range(slot_icons.size()):
 		var tex_rect: TextureRect = slot_icons[i] as TextureRect
 		var filled: bool = str(slots[i]) != ""
-		if tex_rect == null or (filled and tex_rect.texture == null) or (not filled and tex_rect.texture != null):
+		if (tex_rect == null
+				or (filled and tex_rect.texture == null)
+				or (not filled and tex_rect.texture != null)):
 			icon_ok = false
 	_check(icon_ok, "W6U2.37 every filled slot draws its authored tool icon (empty slot has none)",
 		"W6U2.37 slot icons wrong")
@@ -587,7 +595,7 @@ func _check_save_migration(save: Node) -> void:
 				"tools": ["blackjack", "smoke_bomb", "slithersap", "zipwire"],
 			},
 		},
-		"currency": 26275,
+		"currency": 26_275,
 	}
 	var f: FileAccess = FileAccess.open("user://tat2_save.json", FileAccess.WRITE)
 	if f != null:
@@ -606,7 +614,11 @@ func _check_save_migration(save: Node) -> void:
 		"W6U2.48 tool migration: %s" % str(tools))
 	_check(tools.has("future_tool") and perks.has("future_perk") and cosmetics.has("future_cosmetic"),
 		"W6U2.49 unknown ids are preserved",
-		"W6U2.49 unknown ids dropped: tools=%s perks=%s cosmetics=%s" % [str(tools), str(perks), str(cosmetics)])
+		"W6U2.49 unknown ids dropped: tools=%s perks=%s cosmetics=%s" % [
+			str(tools),
+			str(perks),
+			str(cosmetics),
+		])
 	_check(cosmetics.has("Outfit.Spider.Head.BowlerA") and cosmetics.has("Outfit.Chameleon.Head.BowlerA") \
 			and cosmetics.has("Outfit.Chameleon.Head.HairB") and not cosmetics.has("bowler_hat"),
 		"W6U2.50 legacy cosmetic ids map to the authored outfit tags (%s)" % str(cosmetics),

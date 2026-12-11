@@ -185,9 +185,9 @@ func _run() -> void:
 	var host: Node3D = null
 
 	var maps: Array[Dictionary] = [
-		{"id": "guildhall", "files": GUILDHALL_SUBLEVELS},
-		{"id": "old_manor", "files": OLDMANOR_SUBLEVELS},
-		{"id": "ftue", "files": FTUE_SUBLEVELS},
+		{ "id": "guildhall", "files": GUILDHALL_SUBLEVELS },
+		{ "id": "old_manor", "files": OLDMANOR_SUBLEVELS },
+		{ "id": "ftue", "files": FTUE_SUBLEVELS },
 	]
 	var probe_t0: int = Time.get_ticks_msec()
 	var min_coverage: float = 1.0
@@ -217,7 +217,7 @@ func _run() -> void:
 			break
 		ll.set("_col_progress", true)
 		root.add_child(ll)
-		ll.set("_col_deadline_ms", Time.get_ticks_msec() + 45000)
+		ll.set("_col_deadline_ms", Time.get_ticks_msec() + 45_000)
 		var t0: int = Time.get_ticks_msec()
 		var res: Dictionary = ll.call("load_sublevels", paths, host, null, 8, true) as Dictionary
 		var load_ms: int = Time.get_ticks_msec() - t0
@@ -326,11 +326,11 @@ func _run() -> void:
 	if req_mode == "authored":
 		print("COL_MAPS %s maps=%d min_coverage=%.3f dropped=0 planar_skipped=%d coverage_ppm=%d" % [
 			"PASS" if _fails == 0 else "FAIL", maps_checked, min_coverage,
-			total_planar, int(round(min_coverage * 1000000.0))])
+			total_planar, int(round(min_coverage * 1_000_000.0))])
 	else:
 		print("COL_MAPS SKIP mode=%s maps=%d min_coverage=%.3f dropped=0 planar_skipped=%d coverage_ppm=%d" % [
 			req_mode, maps_checked, min_coverage, total_planar,
-			int(round(min_coverage * 1000000.0))])
+			int(round(min_coverage * 1_000_000.0))])
 
 	# A11 missing-DB fail-closed proof runs in BOTH modes (the gate is
 	# mode-independent: an empty library resolves every path to absent and
@@ -360,7 +360,10 @@ func _check_missing_db(ll_scr: GDScript) -> void:
 	var before: int = _fails
 	# PID + random suffix: a same-UID actor that predicts the directory cannot
 	# pre-create it (or symlink its files) to redirect the probe writes.
-	var tmp_root: String = "/tmp/tat2-missing-db-%d-%08x" % [OS.get_process_id(), randi() & 0xFFFFFFFF]
+	var tmp_root: String = "/tmp/tat2-missing-db-%d-%08x" % [
+		OS.get_process_id(),
+		randi() & 0xffffffff,
+	]
 	if not tmp_root.begins_with("/tmp/"):
 		_fail("missing-db tmp root escaped /tmp: %s" % tmp_root)
 		return
@@ -418,7 +421,7 @@ func _check_missing_db(ll_scr: GDScript) -> void:
 			heur.size = Vector3(1.0, 2.0, 3.0)
 			var mesh := BoxMesh.new()
 			mesh.size = Vector3(1.0, 2.0, 3.0)
-			var out: Dictionary = {"shape": heur, "shape_offset": Vector3.ZERO}
+			var out: Dictionary = { "shape": heur, "shape_offset": Vector3.ZERO }
 			probe_ll.call("_fill_authored_shape", out,
 				"/Game/Test/ProbeAbsent_SM", mesh)
 			loader_ok = not out.has("shapes") \
@@ -450,7 +453,7 @@ func _check_missing_db(ll_scr: GDScript) -> void:
 			box2.size = Vector3(1.0, 2.0, 3.0)
 			var mesh2 := BoxMesh.new()
 			mesh2.size = Vector3(1.0, 2.0, 3.0)
-			var out2: Dictionary = {"shape": box2, "shape_offset": Vector3.ZERO}
+			var out2: Dictionary = { "shape": box2, "shape_offset": Vector3.ZERO }
 			probe_ll2.call("_fill_authored_shape", out2,
 				"/Game/Props/NoRecord_Ordinary_SM", mesh2)
 			var ord_empty: bool = out2.has("shapes") \

@@ -438,6 +438,13 @@ def parse_preset(path: Path) -> dict:
             # preset (gloomy 0.848437) and feeds M_Sky's RefreshMaterial;
             # it was dropped entirely, so the consumer invented exponents.
             "horizon_falloff": _num(cdo.get("Horizon Falloff")),
+            # Authored-variable sky gradient sample height (BP stmt30 var
+            # path): CDO "Sun / Moon height" — Base_Skybox 0.25
+            # (extracted/json/Art/Environment/Weather/BP_WeatherPreset_Base_Skybox.json
+            # Default__ CDO), Gloomy 0.307198, HeavyRain 0.216001. The pitch
+            # path (-pitch/90) stays in weather_visuals.gd as fallback when
+            # this is null; the shader prefers the authored value.
+            "sun_height": _num(cdo.get("Sun / Moon height")),
             "horizon_curve_gradient": _sky_gradient_keys(),
             "volumetric_cloud_material": cloud_material,
             "volumetric_cloud_visible": cdo.get("VolumetricCloudVisibility")

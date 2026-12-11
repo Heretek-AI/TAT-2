@@ -198,7 +198,7 @@ func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
 	if prev_jump_v != null:
 		rec["slip_prev_jump"] = float(prev_jump_v)
 		body.set("jump_velocity", 0.0)
-	var new_owner: Dictionary = {"count": 1}
+	var new_owner: Dictionary = { "count": 1 }
 	if rec.has("slip_prev_speed"):
 		new_owner["prev_speed"] = float(rec["slip_prev_speed"])
 		new_owner["applied_speed"] = float(rec["slip_applied_speed"])

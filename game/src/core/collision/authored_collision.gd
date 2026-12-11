@@ -55,12 +55,10 @@ const KIND_BOX: int = 0
 const KIND_SPHERE: int = 1
 const KIND_CAPSULE: int = 2
 const KIND_CONVEX: int = 3
-
 ## `ECollisionEnabled::` states that the Guildhall load set actually contains.
 const ENABLED_PHYSICS: int = 0
 const ENABLED_QUERY_ONLY: int = 1
 const ENABLED_NONE: int = 2
-
 const DATA_PATH: String = "res://data/generated/mesh_collision.json"
 const CM_TO_M: float = 0.01
 ## A package with a BodySetup dump but no authored simple geometry is classified
@@ -73,7 +71,6 @@ const CM_TO_M: float = 0.01
 ## all (measured: 10 in the Guildhall load set; they have no package in
 ## `extracted/json`). [re-a1 §B6, W10-P2 correction]
 const ABSENT_NO_DUMP_PREFIX: String = "/game/test/"
-
 ## Per-mesh element cap: above this a convex set coalesces to one hull of
 ## element AABBs. 16 keeps every door frame / arch / stair flight / pitched roof
 ## in the load set per-element; the meshes it touches are 20+ hull detail props.
@@ -83,7 +80,6 @@ const MAX_CONVEX_ELEMENTS_PER_MESH: int = 16
 ## 400 -> 32.2 k (over MAX_TOTAL_SHAPES). Single-element meshes cost 0 here, so
 ## a one-hull mesh with 1,000 instances is never degraded.
 const MAX_ELEMENT_SHAPE_COST: int = 250
-
 ## Fixed, documented tessellation for the coalesced/primitive trimeshes. A box
 ## needs 12 triangles exactly; spheres/capsules are tessellated finely enough to
 ## keep the authored AABB within a millimetre of the true surface.
@@ -184,7 +180,11 @@ static func _scaled_shape(sh: Shape3D, s: Vector3) -> Shape3D:
 	var az: float = absf(s.z)
 	if sh is BoxShape3D:
 		var box := BoxShape3D.new()
-		box.size = Vector3((sh as BoxShape3D).size.x * ax, (sh as BoxShape3D).size.y * ay, (sh as BoxShape3D).size.z * az)
+		box.size = Vector3(
+			(sh as BoxShape3D).size.x * ax,
+			(sh as BoxShape3D).size.y * ay,
+			(sh as BoxShape3D).size.z * az,
+		)
 		return box
 	if sh is SphereShape3D:
 		var sph := SphereShape3D.new()
@@ -548,13 +548,21 @@ static func _decode_element(el: Dictionary) -> Dictionary:
 			var min_edge: float = MIN_HALF_EXTENT_M * 2.0
 			return {
 				"kind": KIND_BOX,
-				"size": Vector3(maxf(raw.x, min_edge), maxf(raw.y, min_edge), maxf(raw.z, min_edge)),
+				"size": Vector3(
+					maxf(raw.x, min_edge),
+					maxf(raw.y, min_edge),
+					maxf(raw.z, min_edge),
+				),
 				"raw_size": raw,
 				"clamped": raw.x < min_edge or raw.y < min_edge or raw.z < min_edge,
 				"xf": Transform3D(_rotator_basis(el.get("rotation")), center),
 			}
 		"sphere":
-			return {"kind": KIND_SPHERE, "radius": maxf(float(el.get("radius", 0.0)) * CM_TO_M, MIN_HALF_EXTENT_M), "xf": Transform3D(Basis(), center)}
+			return {
+				"kind": KIND_SPHERE,
+				"radius": maxf(float(el.get("radius", 0.0)) * CM_TO_M, MIN_HALF_EXTENT_M),
+				"xf": Transform3D(Basis(), center),
+			}
 		"sphyl":
 			# UE: axis = element-local Z, Length = cylinder segment only, total =
 			# Length + 2*Radius == Godot `CapsuleShape3D.height` (re-a1 §3.3).
@@ -567,9 +575,9 @@ static func _decode_element(el: Dictionary) -> Dictionary:
 				"xf": Transform3D(_rotator_basis(el.get("rotation")), center),
 			}
 		"convex":
-			return {"kind": KIND_CONVEX, "points": _baked_points(el), "xf": Transform3D.IDENTITY}
+			return { "kind": KIND_CONVEX, "points": _baked_points(el), "xf": Transform3D.IDENTITY }
 	push_warning("[authored_collision] unknown element type '%s'; replaced by an empty hull" % kind)
-	return {"kind": KIND_CONVEX, "points": PackedVector3Array(), "xf": Transform3D.IDENTITY}
+	return { "kind": KIND_CONVEX, "points": PackedVector3Array(), "xf": Transform3D.IDENTITY }
 
 
 ## `v' = R_quat · (scale3d ⊙ v) + translation` in UE space, then P(·) * 0.01.
@@ -580,11 +588,24 @@ static func _baked_points(el: Dictionary) -> PackedVector3Array:
 		return out
 	var t: Dictionary = el.get("transform", {}) as Dictionary
 	var r: Dictionary = t.get("rotation", {}) as Dictionary
-	var q := Quaternion(float(r.get("X", 0.0)), float(r.get("Y", 0.0)), float(r.get("Z", 0.0)), float(r.get("W", 1.0))).normalized()
+	var q := Quaternion(
+		float(r.get("X", 0.0)),
+		float(r.get("Y", 0.0)),
+		float(r.get("Z", 0.0)),
+		float(r.get("W", 1.0)),
+	).normalized()
 	var s: Array = t.get("scale3d", [1.0, 1.0, 1.0]) as Array
-	var sc := Vector3(float(s[0]) if s.size() == 3 else 1.0, float(s[1]) if s.size() == 3 else 1.0, float(s[2]) if s.size() == 3 else 1.0)
+	var sc := Vector3(
+		float(s[0]) if s.size() == 3 else 1.0,
+		float(s[1]) if s.size() == 3 else 1.0,
+		float(s[2]) if s.size() == 3 else 1.0,
+	)
 	var tr: Array = t.get("translation", [0.0, 0.0, 0.0]) as Array
-	var tv := Vector3(float(tr[0]) if tr.size() == 3 else 0.0, float(tr[1]) if tr.size() == 3 else 0.0, float(tr[2]) if tr.size() == 3 else 0.0)
+	var tv := Vector3(
+		float(tr[0]) if tr.size() == 3 else 0.0,
+		float(tr[1]) if tr.size() == 3 else 0.0,
+		float(tr[2]) if tr.size() == 3 else 0.0,
+	)
 	var n: int = flat.size() / 3
 	out.resize(n)
 	for i: int in range(n):
@@ -673,7 +694,12 @@ static func _tessellate_elements(els: Array) -> ConcavePolygonShape3D:
 			_:
 				# Defensive: a convex element reaching this path is encoded by its
 				# element-space AABB so the mesh is never left with a hole.
-				_append_box(tris, xf, Vector3.ZERO, aabb_half_extent(el["points"] as PackedVector3Array))
+				_append_box(
+					tris,
+					xf,
+					Vector3.ZERO,
+					aabb_half_extent(el["points"] as PackedVector3Array),
+				)
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(tris)
 	# Closed authored solids: collide from both sides so a winding slip can
@@ -741,8 +767,17 @@ static func _planar_extent(pts: PackedVector3Array) -> float:
 
 
 ## 12 triangles, outward winding (Godot front faces are clockwise).
-static func _append_box(tris: PackedVector3Array, xf: Transform3D, center: Vector3, half: Vector3) -> void:
-	var h := Vector3(maxf(absf(half.x), MIN_HALF_EXTENT_M), maxf(absf(half.y), MIN_HALF_EXTENT_M), maxf(absf(half.z), MIN_HALF_EXTENT_M))
+static func _append_box(
+	tris: PackedVector3Array,
+	xf: Transform3D,
+	center: Vector3,
+	half: Vector3,
+) -> void:
+	var h := Vector3(
+		maxf(absf(half.x), MIN_HALF_EXTENT_M),
+		maxf(absf(half.y), MIN_HALF_EXTENT_M),
+		maxf(absf(half.z), MIN_HALF_EXTENT_M),
+	)
 	var c: Vector3 = center
 	# 8 corners in Godot mesh space: 0..3 bottom (-y) CCW seen from +y, 4..7 top.
 	var v: Array[Vector3] = [
@@ -793,7 +828,12 @@ static func _append_sphere(tris: PackedVector3Array, xf: Transform3D, r: float) 
 ## (`S` = the Y/Z swap), so the authored UE-Z capsule axis lands on local **Y**
 ## — which is also `CapsuleShape3D`'s own axis, so `xf` needs no extra ±90°.
 ## `height` is the TOTAL length including both caps.
-static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float, height: float) -> void:
+static func _append_capsule(
+	tris: PackedVector3Array,
+	xf: Transform3D,
+	r: float,
+	height: float,
+) -> void:
 	var segs: int = CAPSULE_SEGMENTS
 	var caps: int = CAPSULE_CAP_RINGS
 	var hy: float = maxf(height * 0.5 - r, 0.0)
@@ -809,24 +849,62 @@ static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float,
 		for k: int in range(caps):
 			var q0: float = PI * 0.5 * (float(k) / float(caps))
 			var q1: float = PI * 0.5 * (float(k + 1) / float(caps))
-			var c00: Vector3 = xf * Vector3(cos(q0) * cos(a0) * r, hy + sin(q0) * r, cos(q0) * sin(a0) * r)
-			var c01: Vector3 = xf * Vector3(cos(q0) * cos(a1) * r, hy + sin(q0) * r, cos(q0) * sin(a1) * r)
-			var c10: Vector3 = xf * Vector3(cos(q1) * cos(a0) * r, hy + sin(q1) * r, cos(q1) * sin(a0) * r)
-			var c11: Vector3 = xf * Vector3(cos(q1) * cos(a1) * r, hy + sin(q1) * r, cos(q1) * sin(a1) * r)
+			var c00: Vector3 = xf * Vector3(
+				cos(q0) * cos(a0) * r,
+				hy + sin(q0) * r,
+				cos(q0) * sin(a0) * r,
+			)
+			var c01: Vector3 = xf * Vector3(
+				cos(q0) * cos(a1) * r,
+				hy + sin(q0) * r,
+				cos(q0) * sin(a1) * r,
+			)
+			var c10: Vector3 = xf * Vector3(
+				cos(q1) * cos(a0) * r,
+				hy + sin(q1) * r,
+				cos(q1) * sin(a0) * r,
+			)
+			var c11: Vector3 = xf * Vector3(
+				cos(q1) * cos(a1) * r,
+				hy + sin(q1) * r,
+				cos(q1) * sin(a1) * r,
+			)
 			_append_quad(tris, c01, c00, c10, c11)
 		# Bottom cap (mirrored).
 		for k2: int in range(caps):
 			var d0: float = PI * 0.5 * (float(k2) / float(caps))
 			var d2: float = PI * 0.5 * (float(k2 + 1) / float(caps))
-			var e00: Vector3 = xf * Vector3(cos(d0) * cos(a0) * r, -hy - sin(d0) * r, cos(d0) * sin(a0) * r)
-			var e01: Vector3 = xf * Vector3(cos(d0) * cos(a1) * r, -hy - sin(d0) * r, cos(d0) * sin(a1) * r)
-			var e10: Vector3 = xf * Vector3(cos(d2) * cos(a0) * r, -hy - sin(d2) * r, cos(d2) * sin(a0) * r)
-			var e11: Vector3 = xf * Vector3(cos(d2) * cos(a1) * r, -hy - sin(d2) * r, cos(d2) * sin(a1) * r)
+			var e00: Vector3 = xf * Vector3(
+				cos(d0) * cos(a0) * r,
+				-hy - sin(d0) * r,
+				cos(d0) * sin(a0) * r,
+			)
+			var e01: Vector3 = xf * Vector3(
+				cos(d0) * cos(a1) * r,
+				-hy - sin(d0) * r,
+				cos(d0) * sin(a1) * r,
+			)
+			var e10: Vector3 = xf * Vector3(
+				cos(d2) * cos(a0) * r,
+				-hy - sin(d2) * r,
+				cos(d2) * sin(a0) * r,
+			)
+			var e11: Vector3 = xf * Vector3(
+				cos(d2) * cos(a1) * r,
+				-hy - sin(d2) * r,
+				cos(d2) * sin(a1) * r,
+			)
 			_append_quad(tris, e10, e00, e01, e11)
 
 
 ## Quad -> 2 triangles, Godot's clockwise front-face order.
-static func _append_quad(tris: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+static func _append_quad(
+	tris: PackedVector3Array,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+) -> void:
 	tris.append(a)
 	tris.append(c)
 	tris.append(b)

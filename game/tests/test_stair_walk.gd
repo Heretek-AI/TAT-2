@@ -78,7 +78,17 @@ const FLIGHTS: Array[Dictionary] = [
 	},
 	{
 		"label": "industrial_rotZ", "path": "/Game/Art/Environment/Urban/Industrial/Stairs/SM_Stairs_Industrial_3x150cm",
-		"basis": [-1, 0, 0, 0, 1, 0, 0, 0, -1], "scale": [1, 1, 1], "frames": 180, "min_ascent": 1.4,
+		"basis": [
+			-1,
+			0,
+			0,
+			0,
+			1,
+			0,
+			0,
+			0,
+			-1,
+		], "scale": [1, 1, 1], "frames": 180, "min_ascent": 1.4,
 		"authored_elements": 1, "reduced": false,
 		"source": "Guildhall PeripheryA 54.14/20.07/69.42 (rising +Z)",
 	},
@@ -88,7 +98,17 @@ const FLIGHTS: Array[Dictionary] = [
 		# streak 268), so stair meshes are exempt from that cap and all 36 hulls
 		# are emitted per element — the authored walkable surface.
 		"label": "oldmanor_tower_4x850", "path": "/Game/Art/Environment/OldManor/SM_OldManor_Tower_Stairs_4x850",
-		"basis": [1, 0, 0, 0, 1, 0, 0, 0, 1], "scale": [1, 1.02, 0.9503], "frames": 280, "min_ascent": 8.4,
+		"basis": [
+			1,
+			0,
+			0,
+			0,
+			1,
+			0,
+			0,
+			0,
+			1,
+		], "scale": [1, 1.02, 0.9503], "frames": 280, "min_ascent": 8.4,
 		"authored_elements": 36, "reduced": false,
 		"source": "OldManor_Geo -53.00/33.23/16.50 (10.29 m mesh AABB; 8.8 m of walkable treads, the rest is rail/post tops)",
 	},
@@ -140,8 +160,15 @@ func _run() -> void:
 		_check_walk(flight, res)
 		var down: bool = bool(flight.get("down", false))
 		_check(res.get("end_on_floor", false) == true,
-			"%s %s ends grounded (is_on_floor=true)" % [str(flight.get("label", "?")), "descent" if down else "ascent"],
-			"%s %s did NOT end on the floor: %s" % [str(flight.get("label", "?")), "descent" if down else "ascent", str(res.get("end", "?"))])
+			"%s %s ends grounded (is_on_floor=true)" % [
+				str(flight.get("label", "?")),
+				"descent" if down else "ascent",
+			],
+			"%s %s did NOT end on the floor: %s" % [
+				str(flight.get("label", "?")),
+				"descent" if down else "ascent",
+				str(res.get("end", "?")),
+			])
 
 	await _check_wardrobe_prompt(thief_script)
 	await _check_ramp_not_stepped(thief_script)
@@ -163,7 +190,7 @@ func _walk_flight(thief_script: GDScript, flight: Dictionary) -> Dictionary:
 	var path: String = str(flight.get("path", ""))
 	var label: String = str(flight.get("label", "?"))
 	_route_index += 1
-	var out: Dictionary = {"label": label, "ok": false}
+	var out: Dictionary = { "label": label, "ok": false }
 	var info: Dictionary = _ld.call("_get_mesh_and_shape", path) as Dictionary
 	var union: Dictionary = _authored_union(info)
 	var shapes: Array = union.get("shapes", []) as Array
@@ -183,7 +210,7 @@ func _walk_flight(thief_script: GDScript, flight: Dictionary) -> Dictionary:
 	var frame := Node3D.new()
 	frame.name = "Frame"
 	rig.add_child(frame)
-	rig.global_position = Vector3(20000.0 + 400.0 * float(_route_index), 0.0, 20000.0)
+	rig.global_position = Vector3(20_000.0 + 400.0 * float(_route_index), 0.0, 20_000.0)
 	var rise_dir: Vector3 = (basis * Vector3(0.0, 0.0, -1.0)).normalized()
 	frame.rotation = Vector3(0.0, atan2(-rise_dir.x, -rise_dir.z), 0.0)
 	await process_frame
@@ -205,7 +232,11 @@ func _walk_flight(thief_script: GDScript, flight: Dictionary) -> Dictionary:
 		var cs := CollisionShape3D.new()
 		cs.shape = shapes[i] as Shape3D
 		cs.transform = Transform3D(rot * off.basis, rot * off.origin)
-		cs.scale = Vector3(maxf(absf(scale.x), 0.05), maxf(absf(scale.y), 0.05), maxf(absf(scale.z), 0.05))
+		cs.scale = Vector3(
+			maxf(absf(scale.x), 0.05),
+			maxf(absf(scale.y), 0.05),
+			maxf(absf(scale.z), 0.05),
+		)
 		body.add_child(cs)
 	# The collider hangs off the rig (identity), not the frame: the frame only
 	# orients the scaffolding/walker, so the mesh keeps its shipped basis.
@@ -224,7 +255,10 @@ func _walk_flight(thief_script: GDScript, flight: Dictionary) -> Dictionary:
 	# Approach floor and the landing at the flight's measured top tread, so the
 	# held input never falls off an edge. The mesh AABB max-y can be a handrail
 	# (industrial 1.675 vs a 1.58 tread), so the landing height comes from a ray.
-	var top_y: float = _floor_height_at(frame.to_global(Vector3(mid_x, hi.y + 0.5, lo.z + 0.15)), lo.y - 0.5)
+	var top_y: float = _floor_height_at(
+		frame.to_global(Vector3(mid_x, hi.y + 0.5, lo.z + 0.15)),
+		lo.y - 0.5,
+	)
 	if is_nan(top_y):
 		top_y = hi.y
 	# The rig/frame sit at y = 0 with a yaw-only frame, so frame-local y is
@@ -284,7 +318,10 @@ func _walk_flight(thief_script: GDScript, flight: Dictionary) -> Dictionary:
 		var pos: Vector3 = (thief as Node3D).global_position
 		var rose: float = pos.y - prev_y
 		if cam_node != null:
-			max_cam_offset = maxf(max_cam_offset, absf((cam_node.global_position.y - pos.y) - eye_rest_y))
+			max_cam_offset = maxf(
+				max_cam_offset,
+				absf((cam_node.global_position.y - pos.y) - eye_rest_y),
+			)
 		if bool(thief.get("is_mantling")):
 			mantled = true
 			print("W6M: unexpected auto-mantle at frame ", i, " route=", label, " pos=", pos)
@@ -356,12 +393,22 @@ func _walk_flight(thief_script: GDScript, flight: Dictionary) -> Dictionary:
 ## The interaction prompt must still resolve after an ascent: a real Area3D
 ## interactable on the landing, one capsule-and-a-bit to the side, with the
 ## authored "floor position + UP*1.2" interaction point the Den fill uses.
-func _prompt_after_climb(thief: CharacterBody3D, frame: Node3D, mid_x: float, top_y: float, end_pos: Vector3) -> String:
+func _prompt_after_climb(
+	thief: CharacterBody3D,
+	frame: Node3D,
+	mid_x: float,
+	top_y: float,
+	end_pos: Vector3,
+) -> String:
 	var area := Area3D.new()
 	area.name = "W6MLandingPrompt"
 	area.add_to_group("interactables")
 	var local_end: Vector3 = frame.to_local(end_pos)
-	var at_local := Vector3(mid_x + clampf(local_end.x - mid_x, -1.0, 1.0) + 0.9, top_y, local_end.z)
+	var at_local := Vector3(
+		mid_x + clampf(local_end.x - mid_x, -1.0, 1.0) + 0.9,
+		top_y,
+		local_end.z,
+	)
 	area.position = at_local
 	area.set_meta("interaction_point", frame.to_global(at_local + Vector3(0.0, 1.2, 0.0)))
 	var sphere := SphereShape3D.new()
@@ -548,7 +595,16 @@ func _check_union_count(label: String, flight: Dictionary, info: Dictionary, sha
 		"%s authored union: %d element(s) (%s), %d emitted shape(s) — the per-element set, not shapes[0]"
 		% [label, got_elements, "reduced trimesh" if got_reduced else "per element", shapes.size()],
 		"%s authored union STALE: authored elements=%d (expected %d), reduced=%s (expected %s), emitted shapes=%d (expected %d), shape_type_ok=%s"
-		% [label, got_elements, authored, str(got_reduced), str(want_reduced), shapes.size(), want_shapes, str(shape_type_ok)])
+		% [
+			label,
+			got_elements,
+			authored,
+			str(got_reduced),
+			str(want_reduced),
+			shapes.size(),
+			want_shapes,
+			str(shape_type_ok),
+		])
 
 
 ## Den wardrobe regression: the authored interaction point sits 0.48 m behind
@@ -668,8 +724,16 @@ func _check_ramp_not_stepped(thief_script: GDScript) -> void:
 	# matter: the ramp must still be walked up, just not lifted.
 	var ok: bool = max_frame_rise < 0.12 and ascent > 1.5 and max_step_rise <= 0.0
 	_check(ok,
-		"35 deg ramp is walked, not stepped (ascent=%.2f m over 60 frames, max frame rise=%.3f m, step-up rise=%.3f m)" % [ascent, max_frame_rise, max_step_rise],
-		"35 deg ramp STEPPED or blocked (max frame rise=%.3f m, ascent=%.2f m, step-up rise=%.3f m): the step-up fired on a walkable slope or the ramp stopped being walkable" % [max_frame_rise, ascent, max_step_rise])
+		"35 deg ramp is walked, not stepped (ascent=%.2f m over 60 frames, max frame rise=%.3f m, step-up rise=%.3f m)" % [
+			ascent,
+			max_frame_rise,
+			max_step_rise,
+		],
+		"35 deg ramp STEPPED or blocked (max frame rise=%.3f m, ascent=%.2f m, step-up rise=%.3f m): the step-up fired on a walkable slope or the ramp stopped being walkable" % [
+			max_frame_rise,
+			ascent,
+			max_step_rise,
+		])
 	thief.queue_free()
 	host.queue_free()
 	await process_frame
@@ -680,7 +744,11 @@ func _floor_height_at(from: Vector3, floor_y: float) -> float:
 	var w3d: World3D = root.world_3d
 	if w3d == null:
 		return NAN
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, Vector3(from.x, floor_y, from.z), 1)
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		Vector3(from.x, floor_y, from.z),
+		1,
+	)
 	var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return NAN

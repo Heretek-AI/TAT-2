@@ -158,8 +158,14 @@ func _test_apply_viewport() -> void:
 
 	var off_cfg: Dictionary = _parse(["--perf-occlusion=off", "--perf-mesh-lod=0.25"])
 	PerfProfile.apply(self, off_cfg, false)
-	_check(root_vp.use_occlusion_culling == false, "apply(occlusion=off) clears use_occlusion_culling")
-	_check(is_equal_approx(root_vp.mesh_lod_threshold, 0.25), "apply(mesh_lod=0.25) sets mesh_lod_threshold")
+	_check(
+		root_vp.use_occlusion_culling == false,
+		"apply(occlusion=off) clears use_occlusion_culling",
+	)
+	_check(
+		is_equal_approx(root_vp.mesh_lod_threshold, 0.25),
+		"apply(mesh_lod=0.25) sets mesh_lod_threshold",
+	)
 
 	var on_cfg: Dictionary = _parse(["--perf-occlusion=on", "--perf-mesh-lod=0"])
 	PerfProfile.apply(self, on_cfg, false)
@@ -200,12 +206,18 @@ func _test_mismatches() -> void:
 
 	root_vp.use_occlusion_culling = true
 	var occ_mismatch: Array[String] = PerfProfile.config_mismatches(self, cfg, cam)
-	_check(_has_mismatch(occ_mismatch, "use_occlusion_culling"), "mismatch: occlusion flipped under the run")
+	_check(
+		_has_mismatch(occ_mismatch, "use_occlusion_culling"),
+		"mismatch: occlusion flipped under the run",
+	)
 	root_vp.use_occlusion_culling = false
 
 	root_vp.mesh_lod_threshold = 0.5
 	var lod_mismatch: Array[String] = PerfProfile.config_mismatches(self, cfg, cam)
-	_check(_has_mismatch(lod_mismatch, "mesh_lod_threshold"), "mismatch: mesh lod threshold drifted")
+	_check(
+		_has_mismatch(lod_mismatch, "mesh_lod_threshold"),
+		"mismatch: mesh lod threshold drifted",
+	)
 	root_vp.mesh_lod_threshold = 0.25
 
 	cam.fov = 60.0

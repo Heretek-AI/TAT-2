@@ -93,10 +93,10 @@ func _run() -> void:
 	}
 	ss.set("_last_xp_award", {
 		"reason": "credited", "awarded": 0, "ftue_xp": 0,
-		"major_loot": {"count": 0, "xp": 0}, "minor_loot": {"count": 0, "xp": 0},
+		"major_loot": { "count": 0, "xp": 0 }, "minor_loot": { "count": 0, "xp": 0 },
 		"coop_bonus": 0, "matchmaking_bonus": 0, "no_contract": false,
 	})
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 0)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 0)
 	await _wait(2)
 	var payout_now: Dictionary = scr.call("_payout") as Dictionary
 	_check(payout_now.is_empty(),
@@ -117,7 +117,7 @@ func _run() -> void:
 		"money_taken": 4635, "stashed": 790, "reward": 1000, "score": 2845,
 		"carried": [],
 	}
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 0)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 0)
 	await _wait(2)
 	var payout_banked: Dictionary = scr.call("_payout") as Dictionary
 	_check(int(payout_banked.get("money_taken", -1)) == 4635
@@ -138,11 +138,11 @@ func _run() -> void:
 		"contract_xp": ProgressionScript.xp_award("contracts"),
 		"mission_xp": ProgressionScript.xp_award("mission"),
 		"extraction_xp": ProgressionScript.xp_award("win"),
-		"time_xp": ProgressionScript.xp_award("time", {"minutes": 10.0}),
-		"major_loot": {"count": 0, "xp": 0}, "minor_loot": {"count": 0, "xp": 0},
+		"time_xp": ProgressionScript.xp_award("time", { "minutes": 10.0 }),
+		"major_loot": { "count": 0, "xp": 0 }, "minor_loot": { "count": 0, "xp": 0 },
 		"coop_bonus": 0, "matchmaking_bonus": 0, "no_contract": false,
 	})
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 9999)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 9999)
 	await _wait(2)
 	scr.call("set_page", 2)
 	await _wait(2)
@@ -157,18 +157,21 @@ func _run() -> void:
 		"contract_xp": ProgressionScript.xp_award("contracts"),
 		"mission_xp": ProgressionScript.xp_award("mission"),
 		"extraction_xp": ProgressionScript.xp_award("win"),
-		"time_xp": ProgressionScript.xp_award("time", {"minutes": 10.0}),
-		"major_loot": {"count": 0, "xp": 0}, "minor_loot": {"count": 0, "xp": 0},
+		"time_xp": ProgressionScript.xp_award("time", { "minutes": 10.0 }),
+		"major_loot": { "count": 0, "xp": 0 }, "minor_loot": { "count": 0, "xp": 0 },
 		"coop_bonus": 0, "matchmaking_bonus": 0, "no_contract": false,
 	})
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 9999)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 9999)
 	await _wait(2)
 	scr.call("set_page", 2)
 	await _wait(2)
 	var total_with_ftue: String = _labels_text(scr.get("_total_box") as Node)
 	_check(ftue_label != "" and total_with_ftue.contains(ftue_label)
 			and total_with_ftue.contains("+" + str(ftue_amt)),
-		"UIH-06 banked ftue_xp renders Finished Tutorial +%d (total='%s')" % [ftue_amt, total_with_ftue],
+		"UIH-06 banked ftue_xp renders Finished Tutorial +%d (total='%s')" % [
+			ftue_amt,
+			total_with_ftue,
+		],
 		"UIH-06 banked ftue_xp=%d not rendered (total='%s')" % [ftue_amt, total_with_ftue])
 
 	scr.queue_free()
@@ -179,5 +182,9 @@ func _run() -> void:
 	gs.set("cleanout_run", bool(gs_snap["cleanout_run"]))
 	gs.set("difficulty", int(gs_snap["difficulty"]))
 	gs.set("elapsed_sec", float(gs_snap["elapsed_sec"]))
-	print("POSTMATCH_NOFAB ", "PASS" if fails == 0 else "FAIL", " fails=%d checks=%d" % [fails, checks])
+	print(
+		"POSTMATCH_NOFAB ",
+		"PASS" if fails == 0 else "FAIL",
+		" fails=%d checks=%d" % [fails, checks],
+	)
 	quit(0 if fails == 0 else 1)

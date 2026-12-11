@@ -427,16 +427,14 @@ var _gramophone_auto_off_s: float = 0.0
 ## BP_Phonograph AiStim (ReportAiNoise graph-pinned in _fresh_final_evidence12
 ## Task 2): the StimSource anchor emits
 ## ReportNoiseEvent(self, AI.Stim.Hearing.Device.Phonograph, location, self,
-## false) every AiStimPeriod = 2.0 s (CDO) while playing. The DT_ReactionEvents
-## Phonograph magnitude row is 0.0/0 (fresh-06) and there is no Loudness field
-## on FTATHearingEventStimSettings, so the metres value below is a
-## PORT_DECISION magnitude (10.0 m, the combat_hit/guard_alert emit scale),
-## never cited as authored. Tag "gramophone" maps to no authored hearing row
-## yet, so guards take the legacy-loudness path.
+## false) every AiStimPeriod = 2.0 s (CDO) while playing. Tag "gramophone"
+## resolves to the authored DT_HearingStimProperties Phonograph row
+## (hearing_data.gd PORT_TAG_TO_STIM); its MaxRange 2000 cm = 20.0 m is the
+## emitted magnitude (hearing.json stimuli[32]).
 const GRAMOPHONE_AISTIM_PERIOD_S: float = 2.0
 const GRAMOPHONE_AISTIM_TAG: String = "gramophone"
-## PORT_DECISION: DT Phonograph row magnitude is 0.0/0 (see above).
-const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 10.0
+## Authored DT_HearingStimProperties Phonograph MaxRange 2000 cm = 20.0 m.
+const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 20.0
 ## Countdown to the next AiStim emission (0 = disarmed). Ticked in _process.
 var _gramophone_aistim_s: float = 0.0
 ## U3: scene-safe countdown. The old fire-and-forget loop held
@@ -1142,8 +1140,8 @@ func _process(_delta: float) -> void:
 		if _gramophone_auto_off_s <= 0.0:
 			stop_gramophone()
 	# BP_Phonograph AiStim: ReportAiNoise every AiStimPeriod = 2.0 s from the
-	# StimSource anchor while the record plays (graph-pinned; tag/period
-	# authored, magnitude PORT_DECISION -- see GRAMOPHONE_AISTIM_LOUDNESS_M).
+	# StimSource anchor while the record plays (tag/period/magnitude authored;
+	# magnitude = DT Phonograph MaxRange 20.0 m, see GRAMOPHONE_AISTIM_LOUDNESS_M).
 	if _gramophone_aistim_s > 0.0:
 		_gramophone_aistim_s -= _delta
 		if _gramophone_aistim_s <= 0.0:

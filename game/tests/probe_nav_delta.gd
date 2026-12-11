@@ -50,7 +50,6 @@ const LEVEL := "res://data/generated/levels/Buildings/Guildhall/Building_Guildha
 const CIVIC_ACTOR := "BP_Doorless_Civic_DoorA_Wall_Int_6x6_C_281"
 const PRISON_ACTOR := "BP_Prison_WallA_DoorwayB_6x6_C_0"
 const DOOR_SIDE_M := 2.2
-
 ## Simulation contract (stated, not tuned to a result).
 const SPEED_MPS := 3.0
 const STEP_S := 1.0 / 60.0
@@ -71,15 +70,6 @@ const READY_MAX_MS := 5000
 
 var fails: int = 0
 var checks: int = 0
-
-
-class FakeDoor:
-	extends Node3D
-	var angle := 0.0
-	var door_entry: Dictionary = {}
-
-	func open_angle_deg() -> float:
-		return angle
 
 
 func _initialize() -> void:
@@ -140,9 +130,12 @@ func _run() -> void:
 	var ready_ms := int(nav.ready_ms())
 	print("NAV_DELTA_READY mode=on state=%s ready_frames=%d ready_ms=%d build_ms=%d polys=%d links=%d" % [
 		nav.status(), ready_frames, ready_ms, int(nav.build_ms()),
-		nav.navmesh().get_polygon_count(), nav.link_count()
+		nav.navmesh().get_polygon_count(), nav.link_count(),
 	])
-	_check(ready_frames > 0 and ready_frames <= READY_MAX_FRAMES, "wait_ready frames %d within %d" % [ready_frames, READY_MAX_FRAMES])
+	_check(
+		ready_frames > 0 and ready_frames <= READY_MAX_FRAMES,
+		"wait_ready frames %d within %d" % [ready_frames, READY_MAX_FRAMES],
+	)
 	_check(ready_ms <= READY_MAX_MS, "wait_ready %d ms within %d ms" % [ready_ms, READY_MAX_MS])
 	print("NAV_DELTA_READY mode=off ready_frames=0 ready_ms=0 (no map is built when the feature is off)")
 
@@ -161,7 +154,10 @@ func _run() -> void:
 	var civic_b: Vector3 = civic["pos"] - civic["normal"] * DOOR_SIDE_M
 	var civic_a_snap := NavigationServer3D.map_get_closest_point(map, civic_a)
 	var civic_b_snap := NavigationServer3D.map_get_closest_point(map, civic_b)
-	_check(civic_a_snap.distance_to(civic_a) <= 2.5 and civic_b_snap.distance_to(civic_b) <= 2.5, "civic doorway sides snap onto the authored mesh")
+	_check(
+		civic_a_snap.distance_to(civic_a) <= 2.5 and civic_b_snap.distance_to(civic_b) <= 2.5,
+		"civic doorway sides snap onto the authored mesh",
+	)
 	var civic_on := _sim_on(map, civic_a_snap, civic_b_snap)
 	var civic_off := _sim_off(map, civic_a_snap, civic_b_snap)
 	_report("civic", civic_on, civic_off, civic_b_snap.distance_to(civic_b))
@@ -169,12 +165,21 @@ func _run() -> void:
 	var civic_frac := absf(float(civic_on["path_length"]) - float(civic_off["path_length"])) / civic_straight
 	print("NAV_DELTA_LENGTH leg=civic on=%.2f off=%.2f straight=%.2f delta_frac=%.4f tol=%.2f" % [
 		float(civic_on["path_length"]), float(civic_off["path_length"]),
-		civic_straight, civic_frac, LENGTH_TOL_FRAC
+		civic_straight, civic_frac, LENGTH_TOL_FRAC,
 	])
 	_check(bool(civic_on["arrived"]), "civic leg: nav on arrives")
 	_check(bool(civic_off["arrived"]), "civic leg: straight-line off arrives")
-	_check(civic_frac <= LENGTH_TOL_FRAC, "civic leg: on/off path length delta %.2f%% within %.0f%%" % [civic_frac * 100.0, LENGTH_TOL_FRAC * 100.0])
-	_check(int(civic_on["stuck_frames"]) == 0, "civic leg: nav on has no stuck frames (got %d)" % int(civic_on["stuck_frames"]))
+	_check(
+		civic_frac <= LENGTH_TOL_FRAC,
+		"civic leg: on/off path length delta %.2f%% within %.0f%%" % [
+			civic_frac * 100.0,
+			LENGTH_TOL_FRAC * 100.0,
+		],
+	)
+	_check(
+		int(civic_on["stuck_frames"]) == 0,
+		"civic leg: nav on has no stuck frames (got %d)" % int(civic_on["stuck_frames"]),
+	)
 	_check(int(civic_on["off_mesh_frames"]) == 0, "civic leg: nav on stays on the authored mesh")
 
 	# ---- leg 2: prison doorway, door closed --------------------------------
@@ -192,12 +197,21 @@ func _run() -> void:
 	print("NAV_DELTA_CLOSED leg=prison door=closed on_arrived=%s on_stuck=%d off_arrived=%s off_off_mesh=%d off_off_mesh_max=%.2f" % [
 		str(prison_on["arrived"]), int(prison_on["stuck_frames"]),
 		str(prison_off["arrived"]), int(prison_off["off_mesh_frames"]),
-		float(prison_off["off_mesh_max"])
+		float(prison_off["off_mesh_max"]),
 	])
 	_check(not bool(prison_on["arrived"]), "prison leg closed: nav on cannot arrive")
-	_check(int(prison_on["stuck_frames"]) > 0, "prison leg closed: nav on accumulates stuck frames (got %d)" % int(prison_on["stuck_frames"]))
-	_check(bool(prison_off["arrived"]), "prison leg closed: raw straight line still arrives (geometry reference, not shipped steering)")
-	_check(float(prison_off["off_mesh_max"]) > 0.30, "prison leg closed: the straight line crosses a >0.30 m non-walkable band (measured %.2f m)" % float(prison_off["off_mesh_max"]))
+	_check(
+		int(prison_on["stuck_frames"]) > 0,
+		"prison leg closed: nav on accumulates stuck frames (got %d)" % int(prison_on["stuck_frames"]),
+	)
+	_check(
+		bool(prison_off["arrived"]),
+		"prison leg closed: raw straight line still arrives (geometry reference, not shipped steering)",
+	)
+	_check(
+		float(prison_off["off_mesh_max"]) > 0.30,
+		"prison leg closed: the straight line crosses a >0.30 m non-walkable band (measured %.2f m)" % float(prison_off["off_mesh_max"]),
+	)
 
 	# ---- section 3: fail-closed default-path steering (issue #89) -----------
 	# The shipped default builds no navmesh, so the only wall knowledge is
@@ -210,7 +224,7 @@ func _run() -> void:
 	await _run_fail_closed()
 
 	print("NAV_DELTA_SUMMARY: fails=%d checks=%d length_tol=%.2f arrival_tol=%.2f on_mesh_tol=%.2f default=off" % [
-		fails, checks, LENGTH_TOL_FRAC, ARRIVAL_TOL_M, ON_MESH_TOL_M
+		fails, checks, LENGTH_TOL_FRAC, ARRIVAL_TOL_M, ON_MESH_TOL_M,
 	])
 	_finish()
 
@@ -219,11 +233,11 @@ func _report(leg: String, on: Dictionary, off: Dictionary, goal_snap_m: float) -
 	print("NAV_DELTA mode=on leg=%s arrived=%s frames=%d path_waypoints=%d path_length=%.2f stuck=%d off_mesh=%d goal_snap_m=%.2f" % [
 		leg, str(on["arrived"]), int(on["frames"]), int(on["waypoints"]),
 		float(on["path_length"]), int(on["stuck_frames"]), int(on["off_mesh_frames"]),
-		goal_snap_m
+		goal_snap_m,
 	])
 	print("NAV_DELTA mode=off leg=%s arrived=%s frames=%d path_length=%.2f stuck=%d off_mesh=%d off_mesh_max_m=%.2f" % [
 		leg, str(off["arrived"]), int(off["frames"]), float(off["path_length"]),
-		int(off["stuck_frames"]), int(off["off_mesh_frames"]), float(off["off_mesh_max"])
+		int(off["stuck_frames"]), int(off["off_mesh_frames"]), float(off["off_mesh_max"]),
 	])
 
 
@@ -335,12 +349,24 @@ func _run_fail_closed() -> void:
 	fc_nav.call("setup", fc_agent)
 	for _i: int in range(4):
 		await physics_frame
-	_check(str(fc_nav.call("state")) != "ready" and not bool(fc_nav.call("map_ready")), "fail-closed: harness restored the shipped no-map default")
+	_check(
+		str(fc_nav.call("state")) != "ready" and not bool(fc_nav.call("map_ready")),
+		"fail-closed: harness restored the shipped no-map default",
+	)
 	var fc_target := Vector3(2.0, 0.0, 0.0)
-	_check(bool(fc_nav.call("straight_blocked", fc_target)), "fail-closed: chest ray through a layer-1 wall reports blocked")
+	_check(
+		bool(fc_nav.call("straight_blocked", fc_target)),
+		"fail-closed: chest ray through a layer-1 wall reports blocked",
+	)
 	var fc_steer: Vector3 = fc_nav.call("step_towards", fc_target)
-	_check(fc_steer.length() < 0.0001, "fail-closed: degraded steer holds (ZERO) at a wall instead of aiming through it")
-	_check(int(fc_nav.call("blocked_frames")) > 0, "fail-closed: the hold is counted in blocked_frames")
+	_check(
+		fc_steer.length() < 0.0001,
+		"fail-closed: degraded steer holds (ZERO) at a wall instead of aiming through it",
+	)
+	_check(
+		int(fc_nav.call("blocked_frames")) > 0,
+		"fail-closed: the hold is counted in blocked_frames",
+	)
 	var fc_pos := fc_agent.position
 	for _i in range(60):
 		var s: Vector3 = fc_nav.call("step_towards", fc_target)
@@ -352,9 +378,15 @@ func _run_fail_closed() -> void:
 	fc_wall.position = Vector3(0.0, 0.0, 5.0)
 	for _i in range(4):
 		await physics_frame
-	_check(not bool(fc_nav.call("straight_blocked", fc_target)), "fail-closed: open way reports unblocked")
+	_check(
+		not bool(fc_nav.call("straight_blocked", fc_target)),
+		"fail-closed: open way reports unblocked",
+	)
 	var fc_open: Vector3 = fc_nav.call("step_towards", fc_target)
-	_check(fc_open.length() > 0.5 and fc_open.x > 0.0, "fail-closed: open way resumes straight-line steering")
+	_check(
+		fc_open.length() > 0.5 and fc_open.x > 0.0,
+		"fail-closed: open way resumes straight-line steering",
+	)
 	var fc_pos2 := fc_agent.position
 	for _i in range(120):
 		var s2: Vector3 = fc_nav.call("step_towards", fc_target)
@@ -364,7 +396,10 @@ func _run_fail_closed() -> void:
 		if fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M:
 			break
 	print("NAV_DELTA_FAILCLOSED leg=open arrived=%s dist=%.2f" % [str(fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M), fc_pos2.distance_to(fc_target)])
-	_check(fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M, "fail-closed: open way arrives (dist=%.2f)" % fc_pos2.distance_to(fc_target))
+	_check(
+		fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M,
+		"fail-closed: open way arrives (dist=%.2f)" % fc_pos2.distance_to(fc_target),
+	)
 	fc_host.queue_free()
 
 
@@ -401,7 +436,7 @@ func _make_door_leaves(host: Node3D, mid: Vector3, normal: Vector3) -> Array:
 	for dz: float in [1.0, -1.0]:
 		var d := FakeDoor.new()
 		d.name = "NavDeltaPrison_%s" % ("a" if dz > 0.0 else "b")
-		d.door_entry = {"actor": PRISON_ACTOR}
+		d.door_entry = { "actor": PRISON_ACTOR }
 		d.transform = Transform3D(basis, mid + Vector3(0.0, 0.0, dz))
 		host.add_child(d)
 		d.add_to_group("swinging_doors")
@@ -433,7 +468,7 @@ func _door_record(doc: Dictionary, actor: String) -> Dictionary:
 		n += 1
 	if n == 0 or normal.length() < 0.001:
 		return {}
-	return {"pos": centre / float(n), "normal": normal.normalized()}
+	return { "pos": centre / float(n), "normal": normal.normalized() }
 
 
 func _read_json(path: String) -> Dictionary:
@@ -449,3 +484,12 @@ func _finish() -> void:
 	OS.unset_environment("TAT2_NAV")
 	OS.unset_environment("TAT2_NAV_DIR")
 	quit(0 if fails == 0 else 1)
+
+
+class FakeDoor:
+	extends Node3D
+	var angle := 0.0
+	var door_entry: Dictionary = {}
+
+	func open_angle_deg() -> float:
+		return angle

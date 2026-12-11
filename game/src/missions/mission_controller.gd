@@ -153,8 +153,9 @@ var patrol_paths_assigned: int = 0
 const PATROL_MATCH_RADIUS_M: float = 30.0
 ## A2 guard placement. A marker is usable only when its own downward cast lands
 ## within GUARD_GROUND_SKIP_M of it (a ceiling one storey up is not a floor).
-## P0a replaces the old 5 m storey-first pick with the authored
-## SpawnBucket/Layers rule in GuardPlacement.pick(); the cast itself is one ray
+## P0a replaced the old 5 m storey-first pick; Cycle-4 (BC-72) replaced the
+## capped layer pick with GuardPlacement.pick() Always/ungrouped membership;
+## the cast itself is one ray
 ## from +0.05 m to -30 m: the old +8 m origin took the FIRST hit, so 52 of 119
 ## Guildhall markers spawned a guard one storey above its authored room.
 const GUARD_GROUND_SKIP_M: float = 2.0
@@ -5090,32 +5091,23 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 	]
 
 
-## PORT_DECISION (#434, measured 2026-12-08): 4 Novice / 6 Thief / 8 Master
-## Thief concurrent guards. There is **no authored concurrency cap** in the
-## shipped data: Guildhall carries 116 BP_MissionSpawner_Character_C markers,
-## every one with SpawnCollisionHandlingMethod=AlwaysSpawn, difficulty encoded
-## in their Layers (e.g. "Security_Basement_Kitchen_A" vs
-## "Security_Basement_Kitchen_A_Easy"), and neither TATSpawnerComponent nor the
-## spawner CDO carries a count/limit/active field. So this number is port
-## tuning, retained until a live Contract 02 capture settles the real count;
-## do not describe it as authored (C3-12, RE cycle3_guards_sky.md: the label
-## STANDS — Always+Layers gating proven, cap value still needs a live count;
-## the one-per-layer pick replacement belongs to guard_placement.gd, not here).
-## Eligibility below IS authored (10-120 m
-## anchor band + guard SpawnBucket), and the Novice pool is 113 of the 116
-## markers (3 are gated by SV_Security_SecondFloorC / Difficulty.MasterThief).
-const GUARD_LIMIT_NOVICE: int = 4
-const GUARD_LIMIT_THIEF: int = 6
-const GUARD_LIMIT_MASTER_THIEF: int = 8
+## Authored guard spawning (Cycle-4 BC-72 strip): there is NO concurrency
+## cap. Guildhall authors 116 BP_MissionSpawner_Character markers, every one
+## SpawnType=Always with SpawnGroup=None (extracted Guildhall_Gameplay.json;
+## generated tatlevel markers: `spawn_type='always'` x116, no spawn_group),
+## and DA_Guildhall_SpawnData's 90 SpawnGroups (OldManor 83, FTUE 5) govern
+## ITEM groups only (`FTATSpawnGroup{SpawnGroupTag, SpawnCount, Modifiers}`,
+## `tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2754-2760`). Difficulty gating
+## rides `require_variant` (loader-applied; Novice pool = 113 of 116, the 3
+## MasterThief-gated SV_Security_SecondFloorC markers suppressed there).
+## Selection is therefore spawn-group membership (GuardPlacement.is_
+## always_ungrouped) with NO 4/6/8 cap and no layer dedupe; a record with
+## missing authored spawn data fails closed below (counted error, 0 spawns
+## for that record) -- never invented spawns. Eligibility (10-120 m anchor
+## band + guard SpawnBucket) is unchanged.
 
 
 func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) -> void:
-	var limit: int = GUARD_LIMIT_THIEF
-	match GameState.difficulty:
-		GameState.Difficulty.NOVICE:
-			limit = GUARD_LIMIT_NOVICE
-		GameState.Difficulty.MASTER_THIEF:
-			limit = GUARD_LIMIT_MASTER_THIEF
 	# P0a authored eligibility: 10-120 m from the anchor and a guard SpawnBucket
 	# (StandardGuards_*, PrivateSecurity_*, KeyHolder). Hauntstable, civilians and
 	# SmartObject posts never enter the pool. The loader hands us full records;
@@ -5124,6 +5116,7 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 	# the legacy synthetic-test call form (no loader path produces it).
 	var eligible: Array[Dictionary] = []
 	var legacy_positions_skipped: int = 0
+	var missing_spawn_data_skipped: int = 0
 	# Compatibility for direct synthetic callers (the patrol suite passes bare
 	# positions). A real load always sends records; if even one record is
 	# present, position-only entries are refused so the bucket cannot be lost.
@@ -5138,6 +5131,9 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 		var bucket: String = ""
 		var layers: Array = []
 		var marker_name: String = ""
+		var spawn_type: String = ""
+		var spawn_group: String = ""
+		var has_spawn_group_keys: bool = false
 		var legacy_position: bool = false
 		if spawn_v is Dictionary:
 			var srec: Dictionary = spawn_v as Dictionary
@@ -5151,6 +5147,11 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 				for layer_v: Variant in (layers_v as Array):
 					layers.append(str(layer_v))
 			marker_name = str(srec.get("name", ""))
+			# C4 membership (BC-72): authored SpawnType/SpawnGroup keys ride
+			# the record; any record present without them is missing data.
+			has_spawn_group_keys = srec.has("spawn_type") or srec.has("spawn_group")
+			spawn_type = str(srec.get("spawn_type", ""))
+			spawn_group = str(srec.get("spawn_group", ""))
 		elif spawn_v is Vector3:
 			if has_records:
 				legacy_positions_skipped += 1
@@ -5164,17 +5165,30 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			if (legacy_dist <= GuardPlacementScript.SPAWN_MIN_M
 					or legacy_dist >= GuardPlacementScript.SPAWN_MAX_M):
 				continue
-		elif not GuardPlacementScript.eligible_spawn(marker, bucket, anchor):
-			continue
+		else:
+			# C4 fail-closed: a record without authored spawn-group data is
+			# never a member (never invented spawns); counted below. Legacy
+			# synthetic Vector3 calls carry no record and stay governed by
+			# the annulus alone above.
+			if not has_spawn_group_keys:
+				missing_spawn_data_skipped += 1
+				continue
+			if not GuardPlacementScript.eligible_spawn(marker, bucket, anchor):
+				continue
 		eligible.append({
 			"marker": marker,
 			"order": i,
 			"name": marker_name,
 			"spawn_bucket": bucket,
 			"spawn_layers": layers,
+			"spawn_type": spawn_type,
+			"spawn_group": spawn_group,
 		})
 	if legacy_positions_skipped > 0:
 		push_warning("[mission_controller] guard spawn: %d position-only guard marker(s) refused (no authored spawn bucket); regenerate level data" % legacy_positions_skipped)
+	if missing_spawn_data_skipped > 0:
+		set_meta("guard_spawn_error_count", int(get_meta("guard_spawn_error_count", 0)) + 1)
+		push_error("[mission_controller] guard spawn: %d guard marker(s) lack authored spawn-group data (spawn_type/spawn_group); failing closed -- regenerate level data (BC-72)" % missing_spawn_data_skipped)
 	# A2 prepared list. Ground every eligible marker with the single downward
 	# cast and keep only markers whose own floor is within GUARD_GROUND_SKIP_M;
 	# a skipped marker never consumes a selection slot and is NEVER reinstated
@@ -5197,6 +5211,10 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			"name": str(elig.get("name", "")),
 			"spawn_bucket": str(elig.get("spawn_bucket", "")),
 			"spawn_layers": (elig.get("spawn_layers", []) as Array).duplicate(),
+			# Legacy synthetic Vector3 calls carry no authored keys; stamp
+			# the Always/ungrouped membership the annulus leg admitted.
+			"spawn_type": str(elig.get("spawn_type", "always" if not elig.has("spawn_type") else "")),
+			"spawn_group": str(elig.get("spawn_group", "")),
 		}
 		if not ok or not GuardPlacementScript.ground_delta_ok(
 			marker.y,
@@ -5215,12 +5233,13 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 	# No skipped-marker back-fill and no invented anchor-offset rows: UE spawner
 	# classes (ATATActorSpawner/UTATSpawnerComponent, TAT.hpp) have an explicit
 	# not-spawn terminal and no fallback-offset/synthetic-marker concept.
-	var plan: Array[Dictionary] = GuardPlacementScript.pick(prepared, limit)
+	# C4 (BC-72): pick is Always/ungrouped spawn-group membership -- no cap.
+	var plan: Array[Dictionary] = GuardPlacementScript.pick(prepared)
 	var from_prepared: int = plan.size()
 	if plan.is_empty():
 		set_meta("guard_spawn_error_count", int(get_meta("guard_spawn_error_count", 0)) + 1)
 		push_error("[mission_controller] guard spawn plan EMPTY (eligible=%d prepared=%d skipped=%d); spawning 0 guards fail-closed (C3-1: no invented fallback rows)" % [eligible.size(), prepared.size(), skipped.size()])
-	print("TAT-2 guard spawn: selection=parity_approx_layer_bucket eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=0" % [
+	print("TAT-2 guard spawn: selection=authored_always_ungrouped eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=0" % [
 		eligible.size(), prepared.size(), skipped.size(), plan.size(),
 		from_prepared,
 	])

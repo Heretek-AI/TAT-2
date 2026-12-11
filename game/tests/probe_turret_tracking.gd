@@ -31,6 +31,9 @@ extends SceneTree
 ##      node rotation
 ##   9. death darkens the lamp and kills the spot energy
 ##  10. can_see() stays pure range/FOV/LOS (suite 70.6 pins hold here too)
+##  11. C4 tracking constants authored 22/110/0.33 (BP_SecurityTurret.json
+##      :1471/:1472/:1397; TAT.hpp:6830/6832/6075) bound + exercised:
+##      target leading shifts the aim point, yaw restriction clamps aim.
 ##
 ## It is headless and loads no map. Do NOT extend this file with guard ranged
 ## VFX (#93), turret audio (#121), projectile cover (#122) or swivel timing
@@ -213,6 +216,55 @@ func _run() -> void:
 	turret.call("tick", 1.2)
 	var shots3: int = int(turret.get("shots_fired"))
 	_check(shots3 == shots2 + 1, "tracked sustain fires shots=%d" % shots3)
+
+	# 6b. C4 tracking constants (absent fail-before): authored CDO values
+	# _trackingRestrictions=22, _trackingAngleRestrictionYaw=110.0,
+	# _targetLeadingAmount=0.33 (BP_SecurityTurret.json:1471/:1472/:1397;
+	# TAT.hpp 0x0405/0x040C/0x0588). Behaviour: leading shifts the aim point
+	# toward the target's motion; the yaw restriction clamps the aim yaw
+	# relative to the base yaw (a ThreeSixty variant rotates freely).
+	var tr_consts: Dictionary = _turret_script.get_script_constant_map()
+	var c4_consts_ok: bool = (
+		int(tr_consts.get("TRACKING_RESTRICTIONS", -1)) == 22
+		and is_equal_approx(float(tr_consts.get("TRACKING_YAW_RESTRICTION_DEG", -1.0)), 110.0)
+		and is_equal_approx(float(tr_consts.get("TARGET_LEADING_AMOUNT", -1.0)), 0.33)
+	)
+	_check(c4_consts_ok,
+		"C4 turret tracking constants 22/110/0.33 present (BP_SecurityTurret CDO)")
+	var c4_bind_ok: bool = (
+		int(turret.get("tracking_restrictions")) == 22
+		and is_equal_approx(float(turret.get("tracking_yaw_restriction_deg")), 110.0)
+		and is_equal_approx(float(turret.get("target_leading_amount")), 0.33)
+	)
+	_check(c4_bind_ok,
+		"C4 turret tracking fields bound from authored CDO (22/110/0.33)")
+	# Leading: a target moving +Z at 10 m/s gets its aim point shifted +Z by
+	# 0.33 * (distance/projectile_speed) * velocity; distance is the full
+	# 3D muzzle-to-point range (sqrt(37) for the (6,1,0) fixture).
+	player.set("velocity", Vector3(0.0, 0.0, 10.0))
+	_at(player, Vector3(6.0, 0.0, 0.0))
+	var lead_point: Vector3 = turret.call("_lead_point", Vector3(6.0, 1.0, 0.0)) as Vector3
+	var lead_expect_z: float = 0.33 * (Vector3(6.0, 1.0, 0.0).length() / 40.0) * 10.0
+	_check(
+		absf(lead_point.z - lead_expect_z) < 0.001 and is_equal_approx(lead_point.x, 6.0),
+		"C4 target leading shifts aim +Z (lead=%s expect z=%.3f)" % [str(lead_point), lead_expect_z]
+	)
+	player.set("velocity", Vector3.ZERO)
+	# Yaw restriction (intersection semantics): the authored 180 variant's
+	# sweep arc (+-45 deg) still binds aim; with a wider sweep fixture the
+	# authored 110 deg tracking restriction is the binding clamp. (Whether
+	# tracking may exceed the sweep arc is UNVERIFIED -- bitmask 22
+	# semantics are not in the dumps, cf. alarm_eye 06-93 -- so the
+	# restriction only ever narrows.)
+	turret.call("_aim_at", (turret as Node3D).global_position + Vector3(-5.196, 0.0, 3.0))
+	var arc_yaw_deg: float = absf(rad_to_deg((turret as Node3D).rotation.y))
+	_check(is_equal_approx(arc_yaw_deg, 45.0),
+		"C4 authored 180 sweep arc (+-45) binds aim (got %.2f)" % arc_yaw_deg)
+	turret.set("swivel_angle_deg", 300.0)
+	turret.call("_aim_at", (turret as Node3D).global_position + Vector3(-5.196, 0.0, 3.0))
+	var clamp_yaw_deg: float = absf(rad_to_deg((turret as Node3D).rotation.y))
+	_check(is_equal_approx(clamp_yaw_deg, 110.0),
+		"C4 tracking yaw restriction clamps aim to 110 deg (got %.2f)" % clamp_yaw_deg)
 
 	# 7. Sustained detection raises the alarm: lamp goes crimson.
 	turret.call("tick", 1.5)

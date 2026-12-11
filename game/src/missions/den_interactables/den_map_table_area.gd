@@ -1,4 +1,5 @@
 extends Area3D
+
 ## Thieves Den map table -> ContractTableUI. Checked in (issue #4 / Phase 17
 ## task 17.1): this was a dynamic GDScript source string built on every Den
 ## load, invisible to static checks. Behaviour is unchanged.

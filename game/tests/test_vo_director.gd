@@ -177,7 +177,10 @@ func _test_real_events(aw: AudioWwise, director: VoDirector) -> void:
 		"VO2.3 %d mapped events have no media: %s" % [no_media.size(), str(no_media.slice(0, 4))])
 	_check(no_clip.is_empty(),
 		"VO2.4 every mapped event resolves a clip path that exists on disk",
-		"VO2.4 %d mapped events have no existing clip: %s" % [no_clip.size(), str(no_clip.slice(0, 4))])
+		"VO2.4 %d mapped events have no existing clip: %s" % [
+			no_clip.size(),
+			str(no_clip.slice(0, 4)),
+		])
 
 
 ## 3. Guard transitions resolve for both authored guard speakers.
@@ -217,7 +220,12 @@ func _test_guard_transitions(director: VoDirector) -> void:
 				continue
 			if str(pick.get("speaker", "")) != speaker:
 				wrong.append("%s speaker=%s" % [cue, str(pick.get("speaker", ""))])
-			if director_row_exists(director, speaker, str(pick.get("verb", "")), str(pick.get("state", ""))) == false:
+			if director_row_exists(
+				director,
+				speaker,
+				str(pick.get("verb", "")),
+				str(pick.get("state", "")),
+			) == false:
 				wrong.append("%s triple %s/%s" % [cue, str(pick.get("verb", "")), str(pick.get("state", ""))])
 	_check(refused.is_empty(),
 		"VO3.1 all %d guard transition/speaker pairs resolve an authored line" % cues,
@@ -240,7 +248,12 @@ func _test_guard_transitions(director: VoDirector) -> void:
 	# The exact authored choice for the most important transition.
 	var fresh_alert: VoDirector = VoDirector.new()
 	fresh_alert.load_index(director_index(director))
-	var alert: Dictionary = fresh_alert.vo_pick_transition("NEUTRAL", "SUSPICIOUS", "Enforcer1", 1.0)
+	var alert: Dictionary = fresh_alert.vo_pick_transition(
+		"NEUTRAL",
+		"SUSPICIOUS",
+		"Enforcer1",
+		1.0,
+	)
 	_check(bool(alert.get("ok", false)) and str(alert.get("verb", "")) == "ThiefSeen"
 		and str(alert.get("state", "")) == "VisionStim",
 		"VO3.3 NEUTRAL>SUSPICIOUS picks ThiefSeen/VisionStim",
@@ -465,7 +478,13 @@ func _test_zero_media(aw: AudioWwise, director: VoDirector) -> void:
 	var d: VoDirector = VoDirector.new()
 	d.load_index(director_index(director))
 	var pick: Dictionary = d.vo_pick("silent_probe", [
-		{"speaker": "Enforcer1", "verb": "Silent", "state": "Empty", "priority": 10, "cooldown_s": 0.0},
+		{
+			"speaker": "Enforcer1",
+			"verb": "Silent",
+			"state": "Empty",
+			"priority": 10,
+			"cooldown_s": 0.0,
+		},
 	], "", 1.0)
 	_check(not bool(pick.get("ok", false)) and str(pick.get("reason", "")) == "zero_media",
 		"VO6.2 the director refuses the zero-media line with reason zero_media",
@@ -551,7 +570,12 @@ func director_index(_director: VoDirector) -> Dictionary:
 
 
 ## True when the authored document really carries this speaker/triple.
-func director_row_exists(_director: VoDirector, speaker: String, verb: String, state: String) -> bool:
+func director_row_exists(
+	_director: VoDirector,
+	speaker: String,
+	verb: String,
+	state: String,
+) -> bool:
 	var by_verb: Variant = _index.get(speaker, null)
 	if not (by_verb is Dictionary):
 		return false
@@ -676,6 +700,16 @@ func _test_player_rebind() -> void:
 		"VO8.5 vo_state().bound_player still true")
 
 
+func _finish() -> void:
+	var am: Node = root.get_node_or_null("AudioManager")
+	if am != null and am.has_method("cleanup_on_exit"):
+		am.call("cleanup_on_exit")
+		for _i: int in range(8):
+			await process_frame
+	print("VO_DIRECTOR_SUMMARY: fails=%d checks=%d" % [fails, checks])
+	quit(0 if fails == 0 else 1)
+
+
 ## Minimal stand-in for `ThiefCharacter`'s disguise signal (the real player
 ## extends CharacterBody3D; `_sync_vo_sources` only needs the signal and the
 ## `player` group).
@@ -685,13 +719,3 @@ class FakePlayer:
 
 	func emit_disguise(integrity: float, active: bool) -> void:
 		disguise_changed.emit(integrity, active)
-
-
-func _finish() -> void:
-	var am: Node = root.get_node_or_null("AudioManager")
-	if am != null and am.has_method("cleanup_on_exit"):
-		am.call("cleanup_on_exit")
-		for _i: int in range(8):
-			await process_frame
-	print("VO_DIRECTOR_SUMMARY: fails=%d checks=%d" % [fails, checks])
-	quit(0 if fails == 0 else 1)

@@ -17,26 +17,8 @@ const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
 const HUD_SCRIPT := "res://src/ui/hud.gd"
 const TOAST_SCRIPT := "res://src/ui/ui_toast.gd"
 
-
-## Minimal safe-room presence probe: only the authored alert snapshot matters.
-class MockGuard extends Node3D:
-	var alert_state: String = "COMBAT"
-
-	func get_alert_state() -> Dictionary:
-		return {"state": alert_state}
-
 var fails: int = 0
 var checks: int = 0
-
-
-## H-M21 process-level stub: the HUD readout reads `is_downed` and calls
-## `downed_remaining()`, nothing else.
-class DownedStub extends Node:
-	var is_downed: bool = true
-	var remaining: float = 5.0
-
-	func downed_remaining() -> float:
-		return remaining
 
 
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
@@ -79,7 +61,10 @@ func _run() -> void:
 	var ko_count: int = int(gs.call("record_knockout"))
 	_check(ko_count == 1 and int(gs.get("knockout_count")) == 1,
 		"record_knockout increments the skull counter to 1",
-		"record_knockout returned %d (knockout_count=%s)" % [ko_count, str(gs.get("knockout_count"))])
+		"record_knockout returned %d (knockout_count=%s)" % [
+			ko_count,
+			str(gs.get("knockout_count")),
+		])
 
 	# --- 2. Steam KO toast copy ----------------------------------------------
 	var player_name: String = str(gs.call("player_display_name"))
@@ -98,8 +83,20 @@ func _run() -> void:
 
 	# --- 3. Loot drop + quest revert ------------------------------------------
 	gs.call("set_mission_objectives", [
-		{"id": "vault_main", "label": "Steal the Warburg Effigy", "current": 1, "target": 1, "done": true},
-		{"id": "cleanout_loot", "label": "Steal loot", "current": 0, "target": 4000, "done": false},
+		{
+			"id": "vault_main",
+			"label": "Steal the Warburg Effigy",
+			"current": 1,
+			"target": 1,
+			"done": true,
+		},
+		{
+			"id": "cleanout_loot",
+			"label": "Steal loot",
+			"current": 0,
+			"target": 4000,
+			"done": false,
+		},
 	], 4000)
 	var value_before: int = int(gs.get("loot_value"))
 	# Carried entries are written by LootInventory.carry (GameState.add_loot
@@ -107,8 +104,32 @@ func _run() -> void:
 	# pickup flow does. The bag is Array[Dictionary]: the fixture must be
 	# typed or set() refuses the assignment.
 	var bag: Array[Dictionary] = [
-		{"name": "Hippo Statue", "display_name": "Hippo Statue", "value": 100, "tier": "major", "slot_cost": 3, "is_quest_item": false, "is_large_carry": false, "loot_tag": "", "mesh_path": "", "carry_mesh_path": "", "objective_id": ""},
-		{"name": "Warburg Effigy", "display_name": "Warburg Effigy", "value": 2500, "tier": "quest", "slot_cost": 1, "is_quest_item": true, "is_large_carry": false, "loot_tag": "Loot.Quest.Effigy", "mesh_path": "", "carry_mesh_path": "", "objective_id": "vault_main"},
+		{
+			"name": "Hippo Statue",
+			"display_name": "Hippo Statue",
+			"value": 100,
+			"tier": "major",
+			"slot_cost": 3,
+			"is_quest_item": false,
+			"is_large_carry": false,
+			"loot_tag": "",
+			"mesh_path": "",
+			"carry_mesh_path": "",
+			"objective_id": "",
+		},
+		{
+			"name": "Warburg Effigy",
+			"display_name": "Warburg Effigy",
+			"value": 2500,
+			"tier": "quest",
+			"slot_cost": 1,
+			"is_quest_item": true,
+			"is_large_carry": false,
+			"loot_tag": "Loot.Quest.Effigy",
+			"mesh_path": "",
+			"carry_mesh_path": "",
+			"objective_id": "vault_main",
+		},
 	]
 	gs.set("carried_loot", bag)
 	gs.call("notify_carried_loot_changed")
@@ -127,7 +148,11 @@ func _run() -> void:
 	# gross Original (gross_ever_collected) is NEVER shrunk by a KO.
 	_check((gs.get("carried_loot") as Array).is_empty() and int(gs.get("loot_value")) == value_before,
 		"bag empties and the haul value gives back the dropped £2600",
-		"carried=%d loot_value=%d (was %d)" % [(gs.get("carried_loot") as Array).size(), int(gs.get("loot_value")), value_before])
+		"carried=%d loot_value=%d (was %d)" % [
+			(gs.get("carried_loot") as Array).size(),
+			int(gs.get("loot_value")),
+			value_before,
+		])
 	_check(int(gs.get("gross_ever_collected")) == 2600,
 		"W2 gross Original survives KO drop (KF100->KF101 no double-shrink)",
 		"gross=%d (want 2600)" % int(gs.get("gross_ever_collected")))
@@ -148,7 +173,10 @@ func _run() -> void:
 			cleanout_ok = int((o_v as Dictionary).get("current", -1)) == want \
 				and ((o_v as Dictionary).get("done") == true) == (value_before >= 4000)
 	_check(cleanout_ok, "cleanout tracker follows the post-drop haul",
-		"cleanout_loot stale: %s (want current=%d)" % [str(gs.get("mission_objectives")), mini(value_before, 4000)])
+		"cleanout_loot stale: %s (want current=%d)" % [
+			str(gs.get("mission_objectives")),
+			mini(value_before, 4000),
+		])
 	var empty_result: Dictionary = gs.call("drop_carried_loot_for_knockout") as Dictionary
 	_check((empty_result.get("dropped", [null]) as Array).is_empty() and not bool(empty_result.get("reverted", true)),
 		"dropping with an empty bag is a no-op",
@@ -187,7 +215,10 @@ func _run() -> void:
 	hud.call("set_knockout_count", 1)
 	_check(not bool(hud.get("skull_lbl").visible) and str(hud.call("knockout_skull_text")) == "",
 		"counter label stays hidden after the first KO (D11)",
-		"skull text=%s visible=%s" % [str(hud.call("knockout_skull_text")), str(hud.get("skull_lbl").visible)])
+		"skull text=%s visible=%s" % [
+			str(hud.call("knockout_skull_text")),
+			str(hud.get("skull_lbl").visible),
+		])
 	hud.call("set_knockout_count", 2)
 	_check(str(hud.call("knockout_skull_text")) == "",
 		"counter stays retired at two KOs (POIs carry the count)",
@@ -198,25 +229,37 @@ func _run() -> void:
 	var skull_font: Font = skull_label.get_theme_font("font") if skull_label.has_theme_font_override("font") else null
 	_check(skull_label.has_theme_font_override("font") and skull_font != null,
 		"skull label carries an explicit font override (H-C05.3)",
-		"skull font override missing: has=%s font=%s" % [str(skull_label.has_theme_font_override("font")), str(skull_font)])
+		"skull font override missing: has=%s font=%s" % [
+			str(skull_label.has_theme_font_override("font")),
+			str(skull_font),
+		])
 	var glyph_ok: bool = skull_font != null and skull_font.has_char(0x2620)
 	print("SKULL_FONT_GLYPH_U2620: present=%s font=%s" % [str(glyph_ok), str(skull_font)])
 	var widest: float = 0.0
 	if skull_font != null:
 		widest = skull_font.get_string_size("☠ x12", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_check(skull_label.custom_minimum_size.x >= 72.0 and widest <= skull_label.custom_minimum_size.x,
-		"skull box fits the widest row (☠ x12, width=%.1f <= %.1f)" % [widest, skull_label.custom_minimum_size.x],
+		"skull box fits the widest row (☠ x12, width=%.1f <= %.1f)" % [
+			widest,
+			skull_label.custom_minimum_size.x,
+		],
 		"skull box too narrow: text=%.1f box=%.1f" % [widest, skull_label.custom_minimum_size.x])
 	# H-M21 (KF053-KF055): the 10->5 s bleed-out is unlabelled; the readout
 	# shows 0:04..0:00 only once the respawn window is open.
 	hud.call("set_downed_display", true, 9.7)
 	_check(bool(hud.get("downed_lbl").visible) == false,
 		"10->5 s bleed-out hides the respawn readout (no frozen 0:04, KF053-KF055)",
-		"downed text=%s visible=%s during bleed-out" % [str(hud.get("downed_lbl").text), str(hud.get("downed_lbl").visible)])
+		"downed text=%s visible=%s during bleed-out" % [
+			str(hud.get("downed_lbl").text),
+			str(hud.get("downed_lbl").visible),
+		])
 	hud.call("set_downed_display", true, 5.0)
 	_check(bool(hud.get("downed_lbl").visible) and str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:04",
 		"respawn window opens at 0:04 (KF053-KF055)",
-		"downed text=%s visible=%s at 5.0 s" % [str(hud.get("downed_lbl").text), str(hud.get("downed_lbl").visible)])
+		"downed text=%s visible=%s at 5.0 s" % [
+			str(hud.get("downed_lbl").text),
+			str(hud.get("downed_lbl").visible),
+		])
 	hud.call("set_downed_display", true, 4.0)
 	_check(str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:04",
 		"0:04 holds through the 5->4 s second",
@@ -239,7 +282,10 @@ func _run() -> void:
 	hud.call("_update_downed_readout", downed_stub)
 	_check(bool(hud.get("downed_lbl").visible) and str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:04",
 		"process-level readout stays visible while the respawn prompt is open (H-M21)",
-		"process readout text=%s visible=%s" % [str(hud.get("downed_lbl").text), str(hud.get("downed_lbl").visible)])
+		"process readout text=%s visible=%s" % [
+			str(hud.get("downed_lbl").text),
+			str(hud.get("downed_lbl").visible),
+		])
 	downed_stub.remaining = 3.0
 	hud.call("_update_downed_readout", downed_stub)
 	_check(str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:03",
@@ -313,23 +359,43 @@ func _run() -> void:
 	# H-C05.1: show_result must clear a prompt that was open when the run
 	# resolved, or the hold/block labels paint over PostMatchPanel.
 	hud.call("set_respawn_prompt", true, true)
-	hud.call("show_result", false, 0, {"timed_out": true, "timeout_reason": "TIME EXPIRED"})
+	hud.call("show_result", false, 0, { "timed_out": true, "timeout_reason": "TIME EXPIRED" })
 	_check(bool(hud.call("is_respawn_window_open")) == false \
 		and bool(hud.get("respawn_lbl").visible) == false \
 		and bool(hud.get("respawn_block_lbl").visible) == false,
 		"show_result clears the respawn prompt and block line over PostMatch (H-C05.1)",
-		"window=%s label=%s block=%s" % [str(hud.call("is_respawn_window_open")), str(hud.get("respawn_lbl").visible), str(hud.get("respawn_block_lbl").visible)])
+		"window=%s label=%s block=%s" % [
+			str(hud.call("is_respawn_window_open")),
+			str(hud.get("respawn_lbl").visible),
+			str(hud.get("respawn_block_lbl").visible),
+		])
 	hud.call("set_respawn_prompt", false, false)
 
 	# --- 5. Mission controller: KO keeps the run, respawn revives ------------
 	var mission_script: GDScript = load(MISSION_SCRIPT) as GDScript
-	_check(mission_script != null, "mission_controller.gd loads", "mission_controller.gd failed to load")
+	_check(
+		mission_script != null,
+		"mission_controller.gd loads",
+		"mission_controller.gd failed to load",
+	)
 	var mission: Node = mission_script.new()
 	mission.set("respawn_block_override", 0)
 	mission.call("set_test_spawn_pos", Vector3(1.0, 2.0, 3.0), 1.5)
 	gs.set("state", "playing")
 	var bag5: Array[Dictionary] = [
-		{"name": "Chalice", "display_name": "Chalice", "value": 400, "tier": "major", "slot_cost": 3, "is_quest_item": false, "is_large_carry": false, "loot_tag": "", "mesh_path": "", "carry_mesh_path": "", "objective_id": ""},
+		{
+			"name": "Chalice",
+			"display_name": "Chalice",
+			"value": 400,
+			"tier": "major",
+			"slot_cost": 3,
+			"is_quest_item": false,
+			"is_large_carry": false,
+			"loot_tag": "",
+			"mesh_path": "",
+			"carry_mesh_path": "",
+			"objective_id": "",
+		},
 	]
 	gs.set("carried_loot", bag5)
 	gs.call("notify_carried_loot_changed")
@@ -425,7 +491,19 @@ func _run() -> void:
 	root.remove_child(plain)
 	plain.free()
 	var big: Array[Dictionary] = [
-		{"name": "Relic", "display_name": "Relic", "value": 500, "tier": "major", "slot_cost": 3, "is_quest_item": false, "is_large_carry": true, "loot_tag": "", "mesh_path": "", "carry_mesh_path": "", "objective_id": ""},
+		{
+			"name": "Relic",
+			"display_name": "Relic",
+			"value": 500,
+			"tier": "major",
+			"slot_cost": 3,
+			"is_quest_item": false,
+			"is_large_carry": true,
+			"loot_tag": "",
+			"mesh_path": "",
+			"carry_mesh_path": "",
+			"objective_id": "",
+		},
 	]
 	mission.call("_spawn_dropped_loot", big, Vector3.ZERO)
 	var kept_flag: bool = false
@@ -464,12 +542,18 @@ func _run() -> void:
 	_check(gs.is_connected("carried_loot_changed", cb_carried) \
 		and (not has_vault_signal or gs.is_connected("vault_opened", cb_vault)),
 		"HUD connects carried_loot_changed (and vault_opened when present)",
-		"carried=%s vault=%s" % [str(gs.is_connected("carried_loot_changed", cb_carried)), str(has_vault_signal and gs.is_connected("vault_opened", cb_vault))])
+		"carried=%s vault=%s" % [
+			str(gs.is_connected("carried_loot_changed", cb_carried)),
+			str(has_vault_signal and gs.is_connected("vault_opened", cb_vault)),
+		])
 	hud.call("_exit_tree")
 	_check(not gs.is_connected("carried_loot_changed", cb_carried) \
 		and (not has_vault_signal or not gs.is_connected("vault_opened", cb_vault)),
 		"_exit_tree disconnects carried_loot_changed and vault_opened (H-C05.2)",
-		"carried=%s vault=%s" % [str(gs.is_connected("carried_loot_changed", cb_carried)), str(has_vault_signal and gs.is_connected("vault_opened", cb_vault))])
+		"carried=%s vault=%s" % [
+			str(gs.is_connected("carried_loot_changed", cb_carried)),
+			str(has_vault_signal and gs.is_connected("vault_opened", cb_vault)),
+		])
 
 	hud.queue_free()
 	var am: Node = root.get_node_or_null("AudioManager")
@@ -497,3 +581,21 @@ func _run() -> void:
 func _finish() -> void:
 	print("STEAM_PARITY_333_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails != 0 else 0)
+
+
+## Minimal safe-room presence probe: only the authored alert snapshot matters.
+class MockGuard extends Node3D:
+	var alert_state: String = "COMBAT"
+
+	func get_alert_state() -> Dictionary:
+		return { "state": alert_state }
+
+
+## H-M21 process-level stub: the HUD readout reads `is_downed` and calls
+## `downed_remaining()`, nothing else.
+class DownedStub extends Node:
+	var is_downed: bool = true
+	var remaining: float = 5.0
+
+	func downed_remaining() -> float:
+		return remaining

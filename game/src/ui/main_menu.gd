@@ -9,11 +9,6 @@ const GuardAnimLibScript: GDScript = preload("res://src/core/animation_library.g
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
 const WeatherVisuals := preload("res://src/core/weather_visuals.gd")
 const PerfProfile := preload("res://src/core/perf_profile.gd")
-## C3-13: harness-only stage-skip flag (replaces the ship-code
-## TAT2_UI_NO_STAGE env twin at the backdrop gate below). Test suites
-## set this static on the script before building the menu; shipped
-## paths always build the backdrop.
-static var skip_stage_for_test: bool = false
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
@@ -68,6 +63,12 @@ const STARTSCREEN_CAM_PITCH_DEG: float = 13.8
 ## materials are never mutated, and no texture is invented (T2-03-E gate).
 const STARTSCREEN_TRIM_SPECULAR_MAX := 0.30
 const STARTSCREEN_TRIM_ROUGHNESS_MIN := 0.55
+
+## C3-13: harness-only stage-skip flag (replaces the ship-code
+## TAT2_UI_NO_STAGE env twin at the backdrop gate below). Test suites
+## set this static on the script before building the menu; shipped
+## paths always build the backdrop.
+static var skip_stage_for_test: bool = false
 
 var _menu_cam: Camera3D
 var _menu_pp_settings: Dictionary
@@ -953,7 +954,11 @@ func _update_play_button_visibility() -> void:
 
 ## Pure half of the C3-04 predicate: row visibility from (state, flags)
 ## only, so the shipped-flags truth table can be pinned without a save.
-func _apply_play_button_visibility(state: int, show_tut_after: bool, show_normal_unstarted: bool) -> void:
+func _apply_play_button_visibility(
+	state: int,
+	show_tut_after: bool,
+	show_normal_unstarted: bool,
+) -> void:
 	if _tutorial_btn != null:
 		_tutorial_btn.visible = (state == 0) or show_tut_after
 	if _play_btn != null:

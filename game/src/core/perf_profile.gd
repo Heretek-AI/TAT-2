@@ -36,12 +36,10 @@ extends RefCounted
 
 const WeatherProfile: GDScript = preload("res://src/core/weather_profile.gd")
 const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
-
 const QUALITY_KEYS: Array[String] = ["low", "medium", "high"]
 const SCALE_VALUES: Array[float] = [1.0, 0.85, 0.75]
 const SCALING_KEYS: Array[String] = ["bilinear", "fsr1", "fsr2"]
 const MAX_LIMIT: int = 4096
-
 ## The shipped lens: UE 85 horizontal -> 54.54 vertical at 16:9, and Godot's
 ## default Camera3D far, which the game never overrides. The perf matrix used
 ## to force 60/500 here, so every published frame time was a wider, shallower
@@ -51,12 +49,11 @@ const DEFAULT_FAR: float = 4000.0
 const FOV_MIN: float = 1.0
 const FOV_MAX: float = 179.0
 const FAR_MIN: float = 1.0
-const FAR_MAX: float = 1000000.0
+const FAR_MAX: float = 1_000_000.0
 const MESH_LOD_MAX: float = 64.0
 const SHADOW_SPLITS_VALUES: Array[int] = [1, 2, 4]
 const SHADOW_MAX_DISTANCE_MIN: int = 1
-const SHADOW_MAX_DISTANCE_MAX: int = 10000
-
+const SHADOW_MAX_DISTANCE_MAX: int = 10_000
 ## What the shipped build actually does (project.godot
 ## `lights_and_shadows/directional_shadow/max_distance=80`, DirectionalLight3D
 ## default 4-split PSSM, `_apply_fallback_moon()` shadow_enabled=true). Reported
@@ -226,7 +223,11 @@ static func apply(tree: SceneTree, cfg: Dictionary, log_line: bool = true) -> vo
 ## the weather preset/sky apply, because the moon does not exist when
 ## `apply()` runs at startup. No-op without a valid requested config, so normal
 ## play is untouched.
-static func apply_directional_shadow(moon: DirectionalLight3D, cfg: Dictionary, log_line: bool = true) -> void:
+static func apply_directional_shadow(
+	moon: DirectionalLight3D,
+	cfg: Dictionary,
+	log_line: bool = true,
+) -> void:
 	if moon == null or not bool(cfg.get("ok", false)) or not bool(cfg.get("requested", false)):
 		return
 	var enabled: int = int(cfg.get("dir_shadow", -1))
@@ -390,7 +391,11 @@ static func resolved_shadow_max_distance(cfg: Dictionary) -> int:
 ## Returns an array of human-readable mismatches (empty == match). `camera` is
 ## optional: when supplied, the FOV/far plane actually used for the frames is
 ## checked too (the matrix runner passes the player camera).
-static func config_mismatches(tree: SceneTree, cfg: Dictionary, camera: Camera3D = null) -> Array[String]:
+static func config_mismatches(
+	tree: SceneTree,
+	cfg: Dictionary,
+	camera: Camera3D = null,
+) -> Array[String]:
 	var out: Array[String] = []
 	if tree == null:
 		out.append("no SceneTree")
@@ -412,7 +417,8 @@ static func config_mismatches(tree: SceneTree, cfg: Dictionary, camera: Camera3D
 			out.append("scaling_3d_mode want=%s got=%s" % [want_mode, got_mode])
 	if int(cfg.get("lights", -1)) >= 0 and MobileProfile.max_lights() != int(cfg.get("lights", -1)):
 		out.append("lights want=%d got=%d" % [int(cfg.get("lights", -1)), MobileProfile.max_lights()])
-	if int(cfg.get("shadows", -1)) >= 0 and MobileProfile.hero_shadows() != int(cfg.get("shadows", -1)):
+	if (int(cfg.get("shadows", -1)) >= 0
+			and MobileProfile.hero_shadows() != int(cfg.get("shadows", -1))):
 		out.append("shadows want=%d got=%d" % [int(cfg.get("shadows", -1)), MobileProfile.hero_shadows()])
 	if int(cfg.get("vsync", -1)) == 0 and DisplayServer.get_name() != "headless":
 		if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
@@ -443,7 +449,10 @@ static func config_mismatches(tree: SceneTree, cfg: Dictionary, camera: Camera3D
 		if want_splits > 0 and _splits_for_shadow_mode(moon.directional_shadow_mode) != want_splits:
 			out.append("shadow_splits want=%d got=%d" % [want_splits, _splits_for_shadow_mode(moon.directional_shadow_mode)])
 		var want_distance: int = int(cfg.get("shadow_max_distance", -1))
-		if want_distance > 0 and not is_equal_approx(moon.directional_shadow_max_distance, float(want_distance)):
+		if want_distance > 0 and not is_equal_approx(
+			moon.directional_shadow_max_distance,
+			float(want_distance),
+		):
 			out.append("shadow_max_distance want=%d got=%.1f" % [want_distance, moon.directional_shadow_max_distance])
 	return out
 
@@ -477,7 +486,13 @@ static func _parse_limit_range(cfg: Dictionary, arg: String, flag: String, lo: i
 	return value
 
 
-static func _parse_positive_float(cfg: Dictionary, arg: String, flag: String, lo: float, hi: float) -> float:
+static func _parse_positive_float(
+	cfg: Dictionary,
+	arg: String,
+	flag: String,
+	lo: float,
+	hi: float,
+) -> float:
 	var text: String = _value(arg)
 	if not text.is_valid_float():
 		_fail(cfg, flag + " must be a number %.2f..%.2f, got '%s'" % [lo, hi, text])

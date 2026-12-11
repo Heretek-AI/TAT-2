@@ -80,7 +80,7 @@ func _run() -> void:
 	var prev_carried: Variant = gs2.get("carried_loot") if gs2 != null else []
 	if gs2 != null:
 		gs2.carried_loot.clear()
-		gs2.carried_loot.append({"id": "dummy"})
+		gs2.carried_loot.append({ "id": "dummy" })
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
 	player.set("velocity", Vector3(0.0, 0.0, -3.0))
@@ -117,7 +117,7 @@ func _run() -> void:
 	# H1-1: bag does not block; prop does.
 	if gs3 != null:
 		gs3.carried_loot.clear()
-		gs3.carried_loot.append({"id": "dummy"})
+		gs3.carried_loot.append({ "id": "dummy" })
 	player.set("dodge_cooldown", 0.0)
 	player.set("dodge_active", false)
 	player.call("_do_dodge")

@@ -36,7 +36,6 @@ extends RefCounted
 ## civilians or loot.
 
 const SightModel := preload("res://src/ai/sight_model.gd")
-
 const EXPECTED_GUARDS: int = 4
 const EXPECTED_CIVILIANS: int = 3
 ## A2 acceptance thresholds (docs/REWRITE_SUMMARY.md §3).
@@ -60,7 +59,6 @@ const MIN_GC_LEAVES: int = 79
 ## bookcase panes in Guildhall_Loot + 4 in the POI, bound 1:1 to the 20 authored
 ## broken overlays. This is a new floor from a measurement, not a re-baseline.
 const MIN_GC_STATIC_LEAVES: int = 20
-
 ## Explicit near-white allowlist: ue_mesh substring -> documented reason.
 ## This is NOT a blanket escape: the cream-slab class (`1m_Plane_Reverse` bound
 ## to MI_EmisLight_Moonlight) is deliberately absent, and the RED proof
@@ -124,7 +122,7 @@ func run() -> void:
 		int(gs.get("difficulty")) == 1 and not h.is_true(gs.get("free_play")) and str(gs.get("phase")) == "main",
 		"A2-03",
 		"boot identity difficulty=%d free_play=%s phase=%s" % [
-			int(gs.get("difficulty")), str(gs.get("free_play")), str(gs.get("phase"))
+			int(gs.get("difficulty")), str(gs.get("free_play")), str(gs.get("phase")),
 		]
 	)
 	# The run clock is the authored mission row's Novice duration, not a copy of
@@ -135,7 +133,10 @@ func run() -> void:
 	h.require(
 		authored_limit > 0.0 and absf(run_limit - authored_limit) < 0.01,
 		"A2-04",
-		"run clock run_time_limit=%.0f s == authored mission row %.0f s" % [run_limit, authored_limit]
+		"run clock run_time_limit=%.0f s == authored mission row %.0f s" % [
+			run_limit,
+			authored_limit,
+		]
 	)
 	h.require(
 		guards.size() == EXPECTED_GUARDS,
@@ -163,6 +164,7 @@ func run() -> void:
 
 
 # --- guards ----------------------------------------------------------------
+
 
 func _normalize_bucket(bucket: String) -> String:
 	var b: String = bucket.strip_edges()
@@ -229,7 +231,10 @@ func _check_guards(mission: Node, guards: Array) -> void:
 		var dist: float = g.global_position.distance_to(marker)
 		if dist > SPAWN_MARKER_MAX_M:
 			far.append("%s(%.2fm)" % [gname, dist])
-		var floor_hit: Dictionary = _ray(marker + Vector3(0.0, 0.05, 0.0), marker + Vector3(0.0, -30.0, 0.0))
+		var floor_hit: Dictionary = _ray(
+			marker + Vector3(0.0, 0.05, 0.0),
+			marker + Vector3(0.0, -30.0, 0.0),
+		)
 		if not floor_hit.is_empty():
 			var floor_y: float = (floor_hit.get("position") as Vector3).y
 			if absf(g.global_position.y - floor_y) > MARKER_FLOOR_MAX_M:
@@ -240,14 +245,17 @@ func _check_guards(mission: Node, guards: Array) -> void:
 		if not g.is_visible_in_tree() or _visible_mesh_count(g) == 0:
 			hidden.append(gname)
 		print("A2_MEASURE guard=%s marker=%s dist=%.3f bucket=%s layers=%s" % [
-			gname, str(marker), dist, bucket, str(g.get_meta(&"spawn_layers", []))
+			gname, str(marker), dist, bucket, str(g.get_meta(&"spawn_layers", [])),
 		])
 	h.require(no_marker.is_empty(), "A2-GUARD-META",
 		"every guard carries its own spawn_marker meta (%s)" % str(no_marker))
 	h.require(far.is_empty(), "A2-GUARD-DIST",
 		"every guard <= %.1f m from its spawn marker (%s)" % [SPAWN_MARKER_MAX_M, str(far)])
 	h.require(floor_bad.is_empty(), "A2-GUARD-FLOOR",
-		"every guard <= %.1f m off its marker floor ray (%s)" % [MARKER_FLOOR_MAX_M, str(floor_bad)])
+		"every guard <= %.1f m off its marker floor ray (%s)" % [
+			MARKER_FLOOR_MAX_M,
+			str(floor_bad),
+		])
 	h.require(bucket_bad.is_empty(), "A2-GUARD-BUCKET",
 		"every guard selected through an authored guard bucket, never Hauntstable (%s)" % str(bucket_bad))
 	h.require(hidden.is_empty(), "A2-GUARD-VISIBLE",
@@ -299,12 +307,13 @@ func _check_lounge_guard(guards: Array, lounge_bbox: AABB) -> void:
 		in_lounge >= 1 and code == LOUNGE_MARKER_CODE,
 		"A2-LOUNGE-GUARD",
 		"Lounge guard marker=%s inside the tracked bbox at %s (guards in bbox=%d)" % [
-			code if code != "" else "-", str(lounge_pos), in_lounge
+			code if code != "" else "-", str(lounge_pos), in_lounge,
 		]
 	)
 
 
 # --- civilians -------------------------------------------------------------
+
 
 func _check_civilians(mission: Node, lounge_bbox: AABB) -> void:
 	var civs: Array = h.tree.get_nodes_in_group("civilians")
@@ -321,7 +330,7 @@ func _check_civilians(mission: Node, lounge_bbox: AABB) -> void:
 			lounge_civ = c
 		if c != null:
 			print("A2_MEASURE civilian=%s pos=%s in_lounge=%s" % [
-				str(c.name), str(c.global_position), str(lounge_bbox.has_point(c.global_position))
+				str(c.name), str(c.global_position), str(lounge_bbox.has_point(c.global_position)),
 			])
 	h.require(lounge_civ != null, "A2-CIV-LOUNGE",
 		"one civilian stands inside the tracked Lounge bbox")
@@ -336,7 +345,7 @@ func _check_civilians(mission: Node, lounge_bbox: AABB) -> void:
 	var textured: int = int(stats.get("textured", -1))
 	var default_white: int = int(stats.get("default_white", -1))
 	print("A2_MEASURE lounge_civ bind_stats total=%d bound=%d textured=%d default_white=%d" % [
-		total, bound, textured, default_white
+		total, bound, textured, default_white,
 	])
 	h.require(
 		total == CIV_TOTAL_SURFACES and bound == CIV_TOTAL_SURFACES \
@@ -344,7 +353,7 @@ func _check_civilians(mission: Node, lounge_bbox: AABB) -> void:
 		"A2-CIV-BIND",
 		"Lounge civilian authored surface bind total=%d bound=%d textured=%d default_white=%d (want %d/%d/%d/0)" % [
 			total, bound, textured, default_white,
-			CIV_TOTAL_SURFACES, CIV_TOTAL_SURFACES, CIV_TEXTURED_SURFACES
+			CIV_TOTAL_SURFACES, CIV_TOTAL_SURFACES, CIV_TEXTURED_SURFACES,
 		]
 	)
 
@@ -361,7 +370,7 @@ func _check_civilians(mission: Node, lounge_bbox: AABB) -> void:
 		facing_dot > CIV_FACING_MIN_DOT,
 		"A2-CIV-FACING",
 		"Lounge civilian skeleton follows the actor forward (dot=%.4f > %.1f)" % [
-			facing_dot, CIV_FACING_MIN_DOT
+			facing_dot, CIV_FACING_MIN_DOT,
 		]
 	)
 
@@ -399,13 +408,13 @@ func _check_civilians(mission: Node, lounge_bbox: AABB) -> void:
 			break
 	var yelps: int = int(lounge_civ.get("yelps"))
 	print("A2_MEASURE lounge_civ flee clear_ray=%s deg=%.0f can_see=%s state=%s yelps=%d spot=%s" % [
-		str(clear), chosen_deg, str(can_see), str(lounge_civ.call("state_name")), yelps, str(chosen)
+		str(clear), chosen_deg, str(can_see), str(lounge_civ.call("state_name")), yelps, str(chosen),
 	])
 	h.require(
 		clear and can_see and (fled or str(lounge_civ.call("state_name")) == "flee") and yelps >= 1,
 		"A2-CIV-FLEE",
 		"Lounge civilian flees with a yelp at a player 4 m in front (clear=%s deg=%.0f can_see=%s state=%s yelps=%d)" % [
-			str(clear), chosen_deg, str(can_see), str(lounge_civ.call("state_name")), yelps
+			str(clear), chosen_deg, str(can_see), str(lounge_civ.call("state_name")), yelps,
 		]
 	)
 	await h.free_node(probe_player)
@@ -431,6 +440,7 @@ func _make_probe_player(parent: Node) -> CharacterBody3D:
 
 
 # --- near-white audit ------------------------------------------------------
+
 
 func _is_under_canvas_layer(n: Node) -> bool:
 	var p: Node = n.get_parent()
@@ -613,12 +623,15 @@ func _check_near_white(mission: Node) -> void:
 				or key.to_lower().find("emislight_moonlight") >= 0):
 			allowed = ""
 		if allowed != "":
-			var allow_rec: Dictionary = allow_hits.get(key, {"count": 0, "reason": allowed}) as Dictionary
+			var allow_rec: Dictionary = allow_hits.get(
+				key,
+				{ "count": 0, "reason": allowed },
+			) as Dictionary
 			allow_rec["count"] = int(allow_rec["count"]) + 1
 			allow_rec["reason"] = allowed
 			allow_hits[key] = allow_rec
 			continue
-		var slot: Dictionary = flagged.get(key, {"count": 0, "sample": "", "detail": ""})
+		var slot: Dictionary = flagged.get(key, { "count": 0, "sample": "", "detail": "" })
 		slot["count"] = int(slot["count"]) + 1
 		if str(slot["sample"]) == "":
 			slot["sample"] = str(n.get_path())
@@ -627,27 +640,28 @@ func _check_near_white(mission: Node) -> void:
 	for key: String in flagged.keys():
 		var rec: Dictionary = flagged[key] as Dictionary
 		print("A2_WHITE unexplained key=%s count=%d sample=%s detail=%s" % [
-			key, int(rec["count"]), str(rec["sample"]), str(rec["detail"])
+			key, int(rec["count"]), str(rec["sample"]), str(rec["detail"]),
 		])
 	for key: String in allow_hits.keys():
 		var rec2: Dictionary = allow_hits[key] as Dictionary
 		print("A2_WHITE allowed key=%s count=%d reason=%s" % [
-			key, int(rec2["count"]), str(rec2["reason"])
+			key, int(rec2["count"]), str(rec2["reason"]),
 		])
 	print("A2_MEASURE cream_slabs nodes=%d detail=%s" % [cream_nodes, str(cream_detail)])
 	print("A2_MEASURE near_white visible_nodes=%d shader_surfaces=%d unexplained=%d allowed=%d allowlist=%d" % [
-		visible, shader_surfaces, flagged.size(), allow_hits.size(), NEAR_WHITE_ALLOW.size()
+		visible, shader_surfaces, flagged.size(), allow_hits.size(), NEAR_WHITE_ALLOW.size(),
 	])
 	h.require(
 		flagged.is_empty(),
 		"A2-WHITE",
 		"no unexplained near-white visible mesh (visible=%d shader_surfaces=%d unexplained=%d allowlisted=%d)" % [
-			visible, shader_surfaces, flagged.size(), allow_hits.size()
+			visible, shader_surfaces, flagged.size(), allow_hits.size(),
 		]
 	)
 
 
 # --- Lounge shell ----------------------------------------------------------
+
 
 func _check_lounge_shell(_mission: Node, guards: Array, lounge_bbox: AABB) -> void:
 	var origin := Vector3.ZERO
@@ -659,14 +673,20 @@ func _check_lounge_shell(_mission: Node, guards: Array, lounge_bbox: AABB) -> vo
 	if origin == Vector3.ZERO:
 		h.require(false, "A2-SHELL", "no Lounge guard origin for the shell rays")
 		return
-	var max_x: float = maxf(absf(lounge_bbox.position.x - origin.x), absf(lounge_bbox.end.x - origin.x))
-	var max_z: float = maxf(absf(lounge_bbox.position.z - origin.z), absf(lounge_bbox.end.z - origin.z))
+	var max_x: float = maxf(
+		absf(lounge_bbox.position.x - origin.x),
+		absf(lounge_bbox.end.x - origin.x),
+	)
+	var max_z: float = maxf(
+		absf(lounge_bbox.position.z - origin.z),
+		absf(lounge_bbox.end.z - origin.z),
+	)
 	var reach: Vector2 = Vector2(max_x + 2.0, max_z + 2.0)
 	var dirs: Array[Dictionary] = [
-		{"name": "+X", "to": origin + Vector3(reach.x, 0.0, 0.0)},
-		{"name": "-X", "to": origin - Vector3(reach.x, 0.0, 0.0)},
-		{"name": "+Z", "to": origin + Vector3(0.0, 0.0, reach.y)},
-		{"name": "-Z", "to": origin - Vector3(0.0, 0.0, reach.y)},
+		{ "name": "+X", "to": origin + Vector3(reach.x, 0.0, 0.0) },
+		{ "name": "-X", "to": origin - Vector3(reach.x, 0.0, 0.0) },
+		{ "name": "+Z", "to": origin + Vector3(0.0, 0.0, reach.y) },
+		{ "name": "-Z", "to": origin - Vector3(0.0, 0.0, reach.y) },
 	]
 	var hits: int = 0
 	var detail: Array[String] = []
@@ -677,18 +697,19 @@ func _check_lounge_shell(_mission: Node, guards: Array, lounge_bbox: AABB) -> vo
 		detail.append("%s=%s" % [str(d["name"]), "hit" if not hit.is_empty() else "miss"])
 	var floor_hit: Dictionary = _ray(origin, origin + Vector3(0.0, -12.0, 0.0))
 	print("A2_MEASURE shell origin=%s horizontal=%d/4 %s floor=%s" % [
-		str(origin), hits, str(detail), "hit" if not floor_hit.is_empty() else "miss"
+		str(origin), hits, str(detail), "hit" if not floor_hit.is_empty() else "miss",
 	])
 	h.require(
 		hits >= 3 and not floor_hit.is_empty(),
 		"A2-SHELL",
 		"Lounge shell rays: %d/4 horizontal hits + floor hit (origin=%s, %s)" % [
-			hits, str(origin), str(detail)
+			hits, str(origin), str(detail),
 		]
 	)
 
 
 # --- turrets ---------------------------------------------------------------
+
 
 func _check_turrets(mission: Node) -> void:
 	var visible: int = 0
@@ -761,7 +782,7 @@ func _check_turrets(mission: Node) -> void:
 			missing_paths.append(p2)
 	print("A2_MEASURE turret visible=%d hidden=%d meshless=%d merged_cells=%d multi_path_cells=%d authored=%d/%d paths=%d missing_paths=%d unique_runtime_cells=%d" % [
 		visible, hidden, meshless, cells, multi_path_cells, authored_visible, authored_hidden,
-		authored_paths.size(), missing_paths.size(), cell_paths.size()
+		authored_paths.size(), missing_paths.size(), cell_paths.size(),
 	])
 	h.require(
 		authored_visible == EXPECTED_TURRET_VISIBLE and authored_hidden == 0 \
@@ -769,12 +790,13 @@ func _check_turrets(mission: Node) -> void:
 		"A2-TURRET",
 		"turret census authored visible=%d (want %d) hidden=%d; runtime meshless=%d missing_paths=%s (individual=%d, merged_cells=%d)" % [
 			authored_visible, EXPECTED_TURRET_VISIBLE, authored_hidden, meshless,
-			str(missing_paths), visible, cells
+			str(missing_paths), visible, cells,
 		]
 	)
 
 
 # --- GC --------------------------------------------------------------------
+
 
 func _check_gc(mission: Node) -> void:
 	var stats: Dictionary = mission.get("level_stats") as Dictionary
@@ -784,7 +806,7 @@ func _check_gc(mission: Node) -> void:
 	var visible_broken: int = int(stats.get("gc_visible_broken", -1))
 	var missing: int = int(stats.get("gc_missing_mesh", -1))
 	print("A2_MEASURE gc layers=%d leaves=%d static_bookcase_leaves=%d visible_broken=%d missing=%d" % [
-		layers, leaves, static_leaves, visible_broken, missing
+		layers, leaves, static_leaves, visible_broken, missing,
 	])
 	h.require(
 		layers >= MIN_GC_LAYERS and leaves >= MIN_GC_LEAVES \
@@ -793,12 +815,14 @@ func _check_gc(mission: Node) -> void:
 		"A2-GC-STATS",
 		"runtime GC census layers=%d (>=%d) leaves=%d (>=%d) static_bookcase_leaves=%d (>=%d) visible_broken=%d missing=%d" % [
 			layers, MIN_GC_LAYERS, leaves, MIN_GC_LEAVES, static_leaves, MIN_GC_STATIC_LEAVES,
-			visible_broken, missing
+			visible_broken, missing,
 		]
 	)
 	var container: Node = null
 	for n_v: Node in h.tree.get_nodes_in_group("loot_containers"):
-		if n_v != null and n_v.has_method("has_broken_overlay") and bool(n_v.call("has_broken_overlay")):
+		if (n_v != null
+				and n_v.has_method("has_broken_overlay")
+				and bool(n_v.call("has_broken_overlay"))):
 			container = n_v
 			break
 	if container == null:
@@ -815,6 +839,6 @@ func _check_gc(mission: Node) -> void:
 		"one chest swap %s -> %s (broken=%s opened=%s)" % [
 			str(container.name),
 			"leaf" if after_ok else "NOT swapped",
-			str(container.get("broken")), str(container.get("opened"))
+			str(container.get("broken")), str(container.get("opened")),
 		]
 	)

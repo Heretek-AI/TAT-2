@@ -32,6 +32,10 @@ var checks: int = 0
 var _ll: Node = null
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, label: String) -> void:
 	checks += 1
 	if cond:
@@ -39,10 +43,6 @@ func _check(cond: bool, label: String) -> void:
 	else:
 		fails += 1
 		printerr("R1_LIGHTFILL FAIL ", label)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 static func _mk_light(pos: Array, intensity: float, radius: float) -> Dictionary:
@@ -97,7 +97,10 @@ func _run() -> void:
 	_check(kept.has(ordered[2]) and kept.has(ordered[3]),
 		"both unlit bubbles get their first light (b1+c1 kept)")
 	_check(int(stats.get("covered", -1)) == 2 and int(stats.get("cells", -1)) == 3,
-		"stats cover exactly the two fair bubbles (covered=%s cells=%s)" % [str(stats.get("covered")), str(stats.get("cells"))])
+		"stats cover exactly the two fair bubbles (covered=%s cells=%s)" % [
+			str(stats.get("covered")),
+			str(stats.get("cells")),
+		])
 	_check(int(stats.get("forced_cells", -1)) == 1,
 		"forced-cell count reported (forced_cells=%s)" % str(stats.get("forced_cells")))
 	var keep_target: int = 3 - int(stats.get("forced", 0))

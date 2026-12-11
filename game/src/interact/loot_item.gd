@@ -1,4 +1,13 @@
 extends Area3D
+
+const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
+const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
+const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
+const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+
+static var _interactables: Dictionary = {}
+
 ## Collectible loot or contract quest item.
 
 @export var item_name: String = "Silver Candlestick"
@@ -8,8 +17,6 @@ extends Area3D
 ## Sprint Wave-3 W2 (audit 07 #15): authored ETATLootType for quest rows
 ## (MajorLoot/MinorLoot; no Quest member). Drives slot cost.
 @export var authored_loot_type: String = ""
-## W2: authored-large props kept at authored scale (never downscaled).
-var prop_scale_kept_large: int = 0
 ## Real loot-actor GLB (res://assets/ue/...glb from loot_actors.json). Empty
 ## keeps the legacy calling-card/note mesh (quest fallback path).
 @export var mesh_path: String = ""
@@ -30,6 +37,9 @@ var prop_scale_kept_large: int = 0
 ## a personal quest item: `interact` calls PersonalQuest.acquire_owl(), never
 ## GameState.add_loot, and it carries no value/objective/fact of its own.
 @export var personal_quest_id: String = ""
+
+## W2: authored-large props kept at authored scale (never downscaled).
+var prop_scale_kept_large: int = 0
 var clue_location_text: String = ""
 var objective_id: String = ""
 var loot_tag: String = ""
@@ -43,14 +53,90 @@ var fact_params: Dictionary = {}
 var fact_source: String = "loot"
 var fact_source_item_tag: String = ""
 var fact_source_index: int = -1
+var visual_root: Node3D
+var mesh_inst: MeshInstance3D
+var _highlight_mat: StandardMaterial3D
+var label: Label3D
 
-const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
-const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
-const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
-const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
-static var _interactables: Dictionary = {}
+func _ready() -> void:
+	add_to_group("interactables")
+	# A personal-chain item is not loot: joining "loot" would feed the loot
+	# economy audit, the tactical map and the pickpocket fairy. Keep it
+	# interactable and thief-vision highlightable only.
+	if personal_quest_id == "":
+		add_to_group("loot")
+		add_to_group("xray_target")
+	add_to_group("thief_vision_highlight")
+	# C4-14: the compass and TAB map read the "objectives" group; nothing else
+	# produced it, so a contract item 90 m away had no marker. A contract quest
+	# item is the objective marker; it leaves the group on pickup
+	# (loot_inventory.PICKUP_GROUPS).
+	if is_quest_item and personal_quest_id == "":
+		add_to_group("objectives")
+	set_meta("collected", false)
+
+	var col := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 0.7
+	col.shape = sph
+	add_child(col)
+
+	visual_root = Node3D.new()
+	add_child(visual_root)
+
+	_highlight_mat = StandardMaterial3D.new()
+	var hl_col := Color(1.0, 0.85, 0.2) if is_quest_item else Color(0.3, 0.85, 1.0)
+	_highlight_mat.albedo_color = Color(hl_col.r, hl_col.g, hl_col.b, 0.45)
+	_highlight_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_highlight_mat.emission_enabled = true
+	_highlight_mat.emission = hl_col
+	_highlight_mat.emission_energy_multiplier = 1.6
+
+	# Real loot-actor mesh when the spawner resolved one; legacy
+	# calling-card/note meshes only when mesh_path is unset (quest fallback
+	# path); the procedural box appears only when the mesh is missing.
+	var glb_path := mesh_path
+	if glb_path == "":
+		glb_path = "res://assets/ue/Content/Art/Gameplay/CallingCards/Spider/SM_CallingCard_Spider_Gold.glb" if is_quest_item else "res://assets/ue/Content/Art/Gameplay/Clues/Notes/SM_NoteOpenA.glb"
+	var packed := ResourceLoader.load(glb_path) as PackedScene
+	if packed != null:
+		visual_root.rotation_degrees = mesh_rotation_deg
+		var inst := packed.instantiate()
+		visual_root.add_child(inst)
+		# C2-01: the exported GLB carries no textures/baseColorFactor, so the
+		# surface must be rebound through the authored slot list or the prop
+		# renders flat white (this path previously never touched materials).
+		LevelLoaderScript.bind_prop_scene_materials(inst, glb_path)
+		_fit_prop_scale(inst)
+	else:
+		mesh_inst = MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.45, 0.35, 0.45) if not is_quest_item else Vector3(0.55, 0.55, 0.55)
+		mesh_inst.mesh = box
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.78, 0.25) if is_quest_item else Color(0.75, 0.82, 0.9)
+		mat.metallic = 0.7
+		mat.roughness = 0.25
+		mesh_inst.material_override = mat
+		visual_root.add_child(mesh_inst)
+
+	label = Label3D.new()
+	label.position = Vector3(0, 0.75, 0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.text = display_name if display_name != "" else item_name
+	label.font_size = 28
+	label.visible = _authored_label_visible()
+	add_child(label)
+
+
+func _process(delta: float) -> void:
+	# A collected actor lingers for the authored pickup beat; freeze its idle
+	# spin so the beat reads as a pickup, not as a still-live world item.
+	if get_meta("collected", false):
+		return
+	if visual_root != null:
+		visual_root.rotate_y(delta * 1.4)
 
 
 static func interactables() -> Dictionary:
@@ -163,82 +249,6 @@ static func quest_value_for_tag(tag: String, fallback: int = -1) -> int:
 			return int((e as Dictionary).get("value", fallback))
 	return fallback
 
-var visual_root: Node3D
-var mesh_inst: MeshInstance3D
-var _highlight_mat: StandardMaterial3D
-var label: Label3D
-
-
-func _ready() -> void:
-	add_to_group("interactables")
-	# A personal-chain item is not loot: joining "loot" would feed the loot
-	# economy audit, the tactical map and the pickpocket fairy. Keep it
-	# interactable and thief-vision highlightable only.
-	if personal_quest_id == "":
-		add_to_group("loot")
-		add_to_group("xray_target")
-	add_to_group("thief_vision_highlight")
-	# C4-14: the compass and TAB map read the "objectives" group; nothing else
-	# produced it, so a contract item 90 m away had no marker. A contract quest
-	# item is the objective marker; it leaves the group on pickup
-	# (loot_inventory.PICKUP_GROUPS).
-	if is_quest_item and personal_quest_id == "":
-		add_to_group("objectives")
-	set_meta("collected", false)
-
-	var col := CollisionShape3D.new()
-	var sph := SphereShape3D.new()
-	sph.radius = 0.7
-	col.shape = sph
-	add_child(col)
-
-	visual_root = Node3D.new()
-	add_child(visual_root)
-
-	_highlight_mat = StandardMaterial3D.new()
-	var hl_col := Color(1.0, 0.85, 0.2) if is_quest_item else Color(0.3, 0.85, 1.0)
-	_highlight_mat.albedo_color = Color(hl_col.r, hl_col.g, hl_col.b, 0.45)
-	_highlight_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_highlight_mat.emission_enabled = true
-	_highlight_mat.emission = hl_col
-	_highlight_mat.emission_energy_multiplier = 1.6
-
-	# Real loot-actor mesh when the spawner resolved one; legacy
-	# calling-card/note meshes only when mesh_path is unset (quest fallback
-	# path); the procedural box appears only when the mesh is missing.
-	var glb_path := mesh_path
-	if glb_path == "":
-		glb_path = "res://assets/ue/Content/Art/Gameplay/CallingCards/Spider/SM_CallingCard_Spider_Gold.glb" if is_quest_item else "res://assets/ue/Content/Art/Gameplay/Clues/Notes/SM_NoteOpenA.glb"
-	var packed := ResourceLoader.load(glb_path) as PackedScene
-	if packed != null:
-		visual_root.rotation_degrees = mesh_rotation_deg
-		var inst := packed.instantiate()
-		visual_root.add_child(inst)
-		# C2-01: the exported GLB carries no textures/baseColorFactor, so the
-		# surface must be rebound through the authored slot list or the prop
-		# renders flat white (this path previously never touched materials).
-		LevelLoaderScript.bind_prop_scene_materials(inst, glb_path)
-		_fit_prop_scale(inst)
-	else:
-		mesh_inst = MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.45, 0.35, 0.45) if not is_quest_item else Vector3(0.55, 0.55, 0.55)
-		mesh_inst.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.95, 0.78, 0.25) if is_quest_item else Color(0.75, 0.82, 0.9)
-		mat.metallic = 0.7
-		mat.roughness = 0.25
-		mesh_inst.material_override = mat
-		visual_root.add_child(mesh_inst)
-
-	label = Label3D.new()
-	label.position = Vector3(0, 0.75, 0)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.text = display_name if display_name != "" else item_name
-	label.font_size = 28
-	label.visible = _authored_label_visible()
-	add_child(label)
-
 
 ## Spawn label-visibility policy (H-M19): quest items, major relics and
 ## personal-quest items name themselves; ordinary minor loot stays silent.
@@ -290,15 +300,6 @@ func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array) -> void:
 		_collect_mesh_boxes(c, my_tr, boxes)
 
 
-func _process(delta: float) -> void:
-	# A collected actor lingers for the authored pickup beat; freeze its idle
-	# spin so the beat reads as a pickup, not as a still-live world item.
-	if get_meta("collected", false):
-		return
-	if visual_root != null:
-		visual_root.rotate_y(delta * 1.4)
-
-
 ## P2 loot_item prompt fallback: quest loot used to fall through to the
 ## generic "[E] Steal %s" branch in thief_character (wrong verb for a
 ## contract relic the player must take). Quest items read Take; regular loot
@@ -308,11 +309,22 @@ func get_interact_prompt() -> String:
 	# INF-H07: a full carried inventory must read the authored INVENTORY FULL
 	# refusal, not an action that cannot complete. The capacity check runs before
 	# the [HOLD] TAKE branch so a display-case item cannot short-circuit it.
-	if not get_meta("collected", false) and not bool(LootInventoryScript.can_carry_item(self).get("ok", true)):
+	if not get_meta(
+		"collected",
+		false,
+	) and not bool(LootInventoryScript.can_carry_item(self).get("ok", true)):
 		return LootInventoryScript.prompt_for(self)
 	if requires_hold_take and not get_meta("collected", false):
 		var take_label: String = display_name if display_name != "" else item_name
-		return InputGlyphs.prompt("interact", UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.st_template("ST_Interactables", "PromptTakeItemSingle", "Take {Item}", {"Item": take_label})}).to_upper())
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_template(
+				"ST_HUD",
+				"Interact.HoldAction",
+				"[Hold] {action}",
+				{ "action": UIStringsScript.st_template("ST_Interactables", "PromptTakeItemSingle", "Take {Item}", { "Item": take_label }) },
+			).to_upper(),
+		)
 	return LootInventoryScript.prompt_for(self)
 
 
@@ -353,7 +365,13 @@ func interact(actor: Node) -> void:
 	if objective_id.begins_with("set_item_"):
 		GameState.advance_set_objective()
 	for fact_id: String in fact_ids:
-		GameState.grant_fact(fact_id, fact_params, fact_source, fact_source_item_tag, fact_source_index)
+		GameState.grant_fact(
+			fact_id,
+			fact_params,
+			fact_source,
+			fact_source_item_tag,
+			fact_source_index,
+		)
 	# The actor remains visible for the authored pickup beat, out of every
 	# gameplay group, then frees itself (loot_inventory.begin_linger).
 	LootInventoryScript.begin_linger(self)

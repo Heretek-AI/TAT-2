@@ -77,7 +77,11 @@ func _run() -> void:
 	var equipped1: String = str(player.get("equipped_tool"))
 	_check(seat_a1 == "smoke_bomb",
 		"05-44 smoke seat preserved after dash equip (A=%s)" % seat_a1,
-		"05-44 REGRESSION: dash overwrote authored smoke seat (A=%s B=%s equipped=%s)" % [seat_a1, seat_b1, equipped1])
+		"05-44 REGRESSION: dash overwrote authored smoke seat (A=%s B=%s equipped=%s)" % [
+			seat_a1,
+			seat_b1,
+			equipped1,
+		])
 	_check(equipped1 == "dash" and seat_b1 == "dash",
 		"05-44 dash seated in empty Secondary-B (B=%s equipped=%s)" % [seat_b1, equipped1],
 		"05-44 dash B-seat wrong (B=%s equipped=%s)" % [seat_b1, equipped1])
@@ -95,19 +99,28 @@ func _run() -> void:
 		"05-44 both-occupied REGRESSION: seats clobbered (A=%s B=%s)" % [seat_a2, seat_b2])
 	_check(equipped2 != "dash",
 		"05-44 both-occupied: dash equip refused (equipped=%s)" % equipped2,
-		"05-44 both-occupied: dash equipped with no empty seat (equipped=%s A=%s B=%s)" % [equipped2, seat_a2, seat_b2])
+		"05-44 both-occupied: dash equipped with no empty seat (equipped=%s A=%s B=%s)" % [
+			equipped2,
+			seat_a2,
+			seat_b2,
+		])
 
 	# 05-35: SprintingDisabled while carrying a large relic caps sprint at
 	# walk_speed x 0.6 = 2.16, not sprint_speed x 0.6 = 3.24.
 	if gs != null:
-		(gs.get("carried_loot") as Array).append({"name": "Golden Throne", "tier": "major", "slot_cost": 3, "is_large_carry": true})
+		(gs.get("carried_loot") as Array).append({ "name": "Golden Throne", "tier": "major", "slot_cost": 3, "is_large_carry": true })
 	var walk_speed: float = float(player.get("walk_speed"))
 	var sprint_speed: float = float(player.get("sprint_speed"))
 	var carry_sprint: float = float(player.call("effective_speed", sprint_speed, true))
 	var carry_walk: float = float(player.call("effective_speed", walk_speed))
 	_check(is_equal_approx(carry_sprint, 2.16),
 		"05-35 carry-sprint capped at authored walk x0.6 = 2.16 (got %.4f)" % carry_sprint,
-		"05-35 carry-sprint MISMATCH: got %.4f want 2.16 (walk=%.2f sprint=%.2f carry_walk=%.4f)" % [carry_sprint, walk_speed, sprint_speed, carry_walk])
+		"05-35 carry-sprint MISMATCH: got %.4f want 2.16 (walk=%.2f sprint=%.2f carry_walk=%.4f)" % [
+			carry_sprint,
+			walk_speed,
+			sprint_speed,
+			carry_walk,
+		])
 	_check(is_equal_approx(carry_walk, 2.16),
 		"05-35 carry-walk remains 2.16 (got %.4f)" % carry_walk,
 		"05-35 carry-walk wrong: got %.4f want 2.16" % carry_walk)

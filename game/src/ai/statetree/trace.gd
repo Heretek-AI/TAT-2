@@ -51,7 +51,6 @@ var file_bytes: int = 0
 var file_dropped: int = 0
 var every_tick: bool = false
 var path: String = ""
-
 var _file: FileAccess = null
 var _since_flush: int = 0
 var _file_capped: bool = false
@@ -177,7 +176,10 @@ func summary() -> Dictionary:
 			states["%s:%s" % [tree, str(row.get("state", ""))]] = true
 		if kind == "transition":
 			var chosen: Dictionary = row.get("chosen", {})
-			var key: String = "%s#%s" % [str(chosen.get("from_state", "")), str(chosen.get("transition", ""))]
+			var key: String = "%s#%s" % [
+				str(chosen.get("from_state", "")),
+				str(chosen.get("transition", "")),
+			]
 			transitions[key] = int(transitions.get(key, 0)) + 1
 		elif kind == "condition_unknown":
 			var name: String = str(row.get("name", ""))

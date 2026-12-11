@@ -185,25 +185,53 @@ func _run() -> void:
 			civ.global_position = civ_pos
 			civ.set_physics_process(false)
 			civ.set_process(false)
-			var break15: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(15.0, 0.0, 0.0), 6.0, null, "break", "") as Dictionary
+			var break15: Dictionary = noise_bus.call(
+				"build_record",
+				civ_pos + Vector3(15.0, 0.0, 0.0),
+				6.0,
+				null,
+				"break",
+				"",
+			) as Dictionary
 			civ.call("_on_noise_record", break15)
 			await process_frame
 			_check(int(civ.get("mode")) == 1 and int(civ.get("yelps")) == 1,
 				"C3-2 civilian break@15m flees+yelps once (mode=%d yelps=%d)"
 				% [int(civ.get("mode")), int(civ.get("yelps"))])
 			civ.set("mode", 0)
-			var break30: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(30.0, 0.0, 0.0), 6.0, null, "break", "") as Dictionary
+			var break30: Dictionary = noise_bus.call(
+				"build_record",
+				civ_pos + Vector3(30.0, 0.0, 0.0),
+				6.0,
+				null,
+				"break",
+				"",
+			) as Dictionary
 			civ.call("_on_noise_record", break30)
 			await process_frame
 			_check(int(civ.get("mode")) == 0 and int(civ.get("yelps")) == 1,
 				"C3-2 civilian break@30m out of authored 25m: stays WANDER (mode=%d yelps=%d)"
 				% [int(civ.get("mode")), int(civ.get("yelps"))])
-			var gram5: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(5.0, 0.0, 0.0), 6.0, null, "gramophone", "") as Dictionary
+			var gram5: Dictionary = noise_bus.call(
+				"build_record",
+				civ_pos + Vector3(5.0, 0.0, 0.0),
+				6.0,
+				null,
+				"gramophone",
+				"",
+			) as Dictionary
 			civ.call("_on_noise_record", gram5)
 			await process_frame
 			_check(int(civ.get("mode")) == 0,
 				"C3-2 civilian gramophone Light: no flee (mode=%d)" % int(civ.get("mode")))
-			var unmapped: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(2.0, 0.0, 0.0), 10.0, null, "test_unmapped_tag_xyz", "") as Dictionary
+			var unmapped: Dictionary = noise_bus.call(
+				"build_record",
+				civ_pos + Vector3(2.0, 0.0, 0.0),
+				10.0,
+				null,
+				"test_unmapped_tag_xyz",
+				"",
+			) as Dictionary
 			civ.call("_on_noise_record", unmapped)
 			await process_frame
 			_check(int(civ.get("mode")) == 0 and int(civ.get("yelps")) == 1,

@@ -21,7 +21,6 @@ extends SceneTree
 const AutoExposure := preload("res://src/core/auto_exposure.gd")
 const MeterScript := preload("res://src/core/auto_exposure_meter.gd")
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
-
 const RAW_WEATHER := "extracted/json/Art/Environment/Weather/"
 const GENERATED_GLOOMY := "res://data/generated/weather/gloomy.json"
 const AUTHORED_CURVE := "Curve_Exposure_Compensation_Float_V3"
@@ -135,7 +134,10 @@ func _test_generated_fields(preset: Dictionary) -> void:
 	var pp: Dictionary = pp_v as Dictionary if pp_v is Dictionary else {}
 	if not pp.has("auto_exposure_method"):
 		# W4: stale producer output FAILS (was PENDING-pass).
-		_check(false, "generated gloomy.json carries P4.1 producer fields (make normalize required)")
+		_check(
+			false,
+			"generated gloomy.json carries P4.1 producer fields (make normalize required)",
+		)
 		return
 	_check(str(pp.get("auto_exposure_method", "")) == "AEM_Basic",
 		"generated method AEM_Basic", str(pp.get("auto_exposure_method", "")))
@@ -163,7 +165,11 @@ func _test_model_fields(preset: Dictionary) -> void:
 	_check(is_equal_approx(float(m.get("speed_up")), 0.2), "model speed_up 0.2")
 	_check(is_equal_approx(float(m.get("speed_down")), 2.0), "model speed_down 2.0")
 	_check(is_equal_approx(float(m.get("bias")), 0.0), "model bias 0.0")
-	_check(str(m.get("bias_curve")) == AUTHORED_CURVE, "model bias curve V3", str(m.get("bias_curve")))
+	_check(
+		str(m.get("bias_curve")) == AUTHORED_CURVE,
+		"model bias curve V3",
+		str(m.get("bias_curve")),
+	)
 	var st: Dictionary = m.state()
 	for key: String in ["method", "min_brightness", "max_brightness", "speed_up", "speed_down", "bias", "bias_curve", "adapted_ev100", "exposure", "steps", "calibration"]:
 		if not st.has(key):
@@ -172,7 +178,10 @@ func _test_model_fields(preset: Dictionary) -> void:
 	_check(true, "model state carries the documented keys", "%d keys" % st.size())
 	_check(is_equal_approx(float(AutoExposure.AEM_CALIBRATION) * pow(2.0, -float(AutoExposure.AEM_CALIBRATION_EV100)), AutoExposure.AEM_FIXED_NIGHT_EXPOSURE),
 		"AEM_CALIBRATION resolves the -7 EV100 anchor to today's 1.15",
-		"%.9f * 2^7 = %.9f" % [float(AutoExposure.AEM_CALIBRATION), float(AutoExposure.AEM_CALIBRATION) * 128.0])
+		"%.9f * 2^7 = %.9f" % [
+			float(AutoExposure.AEM_CALIBRATION),
+			float(AutoExposure.AEM_CALIBRATION) * 128.0,
+		])
 
 
 func _test_curve(gd: Node) -> void:
@@ -183,7 +192,8 @@ func _test_curve(gd: Node) -> void:
 	]
 	var ok: bool = pts.size() == expect.size()
 	for i: int in range(mini(pts.size(), expect.size())):
-		if absf(pts[i].x - float(expect[i][0])) > AEM_TOL or absf(pts[i].y - float(expect[i][1])) > AEM_TOL:
+		if (absf(pts[i].x - float(expect[i][0])) > AEM_TOL
+				or absf(pts[i].y - float(expect[i][1])) > AEM_TOL):
 			ok = false
 	_check(ok, "transcribed V3 table is the authored 8-key curve", "%d keys" % pts.size())
 	if gd != null:
@@ -196,8 +206,19 @@ func _test_curve(gd: Node) -> void:
 				return
 			var via_static: float = AutoExposure.ev_curve_bias(x)
 			var via_weather: float = WeatherProfile.ev_curve_bias(x)
-			if absf(via_gd - y) > AEM_TOL or absf(via_static - y) > AEM_TOL or absf(via_weather - y) > AEM_TOL:
-				_check(false, "V3 key %+.1f" % x, "game_data=%.6f static=%.6f weather=%.6f want=%.6f" % [via_gd, via_static, via_weather, y])
+			if (absf(via_gd - y) > AEM_TOL
+					or absf(via_static - y) > AEM_TOL
+					or absf(via_weather - y) > AEM_TOL):
+				_check(
+					false,
+					"V3 key %+.1f" % x,
+					"game_data=%.6f static=%.6f weather=%.6f want=%.6f" % [
+						via_gd,
+						via_static,
+						via_weather,
+						y,
+					],
+				)
 				return
 		_check(true, "all 8 V3 keys match 3 readers", "GameData + AutoExposure + WeatherProfile")
 		_check(is_equal_approx(float(gd.call("eval_standalone_curve", AUTHORED_CURVE, -40.0, "Value", NAN)), -0.5),
@@ -251,7 +272,10 @@ func _test_speeds() -> void:
 	var m = _flat_model()
 	# +4 EV100: -8 -> -4, both inside the authored -10..+1 clamp.
 	m.reset(-8.0)
-	_check(is_equal_approx(float(m.call("adapted_ev100")), -8.0), "flat model starts converged at -8 EV100")
+	_check(
+		is_equal_approx(float(m.call("adapted_ev100")), -8.0),
+		"flat model starts converged at -8 EV100",
+	)
 	var first: float = float(m.call("step", 0.1, -4.0))
 	_check(is_equal_approx(first - (-8.0), 0.02), "SpeedUp ramp is +0.2 EV100/s per 0.1 s",
 		"delta=%+.6f" % (first - (-8.0)))
@@ -373,8 +397,16 @@ func _test_meter_reduction() -> void:
 	var want: float = log(18.0) / log(2.0)
 	_check(is_equal_approx(float(r.get("ev100", 0.0)), want), "0.18 grey meters log2(18) EV100",
 		"%.6f want %.6f" % [float(r.get("ev100", 0.0)), want])
-	_check(int(r.get("groups", 0)) == 4, "64x64 is four 32x32 meter groups", "%d" % int(r.get("groups", 0)))
-	_check(int(r.get("samples", 0)) == 64 * 64, "the reduction covers every pixel", "%d" % int(r.get("samples", 0)))
+	_check(
+		int(r.get("groups", 0)) == 4,
+		"64x64 is four 32x32 meter groups",
+		"%d" % int(r.get("groups", 0)),
+	)
+	_check(
+		int(r.get("samples", 0)) == 64 * 64,
+		"the reduction covers every pixel",
+		"%d" % int(r.get("samples", 0)),
+	)
 
 	var bright: PackedFloat32Array = PackedFloat32Array()
 	bright.resize(64 * 64)
@@ -406,18 +438,29 @@ func _test_meter_reduction() -> void:
 			brute += log(maxf(v, 1e-6) * 100.0) / log(2.0)
 	brute /= float(w * h)
 	var r4: Dictionary = MeterScript.reduce_log_luminance(grad, w, h)
-	_check(int(r4.get("groups", 0)) == 2, "64x32 uses two equal 32x32 groups", "%d" % int(r4.get("groups", 0)))
+	_check(
+		int(r4.get("groups", 0)) == 2,
+		"64x32 uses two equal 32x32 groups",
+		"%d" % int(r4.get("groups", 0)),
+	)
 	_check(absf(float(r4.get("ev100", 0.0)) - brute) < 1e-5, "gradient EV100 matches the brute-force mean",
 		"%.9f vs %.9f" % [float(r4.get("ev100", 0.0)), brute])
 	var odd: PackedFloat32Array = PackedFloat32Array()
 	odd.resize(40 * 20)
 	odd.fill(0.1)
 	var r_odd: Dictionary = MeterScript.reduce_log_luminance(odd, 40, 20)
-	_check(int(r_odd.get("groups", 0)) == 2, "40x20 uses two groups (2x1, one partial)", "%d" % int(r_odd.get("groups", 0)))
+	_check(
+		int(r_odd.get("groups", 0)) == 2,
+		"40x20 uses two groups (2x1, one partial)",
+		"%d" % int(r_odd.get("groups", 0)),
+	)
 
 	var short_buf: PackedFloat32Array = PackedFloat32Array([0.1, 0.2])
 	var r5: Dictionary = MeterScript.reduce_log_luminance(short_buf, 4, 4)
-	_check(is_nan(float(r5.get("ev100", 0.0))), "a short pixel buffer is refused (NAN), not guessed")
+	_check(
+		is_nan(float(r5.get("ev100", 0.0))),
+		"a short pixel buffer is refused (NAN), not guessed",
+	)
 
 	var meter = MeterScript.new()
 	_check(int(meter.get("effect_callback_type")) == CompositorEffect.EFFECT_CALLBACK_TYPE_POST_TRANSPARENT,
@@ -425,7 +468,10 @@ func _test_meter_reduction() -> void:
 	_check(not meter.has_measurement(), "meter has no measurement before the GPU run")
 	_check(is_nan(float(meter.read_ev100())), "meter read_ev100 is NAN headless")
 	var st: Dictionary = meter.state()
-	_check(st.has("ev100") and st.has("readbacks") and st.has("groups"), "meter state exposes ev100/readbacks/groups")
+	_check(
+		st.has("ev100") and st.has("readbacks") and st.has("groups"),
+		"meter state exposes ev100/readbacks/groups",
+	)
 	meter = null
 
 	# The compute shader is compiled to SPIR-V at import time (no GPU needed to

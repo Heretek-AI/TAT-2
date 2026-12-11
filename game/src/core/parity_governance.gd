@@ -31,7 +31,6 @@ const PARITY_RESTORATION: String = "parity_restoration"
 const TAT2_EXPANSION: String = "tat2_expansion"
 const PARITY_CLASSES: Array[String] = [PARITY_RESTORATION, TAT2_EXPANSION]
 const CONTENT_OVERRIDES_PATH: String = "res://data/expansion/content_overrides.json"
-
 ## Tracked TAT-2 expansion records that are whole files. A parity-only build
 ## must not read or emit any of them. `owner` is the reader that consults
 ## `record_allowed()`; the standalone test asserts the file exists and names
@@ -58,12 +57,10 @@ const EXPANSION_RECORDS := [
 		"owner": "res://src/core/net_manager.gd",
 	},
 ]
-
 ## TAT-2 node kinds placed by the runtime (not shipped art). `candle_flame` is
 ## the procedural wick quad in `level_loader.gd` / `vfx_manager.gd`; the cooked
 ## candle meshes carry no wick socket, so the quad is port content.
 const EXPANSION_NODE_KINDS: Array[String] = ["candle_flame"]
-
 ## TAT-2 expansion INPUT bindings: port action ids that occupy an authored
 ## action slot with port content. A parity-only build must not rebind the
 ## authored slot — `input_actions.apply_to_input_map()` consults
@@ -186,17 +183,21 @@ static func load_rule_classes() -> Dictionary:
 ## table is the fallback (data regenerated before P0b). In parity-only anything
 ## that is not a restoration is skipped: tat2_expansion by label, unknown by
 ## fail-closed.
-static func mesh_decision(entry: Dictionary, rule_classes: Dictionary, parity_only: bool) -> Dictionary:
+static func mesh_decision(
+	entry: Dictionary,
+	rule_classes: Dictionary,
+	parity_only: bool,
+) -> Dictionary:
 	var rid: String = str(entry.get("content_rule", ""))
 	if rid == "":
-		return {"skip": false, "parity_class": "", "reason": ""}
+		return { "skip": false, "parity_class": "", "reason": "" }
 	var parity_class: String = str(entry.get("content_parity_class", ""))
 	if parity_class == "":
 		parity_class = str(rule_classes.get(rid, ""))
 	if not parity_only:
-		return {"skip": false, "parity_class": parity_class, "reason": ""}
+		return { "skip": false, "parity_class": parity_class, "reason": "" }
 	if parity_class == PARITY_RESTORATION:
-		return {"skip": false, "parity_class": parity_class, "reason": ""}
+		return { "skip": false, "parity_class": parity_class, "reason": "" }
 	return {
 		"skip": true,
 		"parity_class": parity_class,
@@ -209,7 +210,11 @@ static func mesh_decision(entry: Dictionary, rule_classes: Dictionary, parity_on
 ## every other payload key are returned untouched. Counts are returned for the
 ## caller's diagnostic. This is the exact contract `level_loader.gd` applies
 ## per entry, exposed so the standalone test can prove non-mesh records survive.
-static func filter_level_payload(payload: Dictionary, rule_classes: Dictionary, parity_only: bool) -> Dictionary:
+static func filter_level_payload(
+	payload: Dictionary,
+	rule_classes: Dictionary,
+	parity_only: bool,
+) -> Dictionary:
 	var out: Dictionary = payload.duplicate(false)
 	var result: Dictionary = {
 		"payload": out,

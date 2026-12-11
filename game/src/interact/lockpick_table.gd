@@ -13,7 +13,7 @@ const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
 ## (80/160, retained inference — containers accept 1-6 while the jam rows stop
 ## at 4). The table above wins whenever it provides the row; the JSON is
 ## authoritative.
-const FALLBACK_JAM_DAMAGE := {1: 5.0, 2: 10.0, 3: 20.0, 4: 40.0, 5: 80.0, 6: 160.0}
+const FALLBACK_JAM_DAMAGE := { 1: 5.0, 2: 10.0, 3: 20.0, 4: 40.0, 5: 80.0, 6: 160.0 }
 ## Authored door cap: BP_SwingingDoor._lockConfig.MaxLockLevel (produced into
 ## interactables.json doors.max_lock_level). W9-P2 B2 port decision: the dump
 ## has no per-instance `LockLevel`, so a record's level is its authored

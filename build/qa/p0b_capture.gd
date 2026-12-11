@@ -1,5 +1,7 @@
 extends SceneTree
-## P0b Lane I — fixed-pose Vulkan capture + Master-bus audio tap (port side).
+## P0b Lane I — fixed-pose Vulkan capture (port side). The Master-bus audio
+## capture tap was removed (proof_census STRIP); manifests record
+## audio enabled=false.
 ##
 ## Tracked source; PNG/WAV/PCM output is gitignored. The tracked artifact is the
 ## manifest under docs/reports/logs/p0b/<run_id>/manifest.json (HEAD, seed, GPU,
@@ -55,7 +57,6 @@ const MIN_SETTLE_SECONDS: float = 25.0
 ## Authored STAND_HEAD_HEIGHT (thief_character.gd: 1.66875 m above the floor).
 const PLAYER_EYE_HEIGHT: float = 1.66875
 const OFFICIAL_CLIP_SEED: int = 1025051536
-const AUDIO_SRC: String = "res://src/core/audio_capture.gd"
 const POSE_IDS: Array[String] = ["gate", "upper_foyer", "yaw180", "foyer_beam", "foyer_beam_wide", "lounge", "lounge_beam", "beam_close", "gap_view"]
 
 ## Pose table. `ground=false` uses the authored absolute eye (the W9 capture
@@ -300,24 +301,6 @@ func _scrub_path(value: String) -> String:
 		return value
 	var rel: String = _repo_rel(value)
 	return rel if rel != "" else "<outside-repo>"
-
-
-## Recursively scrub an audio sub-document (#47/A-1): the capture tap records
-## absolute /home/... media paths, which must not land in a tracked manifest.
-func _scrub_audio(value: Variant) -> Variant:
-	if value is Dictionary:
-		var out: Dictionary = {}
-		for key: Variant in (value as Dictionary).keys():
-			out[key] = _scrub_audio((value as Dictionary)[key])
-		return out
-	if value is Array:
-		var arr: Array = []
-		for item: Variant in value as Array:
-			arr.append(_scrub_audio(item))
-		return arr
-	if value is String:
-		return _scrub_path(value as String)
-	return value
 
 
 func _run_cmd(cmd: String, args: Array) -> Dictionary:
@@ -736,7 +719,6 @@ func _dry_run() -> void:
 		poses.append(row)
 	m["poses"] = poses
 	m["audio"] = {
-		"schema": "tat2.audio_capture/1",
 		"enabled": false,
 		"reason": "dry_run",
 		"driver": AudioServer.get_driver_name(),
@@ -745,7 +727,7 @@ func _dry_run() -> void:
 		"frames": 0,
 		"seconds": 0.0,
 		"marks": [],
-		"note": "dry run: the tap was not started; a real capture records WAV/PCM + per-mark dBFS windows",
+		"note": "dry run: audio is not captured (capture tap removed); enabled=false with a reason is not an audio measurement",
 	}
 	m["finished_at_utc"] = _now_iso()
 	m["selection"] = {"poses": _poses, "tag": _tag}
@@ -858,31 +840,9 @@ func _self_test() -> void:
 		and not _settle_ok(10.0),
 		"pose selection is non-empty; --settle-seconds parses and enforces 0 or >=25 s")
 
-	# 2. Audio tap: must not crash and must report disabled under headless.
-	var tap_script: GDScript = load(AUDIO_SRC) as GDScript
-	_check(tap_script != null, "audio_capture.gd loads")
-	if tap_script != null:
-		var tap: Node = tap_script.new() as Node
-		root.add_child(tap)
-		var started: bool = bool(tap.call("start", 1.0))
-		await _wait(3)
-		var bad_beat: bool = bool(tap.call("mark_beat", "S99", "bad"))
-		var good_beat: bool = bool(tap.call("mark_beat", "S24", "foyer"))
-		var audio_dir: String = _repo_root.path_join("build/qa/p0b/selftest")
-		var res: Dictionary = tap.call("stop_to", audio_dir, "selftest_audio") as Dictionary
-		var is_dummy: bool = AudioServer.get_driver_name().to_lower() == "dummy"
-		_check(not bad_beat, "mark_beat rejects S99")
-		_check(good_beat, "mark_beat accepts S24")
-		_check(typeof(res.get("enabled")) == TYPE_BOOL, "audio result has enabled")
-		_check(not str(res.get("reason", "")).is_empty() or bool(res.get("enabled")), "audio result explains a disabled tap")
-		if is_dummy:
-			_check(not bool(res.get("enabled", true)), "dummy driver -> disabled tap")
-			_check(str(res.get("reason", "")) == "dummy_audio_driver", "dummy reason is dummy_audio_driver")
-		_check(FileAccess.file_exists(str(res.get("sidecar", ""))), "audio sidecar written")
-		if started:
-			print("P0B_SELFTEST audio=enabled (non-headless host)")
-		tap.queue_free()
-		await _wait(1)
+	# 2. Audio is not captured (capture tap removed, proof_census STRIP):
+	#    the manifest audio block built in section 3 must validate as
+	#    disabled-with-a-reason in every mode.
 
 	# 3. Dry-run manifest: build, validate, round-trip.
 	var m: Dictionary = _base_manifest(true, true)
@@ -900,7 +860,7 @@ func _self_test() -> void:
 		row.merge(_pose_provenance(p), true)
 		poses.append(row)
 	m["poses"] = poses
-	m["audio"] = {"schema": "tat2.audio_capture/1", "enabled": false, "reason": "self_test", "marks": []}
+	m["audio"] = {"enabled": false, "reason": "self_test", "marks": []}
 	var errs: Array = _validate_manifest(m)
 	_check(errs.is_empty(), "manifest validates (%d errors)" % errs.size())
 	for e: Variant in errs:
@@ -1047,7 +1007,7 @@ func _sampled_stats(img: Image) -> Dictionary:
 	}
 
 
-func _shoot(mission: Node3D, cam: Camera3D, pid: String, tap: Node) -> Dictionary:
+func _shoot(mission: Node3D, cam: Camera3D, pid: String) -> Dictionary:
 	var p: Dictionary = POSES[pid] as Dictionary
 	var eye: Vector3 = p["eye"] as Vector3
 	var target: Vector3 = p["target"] as Vector3
@@ -1067,11 +1027,9 @@ func _shoot(mission: Node3D, cam: Camera3D, pid: String, tap: Node) -> Dictionar
 		print("P0B_SETTLE pose=%s frames=%d extra_s=%.2f waited_ms=%d" % [
 			pid, SETTLE_FRAMES, _settle_seconds, settle_waited_ms,
 		])
-	if tap != null:
-		# Mark at the captured pose (after the settle hold, not before it). A
-		# fixed pose is not a route beat: label it, never claim Sxx. The pose's
-		# beat/reference keyframe stays in the manifest for provenance only.
-		tap.call("mark", pid, "")
+	# The audio capture tap was removed (proof_census STRIP): no pose mark is
+	# recorded. The pose's beat/reference keyframe stays in the manifest for
+	# provenance only and is never claimed as a route beat.
 	var imgs: Array = []
 	var means: Array = []
 	for i: int in range(CAPTURE_FRAMES):
@@ -1130,23 +1088,13 @@ func _shoot(mission: Node3D, cam: Camera3D, pid: String, tap: Node) -> Dictionar
 func _capture() -> void:
 	root.size = SIZE
 	DirAccess.make_dir_recursive_absolute(_out_dir)
-	# The tap is created before the mission so its Master effect is the last
-	# element on the chain from the first gameplay frame; a headless/absent
-	# device disables it and writes a sidecar instead of a WAV.
-	var tap_script: GDScript = load(AUDIO_SRC) as GDScript
-	var tap: Node = null
-	if tap_script != null:
-		tap = tap_script.new() as Node
-		root.add_child(tap)
-		tap.call("start", 10.0)
-		tap.call("mark", "capture_start", "")
 	var m: Dictionary = _base_manifest(false, false)
 	var mission: Node3D = await _mission()
 	if mission == null:
 		m["status"] = "failed"
 		m["error"] = "mission load"
 		m["poses"] = []
-		m["audio"] = _scrub_audio(tap.call("stop_to", _out_dir, "audio_" + _beam_mode)) if tap != null else {"enabled": false, "reason": "audio_script_missing"}
+		m["audio"] = {"enabled": false, "reason": "capture_tap_removed"}
 		m["finished_at_utc"] = _now_iso()
 		_write_json(_manifest_path, m)
 		quit(1)
@@ -1168,18 +1116,14 @@ func _capture() -> void:
 	var rows: Array = []
 	var ok_all: bool = true
 	for pid: String in _poses:
-		var row: Dictionary = await _shoot(mission, cam, pid, tap)
+		var row: Dictionary = await _shoot(mission, cam, pid)
 		rows.append(row)
 		if str(row.get("status", "")) != "captured":
 			ok_all = false
 		await _wait(5)
 	m["poses"] = rows
 	m["status"] = "captured" if ok_all else "partial"
-	if tap != null:
-		var audio_res: Dictionary = tap.call("stop_to", _out_dir, "audio_" + _beam_mode) as Dictionary
-		m["audio"] = _scrub_audio(audio_res)
-	else:
-		m["audio"] = {"schema": "tat2.audio_capture/1", "enabled": false, "reason": "audio_script_missing", "marks": []}
+	m["audio"] = {"enabled": false, "reason": "capture_tap_removed", "marks": []}
 	m["finished_at_utc"] = _now_iso()
 	var errs: Array = _validate_manifest(m)
 	if not errs.is_empty():
@@ -1192,8 +1136,6 @@ func _capture() -> void:
 	print("P0B_CAPTURE_DONE status=%s poses=%d ok=%s manifest=%s out=%s" % [
 		str(m.get("status", "")), rows.size(), str(ok_all), _scrub_path(_manifest_path), _scrub_path(_out_dir),
 	])
-	if tap != null:
-		tap.queue_free()
 	quit(0 if ok_all else 1)
 
 

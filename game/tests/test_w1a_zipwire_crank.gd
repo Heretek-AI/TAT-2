@@ -3,6 +3,7 @@ extends SceneTree
 
 var fails: int = 0
 
+
 func _check(cond: bool, msg: String) -> void:
 	if cond:
 		print("PASS: ", msg)
@@ -10,12 +11,14 @@ func _check(cond: bool, msg: String) -> void:
 		printerr("FAIL: ", msg)
 		fails += 1
 
+
 func _initialize() -> void:
 	create_timer(20.0).timeout.connect(func() -> void:
 		printerr("W1A TIMEOUT")
 		quit(2)
 	)
 	call_deferred("_run")
+
 
 func _run() -> void:
 	await process_frame
@@ -66,8 +69,14 @@ func _run() -> void:
 	var secondary_idx: int = src.find('event.is_action_pressed("secondary_action")')
 	var primary_branch: String = src.substr(primary_idx, 400) if primary_idx >= 0 else ""
 	var secondary_branch: String = src.substr(secondary_idx, 400) if secondary_idx >= 0 else ""
-	_check(primary_branch.find("_begin_wire_crank") >= 0, "W1A-bind: primary_action branch starts crank")
-	_check(secondary_branch.find("_begin_wire_crank") < 0, "W1A-bind: secondary_action branch does not start crank")
+	_check(
+		primary_branch.find("_begin_wire_crank") >= 0,
+		"W1A-bind: primary_action branch starts crank",
+	)
+	_check(
+		secondary_branch.find("_begin_wire_crank") < 0,
+		"W1A-bind: secondary_action branch does not start crank",
+	)
 
 	# 3. Glyph routing: no literal button-name denylist keys.
 	var deny: Array[String] = ["LMB", "RMB", "4", "E", "F"]
@@ -82,7 +91,10 @@ func _run() -> void:
 			if hv is Dictionary:
 				var hd: Dictionary = hv as Dictionary
 				var key: String = str(hd.get("key", ""))
-				_check(not deny.has(key), "W1A-glyph: tool=%s hint key '%s' not literal denylist" % [tid, key])
+				_check(
+					not deny.has(key),
+					"W1A-glyph: tool=%s hint key '%s' not literal denylist" % [tid, key],
+				)
 	# bracket routing present in source
 	var src2: String = ""
 	var f: FileAccess = FileAccess.open("res://src/player/thief_character.gd", FileAccess.READ)
@@ -100,7 +112,10 @@ func _run() -> void:
 	player.call("test_begin_wire_crank")
 	player.call("test_tick_wire_crank", 6.5, true)
 	var grounded_charges: int = int((player.get("charges") as Dictionary).get("grapple", 0))
-	_check(grounded_charges == 1, "H1-4 grounded crank mints no charge (got %d, want 1)" % grounded_charges)
+	_check(
+		grounded_charges == 1,
+		"H1-4 grounded crank mints no charge (got %d, want 1)" % grounded_charges,
+	)
 	_check(not player.is_test_cranking(), "H1-4 grounded crank channel ends after full hold")
 
 	arena.queue_free()

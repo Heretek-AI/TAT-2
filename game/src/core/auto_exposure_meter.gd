@@ -35,7 +35,6 @@ const SHADER_CALIBRATION := 1.0
 var ev100: float = NAN
 var readbacks: int = 0
 var last_error: String = ""
-
 var _rd: RenderingDevice = null
 var _shader: RID = RID()
 var _pipeline: RID = RID()
@@ -53,6 +52,17 @@ func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
 	access_resolved_color = true
 	enabled = true
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE:
+		return
+	var rd: RenderingDevice = _rd
+	if rd == null:
+		return
+	for rid: RID in [_uniform_set, _buffer, _pipeline, _sampler, _shader]:
+		if rid.is_valid():
+			rd.free_rid(rid)
 
 
 func _render_callback(_effect_callback_type: int, render_data: RenderData) -> void:
@@ -149,7 +159,7 @@ func state() -> Dictionary:
 ## arithmetic. Returns {ev100, groups, samples, group_avg}.
 static func reduce_log_luminance(pixels: PackedFloat32Array, width: int, height: int) -> Dictionary:
 	if width <= 0 or height <= 0 or pixels.size() < width * height:
-		return {"ev100": NAN, "groups": 0, "samples": 0, "group_avg": PackedFloat32Array()}
+		return { "ev100": NAN, "groups": 0, "samples": 0, "group_avg": PackedFloat32Array() }
 	var groups_x: int = int(ceil(float(width) / float(TILE)))
 	var groups_y: int = int(ceil(float(height) / float(TILE)))
 	var group_avg: PackedFloat32Array = PackedFloat32Array()
@@ -233,7 +243,13 @@ func _ensure_buffer(rd: RenderingDevice, groups: int) -> void:
 	_uniform_set = RID()
 
 
-func _ensure_uniform_set(rd: RenderingDevice, color: RID, _size_now: Vector2i, _gx: int, _gy: int) -> void:
+func _ensure_uniform_set(
+	rd: RenderingDevice,
+	color: RID,
+	_size_now: Vector2i,
+	_gx: int,
+	_gy: int,
+) -> void:
 	if _uniform_set.is_valid() and _uniform_texture == color:
 		return
 	if _uniform_set.is_valid():
@@ -251,14 +267,3 @@ func _ensure_uniform_set(rd: RenderingDevice, color: RID, _size_now: Vector2i, _
 	_uniform_set = rd.uniform_set_create(uniforms, _shader, 0)
 	_uniform_texture = color
 	_size = _size_now
-
-
-func _notification(what: int) -> void:
-	if what != NOTIFICATION_PREDELETE:
-		return
-	var rd: RenderingDevice = _rd
-	if rd == null:
-		return
-	for rid: RID in [_uniform_set, _buffer, _pipeline, _sampler, _shader]:
-		if rid.is_valid():
-			rd.free_rid(rid)

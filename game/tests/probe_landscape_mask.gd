@@ -204,7 +204,10 @@ func _check_guildhall_data() -> void:
 	var comp: Dictionary = {}
 	for i2: int in range(lands.size()):
 		var lc2: Dictionary = lands[i2] as Dictionary
-		if _component_contains(lc2, SAFE_ROOM_GAP[0]) and _component_contains(lc2, SAFE_ROOM_GAP[1]):
+		if _component_contains(
+			lc2,
+			SAFE_ROOM_GAP[0],
+		) and _component_contains(lc2, SAFE_ROOM_GAP[1]):
 			comp_idx = i2
 			comp = lc2
 			break
@@ -241,7 +244,11 @@ func _check_guildhall_data() -> void:
 				if img != null and not img.is_empty():
 					tex = ImageTexture.create_from_image(img)
 		if tex != null:
-			var st: Dictionary = LevelLoaderScript.landscape_mask_stats(tex.get_image(), int(cv.get("channel", -1)), 8)
+			var st: Dictionary = LevelLoaderScript.landscape_mask_stats(
+				tex.get_image(),
+				int(cv.get("channel", -1)),
+				8,
+			)
 			c_holes = int(st["holes"])
 			c_frac = float(st["hole_frac"])
 			c_max = float(st["max"])
@@ -286,18 +293,33 @@ func _check_loader_binding() -> void:
 	var lines: Array[String] = []
 	for mode: String in ["discard", "raw", "off"]:
 		OS.set_environment("TAT2_LANDSCAPE_MASK", mode)
-		var mat: ShaderMaterial = ll.call("_landscape_weighted_material", masked_comp) as ShaderMaterial
+		var mat: ShaderMaterial = ll.call(
+			"_landscape_weighted_material",
+			masked_comp,
+		) as ShaderMaterial
 		var params: Dictionary = LevelLoaderScript.landscape_mask_params(mode)
 		var ok: bool = mat != null \
-			and is_equal_approx(float(mat.get_shader_parameter("sample_mask")), float(params["sample_mask"])) \
-			and is_equal_approx(float(mat.get_shader_parameter("discard_holes")), float(params["discard_holes"])) \
-			and is_equal_approx(float(mat.get_shader_parameter("mask_raw_view")), float(params["mask_raw_view"])) \
+			and is_equal_approx(
+				float(mat.get_shader_parameter("sample_mask")),
+				float(params["sample_mask"]),
+			) \
+			and is_equal_approx(
+				float(mat.get_shader_parameter("discard_holes")),
+				float(params["discard_holes"]),
+			) \
+			and is_equal_approx(
+				float(mat.get_shader_parameter("mask_raw_view")),
+				float(params["mask_raw_view"]),
+			) \
 			and _param_int(mat, "visibility_tex_idx") >= 0 \
 			and _param_int(mat, "visibility_channel") >= 0
 		binding_ok = binding_ok and ok
 		lines.append("%s=%s" % [mode, str(ok)])
 	OS.set_environment("TAT2_LANDSCAPE_MASK", "discard")
-	var gap_mat: ShaderMaterial = ll.call("_landscape_weighted_material", gap_comp) as ShaderMaterial
+	var gap_mat: ShaderMaterial = ll.call(
+		"_landscape_weighted_material",
+		gap_comp,
+	) as ShaderMaterial
 	var gap_ok: bool = gap_mat != null \
 		and _param_int(gap_mat, "visibility_tex_idx") == -1 \
 		and _param_int(gap_mat, "visibility_channel") == -1 \

@@ -496,7 +496,7 @@ public sealed class Exporter
                     : OutPath("assets", f.Path, ".png");
                 if (isUmap) Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
                 if (!_o.Overwrite && File.Exists(dst)) { CountSkip("textures"); continue; }
-                var decoded = TextureDecoder.Decode(tex, opts.TexturePlatform);
+                var decoded = TextureDecoder.Decode(tex, opts);
                 if (decoded == null) { Count("textures", false, f.Path + ": decode null"); continue; }
                 var bytes = TextureEncoder.Encode(decoded, opts, out var ext);
                 if (bytes == null) { Count("textures", false, f.Path + ": encode null"); continue; }
@@ -537,7 +537,7 @@ public sealed class Exporter
         var failures = new List<string>();
         try
         {
-            var parts = TextureDecoder.DecodeTextureArray(arr, opts.TexturePlatform);
+            var parts = TextureDecoder.DecodeTextureArray(arr, opts);
             if (parts == null || parts.Length == 0)
                 throw new Exception("DecodeTextureArray returned no slices");
             for (int i = 0; i < parts.Length; i++)
@@ -634,13 +634,13 @@ public sealed class Exporter
                     if (e is UStaticMesh sm)
                     {
                         session.Add(new StaticMeshExporter(sm));
-                        var mats = (sm.StaticMaterials ?? Array.Empty<FStaticMaterial>()).Select(m => new { slot = m.MaterialSlotName.Text, material = m.MaterialInterface?.ResolvedObject?.GetPathName() }).ToList();
+                        var mats = (sm.StaticMaterials ?? Array.Empty<FStaticMaterial>()).Select(m => new { slot = m.MaterialSlotName?.Text.ToString() ?? "", material = m.MaterialInterface?.ResolvedObject?.GetPathName() }).ToList();
                         File.WriteAllText(OutPath("assets", f.Path, ".materials.json"), JsonConvert.SerializeObject(mats, Formatting.Indented));
                     }
                     else if (e is USkeletalMesh sk)
                     {
                         session.Add(new SkinnedAssetExporter(sk));
-                        var mats = (sk.SkeletalMaterials ?? Array.Empty<FSkeletalMaterial>()).Select(m => new { slot = m.MaterialSlotName.Text, material = m.MaterialInterface?.ResolvedObject?.GetPathName() }).ToList();
+                        var mats = (sk.SkeletalMaterials ?? Array.Empty<FSkeletalMaterial>()).Select(m => new { slot = m.MaterialSlotName?.Text.ToString() ?? "", material = m.MaterialInterface?.ResolvedObject?.GetPathName() }).ToList();
                         File.WriteAllText(OutPath("assets", f.Path, ".materials.json"), JsonConvert.SerializeObject(mats, Formatting.Indented));
                     }
                 }
@@ -949,11 +949,11 @@ public sealed class Exporter
                 continue;
             }
             bool found = PixelFormatUtils.PixelFormats.TryGetValue(fmt, out var info);
-            string supported = (found && info.Supported).ToString().ToLowerInvariant();
+            string supported = (found && info != null && info.Supported).ToString().ToLowerInvariant();
             Console.WriteLine(
-                $"FACE_MEAN_LAYOUT format={fmt} block_bytes={(found ? info.BlockBytes : -1)} "
-                + $"components={(found ? info.NumComponents : -1)} supported={supported}");
-            if (!found || !info.Supported)
+                $"FACE_MEAN_LAYOUT format={fmt} block_bytes={(found && info != null ? info.BlockBytes : -1)} "
+                + $"components={(found && info != null ? info.NumComponents : -1)} supported={supported}");
+            if (!found || info == null || !info.Supported)
             {
                 Console.WriteLine($"FACE_MEAN format={fmt} null=true ok=false reason=unsupported");
                 fails++;
@@ -1002,8 +1002,8 @@ public sealed class Exporter
             bool found = PixelFormatUtils.PixelFormats.TryGetValue(excl, out var info);
             Console.WriteLine(
                 $"FACE_MEAN_EXCLUDED format={excl} in_set={inSet.ToString().ToLowerInvariant()} "
-                + $"library_supported={(found && info.Supported).ToString().ToLowerInvariant()} "
-                + $"block_bytes={(found ? info.BlockBytes : -1)}");
+                + $"library_supported={(found && info != null && info.Supported).ToString().ToLowerInvariant()} "
+                + $"block_bytes={(found && info != null ? info.BlockBytes : -1)}");
             if (inSet) fails++;
         }
         if (fails == 0)
@@ -1078,7 +1078,7 @@ public sealed class Exporter
                     var manifest = Path.Combine(dir, "cubemap.json");
                     Directory.CreateDirectory(dir);
                     if (!_o.Overwrite && File.Exists(manifest)) { CountSkip("cubemaps"); continue; }
-                    var decoded = TextureDecoder.Decode(cube, opts.TexturePlatform);
+                    var decoded = TextureDecoder.Decode(cube, opts);
                     if (decoded == null) { Count("cubemaps", false, f.Path + ": decode null"); continue; }
                     if (decoded.Height % 6 != 0)
                     {
@@ -1263,8 +1263,8 @@ public sealed class Exporter
                     // the class name as FString (StrProperty), not FName.
                     className = cn.Tag switch
                     {
-                        StrProperty sp => sp.Value,
-                        NameProperty np => np.Value.Text,
+                        StrProperty sp => sp.Value ?? "",
+                        NameProperty np => np.Value.Text ?? "",
                         _ => "",
                     };
                 }

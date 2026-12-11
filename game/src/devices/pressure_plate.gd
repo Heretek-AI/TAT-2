@@ -11,9 +11,7 @@ signal plate_triggered(source: Node)
 signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
-
 const CUE_TRIGGER: String = "jawtrap"
-
 ## Lane C1 (#337, KF090): visible dark metallic frame (0.92 x 0.04 x 0.92 m)
 ## + raised crimson floor pad (0.82 x 0.05 x 0.82 m) matching
 ## plate_extent_cm = [45.0, 45.0, 3.0]. The pad depresses -0.025 m (0.2 s)
@@ -24,11 +22,11 @@ const PAD_COLOR := Color(0.76, 0.12, 0.12)
 const PAD_HOT_COLOR := Color(1.0, 0.24, 0.18)
 const PAD_PRESS_DEPTH := 0.025
 const PAD_PRESS_SECONDS := 0.2
+
 var _frame: MeshInstance3D = null
 var _pad: MeshInstance3D = null
 var _pad_mat: StandardMaterial3D = null
 var _pad_base_y: float = 0.065
-
 var device_id: String = ""
 var family: String = "pressure_plate"
 var params: Dictionary = {}
@@ -43,7 +41,6 @@ var damage_type: String = "DamageType.Physical"
 ## plate used to fire the damage graph in silence.
 var hearing_stim_tag: String = ""
 var hearing_stim_range_m: float = 10.0
-
 var player: Node3D = null
 var action_targets: Array = []
 var actions_fired: int = 0
@@ -53,13 +50,18 @@ var alive: bool = true
 var power_source: Node = null
 var power_required: bool = false
 var _powered: bool = true
-
 var _shape_node: CollisionShape3D = null
 var _dwell: float = 0.0
 var _cooldown: float = 0.0
 var _inside: bool = false
 var _needs_exit: bool = false
 var _built: bool = false
+
+
+func _ready() -> void:
+	add_to_group("devices")
+	add_to_group("device_detector")
+	_build()
 
 
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
@@ -93,12 +95,6 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		_apply_geometry()
 	else:
 		_build()
-
-
-func _ready() -> void:
-	add_to_group("devices")
-	add_to_group("device_detector")
-	_build()
 
 
 func _build() -> void:

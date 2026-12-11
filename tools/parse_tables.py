@@ -4906,6 +4906,68 @@ def copy_fonts():
     print(f"Copied {n} .ufont -> .ttf in {OUT_FONTS}")
 
 
+def _short_ref_name(ref) -> str:
+    """UE object ref -> short asset name (``TATSceneAsset'SC_X'`` -> ``SC_X``)."""
+    if not isinstance(ref, dict):
+        return ""
+    obj = ref.get("ObjectName")
+    if isinstance(obj, str) and "'" in obj:
+        return obj.rsplit("'", 2)[-2]
+    path = ref.get("ObjectPath") or ""
+    return Path(path.rsplit(".", 1)[0]).name
+
+
+def collect_scene_links(json_root: Path) -> dict:
+    """SC_*/SS_* link graph (R-15): TATSceneAsset.Variants and
+    TATSceneSetAsset.Scenes membership, previously unread by the
+    SV_-only sweep.
+
+    Sources: extracted/json/**/SC_*.json (Type TATSceneAsset, property
+    Variants -> TATSceneVariantConfig refs) and SS_*.json (Type
+    TATSceneSetAsset, property Scenes -> TATSceneAsset refs). Selection
+    phases ship verbatim where authored. Returns the additive
+    ``scene_links`` block: scene -> ordered variant names, set ->
+    ordered scene names (+ selection phases).
+    """
+
+    def _export_of(doc, want_type):
+        if not isinstance(doc, list):
+            return None
+        for e in doc:
+            if isinstance(e, dict) and e.get("Type") == want_type:
+                return e
+        return None
+
+    scenes = []
+    for jf in sorted(Path(json_root).rglob("SC_*.json")):
+        doc = _load_dump(jf, "scene-links")
+        exp = _export_of(doc, "TATSceneAsset")
+        if exp is None:
+            continue
+        props = exp.get("Properties") or {}
+        scenes.append(
+            {
+                "id": jf.stem,
+                "variants": [_short_ref_name(v) for v in props.get("Variants") or []],
+            }
+        )
+    scene_sets = []
+    for jf in sorted(Path(json_root).rglob("SS_*.json")):
+        doc = _load_dump(jf, "scene-links")
+        exp = _export_of(doc, "TATSceneSetAsset")
+        if exp is None:
+            continue
+        props = exp.get("Properties") or {}
+        scene_sets.append(
+            {
+                "id": jf.stem,
+                "scenes": [_short_ref_name(s) for s in props.get("Scenes") or []],
+                "selection_phases": props.get("SelectionPhases") or [],
+            }
+        )
+    return {"scenes": scenes, "scene_sets": scene_sets}
+
+
 def write_scene_variants():
     """Emit TATSceneVariantConfig (SV_*) assets as a deterministic dataset.
 
@@ -4961,7 +5023,13 @@ def write_scene_variants():
                 "overrides": overrides,
             }
         )
-    payload = {"count": len(variants), "variants": variants}
+    payload = {
+        "count": len(variants),
+        "variants": variants,
+        # R-15: SC_/SS_ membership graph (additive — level_loader.gd
+        # reads only .get("variants")).
+        "scene_links": collect_scene_links(EX / "json"),
+    }
     out = OUT_DATA / "scene_variants.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, separators=(",", ":")))

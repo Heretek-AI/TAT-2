@@ -38,13 +38,6 @@ var _emit_count: int = 0
 var _gs: Node = null
 
 
-class LootDouble:
-	extends Node3D
-	var interact_calls: int = 0
-	func interact(_thief: Node) -> void:
-		interact_calls += 1
-
-
 func _on_stolen(_item: Dictionary) -> void:
 	_emit_count += 1
 
@@ -67,7 +60,7 @@ func _initialize() -> void:
 
 ## First seed whose opening randf()*100 lands on the wanted side of chance.
 func _seed_for(want_pass: bool, chance: float) -> int:
-	for s in range(0, 40000):
+	for s in range(0, 40_000):
 		seed(s)
 		var r: float = randf() * 100.0
 		if want_pass and r <= chance:
@@ -122,7 +115,7 @@ func _run() -> void:
 	# Leg 1: loot pocket (major derivation value>0 -> 6.0%), forced-fail roll
 	# -> bytecode fallthrough to the key try finds no key (single-slot loot
 	# pocket): nothing transfers, nothing drops, no dup on a later lift.
-	var cash: Dictionary = {"kind": "cash", "id": "c3f_cash1", "value": 100, "name": "Cash"}
+	var cash: Dictionary = { "kind": "cash", "id": "c3f_cash1", "value": 100, "name": "Cash" }
 	var fx1: Array = await _make_fixture(cash)
 	var guard1: Node = fx1[1]
 	var fairy1: Node = fx1[2]
@@ -169,7 +162,7 @@ func _run() -> void:
 
 	# Leg 3: key pocket, forced-FAIL seed @1% -> deterministic key leg must
 	# still award exactly once (pre-fix this fails: 1% roll gates the key).
-	var key_pocket: Dictionary = {"kind": "key", "id": "c3f_key_a", "value": 0, "name": "Key"}
+	var key_pocket: Dictionary = { "kind": "key", "id": "c3f_key_a", "value": 0, "name": "Key" }
 	var fx3: Array = await _make_fixture(key_pocket)
 	var guard3: Node = fx3[1]
 	var fairy3: Node = fx3[2]
@@ -193,7 +186,7 @@ func _run() -> void:
 	# steal_carried_item consumes no global randf (guard_ai.gd:3263 body:
 	# belt icon, detection bump, NoiseBus emit, GameState add -- the only
 	# guard RNG is the separate _wait_rng), so both streams stay in lockstep.
-	var key_b: Dictionary = {"kind": "key", "id": "c3f_key_b", "value": 0, "name": "Key"}
+	var key_b: Dictionary = { "kind": "key", "id": "c3f_key_b", "value": 0, "name": "Key" }
 	var fx4a: Array = await _make_fixture(key_b)
 	var guard4a: Node = fx4a[1]
 	var s4: int = _seed_for(false, 1.0)
@@ -201,7 +194,7 @@ func _run() -> void:
 	guard4a.call("steal_carried_item")
 	var r_manual: float = randf()
 	await _teardown(fx4a[0] as Node)
-	var key_c: Dictionary = {"kind": "key", "id": "c3f_key_c", "value": 0, "name": "Key"}
+	var key_c: Dictionary = { "kind": "key", "id": "c3f_key_c", "value": 0, "name": "Key" }
 	var fx4: Array = await _make_fixture(key_c)
 	var guard4: Node = fx4[1]
 	var fairy4: Node = fx4[2]
@@ -210,14 +203,22 @@ func _run() -> void:
 	var r_fairy: float = randf()
 	_check(
 		r_manual == r_fairy and _gs != null and bool(_gs.call("has_stolen_key", "c3f_key_c")),
-		"C3-1 key leg consumes no randf (seed-independence: manual=%s fairy=%s)" % [str(r_manual), str(r_fairy)],
+		"C3-1 key leg consumes no randf (seed-independence: manual=%s fairy=%s)" % [
+			str(r_manual),
+			str(r_fairy),
+		],
 		"C3-1 key leg consumed randf or lost key: manual=%s fairy=%s emits=%d" % [
 			str(r_manual), str(r_fairy), _emit_count],
 	)
 	await _teardown(fx4[0] as Node)
 
 	# Leg 5: minor loot pocket (value 0 -> MINOR 1.0% derivation stays).
-	var minor_pocket: Dictionary = {"kind": "loot", "id": "c3f_minor", "value": 0, "name": "Trinket"}
+	var minor_pocket: Dictionary = {
+		"kind": "loot",
+		"id": "c3f_minor",
+		"value": 0,
+		"name": "Trinket",
+	}
 	var fx5: Array = await _make_fixture(minor_pocket)
 	var guard5: Node = fx5[1]
 	var fairy5: Node = fx5[2]
@@ -226,7 +227,10 @@ func _run() -> void:
 	_check(
 		_emit_count == 1 and (guard5.get("carried_item") as Dictionary).is_empty(),
 		"C3-1 minor loot pass @1%%: awarded exactly once",
-		"C3-1 minor loot pass wrong: emits=%d pocket=%s" % [_emit_count, str(guard5.get("carried_item"))],
+		"C3-1 minor loot pass wrong: emits=%d pocket=%s" % [
+			_emit_count,
+			str(guard5.get("carried_item")),
+		],
 	)
 	await _teardown(fx5[0] as Node)
 	var fx5b: Array = await _make_fixture(minor_pocket)
@@ -271,3 +275,10 @@ func _run() -> void:
 
 	print("PROBE_FAIRY_ROLL_ORDER_SUMMARY: fails=", fails)
 	quit(0 if fails == 0 else 1)
+
+
+class LootDouble:
+	extends Node3D
+	var interact_calls: int = 0
+	func interact(_thief: Node) -> void:
+		interact_calls += 1

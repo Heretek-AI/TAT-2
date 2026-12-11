@@ -1,5 +1,5 @@
-extends RefCounted
 class_name XrayOverlay
+extends RefCounted
 ## OSEXray overlay (C2). The authored TATXrayComponent materials and draw
 ## distances are the source of truth:
 ##   MI_XrayGuard  Color 0.1094/0/0.0044, Fresnel Highlight 5/0/0, 2500 cm
@@ -16,7 +16,6 @@ class_name XrayOverlay
 ## already on swap the overlay instead of being ignored.
 
 const XRAY_SHADER := preload("res://src/core/tat_xray.gdshader")
-
 const CATEGORIES: Dictionary = {
 	"guard": {
 		"color": Color(0.1094, 0.0, 0.0044, 1.0),
@@ -39,8 +38,6 @@ const CATEGORIES: Dictionary = {
 		"max_distance": 0.0,
 	},
 }
-
-static var _materials: Dictionary = {}
 ## Lane C1 (#337, KF065/KF069): Vistara belt-key billboard + emerald guard
 ## silhouette. Additive only; the authored category materials above are
 ## untouched.
@@ -50,6 +47,8 @@ const BELT_KEY_TEXTURES: Array = [
 	"res://assets/ue/Raw/Art/UI/Icons/T_Glyph_MajorLoot.png",
 ]
 const GUARD_SILHOUETTE_COLOR := Color(0.18, 0.95, 0.45, 0.45)
+
+static var _materials: Dictionary = {}
 static var _silhouette_mat: StandardMaterial3D = null
 
 

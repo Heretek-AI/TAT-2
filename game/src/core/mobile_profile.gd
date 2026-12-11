@@ -7,7 +7,11 @@ extends RefCounted
 ## renderer, ETC2/ASTC import and landscape orientation in project.godot; this
 ## script only tunes runtime cost.
 
-enum Tier { PERFORMANCE, BALANCED, QUALITY }
+enum Tier {
+	PERFORMANCE,
+	BALANCED,
+	QUALITY,
+}
 
 const TIER_KEYS: Array[String] = ["performance", "balanced", "quality"]
 const TIER_LABELS: Array[String] = ["Performance", "Balanced", "Quality"]
@@ -92,7 +96,11 @@ static func current_tier() -> int:
 		_cached_tier = tier_from_key(str(_settings().get("mobile_quality", "balanced")))
 		_tier_dirty = false
 		if _cached_tier < 0 or _cached_tier >= TIER_KEYS.size():
-			push_warning("[mobile_profile] current_tier cache out of range: ", _cached_tier, "; falling back to BALANCED")
+			push_warning(
+				"[mobile_profile] current_tier cache out of range: ",
+				_cached_tier,
+				"; falling back to BALANCED",
+			)
 			_cached_tier = int(Tier.BALANCED)
 	return _cached_tier
 
@@ -112,7 +120,12 @@ static func set_tier(tier: int, save_system: Node) -> void:
 		push_warning("[mobile_profile] set_tier: save data is not a Dictionary; tier unchanged")
 		return
 	if tier < 0 or tier >= TIER_KEYS.size():
-		push_warning("[mobile_profile] set_tier: tier ", tier, " out of range; clamping to ", clampi(tier, 0, TIER_KEYS.size() - 1))
+		push_warning(
+			"[mobile_profile] set_tier: tier ",
+			tier,
+			" out of range; clamping to ",
+			clampi(tier, 0, TIER_KEYS.size() - 1),
+		)
 	var data: Dictionary = data_variant
 	var settings: Variant = data.get("settings", {})
 	if not (settings is Dictionary):

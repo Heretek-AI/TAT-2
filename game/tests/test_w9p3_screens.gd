@@ -74,35 +74,64 @@ func _post_match_checks() -> void:
 	root.add_child(scr)
 	await _wait(4)
 	_check(scr.has_method("open_result"), "W9P3-C1.2 PostMatchUI exposes open_result()")
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 120)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 120)
 	await _wait(4)
 	var text: String = _labels_text(scr)
-	var escaped: String = UIStringsScript.raw("ST_PostMatch", "PostMatch.Status.Escaped", "Escaped").to_upper()
-	_check(text.find(escaped) >= 0, "W9P3-C1.3 the status uses the authored Escaped row (%s)" % escaped)
+	var escaped: String = UIStringsScript.raw(
+		"ST_PostMatch",
+		"PostMatch.Status.Escaped",
+		"Escaped",
+	).to_upper()
+	_check(
+		text.find(escaped) >= 0,
+		"W9P3-C1.3 the status uses the authored Escaped row (%s)" % escaped,
+	)
 	_check(text.find("GHOST") < 0 and text.find("SHADOW") < 0 and text.find("BRAWLER") < 0 \
 		and text.find("CONSTABULARY") < 0,
 		"W9P3-C1.4 no invented GHOST/SHADOW/BRAWLER/CONSTABULARY rating remains")
 	var xp_header: String = UIStringsScript.raw("ST_PostMatch", "XP.Breakdown", "XP Breakdown")
-	_check(_has_text(text, xp_header), "W9P3-C1.5 the authored XP.Breakdown header exists (%s)" % xp_header)
+	_check(
+		_has_text(text, xp_header),
+		"W9P3-C1.5 the authored XP.Breakdown header exists (%s)" % xp_header,
+	)
 	for key: String in ["XP.Breakdown.Contract.Successful", "XP.Breakdown.Mission.Successful",
 			"XP.Breakdown.Extraction.Successful", "XP.Breakdown.Time", "XP.Breakdown.Difficulty"]:
 		var row: String = UIStringsScript.raw("ST_PostMatch", key, "")
-		_check(row != "" and _has_text(text, row), "W9P3-C1.6 authored breakdown row %s (%s)" % [key, row])
+		_check(
+			row != "" and _has_text(text, row),
+			"W9P3-C1.6 authored breakdown row %s (%s)" % [key, row],
+		)
 	_check(text.find("+120") >= 0, "W9P3-C1.7 the measured XP gain is shown (+120)")
 	var ss: Node = root.get_node_or_null("/root/SaveSystem")
-	var lvl: Dictionary = (ss.call("get_level_progress") as Dictionary) if ss != null else {"level": 1}
+	var lvl: Dictionary = (ss.call("get_level_progress") as Dictionary) if ss != null else { "level": 1 }
 	var level_line: String = str(UIStringsScript.t("Level {CurrentLevel}")).replace("{CurrentLevel}", str(int(lvl.get("level", 1))))
 	_check(text.find(level_line) >= 0, "W9P3-C1.8 the authored level line (%s)" % level_line)
 	var cont: String = UIStringsScript.raw("ST_Screens", "Screen.Continue", "Continue").to_upper()
-	_check(_has_text(text, cont), "W9P3-C1.9 the continue button is the authored Screen.Continue (%s)" % cont)
-	_check(not (scr.call("debug_controls") as Array).is_empty(), "W9P3-C1.10 PostMatchUI is focus-navigable")
-	_check(bool(FocusNavScript.ring_is_complete(scr)), "W9P3-C1.11 PostMatchUI focus ring is complete")
+	_check(
+		_has_text(text, cont),
+		"W9P3-C1.9 the continue button is the authored Screen.Continue (%s)" % cont,
+	)
+	_check(
+		not (scr.call("debug_controls") as Array).is_empty(),
+		"W9P3-C1.10 PostMatchUI is focus-navigable",
+	)
+	_check(
+		bool(FocusNavScript.ring_is_complete(scr)),
+		"W9P3-C1.11 PostMatchUI focus ring is complete",
+	)
 	# Captured state: authored Caught, no invented prose.
 	scr.call("open_result", false, 0, {}, 0)
 	await _wait(2)
 	var text2: String = _labels_text(scr)
-	var caught: String = UIStringsScript.raw("ST_PostMatch", "PostMatch.Status.Caught", "Caught").to_upper()
-	_check(text2.find(caught) >= 0, "W9P3-C1.12 the captured state uses the authored Caught row (%s)" % caught)
+	var caught: String = UIStringsScript.raw(
+		"ST_PostMatch",
+		"PostMatch.Status.Caught",
+		"Caught",
+	).to_upper()
+	_check(
+		text2.find(caught) >= 0,
+		"W9P3-C1.12 the captured state uses the authored Caught row (%s)" % caught,
+	)
 	# ESC / pad-B close path (the same close() the _unhandled_input ui_cancel
 	# branch calls): no screen may stay open behind a cancelled input.
 	var cancel: InputEventAction = InputEventAction.new()
@@ -127,16 +156,28 @@ func _progression_checks() -> void:
 	await _wait(4)
 	var text: String = _labels_text(scr)
 	var ss2: Node = root.get_node_or_null("/root/SaveSystem")
-	var lvl: Dictionary = (ss2.call("get_level_progress") as Dictionary) if ss2 != null else {"level": 1}
+	var lvl: Dictionary = (ss2.call("get_level_progress") as Dictionary) if ss2 != null else { "level": 1 }
 	var level_line: String = str(UIStringsScript.t("Level {CurrentLevel}")).replace("{CurrentLevel}", str(int(lvl.get("level", 1))))
-	_check(text.find(level_line) >= 0, "W9P3-C1.14 progression shows the authored level line (%s)" % level_line)
+	_check(
+		text.find(level_line) >= 0,
+		"W9P3-C1.14 progression shows the authored level line (%s)" % level_line,
+	)
 	_check(_has_text(text, UIStringsScript.raw("ST_Screens", "Screen.Label.Stats", "Stats")) \
-		or _has_text(text, UIStringsScript.raw("ST_Screens", "Screen.PostMatch.Unlocks", "Black Market Unlocks")),
+		or _has_text(
+			text,
+			UIStringsScript.raw("ST_Screens", "Screen.PostMatch.Unlocks", "Black Market Unlocks"),
+		),
 		"W9P3-C1.15 progression shows an authored section header")
 	_check(_has_text(text, UIStringsScript.raw("ST_Screens", "Screen.Back", "Back")),
 		"W9P3-C1.16 progression has the authored Back button")
-	_check(not (scr.call("debug_controls") as Array).is_empty(), "W9P3-C1.17 progression is focus-navigable")
-	_check(bool(FocusNavScript.ring_is_complete(scr)), "W9P3-C1.18 progression focus ring is complete")
+	_check(
+		not (scr.call("debug_controls") as Array).is_empty(),
+		"W9P3-C1.17 progression is focus-navigable",
+	)
+	_check(
+		bool(FocusNavScript.ring_is_complete(scr)),
+		"W9P3-C1.18 progression focus ring is complete",
+	)
 	var cancel2: InputEventAction = InputEventAction.new()
 	cancel2.action = "ui_cancel"
 	cancel2.pressed = true
@@ -159,12 +200,18 @@ func _tutorial_checks() -> void:
 	await _wait(4)
 	_check(scr.has_method("open_category"), "W9P3-C1.20 TutorialUI exposes open_category()")
 	var text: String = _labels_text(scr)
-	_check(text.find("Collect the key") >= 0, "W9P3-C1.21 authored objective copy renders (Tut_Objective_Collect_Key)")
+	_check(
+		text.find("Collect the key") >= 0,
+		"W9P3-C1.21 authored objective copy renders (Tut_Objective_Collect_Key)",
+	)
 	# Controls page: the authored <img id="EquipMap"/> resolves to the bound key.
 	scr.call("open_category", "controls")
 	await _wait(4)
 	var ctl_text: String = _labels_text(scr)
-	_check(ctl_text.find("[TAB]") >= 0, "W9P3-C1.22 the authored FTUE icon renders the live map glyph ([TAB])")
+	_check(
+		ctl_text.find("[TAB]") >= 0,
+		"W9P3-C1.22 the authored FTUE icon renders the live map glyph ([TAB])",
+	)
 	# Infographics page: authored <Danger> becomes the authored colour.
 	scr.call("open_category", "infographics")
 	await _wait(4)
@@ -184,9 +231,19 @@ func _tutorial_checks() -> void:
 		await _wait(1)
 		var n: int = (scr.find_children("TutorialCard_*", "PanelContainer", true, false)).size()
 		_check(n >= 1, "W9P3-C1.26 category '%s' has authored entries (%d)" % [k, n])
-	var play: String = UIStringsScript.raw("ST_Screens", "Screen.MainMenu.PlayTutorial", "Play Tutorial").to_upper()
-	_check(_has_text(_labels_text(scr), play), "W9P3-C1.27 the Play Tutorial entry uses the authored row (%s)" % play)
-	_check(not (scr.call("debug_controls") as Array).is_empty(), "W9P3-C1.28 tutorial is focus-navigable")
+	var play: String = UIStringsScript.raw(
+		"ST_Screens",
+		"Screen.MainMenu.PlayTutorial",
+		"Play Tutorial",
+	).to_upper()
+	_check(
+		_has_text(_labels_text(scr), play),
+		"W9P3-C1.27 the Play Tutorial entry uses the authored row (%s)" % play,
+	)
+	_check(
+		not (scr.call("debug_controls") as Array).is_empty(),
+		"W9P3-C1.28 tutorial is focus-navigable",
+	)
 	_check(bool(FocusNavScript.ring_is_complete(scr)), "W9P3-C1.29 tutorial focus ring is complete")
 	var cancel3: InputEventAction = InputEventAction.new()
 	cancel3.action = "ui_cancel"
@@ -215,6 +272,9 @@ func _tutorial_checks() -> void:
 		else:
 			authored_miss += 1
 	_check(authored_miss == 0,
-		"W9P3-C1.30 every rendered tutorial body traces to an authored row (%d hit / %d miss)" % [authored_hit, authored_miss])
+		"W9P3-C1.30 every rendered tutorial body traces to an authored row (%d hit / %d miss)" % [
+			authored_hit,
+			authored_miss,
+		])
 	scr.queue_free()
 	await _wait(2)

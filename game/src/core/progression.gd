@@ -23,7 +23,6 @@ const PATH := "res://data/generated/project_settings.json"
 const EXPECTED_SCHEMA := "tat2.project_settings/1"
 ## Diagnostics are capped so a broken file cannot grow the array unbounded.
 const MAX_DIAGNOSTICS := 32
-
 ## Documented fallbacks. These are the *authored* values (the port's pre-W9
 ## behaviour was the defect), used only when the generated file or one key is
 ## unreadable; every use is recorded by load_diagnostics()/fallback_count().
@@ -45,7 +44,6 @@ const FALLBACK_CONTRACT_COMPLETE_BONUS := 100.0
 const FALLBACK_MISSION_COMPLETE_BONUS := 300.0
 const FALLBACK_STASHED_LOOT_VALUE_MULTIPLIER_BONUS := 0.1
 const FALLBACK_CARRIED_LOOT_VALUE_MULTIPLIER_BONUS := 0.1
-
 ## AUTHORDED ordinal mapping (proven, #100): the port Difficulty enum is 1-based
 ## (NOVICE=1, THIEF=2, MASTER_THIEF=3) while the authored multipliers are keyed
 ## Easy/Normal/Hard (DefaultGame.ini EasyDifficultyXPMultiplier 1.0,
@@ -77,6 +75,7 @@ static var _fallback_count: int = 0
 
 
 # --- load / diagnostics ----------------------------------------------------
+
 
 static func _ensure() -> void:
 	if _load_attempted:
@@ -184,16 +183,33 @@ static func _string_list(section: Dictionary, key: String, qualified: String) ->
 
 # --- progression block -----------------------------------------------------
 
+
 ## Authored level cap (progression.maximum_level = 25, DefaultGame.ini
 ## MaximumLevel). SaveSystem.level_for_xp() caps here and keeps the XP.
 static func maximum_level() -> int:
-	return maxi(1, _int(_section("progression"), "maximum_level", FALLBACK_MAXIMUM_LEVEL, "progression.maximum_level"))
+	return maxi(
+		1,
+		_int(
+			_section("progression"),
+			"maximum_level",
+			FALLBACK_MAXIMUM_LEVEL,
+			"progression.maximum_level",
+		),
+	)
 
 
 ## XP the curve charges to leave level 1 (progression.level_up_xp = 500). The
 ## per-level curve itself is CT_XPToLevel, read by SaveSystem.
 static func level_up_xp() -> int:
-	return maxi(1, _int(_section("progression"), "level_up_xp", FALLBACK_LEVEL_UP_XP, "progression.level_up_xp"))
+	return maxi(
+		1,
+		_int(
+			_section("progression"),
+			"level_up_xp",
+			FALLBACK_LEVEL_UP_XP,
+			"progression.level_up_xp",
+		),
+	)
 
 
 ## Authored per-category XP weights, exposed as a value of the category. The
@@ -212,20 +228,50 @@ static func xp_award(kind: String, ctx: Dictionary = {}) -> int:
 	var prog: Dictionary = _section("progression")
 	match kind:
 		"contracts":
-			return _int(prog, "contracts_xp", int(FALLBACK_CONTRACTS_XP), "progression.contracts_xp")
+			return _int(
+				prog,
+				"contracts_xp",
+				int(FALLBACK_CONTRACTS_XP),
+				"progression.contracts_xp",
+			)
 		"mission":
 			return _int(prog, "mission_xp", int(FALLBACK_MISSION_XP), "progression.mission_xp")
 		"win":
 			return _int(prog, "win_xp", int(FALLBACK_WIN_XP), "progression.win_xp")
 		"open_queue":
-			return _int(prog, "open_queue_xp", int(FALLBACK_OPEN_QUEUE_XP), "progression.open_queue_xp")
+			return _int(
+				prog,
+				"open_queue_xp",
+				int(FALLBACK_OPEN_QUEUE_XP),
+				"progression.open_queue_xp",
+			)
 		"minor_loot":
-			return _int(prog, "minor_loot_xp", int(FALLBACK_MINOR_LOOT_XP), "progression.minor_loot_xp") * maxi(int(ctx.get("count", 1)), 0)
+			return _int(
+				prog,
+				"minor_loot_xp",
+				int(FALLBACK_MINOR_LOOT_XP),
+				"progression.minor_loot_xp",
+			) * maxi(int(ctx.get("count", 1)), 0)
 		"major_loot":
-			return _int(prog, "major_loot_xp", int(FALLBACK_MAJOR_LOOT_XP), "progression.major_loot_xp") * maxi(int(ctx.get("count", 1)), 0)
+			return _int(
+				prog,
+				"major_loot_xp",
+				int(FALLBACK_MAJOR_LOOT_XP),
+				"progression.major_loot_xp",
+			) * maxi(int(ctx.get("count", 1)), 0)
 		"time":
-			var per_min: float = _number(prog, "xp_per_minute", FALLBACK_XP_PER_MINUTE, "progression.xp_per_minute")
-			var cap: float = _number(prog, "maximum_time_in_game_xp", FALLBACK_MAXIMUM_TIME_IN_GAME_XP, "progression.maximum_time_in_game_xp")
+			var per_min: float = _number(
+				prog,
+				"xp_per_minute",
+				FALLBACK_XP_PER_MINUTE,
+				"progression.xp_per_minute",
+			)
+			var cap: float = _number(
+				prog,
+				"maximum_time_in_game_xp",
+				FALLBACK_MAXIMUM_TIME_IN_GAME_XP,
+				"progression.maximum_time_in_game_xp",
+			)
 			var minutes: float = maxf(float(ctx.get("minutes", 0.0)), 0.0)
 			return int(roundf(clampf(per_min * minutes, 0.0, maxf(cap, 0.0))))
 		"ftue_level_up":
@@ -254,7 +300,10 @@ static func difficulty_xp_multiplier(difficulty: int) -> float:
 		fallback = 2.0
 	elif idx == 3:
 		fallback = 3.0
-	return maxf(_number(table, label, fallback, "progression.difficulty_xp_multipliers." + label), 0.0)
+	return maxf(
+		_number(table, label, fallback, "progression.difficulty_xp_multipliers." + label),
+		0.0,
+	)
 
 
 ## Authored loot-value difficulty multiplier (TATLootSettings
@@ -283,24 +332,47 @@ static func difficulty_loot_multiplier(difficulty: int) -> float:
 					var pair: Array = pair_v as Array
 					# Non-finite stored values fall through to the documented
 					# fallback path below, like any other unreadable entry.
-					if pair.size() >= 2 and str(pair[0]) == label and (pair[1] is float or pair[1] is int) and is_finite(float(pair[1])):
+					if (pair.size() >= 2
+							and str(pair[0]) == label
+							and (pair[1] is float or pair[1] is int)
+							and is_finite(float(pair[1]))):
 						return maxf(float(pair[1]), 0.0)
 	_note("progression.difficulty_to_loot_multiplier.%s missing; using the documented fallback %s" % [label, str(fallback)])
 	return fallback
 
 
 static func coop_xp_multiplier() -> float:
-	return maxf(_number(_section("progression"), "coop_xp_multiplier", FALLBACK_COOP_XP_MULTIPLIER, "progression.coop_xp_multiplier"), 0.0)
+	return maxf(
+		_number(
+			_section("progression"),
+			"coop_xp_multiplier",
+			FALLBACK_COOP_XP_MULTIPLIER,
+			"progression.coop_xp_multiplier",
+		),
+		0.0,
+	)
 
 
 static func looting_player_xp_multiplier() -> float:
-	return maxf(_number(_section("progression"), "looting_player_xp_multiplier", FALLBACK_LOOTING_PLAYER_XP_MULTIPLIER, "progression.looting_player_xp_multiplier"), 0.0)
+	return maxf(
+		_number(
+			_section("progression"),
+			"looting_player_xp_multiplier",
+			FALLBACK_LOOTING_PLAYER_XP_MULTIPLIER,
+			"progression.looting_player_xp_multiplier",
+		),
+		0.0,
+	)
 
 
 ## The three authored FTUE level-up categories (DT_PlayerExperience tags:
 ## XP.ReachExitInTime / XP.CompleteMission / XP.CompleteContracts).
 static func ftue_level_up_xp_categories() -> Array[String]:
-	return _string_list(_section("progression"), "ftue_level_up_xp_categories", "progression.ftue_level_up_xp_categories")
+	return _string_list(
+		_section("progression"),
+		"ftue_level_up_xp_categories",
+		"progression.ftue_level_up_xp_categories",
+	)
 
 
 ## True when the authored FTUE credit is additive to the regular award
@@ -327,7 +399,15 @@ static func ftue_level_up_xp() -> int:
 ## FTUE minimum Thieves' Den bankroll (project.ftue_min_thieves_den_money =
 ## 5000, DefaultGame.ini FTUEMinThievesDenMoney).
 static func ftue_min_thieves_den_money() -> int:
-	return maxi(0, _int(_section("project"), "ftue_min_thieves_den_money", FALLBACK_FTUE_MIN_THIEVES_DEN_MONEY, "project.ftue_min_thieves_den_money"))
+	return maxi(
+		0,
+		_int(
+			_section("project"),
+			"ftue_min_thieves_den_money",
+			FALLBACK_FTUE_MIN_THIEVES_DEN_MONEY,
+			"project.ftue_min_thieves_den_money",
+		),
+	)
 
 
 ## Bool from project.raw (the generated file keeps the shipped project
@@ -354,17 +434,24 @@ static func _project_raw_bool(key: String, qualified: String) -> bool:
 ## "False", generated project_settings.json project.raw) — gates the
 ## main-menu PlayTutorial row after FTUE completion.
 static func show_tutorial_map_after_complete() -> bool:
-	return _project_raw_bool("ShowTutorialMapAfterComplete", "project.raw.ShowTutorialMapAfterComplete")
+	return _project_raw_bool(
+		"ShowTutorialMapAfterComplete",
+		"project.raw.ShowTutorialMapAfterComplete",
+	)
 
 
 ## C3-04: UTATProjectSettings.ShowNormalPlayIfTutorialUnstarted (shipped
 ## "False", generated project_settings.json project.raw) — gates the
 ## main-menu Play row while FTUE is still Unstarted.
 static func show_normal_play_if_tutorial_unstarted() -> bool:
-	return _project_raw_bool("ShowNormalPlayIfTutorialUnstarted", "project.raw.ShowNormalPlayIfTutorialUnstarted")
+	return _project_raw_bool(
+		"ShowNormalPlayIfTutorialUnstarted",
+		"project.raw.ShowNormalPlayIfTutorialUnstarted",
+	)
 
 
 # --- endgame ladder --------------------------------------------------------
+
 
 ## Authored endgame (magic door) window in seconds by difficulty index:
 ## project.endgame_durations_by_difficulty = [1200, 600, 300].
@@ -412,23 +499,45 @@ static func endgame_ladder_authored() -> bool:
 
 # --- scoring bonuses (data only; the payout composition is P2's) -----------
 
+
 static func contract_complete_bonus() -> int:
-	return _int(_section("scoring"), "contract_complete_bonus", int(FALLBACK_CONTRACT_COMPLETE_BONUS), "scoring.contract_complete_bonus")
+	return _int(
+		_section("scoring"),
+		"contract_complete_bonus",
+		int(FALLBACK_CONTRACT_COMPLETE_BONUS),
+		"scoring.contract_complete_bonus",
+	)
 
 
 static func mission_complete_bonus() -> int:
-	return _int(_section("scoring"), "mission_complete_bonus", int(FALLBACK_MISSION_COMPLETE_BONUS), "scoring.mission_complete_bonus")
+	return _int(
+		_section("scoring"),
+		"mission_complete_bonus",
+		int(FALLBACK_MISSION_COMPLETE_BONUS),
+		"scoring.mission_complete_bonus",
+	)
 
 
 static func stashed_loot_value_multiplier_bonus() -> float:
-	return _number(_section("scoring"), "stashed_loot_value_multiplier_bonus", FALLBACK_STASHED_LOOT_VALUE_MULTIPLIER_BONUS, "scoring.stashed_loot_value_multiplier_bonus")
+	return _number(
+		_section("scoring"),
+		"stashed_loot_value_multiplier_bonus",
+		FALLBACK_STASHED_LOOT_VALUE_MULTIPLIER_BONUS,
+		"scoring.stashed_loot_value_multiplier_bonus",
+	)
 
 
 static func carried_loot_value_multiplier_bonus() -> float:
-	return _number(_section("scoring"), "carried_loot_value_multiplier_bonus", FALLBACK_CARRIED_LOOT_VALUE_MULTIPLIER_BONUS, "scoring.carried_loot_value_multiplier_bonus")
+	return _number(
+		_section("scoring"),
+		"carried_loot_value_multiplier_bonus",
+		FALLBACK_CARRIED_LOOT_VALUE_MULTIPLIER_BONUS,
+		"scoring.carried_loot_value_multiplier_bonus",
+	)
 
 
 # --- authored map -> mission order ----------------------------------------
+
 
 ## One normalised map key: case, spaces, underscores and a "Map." tag prefix
 ## are ignored so the runtime id ("old_manor") matches the authored display
@@ -492,14 +601,23 @@ static func missions_for_map(map_name: String) -> Array[String]:
 
 # --- unlock content lists --------------------------------------------------
 
+
 ## The 8 authored initial unlock tags (project.initial_unlocked_content).
 ## Exposed for tests/UI copy only: runtime adoption is DEFERRED (SaveSystem
 ## still ships its curated starter lists; see the W9-P1 report).
 static func initial_unlocked_content() -> Array[String]:
-	return _string_list(_section("project"), "initial_unlocked_content", "project.initial_unlocked_content")
+	return _string_list(
+		_section("project"),
+		"initial_unlocked_content",
+		"project.initial_unlocked_content",
+	)
 
 
 ## The 3 authored post-FTUE unlock tags (project.post_ftue_unlocked_content).
 ## Same DEFERRED note as initial_unlocked_content().
 static func post_ftue_unlocked_content() -> Array[String]:
-	return _string_list(_section("project"), "post_ftue_unlocked_content", "project.post_ftue_unlocked_content")
+	return _string_list(
+		_section("project"),
+		"post_ftue_unlocked_content",
+		"project.post_ftue_unlocked_content",
+	)

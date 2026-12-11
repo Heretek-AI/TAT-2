@@ -127,7 +127,8 @@ func check_fixture_controls() -> void:
 			var mat: Material = mesh.surface_get_material(s)
 			if mat is StandardMaterial3D:
 				var sm := mat as StandardMaterial3D
-				if sm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and sm.blend_mode == BaseMaterial3D.BLEND_MODE_ADD:
+				if (sm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
+						and sm.blend_mode == BaseMaterial3D.BLEND_MODE_ADD):
 					beam_surfaces += 1
 		_check(beam_surfaces == 0,
 			"fixture %s keeps its authored (lit, opaque) material" % fixture.get_file(),

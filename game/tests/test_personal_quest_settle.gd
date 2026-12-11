@@ -40,7 +40,6 @@ extends RefCounted
 const SpawnerScript := preload("res://src/quests/personal_quest_spawner.gd")
 const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
 const EXPANSION_PATH := "res://data/expansion/personal_spider.json"
-
 const TOL: float = 0.0005
 const NPC_CLEARANCE: float = 0.02
 
@@ -123,7 +122,11 @@ func run(host: Node) -> Array[String]:
 	_check(problems, not note_rec.is_empty(), "readable spawn_anchor() places the Library note")
 	if not note_rec.is_empty():
 		var note: Node3D = note_rec.get("node", null) as Node3D
-		_check(problems, note != null and is_instance_valid(note), "readable record has a live node")
+		_check(
+			problems,
+			note != null and is_instance_valid(note),
+			"readable record has a live node",
+		)
 		_check(problems, str(note_rec.get("y_source", "")) == SpawnerScript.PLACE_PIN,
 			"readable y_source=pin", "readable y_source=%s" % str(note_rec.get("y_source", "")))
 		_check(problems, str(note_rec.get("thief", "")) == "spider",
@@ -140,10 +143,16 @@ func run(host: Node) -> Array[String]:
 			# C2 refactored clue_item.get_interact_prompt() to the device-aware
 			# InputGlyphs form ([F] READ on keyboard/mouse, [X] READ on pad), so
 			# assert the same canonical value instead of the stale [E] literal.
-			var expect_read_prompt: String = InputGlyphs.prompt("interact", UIStrings.st_upper("ST_Interactables", "PromptRead", "Read"))
+			var expect_read_prompt: String = InputGlyphs.prompt(
+				"interact",
+				UIStrings.st_upper("ST_Interactables", "PromptRead", "Read"),
+			)
 			_check(problems, str(note.call("get_interact_prompt")) == expect_read_prompt,
 				"readable prompt is the device-aware %s" % expect_read_prompt,
-				"readable prompt=%s expected=%s" % [str(note.call("get_interact_prompt")), expect_read_prompt])
+				"readable prompt=%s expected=%s" % [
+					str(note.call("get_interact_prompt")),
+					expect_read_prompt,
+				])
 			_check(problems, note.rotation.is_zero_approx(), "readable is never rotated")
 
 	# --- quest item: is_quest_item, pin y, no rotation --------------------
@@ -162,7 +171,11 @@ func run(host: Node) -> Array[String]:
 				"Owl keeps its personal quest id", "Owl id=%s" % str(owl.get("personal_quest_id")))
 			_check(problems, str(owl.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "Take Theban Owl"),
 				"Owl prompt matches InputGlyphs Take Theban Owl", "Owl prompt=%s" % str(owl.call("get_interact_prompt")))
-			_check(problems, owl.rotation.is_zero_approx(), "Owl node is not rotated (its visual root spins)")
+			_check(
+				problems,
+				owl.rotation.is_zero_approx(),
+				"Owl node is not rotated (its visual root spins)",
+			)
 
 	# --- NPC: feet on the requested world y, authored yaw, thief bound ----
 	var npc_rec: Dictionary = spawner.call("spawn_anchor", courier_a, "spider") as Dictionary
@@ -255,14 +268,14 @@ func run(host: Node) -> Array[String]:
 
 	# --- guards: missing pos, non-Array fallbacks, occupied primary -------
 	var no_pos: Dictionary = spawner.call("spawn_anchor",
-		{"id": "no_pos", "kind": "readable", "map_id": "guildhall"}, "spider") as Dictionary
+		{ "id": "no_pos", "kind": "readable", "map_id": "guildhall" }, "spider") as Dictionary
 	_check(problems, no_pos.is_empty(), "an anchor without pos is skipped (never Vector3.ZERO)")
 	for rec: Dictionary in spawner.get("actors") as Array:
 		_check(problems, str(rec.get("anchor_id", "")) != "no_pos", "no_pos actor was not created")
 	var bad_fb: Dictionary = spawner.call("spawn_anchor", {
 		"id": "bad_fallbacks", "kind": "readable", "map_id": "guildhall",
 		"pos": [note_pin.x + 40.0, note_pin.y, note_pin.z],
-		"fallbacks": {"actor": "not_an_array"},
+		"fallbacks": { "actor": "not_an_array" },
 	}, "spider") as Dictionary
 	_check(problems, not bad_fb.is_empty(), "non-Array fallbacks are ignored and the primary still spawns",
 		"bad_fallbacks was skipped: %s" % str(bad_fb))
@@ -277,7 +290,10 @@ func run(host: Node) -> Array[String]:
 	}, "spider") as Dictionary
 	_check(problems, str(occupied.get("source", "")) == "fallback",
 		"an occupied primary pin uses the authored fallback",
-		"occupied source=%s pos=%s" % [str(occupied.get("source", "")), str(occupied.get("pos", Vector3.ZERO))])
+		"occupied source=%s pos=%s" % [
+			str(occupied.get("source", "")),
+			str(occupied.get("pos", Vector3.ZERO)),
+		])
 	_check(problems, not (spawner.get("actors") as Array).is_empty() and _anchor_ids(spawner) != [],
 		"the occupied-pin fallback is recorded")
 
@@ -289,7 +305,7 @@ func run(host: Node) -> Array[String]:
 	if not (live.get("personal_quest", null) is Dictionary):
 		live["personal_quest"] = {}
 	var pq_root: Dictionary = live["personal_quest"] as Dictionary
-	pq_root["chameleon"] = {"stage": "intro", "owl": "none", "facts": []}
+	pq_root["chameleon"] = { "stage": "intro", "owl": "none", "facts": [] }
 	_check(problems, PersonalQuestScript.spawn_plan("guildhall", "chameleon").is_empty(),
 		"Chameleon spawn_plan() is empty even at a Spider stage")
 	# Snapshot after the plan read (which runs the record's normalization) and

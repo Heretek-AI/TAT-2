@@ -118,6 +118,10 @@ pre-commit:
 
     - name: shellcheck
       glob: "*.sh"
+      exclude:
+        # Vendored upstream gdUnit4 runner (unmodified); first-party scripts
+        # under build/qa stay gated. Keep in sync with the pinned addon copy.
+        - "game/addons/gdUnit4/runtest.sh"
       run: |
         if command -v shellcheck >/dev/null 2>&1; then
           shellcheck {staged_files}

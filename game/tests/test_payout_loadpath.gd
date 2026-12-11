@@ -233,7 +233,10 @@ func _run() -> void:
 		"load-none currency=%d want %d" % [int(ln.call("get_currency")), cur_n0])
 	_check(str(_last(ln).get("match_id", "")) == "" and str(_pending(ln).get("match_id", "")) == "",
 		"load-none writes no last_match and leaves default pending empty",
-		"load-none last='%s' pending='%s'" % [str(_last(ln).get("match_id", "")), str(_pending(ln).get("match_id", ""))])
+		"load-none last='%s' pending='%s'" % [
+			str(_last(ln).get("match_id", "")),
+			str(_pending(ln).get("match_id", "")),
+		])
 	ln.free()
 
 	_reset_dir()

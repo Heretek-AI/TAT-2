@@ -47,11 +47,12 @@ const FALLBACK_HEALTH: float = 150.0
 ## VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike
 ## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). No volumetric
 ## SearchCone exists (06-17/06-21: VolumetricScatteringIntensity 0.0, no cone
-## mesh); the invented per-shot cyan arc was removed in Wave-3 (H2-2).
-## CONE_IDLE_COLOR / ALERT_COLOR below remain PORT_DECISION stand-in constants
-## (declared-but-null cone poke-safety, 06-17); the Friendly-grade trigger
-## mapping (friendly_detected: no production producer yet) is likewise a
-## PORT_DECISION over the authored grade tuples.
+## mesh); the invented per-shot cyan arc was removed in Wave-3 (H2-2), and the
+## dead CONE_IDLE_COLOR / ALERT_COLOR stand-ins are deleted in Cycle-4 (the
+## _cone/_cone_mat poke-safety nulls remain, colourless). The Friendly-grade
+## trigger mapping (friendly_detected: no production producer yet) is
+## STILL_UNVERIFIED over the authored grade tuples (06-65; closer bytecode
+## grade-producer graph, evidence12) -- not a port decision.
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
@@ -85,13 +86,10 @@ const LAMP_COLOR_NORMAL := Color(0.479167, 0.378829, 0.26454, 1.0)
 const LAMP_COLOR_FRIENDLY := Color(0.0, 0.875, 0.0, 1.0)
 const LAMP_COLOR_WARNING := Color(1.0, 0.74902, 0.12549, 1.0)
 const LAMP_COLOR_TRIGGERED := Color(0.960784, 0.152941, 0.145098, 1.0)
-## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
-## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
-## (the former CONE_ALERT_COLOR alpha variant died with the SearchCone per
-## 06-21) - #446: that is a per-file single owner, NOT a port-wide shared
-## colour. alarm_eye.gd and vfx_manager.gd use their own documented
-## (1.0, 0.07, 0.05) alarm crimson, and the two hues are intentionally
-## distinct stand-ins pending a frame measurement.
+## Lane C1 (#337) / Cycle-4: the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05)
+## and ALERT_COLOR (0.95, 0.14, 0.14) were dead stand-ins beside the authored
+## UpdateLightColor bytecode colours below and are deleted; the Triggered
+## crimson sole source is now LAMP_COLOR_TRIGGERED.
 ## 06-67: authored off (UpdateLightColor Suppressed/Destroyed/Paused
 ## (0,0,0,0); CDO CameraViewLight off 00000000).
 const LAMP_OFF_COLOR := Color(0.0, 0.0, 0.0, 0.0)
@@ -102,8 +100,21 @@ const LAMP_RADIUS_M := 0.035
 ## shaft (and its idle/alert colours) are deleted; the spot + lens lamp
 ## carry the state. _cone/_cone_mat below stay declared-but-null so any
 ## external poke reads absent instead of crashing.
-const CONE_IDLE_COLOR := Color(1.0, 0.96, 0.84, 0.20)
-const ALERT_COLOR := Color(0.95, 0.14, 0.14)
+## Authored tracking restrictions (BP_SecurityTurret CDO): `_trackingRestrictions`
+## = 22 (bitmask; semantics not in the dumps -- carried verbatim, yaw angle
+## honoured like alarm_eye), `_trackingAngleRestrictionYaw` = 110.0 deg,
+## `_targetLeadingAmount` = 0.33 (`extracted/json/Gameplay/Traps/Turrets/
+## BP_SecurityTurret.json:1471/:1472/:1397`; CXX fields `TAT.hpp:6830`
+## 0x0405, `:6832` 0x040C, `:6075` 0x0588). Per-instance params win when
+## present; the CDO values are the authored fallback (object discipline:
+## BP-CDO values here, never the travelled native-instance reads -- 0.5
+## leading / 1.0 fireRate instances are a different object, dump2 H1-H6).
+const TRACKING_RESTRICTIONS: int = 22
+const TRACKING_YAW_RESTRICTION_DEG: float = 110.0
+const TARGET_LEADING_AMOUNT: float = 0.33
+var tracking_restrictions: int = TRACKING_RESTRICTIONS
+var tracking_yaw_restriction_deg: float = TRACKING_YAW_RESTRICTION_DEG
+var target_leading_amount: float = TARGET_LEADING_AMOUNT
 ## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
 ## AutoSuccessRangeFromLastSeenLocation 5.0 m. A recently seen player keeps
 ## the gun tracking through brief occlusion; firing still needs can_see().
@@ -265,6 +276,17 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# snaps to the trapezoid instead of easing from yaw 0.
 	_was_tracking = false
 	_resume_t = swivel_reset_seconds
+	# Authored tracking restrictions (Cycle-4): per-instance params win,
+	# then the variant metric, then the BP CDO constants (22 / 110.0 / 0.33).
+	tracking_restrictions = int(_param_or_metric(
+		"_trackingRestrictions", "tracking_restrictions", variant_metric,
+		float(TRACKING_RESTRICTIONS)))
+	tracking_yaw_restriction_deg = _param_or_metric(
+		"_trackingAngleRestrictionYaw", "tracking_yaw_restriction_deg",
+		variant_metric, TRACKING_YAW_RESTRICTION_DEG)
+	target_leading_amount = _param_or_metric(
+		"_targetLeadingAmount", "target_leading_amount", variant_metric,
+		TARGET_LEADING_AMOUNT)
 	swivel_type = str(params.get("_swivelType", variant_metric.get("swivel_type", "")))
 	# A 360 variant carries the rotation type but no per-instance seconds; use
 	# the authored difficulty swivel table (12/10/8 s) instead of inventing a
@@ -852,8 +874,28 @@ func _apply_sweep(delta: float) -> void:
 const HEAD_PITCH_CLAMP_RAD: float = 0.7853981853071796
 
 
+## Authored target leading (`_targetLeadingAmount` 0.33, BP CDO): shift the
+## aim point toward the target's motion by `amount * (distance /
+## projectile_speed) * velocity` -- the intercept fraction of one projectile
+## flight. A stationary/null-velocity/no-projectile-speed target is unchanged.
+func _lead_point(point: Vector3) -> Vector3:
+	if projectile_speed_m_s <= 0.0 or target_leading_amount == 0.0:
+		return point
+	var target: Node3D = player if player != null and is_instance_valid(player) else _resolve_player()
+	if target == null:
+		return point
+	var vel_v: Variant = target.get("velocity")
+	if not (vel_v is Vector3):
+		return point
+	var vel: Vector3 = vel_v as Vector3
+	if vel.length_squared() < 0.000001:
+		return point
+	var flight_s: float = global_position.distance_to(point) / projectile_speed_m_s
+	return point + vel * (target_leading_amount * flight_s)
+
+
 func _aim_at(point: Vector3) -> void:
-	var to: Vector3 = point - global_position
+	var to: Vector3 = _lead_point(point) - global_position
 	if to.length_squared() < 0.000001:
 		return
 	# Pitch = asin(dir.y) aims the gun at elevated/depressed targets, but it
@@ -915,7 +957,13 @@ func _clamp_sweep_yaw(want: float) -> float:
 	if swivel_type.find("ThreeSixty") >= 0:
 		return want
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
-	return clampf(want, _base_yaw - amp, _base_yaw + amp)
+	var clamped: float = clampf(want, _base_yaw - amp, _base_yaw + amp)
+	# Authored tracking yaw restriction (110 deg CDO): the aim yaw may not
+	# leave the +-110 deg cone about the base yaw. Intersection with the
+	# sweep arc above (the 45/90/180 variants author narrower arcs; this
+	# leg binds only where the sweep arc is wider than the restriction).
+	var restriction_rad: float = deg_to_rad(tracking_yaw_restriction_deg)
+	return clampf(clamped, _base_yaw - restriction_rad, _base_yaw + restriction_rad)
 
 
 ## Camera lamp state: the lens lamp follows the trap switch state (alive +
@@ -944,7 +992,9 @@ func _update_light_state() -> void:
 	if _cone != null and is_instance_valid(_cone):
 		_cone.visible = switched and awake
 	if _cone_mat != null:
-		_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
+		# No authored cone colour exists (VolumetricScatteringIntensity 0.0,
+		# 06-17); the poke-safety cone keeps the authored spot colour.
+		_cone_mat.set_shader_parameter("beam_color", SPOT_COLOR)
 	if _lamp_mat == null:
 		return
 	if not switched:

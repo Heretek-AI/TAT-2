@@ -21,7 +21,6 @@ extends RefCounted
 
 const STYLE_PATH: String = "res://data/generated/tables/UI/HUD/FTUE/DT_RichTextStyleSheet_FTUE.json"
 const INPUTS_PATH: String = "res://data/generated/tables/UI/HUD/FTUE/DT_RichTextInputs.json"
-
 ## Fallback colours copied from DT_RichTextStyleSheet_FTUE.json, used only when
 ## the generated table is unreadable (each use is counted in style_fallbacks).
 const STYLE_COLORS: Dictionary = {

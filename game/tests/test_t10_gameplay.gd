@@ -24,7 +24,6 @@ const SwingingDoorScript := preload("res://src/interact/swinging_door.gd")
 const LootContainerScript := preload("res://src/interact/loot_container.gd")
 const MissionScript := preload("res://src/missions/mission_controller.gd")
 const ThiefScript := preload("res://src/player/thief_character.gd")
-
 const GH_LEVELS := [
 	"res://data/generated/levels/Guildhall/Guildhall_Loot.tatlevel.json",
 	"res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json",
@@ -134,7 +133,11 @@ func _check_objective_group(host: Node, problems: Array[String]) -> void:
 	var quest: Node = _make_item("Vistara Files", "quest", true)
 	host.add_child(quest)
 	var after_add: Array[Node] = host.get_tree().get_nodes_in_group("objectives")
-	_expect(problems, after_add.has(quest), "91.1a a contract quest item does not join the objectives group")
+	_expect(
+		problems,
+		after_add.has(quest),
+		"91.1a a contract quest item does not join the objectives group",
+	)
 	_expect(problems, quest.is_in_group("interactables") and quest.is_in_group("loot"),
 		"91.1b the quest item kept its interactable/loot groups")
 	var plain: Node = _make_item("Cat Statue", "major", false)
@@ -150,25 +153,6 @@ func _check_objective_group(host: Node, problems: Array[String]) -> void:
 	await host.get_tree().process_frame
 	# GameState must not be polluted by the pickup.
 	GameState.carried_loot = []
-
-
-# --------------------------------------- 91.2 capacity signal contract ------
-## C4-07: 12 slots / 1-3-1 were enforced but invisible; `carried_loot_changed`
-## had no subscriber and the refusal rode the CLUE — NOTICE toast. The
-## inventory now publishes used/max and a dedicated refusal channel (T05 owns
-## the widget; this asserts the producer contract).
-class MockHud extends Node:
-	var capacity_calls: Array = []
-	var full_toasts: Array = []
-	var clue_toasts: Array = []
-	func show_loot_capacity(used: int, slots: int, full: bool) -> void:
-		capacity_calls.append([used, slots, full])
-	func show_inventory_full_toast(text: String) -> void:
-		full_toasts.append(text)
-	func show_toast(text: String) -> void:
-		clue_toasts.append(text)
-	func is_lockpicking() -> bool:
-		return false
 
 
 func _check_capacity_contract(host: Node, problems: Array[String]) -> void:
@@ -233,10 +217,14 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 			if not (dv is Dictionary):
 				continue
 			door_records += 1
-			if (dv as Dictionary).get("locked") == true or int((dv as Dictionary).get("lock_level", 0)) > 0:
+			if ((dv as Dictionary).get("locked") == true
+					or int((dv as Dictionary).get("lock_level", 0)) > 0):
 				authored_locked += 1
 	_expect(problems, authored_locked == 0,
-		"91.3a %d/%d authored Guildhall door records carry a lock the spawner ignored" % [authored_locked, door_records])
+		"91.3a %d/%d authored Guildhall door records carry a lock the spawner ignored" % [
+			authored_locked,
+			door_records,
+		])
 	# Spawner proof: a synthetic record with a "vault" leaf mesh at count 5 and
 	# no authored lock must stay unlocked (the old heuristic locked both).
 	var mc: Node = MissionScript.new() as Node
@@ -246,13 +234,13 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 		doors.append({
 			"pos": [100.0 + float(i) * 3.0, 0.0, 100.0],
 			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-			"leaves": [{"mesh": "/Game/Art/Environment/Props/Doors/SM_DoorInaccessibleA"}],
+			"leaves": [{ "mesh": "/Game/Art/Environment/Props/Doors/SM_DoorInaccessibleA" }],
 			"actor": "BP_SwingingDoor_%d" % i,
 			"class": "BP_SwingingDoor_C",
 			"name": "Door_%d" % i,
 			"source": "suite91",
 		})
-	mc.call("_spawn_swinging_doors", {"swinging_doors": doors})
+	mc.call("_spawn_swinging_doors", { "swinging_doors": doors })
 	var spawned: int = 0
 	var locked: int = 0
 	for node: Node in host.get_tree().get_nodes_in_group("swinging_doors"):
@@ -262,7 +250,10 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 		if bool(node.get("locked")):
 			locked += 1
 	_expect(problems, spawned == 6 and locked == 0,
-		"91.3b the invented lock heuristics still fire (spawned=%d locked=%d, want 6/0)" % [spawned, locked])
+		"91.3b the invented lock heuristics still fire (spawned=%d locked=%d, want 6/0)" % [
+			spawned,
+			locked,
+		])
 	# Authored record still locks, at its authored level. W9-P2 B2: the level
 	# comes from the authored `_lockConfig.MaxLockLevel` cap (`max_lock_level`);
 	# `lock_level` was never an authored field (0 occurrences in the dump) and
@@ -277,7 +268,10 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 	}, null)
 	host.add_child(locked_door)
 	_expect(problems, bool(locked_door.get("locked")) and int(locked_door.get("lock_level")) == 1, # W2: cap=max is ceiling, level=1
-		"91.3c an authored locked/max_lock_level record was not honoured (locked=%s level=%s)" % [str(locked_door.get("locked")), str(locked_door.get("lock_level"))])
+		"91.3c an authored locked/max_lock_level record was not honoured (locked=%s level=%s)" % [
+			str(locked_door.get("locked")),
+			str(locked_door.get("lock_level")),
+		])
 	# Lockpick panel title carries the level exactly once (hud appends it).
 	var cont: Node = LootContainerScript.new() as Node
 	cont.call("configure", "BP_DisplayCaseA_MajorLoot_C", {
@@ -322,7 +316,11 @@ func _check_container_classes(host: Node, problems: Array[String]) -> void:
 		}, 0)
 		host.add_child(node)
 		_expect(problems, str(node.get("loot_tier")) == want_tier,
-			"91.4a %s resolved tier '%s' (want '%s')" % [cls, str(node.get("loot_tier")), want_tier])
+			"91.4a %s resolved tier '%s' (want '%s')" % [
+				cls,
+				str(node.get("loot_tier")),
+				want_tier,
+			])
 		_expect(problems, bool(node.get("is_stash")) == want_stash,
 			"91.4b %s stash=%s (want %s)" % [cls, str(node.get("is_stash")), str(want_stash)])
 		_expect(problems, not bool(node.get("locked")),
@@ -343,7 +341,7 @@ func _check_large_carry(host: Node, problems: Array[String]) -> void:
 	_reset_run_loot()
 	_expect(problems, is_equal_approx(float(_static(LootInventoryScript, "carry_speed_multiplier")), 1.0),
 		"91.5a an empty bag already carries a movement penalty")
-	GameState.carried_loot.append({"name": "Golden Throne", "tier": "major", "slot_cost": 3, "is_large_carry": true})
+	GameState.carried_loot.append({ "name": "Golden Throne", "tier": "major", "slot_cost": 3, "is_large_carry": true })
 	_expect(problems, is_equal_approx(float(_static(LootInventoryScript, "carry_speed_multiplier")), 0.6),
 		"91.5b a large-carry relic did not apply the authored 0.6 walk multiplier (%s)" % str(float(_static(LootInventoryScript, "carry_speed_multiplier"))))
 	_expect(problems, is_equal_approx(float(_static(LootInventoryScript, "carry_climb_multiplier")), 0.3),
@@ -353,7 +351,7 @@ func _check_large_carry(host: Node, problems: Array[String]) -> void:
 	thief.free()
 	_expect(problems, is_equal_approx(slow, 60.0),
 		"91.5d the player controller ignored the carry penalty (effective_speed=%.2f, want 60.0)" % slow)
-	GameState.carried_loot = [{"name": "Cat Statue", "tier": "major", "slot_cost": 3, "is_large_carry": false}]
+	GameState.carried_loot = [{ "name": "Cat Statue", "tier": "major", "slot_cost": 3, "is_large_carry": false }]
 	_expect(problems, is_equal_approx(float(_static(LootInventoryScript, "carry_speed_multiplier")), 1.0),
 		"91.5f a non-large major item applied the carry penalty")
 	GameState.carried_loot = []
@@ -412,12 +410,35 @@ func _check_cancel_distance(host: Node, problems: Array[String]) -> void:
 		actor.position = base + Vector3(3.0, 0.0, 0.0)
 		var far_cancel: bool = bool(node.call("check_lockpick_distance"))
 		_expect(problems, far_cancel and not bool(node.get("is_lockpicking")),
-			"91.7c %s did not cancel a lockpick past 2.0 m (cancelled=%s lockpicking=%s)" % [str(script.resource_path), str(far_cancel), str(node.get("is_lockpicking"))])
+			"91.7c %s did not cancel a lockpick past 2.0 m (cancelled=%s lockpicking=%s)" % [
+				str(script.resource_path),
+				str(far_cancel),
+				str(node.get("is_lockpicking")),
+			])
 		_expect(problems, not actor.lockpicking_active,
 			"91.7d %s left the player's lockpicking flag set after the cancel" % str(script.resource_path))
 		actor.queue_free()
 		node.queue_free()
 		await host.get_tree().process_frame
+
+
+# --------------------------------------- 91.2 capacity signal contract ------
+## C4-07: 12 slots / 1-3-1 were enforced but invisible; `carried_loot_changed`
+## had no subscriber and the refusal rode the CLUE — NOTICE toast. The
+## inventory now publishes used/max and a dedicated refusal channel (T05 owns
+## the widget; this asserts the producer contract).
+class MockHud extends Node:
+	var capacity_calls: Array = []
+	var full_toasts: Array = []
+	var clue_toasts: Array = []
+	func show_loot_capacity(used: int, slots: int, full: bool) -> void:
+		capacity_calls.append([used, slots, full])
+	func show_inventory_full_toast(text: String) -> void:
+		full_toasts.append(text)
+	func show_toast(text: String) -> void:
+		clue_toasts.append(text)
+	func is_lockpicking() -> bool:
+		return false
 
 
 class MockActor extends Node3D:

@@ -186,4 +186,4 @@ func _load_authored_mi() -> Dictionary:
 	var ee: Variant = vectors.get("Emissive Color")
 	if ee is Array and (ee as Array).size() >= 3:
 		emi = Color(float(ee[0]), float(ee[1]), float(ee[2]), 1.0)
-	return {"global_multiplier": mult, "color": col, "emissive": emi}
+	return { "global_multiplier": mult, "color": col, "emissive": emi }

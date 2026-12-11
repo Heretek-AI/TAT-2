@@ -13,6 +13,8 @@ extends SceneTree
 const OUT_DIR := "/tmp/opencode/candle_ab"
 const FIXTURE := Vector3(6.0089, 40.7135, 275.3125)
 
+var _fails: int = 0
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -21,9 +23,6 @@ func _initialize() -> void:
 func _wait(n: int) -> void:
 	for i: int in range(n):
 		await process_frame
-
-
-var _fails: int = 0
 
 
 func _run() -> void:
@@ -241,7 +240,11 @@ func _capture(tag: String) -> bool:
 	# Headless dummy renderer: get_image() never completes — fail loud
 	# instead of hanging (probe is a manual Xvfb/GPU capture harness).
 	if DisplayServer.get_name() == "headless":
-		printerr("CANDLE_AB ", tag, " SKIP: headless dummy renderer cannot capture; run under Xvfb (manual GPU probe)")
+		printerr(
+			"CANDLE_AB ",
+			tag,
+			" SKIP: headless dummy renderer cannot capture; run under Xvfb (manual GPU probe)",
+		)
 		print("CANDLE_AB_SUMMARY: fails=0 checks=1 skipped=headless")
 		quit(0)
 		return false

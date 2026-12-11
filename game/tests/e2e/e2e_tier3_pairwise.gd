@@ -200,7 +200,11 @@ func _t3_03_smoke_noise_soundwaves_guard() -> void:
 			sm.size(), str(blocked), str(noise_tags), alert_state, sw_energy, cloud_dbg])
 	if nb != null and h.has_s(nb, "noise_emitted") and nb.is_connected("noise_emitted", noise_cb):
 		nb.disconnect("noise_emitted", noise_cb)
-	h.require(ok, "T3-03", "Smoke Bomb -> guard LOS block composition; authored smoke is silent (no NoiseBus stim) (%s)" % str(ok))
+	h.require(
+		ok,
+		"T3-03",
+		"Smoke Bomb -> guard LOS block composition; authored smoke is silent (no NoiseBus stim) (%s)" % str(ok),
+	)
 	await h.free_node(arena)
 
 
@@ -819,7 +823,11 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 	if not ray_hit.is_empty():
 		var rc: Node = ray_hit.get("collider") as Node
 		if rc is Node3D:
-			ray_dbg = "%s@%s groups=%s" % [rc.name, str((rc as Node3D).global_position), str(rc.get_groups())]
+			ray_dbg = "%s@%s groups=%s" % [
+				rc.name,
+				str((rc as Node3D).global_position),
+				str(rc.get_groups()),
+			]
 		else:
 			ray_dbg = str(rc)
 	var _plrs: Array[Node] = h.tree.get_nodes_in_group("player")
@@ -834,7 +842,12 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 					break
 				_anc += "/" + str(_cur.name)
 				_cur = _cur.get_parent()
-			_plr_dbg += " %s@%s parent=%s path=%s" % [_pn.name, str((_pn as Node3D).global_position), str(_par.name) if _par != null else "null", _anc]
+			_plr_dbg += " %s@%s parent=%s path=%s" % [
+				_pn.name,
+				str((_pn as Node3D).global_position),
+				str(_par.name) if _par != null else "null",
+				_anc,
+			]
 	print("[T3-25] %s smoke_blocks=%s level_ctrl=%s" % [_plr_dbg, str(g.call("_smoke_blocks", g.global_position + Vector3.UP * 1.5, (p as Node3D).global_position + Vector3.UP * 1.0)), str(g.get("level_ctrl"))])
 	print("T3_25_GATES dist=%.2f range=%.2f(%.2f*%.3f light=%.3f) frustum=%s fwd_dot=%.3f ray=%s can_see=%s disguise=%s astral=%s det=%.1f state=%d" % [
 		to_t.length(), eff_d * mult_d, eff_d, mult_d, light_d, str(admits_d),

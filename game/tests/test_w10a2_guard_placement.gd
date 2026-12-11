@@ -32,7 +32,9 @@ func _row(
 	layers: Array,
 	grounded_y: float = 20.0,
 	marker_y: float = NAN,
-	name: String = ""
+	name: String = "",
+	spawn_type: String = "always",
+	spawn_group: String = ""
 ) -> Dictionary:
 	var my: float = marker_y if is_finite(marker_y) else grounded_y
 	return {
@@ -43,6 +45,10 @@ func _row(
 		"name": name,
 		"spawn_bucket": bucket,
 		"spawn_layers": layers.duplicate(),
+		# C4 authored spawn-group membership (Guildhall census: 116x
+		# SpawnType=Always, SpawnGroup=None; DA SpawnGroups govern items).
+		"spawn_type": spawn_type,
+		"spawn_group": spawn_group,
 	}
 
 
@@ -109,10 +115,11 @@ func _run() -> void:
 	_check("eligible_spawn Hauntstable rejected at 30 m",
 		not GP.eligible_spawn(Vector3(0.0, 30.0, 0.0), "Hauntstable", Vector3.ZERO))
 
-	# 4. Layer-first selection on the measured Guildhall Novice candidate order.
+	# 4. C4 authored selection on the measured Guildhall Novice candidate
+	# order: NO cap and NO layer dedupe -- every Always/None marker spawns.
 	# Authored-order subset: C_100 (SecondFloor_D), C_114 (Tower_D), C_101
-	# (SecondFloor_D, duplicate), C_18 (Basement_Storage_A), C_20 (Lounge_A/B),
-	# plus C_16 (Hauntstable, Lounge_E) which eligibility must drop.
+	# (SecondFloor_D, duplicate layer), C_18 (Basement_Storage_A), C_20
+	# (Lounge_A/B), plus C_16 (Hauntstable, Lounge_E) which eligibility drops.
 	var novice_all: Array = [
 		_row(3, "StandardGuards_Lanterns", ["Security_SecondFloor_D"], 44.0, NAN, "C_100"),
 		_row(16, "Hauntstable", ["Security_GroundFloor_Lounge_E"], 26.2, NAN, "C_16"),
@@ -129,50 +136,55 @@ func _run() -> void:
 	var novice_eligible: Array = _eligible(novice_all, Vector3.ZERO)
 	_check("eligibility drops the Hauntstable C_16 marker",
 		not _orders(novice_eligible).has(16), "got %s" % str(_orders(novice_eligible)))
-	var novice_pick: Array = GP.pick(novice_eligible, 4)
-	_check("layer-first pick is C_100/C_114/C_18/C_20",
-		str(_orders(novice_pick)) == str([3, 17, 34, 37]), "got %s" % str(_orders(novice_pick)))
+	var novice_pick: Array = GP.pick(novice_eligible)
+	_check("C4 uncapped pick keeps every Always marker in authored order (incl. duplicate-layer C_101)",
+		str(_orders(novice_pick)) == str([3, 17, 18, 34, 37]), "got %s" % str(_orders(novice_pick)))
 	_check("Novice pick contains the Lounge marker C_20",
 		_orders(novice_pick).has(37))
 	_check("Novice pick never contains the Hauntstable C_16",
 		not _orders(novice_pick).has(16))
 
-	# 5. One per layer, then authored-order fill: the duplicate SecondFloor_D
-	# marker (C_101) cannot win a layer slot and only appears as fill.
+	# 5. C4: duplicate layers no longer dedupe -- authored Always spawners
+	# each spawn their own guard (the former one-per-layer+cap pick is gone).
 	var dedupe: Array = [
 		_row(0, "StandardGuards_Lanterns", ["L1"], 20.0),
 		_row(1, "StandardGuards_Lanterns", ["L1"], 20.0),
 		_row(2, "StandardGuards_Lanterns", ["L2"], 20.0),
 		_row(3, "StandardGuards_Bouncers", [], 20.0),
 	]
-	var dedupe_pick: Array = GP.pick(dedupe, 4)
-	_check("one per layer, then fill in authored order",
-		str(_orders(dedupe_pick)) == str([0, 2, 1, 3]), "got %s" % str(_orders(dedupe_pick)))
-	var capped_pick: Array = GP.pick(dedupe, 3)
-	_check("layer winners fill the limit before the duplicate layer",
-		str(_orders(capped_pick)) == str([0, 2, 1]), "got %s" % str(_orders(capped_pick)))
+	var dedupe_pick: Array = GP.pick(dedupe)
+	_check("C4 pick: every member kept in authored order (no layer dedupe, no cap)",
+		str(_orders(dedupe_pick)) == str([0, 1, 2, 3]), "got %s" % str(_orders(dedupe_pick)))
 
-	# 6. A marker claims every layer it carries, so a shared layer is not
-	# selected twice in the layer pass.
+	# 6. C4 shared layers likewise never suppress a member.
 	var shared: Array = [
 		_row(0, "StandardGuards_Bouncers", ["L1", "L2"], 20.0),
 		_row(1, "StandardGuards_Lanterns", ["L2"], 20.0),
 		_row(2, "StandardGuards_Lanterns", ["L3"], 20.0),
 	]
-	var shared_pick: Array = GP.pick(shared, 2)
-	_check("shared layer L2 is not double-claimed in the layer pass",
-		str(_orders(shared_pick)) == str([0, 2]), "got %s" % str(_orders(shared_pick)))
+	var shared_pick: Array = GP.pick(shared)
+	_check("C4 pick: shared-layer members all kept",
+		str(_orders(shared_pick)) == str([0, 1, 2]), "got %s" % str(_orders(shared_pick)))
 
 	# 7. Determinism: the same authored orders in a shuffled input array give
-	# the same result, and no-layer rows stay eligible for fill only.
+	# the same result.
 	var shuffled: Array = [novice_eligible[4], novice_eligible[0], novice_eligible[3], novice_eligible[2], novice_eligible[1]]
-	var again: Array = GP.pick(shuffled, 4)
+	var again: Array = GP.pick(shuffled)
 	_check("pick: deterministic across input order",
 		str(_orders(novice_pick)) == str(_orders(again)), "got %s" % str(_orders(again)))
 
-	# 8. Degenerate inputs never crash and never invent a pick.
-	_check("pick: limit 0 is empty", (GP.pick(novice_eligible, 0) as Array).is_empty())
-	_check("pick: empty rows is empty", (GP.pick([], 4) as Array).is_empty())
+	# 8. C4 membership fail-closed: PercentChance and grouped spawners are
+	# not Always/None members (no authored guard group exists), and a row
+	# with NO authored spawn data at all never spawns. Degenerate inputs
+	# never crash and never invent a pick.
+	var non_members: Array = [
+		_row(0, "StandardGuards_Bouncers", ["L1"], 20.0, NAN, "", "percent", ""),
+		_row(1, "StandardGuards_Bouncers", ["L1"], 20.0, NAN, "", "use_spawn_group", "MapVariation.SpawnGroup.Throwables"),
+		_row(2, "StandardGuards_Bouncers", ["L1"], 20.0, NAN, "", "", ""),
+	]
+	_check("C4 pick: percent/grouped/missing-data rows never spawn (fail-closed)",
+		(GP.pick(non_members) as Array).is_empty(), "got %s" % str(_orders(GP.pick(non_members))))
+	_check("pick: empty rows is empty", (GP.pick([]) as Array).is_empty())
 
 	print("GUARD_PLACEMENT_SUMMARY: fails=%d" % fails)
 	quit(1 if fails > 0 else 0)

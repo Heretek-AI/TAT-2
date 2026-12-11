@@ -21,7 +21,6 @@ extends RefCounted
 ## prove the hook fires exactly once per successful deposit.
 
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
-
 const FALLBACK_DEPOSIT_ALL := "Deposit All Loot"
 const FALLBACK_NO_LOOT := "No Loot To Deposit"
 const FALLBACK_STASH_USE := "Open Stash"
@@ -30,7 +29,6 @@ const FALLBACK_USES_REMAINING := "{Num} Uses Remaining"
 ## Called as deposit_feedback.call(host: Node, pos: Vector3, deposited: int)
 ## after a successful deposit. Empty by default (no invented media).
 static var deposit_feedback: Callable = Callable()
-
 ## Incremented on every successful deposit; the suite uses it to prove the
 ## hook fires once even if a second interact arrives in the same frame.
 static var deposit_count: int = 0

@@ -6323,7 +6323,9 @@ func _add_ping(world_pos: Vector3, label: String, col: Color) -> void:
 		"pos": world_pos,
 		"label": label,
 		"color": col,
-		"ttl": 15.0,
+		# Authored PingDespawnTime 5.0 (BP_PingActor_ScreenSpaceWidget.json:137;
+		# AOSEPingActor.PingDespawnTime OSECore.hpp:1749) -- not the invented 15.0.
+		"ttl": 5.0,
 	})
 	while _active_pings.size() > 6:
 		_active_pings.pop_front()

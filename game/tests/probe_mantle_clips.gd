@@ -52,7 +52,12 @@ func _add_box(parent: Node, pos: Vector3, sz: Vector3) -> StaticBody3D:
 	return sb
 
 
-func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: float, expected_role: String) -> void:
+func _run_one(
+	player: CharacterBody3D,
+	ledge_y_center: float,
+	ledge_h_size: float,
+	expected_role: String,
+) -> void:
 	# Reset. Crouch is caller-owned (the vault band mantles crouched).
 	player.set("is_mantling", false)
 	player.rotation_degrees = Vector3.ZERO
@@ -68,7 +73,11 @@ func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: floa
 			c.queue_free()
 	await process_frame
 
-	var ledge: StaticBody3D = _add_box(arena, Vector3(0.0, ledge_y_center, -1.0), Vector3(4.0, ledge_h_size, 1.2))
+	var ledge: StaticBody3D = _add_box(
+		arena,
+		Vector3(0.0, ledge_y_center, -1.0),
+		Vector3(4.0, ledge_h_size, 1.2),
+	)
 	ledge.name = "Ledge"
 	await process_frame
 	await process_frame
@@ -79,7 +88,10 @@ func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: floa
 	await process_frame
 
 	var mantled: bool = bool(player.call("try_auto_mantle"))
-	_check(mantled, "mantle accepted for ledge center y=" + str(ledge_y_center) + " (mantled=" + str(mantled) + ")")
+	_check(
+		mantled,
+		"mantle accepted for ledge center y=" + str(ledge_y_center) + " (mantled=" + str(mantled) + ")",
+	)
 	if not mantled:
 		return
 	var role: String = str(player.get("_mantle_clip_role"))
@@ -102,7 +114,10 @@ func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: floa
 	_check(ap != null, "fp_anim_player exists")
 	if ap == null:
 		return
-	_check(ap.is_playing(), "AnimationPlayer is playing (current=" + str(ap.current_animation) + ")")
+	_check(
+		ap.is_playing(),
+		"AnimationPlayer is playing (current=" + str(ap.current_animation) + ")",
+	)
 
 	# 3P path diagnostic.
 	var mesh_root: Node = player.get("mesh_root")
@@ -119,7 +134,10 @@ func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: floa
 	if ap.has_animation(clip):
 		clip_len = ap.get_animation(clip).length
 	_check(clip_len > 0.0, "clip '" + clip + "' has positive length (" + str(clip_len) + ")")
-	_check(is_equal_approx(move_sec, clip_len), "_mantle_move_sec (" + str(move_sec) + ") == clip length (" + str(clip_len) + ")")
+	_check(
+		is_equal_approx(move_sec, clip_len),
+		"_mantle_move_sec (" + str(move_sec) + ") == clip length (" + str(clip_len) + ")",
+	)
 
 
 ## Stale-clip binding check (#254 traversal remainder): _fp_play_action leaves

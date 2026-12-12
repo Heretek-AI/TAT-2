@@ -179,7 +179,9 @@ def main() -> int:
             "[/Script/TAT.TATScoringSettings]\r\nMissionCompleteBonus=1.0\r\n"
             "[/Script/Engine.GameSession]\r\nMaxPlayers=2\r\n"
             "[/Script/EngineSettings.GeneralProjectSettings]\r\n"
-            "ProjectName=Fixture\r\n",
+            "ProjectName=Fixture\r\n"
+            "[EnvironmentConfig]\r\n"
+            "DefaultEnvironment=Dev\r\n",
             encoding="utf-8",
         )
         incomplete = run_producer(fixture_extracted, tmpdir / "out-incomplete")
@@ -198,6 +200,15 @@ def main() -> int:
             run.stderr.strip(),
         )
         payload = json.loads((out1 / "project_settings.json").read_text())
+
+        # reap-cheap (b): [EnvironmentConfig] DefaultEnvironment=Dev + raw map.
+        check(
+            payload["environment"]["default_environment"] == "Dev"
+            and payload["environment"]["raw"].get("DefaultEnvironment") == "Dev"
+            and payload["environment"]["selected_environment"] == "STILL_UNVERIFIED",
+            "environment default (reap-cheap b)",
+            repr(payload.get("environment")),
+        )
 
         check(
             payload["schema"] == "tat2.project_settings/1"

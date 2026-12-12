@@ -196,6 +196,10 @@ PROJECT = "/Script/TAT.TATProjectSettings"
 SCORING = "/Script/TAT.TATScoringSettings"
 GAME_SESSION = "/Script/Engine.GameSession"
 GENERAL = "/Script/EngineSettings.GeneralProjectSettings"
+# reap-cheap (b): [EnvironmentConfig] in DefaultGame.ini carries the shipped
+# DefaultEnvironment; the TATEnvironmentConfig loader/selector semantics are
+# STILL_UNVERIFIED (no header/asset; no overlay merged into the Defaults).
+ENVIRONMENT_CONFIG = "EnvironmentConfig"
 
 # M11 (#391): the 25 TAT tuning sections formerly carried unparsed in
 # tools/parser_ignored_params.json (`parse_project_ini.unreviewed_baseline`),
@@ -954,6 +958,26 @@ def _general(session: Section, general: Section) -> dict[str, Any]:
     return out
 
 
+def _environment(section: Section) -> dict[str, Any]:
+    """``[EnvironmentConfig]`` block (reap-cheap (b)).
+
+    Only the shipped ``DefaultEnvironment`` key is typed; the selected
+    environment stays ``STILL_UNVERIFIED``: no per-env overlay is merged into
+    the Defaults (``BackendAddress``/GA keys are absent there) and no loader
+    evidence exists in any extracted artifact. Anchors:
+    ``extracted/raw/TAT/Config/DefaultGame.ini:858-859`` (section + key),
+    ``extracted/raw/TAT/Config/Environment/*/`` (12 env dirs, inventoried in
+    ``docs/loop/cycle6/reap-cheap-re.md`` section (b)).
+    """
+    _assert_structured(section)
+    return {
+        "default_environment": _str(section, "DefaultEnvironment"),
+        # reap-cheap (b): the shipped default, NOT the selected environment.
+        "selected_environment": "STILL_UNVERIFIED",
+        "raw": raw_map(section),
+    }
+
+
 def _tuning_field_name(key: str) -> str:
     """Authored CamelCase key -> snake_case field name (leading ``_`` dropped)."""
     name = key.lstrip("_")
@@ -1010,6 +1034,7 @@ def build_payload(text: str, source_sha256: str) -> dict[str, Any]:
     scoring = _section(sections, SCORING)
     session = _section(sections, GAME_SESSION)
     general = _section(sections, GENERAL)
+    environment = _section(sections, ENVIRONMENT_CONFIG)
 
     unmapped: list[str] = []
     payload = {
@@ -1021,6 +1046,7 @@ def build_payload(text: str, source_sha256: str) -> dict[str, Any]:
         "project": _project(project),
         "scoring": _scoring(scoring),
         "general": _general(session, general),
+        "environment": _environment(environment),
         "unmapped_keys": unmapped,
     }
     # M11 (#391): the 25 formerly carried tuning sections. Built after the
@@ -1037,6 +1063,7 @@ def build_payload(text: str, source_sha256: str) -> dict[str, Any]:
         (scoring, payload["scoring"]["raw"]),
         (session, payload["general"]["max_players_raw"]),
         (general, payload["general"]["raw"]),
+        (environment, payload["environment"]["raw"]),
     ) + tuple(
         (section, payload["tat_tuning"][section.name]["raw"])
         for section in tuning_sections
@@ -1065,7 +1092,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="output directory (default: <repo>/game/data/generated)",
     )
     parser.add_argument("--quiet", action="store_true", help="no stdout summary")
-    parser.add_argument("--check", action="store_true", help="regen to temp and diff (fail on drift)")
+    parser.add_argument(
+        "--check", action="store_true", help="regen to temp and diff (fail on drift)"
+    )
     return parser.parse_args(argv)
 
 
@@ -1090,7 +1119,9 @@ def main(argv: list[str] | None = None) -> int:
         except OSError:
             actual = None
         if actual != rendered:
-            print(f"parse_project_ini: CHECK FAILED: {OUT_NAME} drifted", file=sys.stderr)
+            print(
+                f"parse_project_ini: CHECK FAILED: {OUT_NAME} drifted", file=sys.stderr
+            )
             return 1
         print(f"parse_project_ini: CHECK PASS ({OUT_NAME})")
         return 0

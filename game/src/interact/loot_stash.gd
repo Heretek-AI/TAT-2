@@ -7,11 +7,16 @@ extends RefCounted
 ##   * "Deposit All Loot": every carried non-quest entry moves to the run's
 ##     stashed value at once;
 ##   * quest items are never depositable (they stay carried);
-##   * each stash is one-use (STILL_UNVERIFIED RE gap -- T05-03: the
-##     shipped ThinWall CDO carries no uses field, so one-use is unproven
-##     shipped behaviour, not behaviour the port may claim as policy;
-##     PromptStashUsesRemaining implies a shipped count UI. Closer:
-##     native TATLootStashInteractable use-count dump);
+##   * uses count binds only to shipped fields (T05-03): the extracted
+##     ThinWall CDO (extracted/json/Gameplay/Loot/Actors/Stash/
+##     BP_LootStashInteractable_Secret_ThinWall.json Default__ properties)
+##     carries NO uses/count field, and the producer stash_uses/one_use
+##     (containers.json) + uses_per_stash (loot_settings.json) fields are
+##     inventions that mirror no extracted field -- all ignored. With no
+##     shipped count bound, uses are UNBOUND (sentinel -1, multi-use):
+##     STILL_UNVERIFIED RE gap, not a port policy. PromptStashUsesRemaining
+##     implies a shipped count UI exists. Closer: native
+##     TATLootStashInteractable use-count dump;
 ##   * the authored prompts are PromptStashDepositLoot / PromptStashNoLoot /
 ##     PromptStashUse, with PromptStashUsesRemaining for the remaining count.
 ##
@@ -24,6 +29,7 @@ extends RefCounted
 ## single wiring point for a future audio/VFX pass; tests install a spy to
 ## prove the hook fires exactly once per successful deposit.
 
+## (settings now read only for prompts; uses never bind to settings fields)
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
 const FALLBACK_DEPOSIT_ALL := "Deposit All Loot"
 const FALLBACK_NO_LOOT := "No Loot To Deposit"
@@ -59,30 +65,39 @@ static func prompt_use() -> String:
 
 
 static func uses_remaining_text(uses_left: int) -> String:
+	if uses_left < 0:
+		# Unbound count: never render an invented "0 Uses Remaining".
+		return ""
 	var text: String = str(_prompts().get("PromptStashUsesRemaining", ""))
 	if text == "":
 		text = FALLBACK_USES_REMAINING
 	return text.replace("{Num}", str(maxi(uses_left, 0)))
 
 
+## Unbound sentinel: no shipped uses field is bound in generated data
+## today (ThinWall CDO has none; producer uses_per_stash/one_use fields
+## are inventions and are deliberately not read). -1 = count unknown,
+## deposits do not decrement. An explicit authored count (>= 0) passed
+## by a container is honoured by deposit_all/prompt_for.
 static func default_uses() -> int:
-	var stash: Variant = LootInventoryScript.settings().get("stash", {})
-	if stash is Dictionary:
-		return maxi(int((stash as Dictionary).get("uses_per_stash", 1)), 0)
-	return 1
+	return -1
 
 
-## Interact prompt for one stash instance.
+## Interact prompt for one stash instance. uses_left == 0 is a bound,
+## spent count; < 0 is unbound (no shipped count) and falls through to
+## the deposit/no-loot prompts like a positive count.
 static func prompt_for(uses_left: int, can_deposit: bool) -> String:
-	if uses_left <= 0:
+	if uses_left == 0:
 		return InputGlyphs.prompt("interact", prompt_use())
 	if not can_deposit:
 		return InputGlyphs.prompt("interact", prompt_no_loot())
 	return InputGlyphs.prompt("interact", prompt_deposit_all())
 
 
-## Deposit every carried non-quest entry. `uses_left` is the per-stash count
-## (1 by default); a successful deposit consumes one use. Returns
+## Deposit every carried non-quest entry. `uses_left` is the per-stash
+## count: -1 (default/unbound, no shipped field bound) never decrements;
+## a bound count >= 0 decrements by one per successful deposit and 0 is
+## spent. Returns
 ## {ok, reason, deposited, deposited_value, uses_left, stashed_value, prompt}.
 static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 	var uses: int = uses_left if uses_left >= 0 else default_uses()
@@ -95,7 +110,7 @@ static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 		"stashed_value": maxi(GameState.stashed_loot_value, 0),
 		"prompt": "",
 	}
-	if uses <= 0:
+	if uses == 0:
 		out["reason"] = "spent"
 		out["prompt"] = prompt_use()
 		return out
@@ -138,7 +153,7 @@ static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 	GameState.notify_carried_loot_changed()
 	GameState.notify_stash_changed()
 
-	var left: int = maxi(uses - 1, 0)
+	var left: int = uses if uses < 0 else maxi(uses - 1, 0)
 	out["ok"] = true
 	out["deposited"] = deposited_count
 	out["deposited_value"] = deposited_value

@@ -518,12 +518,14 @@ var _pip_tex_susp: AtlasTexture
 var _pip_tex_alert: AtlasTexture
 var _pip_tex_combat: AtlasTexture
 var _offscreen_tex: Texture2D
+
 # Lockpicking Timing Minigame (DA_LockpickMinigameVariations)
 ## A2-I02 (audit_gameplay §2.1 #2): counted opt-in for suites/tests that
 ## legitimately need the old headless auto-resolve. Default OFF: headless
 ## start_lockpick_minigame stays open. Every bypass ticks this counter and
 ## prints a line -- env-only bypass is counted/logged, never silent.
 static var _headless_lockpick_bypass_count: int = 0
+
 var _lockpick_db: Dictionary = {}
 var _lockpick_root: Control
 var _lockpick_dial: LockpickDialDraw
@@ -2721,7 +2723,10 @@ func _build_tool_hotbar(root: Control) -> void:
 		# hardcoded digit — a rebind repaints it via _refresh_hotbar_keycap_text.
 		# Empty glyph (touch/unbound) falls back to the authored slot index so an
 		# empty slot 3 never renumbers slot 4.
-		var key_badge: PanelContainer = ThemeScript.white_keycap(_hotbar_slot_glyph(i, default_keys[i]), 11)
+		var key_badge: PanelContainer = ThemeScript.white_keycap(
+			_hotbar_slot_glyph(i, default_keys[i]),
+			11,
+		)
 		key_badge.position = Vector2(-2, 44)
 		key_badge.custom_minimum_size = Vector2(18, 18)
 		key_badge.visible = _slot_owned[i]
@@ -3458,13 +3463,21 @@ func _build_pause_menu(root: Control) -> void:
 	# toThievesDen. Both rows are built; _set_paused gates which one reads
 	# for the current map (hub vs mission) so exactly one shows at a time.
 	var main_menu_btn: Button = Button.new()
-	main_menu_btn.text = UIStringsScript.st_upper("ST_GeneralUI", "Escape.ToMainMenu", "Return to Main Menu")
+	main_menu_btn.text = UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Escape.ToMainMenu",
+		"Return to Main Menu",
+	)
 	ThemeScript.style_teal_button(main_menu_btn, false)
 	_pause_main_menu_btn = main_menu_btn
 	main_menu_btn.pressed.connect(func() -> void: _pause_return_to_main_menu())
 	vb.add_child(main_menu_btn)
 	var menu_btn: Button = Button.new()
-	menu_btn.text = UIStringsScript.st_upper("ST_GeneralUI", "Escape.toThievesDen", "Return to Thief's Den")
+	menu_btn.text = UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Escape.toThievesDen",
+		"Return to Thief's Den",
+	)
 	ThemeScript.style_teal_button(menu_btn, false)
 	# T05: this used to change_scene_to_file(main_menu.tscn) — the start screen,
 	# not the Den — and bypassed the payout outbox entirely (hud.gd:1839-1846).
@@ -6106,20 +6119,15 @@ func _load_lockpick_db() -> void:
 			_lockpick_db = lp_v as Dictionary
 
 
+## Steam: UTATLockpickMinigameVariationDataAsset::
+## GetLockpickMinigameVariationForComplexityLevel @0x145093fb0
+## (TAT.hpp:10713) via LockpickTable facade: identity level->difficulty
+## (clamp 0..5), FIRST matching variation, ALL tracks sequenced. The old
+## HUD time-rotation pick (ticks/100 % size) matched no shipped selector.
 func _pick_lockpick_tracks(lock_level: int) -> Array:
-	var vars_v: Variant = _lockpick_db.get("variations_by_difficulty", {})
-	if vars_v is Dictionary:
-		var vars: Dictionary = vars_v as Dictionary
-		var key: String = str(clampi(lock_level, 0, 5))
-		var list_v: Variant = vars.get(key, vars.get("1", []))
-		if list_v is Array and not (list_v as Array).is_empty():
-			var arr: Array = list_v as Array
-			var pick_idx: int = int(Time.get_ticks_msec() / 100) % arr.size()
-			var chosen_v: Variant = arr[pick_idx]
-			if chosen_v is Dictionary:
-				var tracks_v: Variant = (chosen_v as Dictionary).get("tracks", [])
-				if tracks_v is Array and not (tracks_v as Array).is_empty():
-					return (tracks_v as Array).duplicate(true)
+	var tracks: Array = LockpickTableScript.minigame_tracks_for_level(lock_level, 0)
+	if not tracks.is_empty():
+		return tracks
 	# Deterministic fallback if JSON unavailable.
 	return [{
 		"duration_s": 1.8,
@@ -6238,9 +6246,9 @@ func _attempt_lockpick_strike() -> void:
 				# DT MaxRange (LockJammed Light, 1000 cm = 10 m) — the old
 				# "lockpick_jam" at 9.0 m matched no HearingData map entry.
 				nb.call("emit_noise", p.global_position, 10.0, p, "lockpick_jammed")
-			# C3-1c: single-owner static damage (authored rows 1..4 = 5/10/20/40;
-			# levels 5/6 = 80/160 via FALLBACK doubling). The old HUD dict read
-			# clamped levels to 1..4, so Lv5/6 jams underpaid (40 vs 80/160).
+			# C3-1c: single-owner facade damage. Steam: CT_LockpickDamage
+			# DamageByLockLevel keys 1..4 = 5/10/20/40, RCCE_Constant extrap
+			# outside: Lv0 = 5, Lv5/6 = 40 (no doubling; facade owns the curve).
 			if p.has_method("take_damage"):
 				p.call("take_damage", LockpickTableScript.jam_damage_for_level(_lockpick_level))
 		_sync_lockpick_dial(tr)
@@ -6787,7 +6795,9 @@ func _settle_run_for_exit() -> Dictionary:
 	# proceed silently: surface it and keep the session for retry. (The
 	# one-store-survives case still persists via the staged outbox/profile
 	# and settles on next load.)
-	if not bool(out["persisted"]) and int(out["write_error"]) != OK and int(out["outbox_error"]) != OK:
+	if (not bool(out["persisted"])
+			and int(out["write_error"]) != OK
+			and int(out["outbox_error"]) != OK):
 		push_error("[hud] abandon settle not persisted: both stores failed (write_error=%d outbox_error=%d); payout NOT banked — staying in session, retry the exit once writes succeed" % [
 			int(out["write_error"]), int(out["outbox_error"])])
 		show_stacked_toast("Payout could not be saved — exit blocked. Free disk space / save access, then retry.")

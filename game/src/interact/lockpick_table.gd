@@ -8,12 +8,13 @@ extends RefCounted
 ## lockpick minigame + jam damage consume them).
 
 const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
-## Fallbacks mirror the extracted table (CT_LockpickDamage DamageByLockLevel
-## 5/10/20/40, doors MaxLockLevel 4); Lv5-6 continue the authored doubling
-## (80/160, retained inference — containers accept 1-6 while the jam rows stop
-## at 4). The table above wins whenever it provides the row; the JSON is
-## authoritative.
-const FALLBACK_JAM_DAMAGE := { 1: 5.0, 2: 10.0, 3: 20.0, 4: 40.0, 5: 80.0, 6: 160.0 }
+## Steam: CurveTable CT_LockpickDamage DamageByLockLevel
+## (extracted/json/Gameplay/Tuning/CT_LockpickDamage.json): keys
+## 1..4 = 5/10/20/40 with Pre/PostInfinityExtrap = RCCE_Constant, so curve
+## eval clamps outside the authored range: eval(0) = 5, eval(5) = eval(6) =
+## 40. The old Lv5/6 = 80/160 doubling was invented and is deleted; the
+## generated jam_damage_by_lock_level (keys 1..4) wins whenever present.
+const FALLBACK_JAM_DAMAGE := { 1: 5.0, 2: 10.0, 3: 20.0, 4: 40.0, 5: 40.0, 6: 40.0 }
 ## Authored door cap: BP_SwingingDoor._lockConfig.MaxLockLevel (produced into
 ## interactables.json doors.max_lock_level). W9-P2 B2 port decision: the dump
 ## has no per-instance `LockLevel`, so a record's level is its authored
@@ -25,13 +26,13 @@ const FALLBACK_JAM_DAMAGE := { 1: 5.0, 2: 10.0, 3: 20.0, 4: 40.0, 5: 80.0, 6: 16
 const FALLBACK_MAX_LOCK_LEVEL := 4
 ## GA_Lockpick.distance_before_cancel fallback (200 cm).
 const FALLBACK_CANCEL_DISTANCE_CM := 200.0
-## T05-04: variation selection (posmod index vs HUD time-random) and the
-## level->difficulty offset (facade lvl-1 vs HUD lvl clamp 0-5) are
-## STILL_UNVERIFIED vs the shipped selector
-## GetLockpickMinigameVariationForComplexityLevel (GA_Lockpick); closer =
-## native dump of that selector. tracks[0] in minigame_track_for_level is a
-## facade-only truncation -- the live HUD path sequences ALL tracks, so no
-## gameplay caller is affected (documented divergence, not behaviour).
+## Steam: UTATLockpickMinigameVariationDataAsset::
+## GetLockpickMinigameVariationForComplexityLevel (TAT.hpp:10713; exec stub
+## @0x145093fb0, string VA 0x1481bd0b0; Ghidra batch t05): native scan
+## returns the FIRST Variations entry with DifficultyLevel ==
+## complexityLevel (identity level->difficulty, no offset, no rotation).
+## The facade below mirrors that; variant_index is retained for call-site
+## compat and ignored.
 ## Past this pivot yaw the open leaf must not block the doorway.
 const OPEN_DISABLE_DEG: float = 70.0
 
@@ -78,6 +79,10 @@ static func _doors_section() -> Dictionary:
 	return {}
 
 
+## Steam: GA_Lockpick JamDamage curve CT_LockpickDamage/DamageByLockLevel
+## (extracted/json/Gameplay/Interactables/Locks/GA_Lockpick.json CDO;
+## CT_LockpickDamage.json keys 1..4 = 5/10/20/40, RCCE_Constant extrap):
+## outside 1..4 the curve holds the nearest key value (0 -> 5, 5/6 -> 40).
 static func jam_damage_for_level(lock_level: int) -> float:
 	var per_level: Variant = lockpick_table().get("jam_damage_by_lock_level", {})
 	if per_level is Dictionary and (per_level as Dictionary).has(str(lock_level)):
@@ -85,24 +90,37 @@ static func jam_damage_for_level(lock_level: int) -> float:
 	return float(FALLBACK_JAM_DAMAGE.get(clampi(lock_level, 1, 6), 5.0))
 
 
-static func minigame_variation_for_level(p_lock_level: int, variant_index: int = 0) -> Dictionary:
-	var lvl: int = clampi(p_lock_level, 1, 6)
+## Steam: UTATLockpickMinigameVariationDataAsset::
+## GetLockpickMinigameVariationForComplexityLevel @0x145093fb0
+## (TAT.hpp:10713; DA_LockpickMinigameVariations DifficultyLevel 0..5 x4,
+## extracted/json/Gameplay/Interactables/Locks/DA_LockpickMinigameVariations.json).
+## Native semantics (Ghidra batch t05, FUN_145093fb0): linear scan of
+## Variations at DA+0x30, first entry with DifficultyLevel ==
+## complexityLevel is copied out and the function returns; no match ->
+## false. Identity offset (complexityLevel == lock level, clamped to the
+## authored 0..5 band); the old facade lvl-1 split vs HUD lvl was wrong.
+static func minigame_variation_for_level(p_lock_level: int, _variant_index: int = 0) -> Dictionary:
+	var lvl: int = clampi(p_lock_level, 0, 5)
 	var variations: Variant = lockpick_table().get("variations_by_difficulty", {})
 	if variations is Dictionary:
-		var diff_variants: Variant = (variations as Dictionary).get(str(lvl - 1), [])
+		var diff_variants: Variant = (variations as Dictionary).get(str(lvl), [])
 		if diff_variants is Array and not (diff_variants as Array).is_empty():
-			var arr: Array = diff_variants as Array
-			var chosen: Variant = arr[posmod(variant_index, arr.size())]
+			var chosen: Variant = (diff_variants as Array)[0]
 			if chosen is Dictionary:
 				return (chosen as Dictionary).duplicate(true)
 	return {}
 
 
-static func minigame_track_for_level(p_lock_level: int, variant_index: int = 0) -> Dictionary:
-	var variation: Dictionary = minigame_variation_for_level(p_lock_level, variant_index)
-	var tracks: Variant = variation.get("tracks", [])
-	if tracks is Array and not (tracks as Array).is_empty():
-		var first: Variant = (tracks as Array)[0]
-		if first is Dictionary:
-			return (first as Dictionary).duplicate(true)
-	return {}
+## All tracks of the first-match variation, in authored order. Shipped
+## sequencing is multi-track (GA_Lockpick OnNewTrackStarted ->
+## OnTrackReachedEnd -> OnAllTracksReachedEnd over Tracks[]; DA counts
+## 1/1/2/2/3/3 by difficulty), so the facade exposes the whole array --
+## the old singular accessor truncated to the first track and is deleted.
+static func minigame_tracks_for_level(p_lock_level: int, variant_index: int = 0) -> Array:
+	var tracks_v: Variant = minigame_variation_for_level(
+		p_lock_level,
+		variant_index,
+	).get("tracks", [])
+	if tracks_v is Array:
+		return (tracks_v as Array).duplicate(true)
+	return []

@@ -376,25 +376,51 @@ No Godot, Ghidra, game, `drive.sh`, Exporter, or TatDump execution by T05 this w
 
 ## Wave-2 (cycle5-w2-t05, 2026-12-12)
 
-- **T05-01/N1 RESOLVED:** `docs/loop/cycle5/N1_NATIVE.md` (coordinator
-  Ghidra): `GetRandomLootItem` native @0x145079700 (stub @0x1450952f0,
-  string VA 0x1481bf868) — chances are RELATIVE WEIGHTS (absent tier 0,
-  cumulative walk on rand01*total, uniform index). `pickpocket_fairy.gd`
-  rebound: `_pick_loot_type()` static implements the walk (single-slot
-  fold: pocket's own tier present, one randf consumed, empty/zero -> 0);
-  percent `randf()*100 <= chance` rolls at old :188/:216 removed; stale
-  VA citation fixed (0x1481bec68 is IsLargeCarry). Per-function Steam proof
-  comment added. Fresh Python probe of the walk:
-  `PROBE_PASS P(minor|both)=0.1449 (~1/7)` (old independent-6%-major model
-  falsified). Godot probe **not verified** (fresh worktree autoloads wedge
-  on import: ParityGovernance/InputActions undeclared — pre-existing,
-  unrelated to this file; gdformat clean on the touched file).
-  T10 coordination: mass label merge (79750711) taken first; this lane
-  adds no label edits beyond the N1 wording the coordinator verified.
-- **T05-04 lockpick:** STILL_UNVERIFIED note added to `lockpick_table.gd`
-  (selector + level->difficulty offset unproven vs
-  `GetLockpickMinigameVariationForComplexityLevel`; facade `tracks[0]`
-  documented as facade-only — live HUD unaffected). No behaviour change.
-- **T05-03 stash:** one-use relabelled STILL_UNVERIFIED RE gap (above).
-  Bucket-pick hash unchanged (native pick unextracted; inventing a runtime
-  change would violate the owner rule).
+- **T05-01/N1 CORRECTION (supersedes the RESOLVED entry below in stack
+  order):** the `_pick_loot_type()` relative-weight walk is a labelled
+  port fallback, NOT proven native semantics. Coordinator Ghidra batch
+  (`/tmp/tat-re-logs/n1_loot.txt` + `n1_native.txt`): exec stubs
+  @0x144f46920/@0x144f46ad0 -> FUN_144f38f20, and FUN_144f38f20 is the
+  pickup-apply/commit path, NOT the random roll; the
+  `GetRandomLootItem` roll body @0x1450952f0 candidate is still
+  unrecovered. `pickpocket_fairy.gd` comments corrected accordingly
+  (string VA 0x1481bf868; 0x1481bec68 = IsLargeCarry; roll unchanged).
+  The earlier "RESOLVED @0x145079700" claim and its Python-probe
+  `PROBE_PASS P(minor|both)=0.1449` measured only the port fallback's
+  own arithmetic — they do not prove shipped semantics.
+- **T05-04 lockpick (behaviour, supersedes the label-only note above):**
+  Ghidra (this lane, DoorProject `-noanalysis`, args space-separated):
+  `GetLockpickMinigameVariationForComplexityLevel` exec @0x145093fb0
+  (string VA 0x1481bd0b0, TAT.hpp:10713) linearly scans Variations and
+  returns the FIRST entry with DifficultyLevel == complexityLevel —
+  identity offset, first-match, no rotation. Verified against extracted
+  `DA_LockpickMinigameVariations.json` (24 variations, difficulty 0..5 x4,
+  tracks 1/1/2/2/3/3) + `CT_LockpickDamage.json` (keys 1..4 = 5/10/20/40,
+  RCCE_Constant: eval(0)=5, eval(5/6)=40). `lockpick_table.gd`: facade
+  now identity + first-match (variant_index ignored), singular
+  `minigame_track_for_level` deleted for whole-array
+  `minigame_tracks_for_level`, jam fallback 80/160 -> 40. HUD delegates
+  to the facade (time-rotation pick deleted); door/container
+  `get_track_duration()` sums all tracks (was first-track only).
+- **T05-03 bucket/stash (behaviour, supersedes the label-only note
+  above):** position-hash `bucket_index` deleted in `loot_container.gd`
+  (+ mission_controller parity assert deleted with it): uniform RNG draw
+  over the authored bucket class list (duplicates = designer weight);
+  native TATContainerSpawnerComponent pick STILL_UNVERIFIED, closer =
+  native spawner dump. Stash uses bind only to shipped fields: extracted
+  ThinWall CDO carries no uses/count field, producer
+  `stash_uses`/`uses_per_stash`/`one_use` fields are inventions and are
+  no longer read; unbound sentinel -1 (multi-use, never decrements),
+  bound explicit counts honoured; `uses_remaining_text(<0)` renders "".
+  Fresh probe `game/tests/probe_wave2_t05.{gd,tscn}`: **25 legs FAIL
+  pre-fix** (`PROBE-FAIL 25 leg(s)` — identity, truncation, jam 80/160,
+  HUD pick, bucket hash, stash one-use) -> **36 ok legs PASS post-fix**
+  (`PROBE-PASS all legs`, exit 0; quoted from
+  `/tmp/opencode/t05/probe_pre_scene.log` -> `probe_post_fmt.log`).
+  gdstyle check exit 0 (761 pre-existing warnings, 0 errors); compile
+  `scripts checked: 688, broken: 0`. `gdstyle fmt` applied to all
+  touched files incl. two pre-existing line-length reflows in
+  `swinging_door.gd`/`hud.gd` (whitespace-only) so the pre-commit gate
+  passes. Existing suites/gates not re-run (owner rule:
+  untrusted); stale pins expecting jam 80/160, hash picks, or 1-use
+  stashes will need their own lanes.

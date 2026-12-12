@@ -46,6 +46,8 @@ var _player: Node = null
 var _safe: Rect2 = Rect2()
 
 
+## Port-only: mobile touch UI wholly port-invented (no shipped counterpart; T09-02) —
+## deletion-review
 func _ready() -> void:
 	# Sentinel: theme is the single source — log it, refuse silent drift.
 	print("TAT-2 UI touch: theme=res://src/ui/art_nouveau_theme.gd (TOUCH_* tokens)")
@@ -57,10 +59,12 @@ func _ready() -> void:
 	_layout()
 
 
+## Port-only: touch UI lifecycle glue; no shipped counterpart — deletion-review
 func _exit_tree() -> void:
 	clear_input()
 
 
+## Port-only: touch dispatch glue; no shipped counterpart — deletion-review
 func _input(event: InputEvent) -> void:
 	if GameState.state != "playing" or get_tree().paused:
 		return
@@ -75,6 +79,7 @@ func _input(event: InputEvent) -> void:
 		_handle_drag(drag.index, drag.position)
 
 
+## Port-only: touch polling glue; no shipped counterpart — deletion-review
 func _process(delta: float) -> void:
 	if GameState.state != "playing" or get_tree().paused:
 		return
@@ -89,6 +94,7 @@ func _process(delta: float) -> void:
 	_refresh_ability_label()
 
 
+## Port-only: input-release seam; no shipped counterpart — deletion-review
 func clear_input() -> void:
 	for action: Variant in _held_actions.keys():
 		_dispatch_action(str(action), false)
@@ -106,19 +112,23 @@ func clear_input() -> void:
 		_stick_knob.visible = false
 
 
+## Port-only: touch-button accessor; no shipped counterpart — deletion-review
 func get_button_count() -> int:
 	return _button_order.size()
 
 
+## Port-only: touch-button accessor; no shipped counterpart — deletion-review
 func get_button_center(id: String) -> Vector2:
 	var entry: Dictionary = _buttons.get(id, {})
 	return entry.get("center", Vector2.ZERO)
 
 
+## Port-only: touch-button accessor; no shipped counterpart — deletion-review
 func get_button_ids() -> Array[String]:
 	return _button_order.duplicate()
 
 
+## Port-only: touch cluster construction; wholly port-invention (T09-02) — deletion-review
 func _build_ui() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -256,6 +266,7 @@ func _build_ui() -> void:
 	_layout()
 
 
+## Port-only: touch chrome factory; no shipped counterpart — deletion-review
 func _make_circle(fill: Color, border: Color, border_px: float) -> Panel:
 	var panel: Panel = Panel.new()
 	var style: StyleBoxFlat = StyleBoxFlat.new()
@@ -270,6 +281,7 @@ func _make_circle(fill: Color, border: Color, border_px: float) -> Panel:
 	return panel
 
 
+## Port-only: touch button factory; no shipped counterpart — deletion-review
 func _add_button(
 	id: String,
 	action: String,
@@ -312,6 +324,7 @@ func _add_button(
 	_button_order.append(id)
 
 
+## Port-only: touch layout glue; no shipped counterpart — deletion-review
 func _layout() -> void:
 	if _root == null:
 		return
@@ -354,6 +367,7 @@ func _layout() -> void:
 	_prompt_label.add_theme_font_size_override("font_size", int(14.0 * s))
 
 
+## Port-only: safe-area glue; no shipped counterpart — deletion-review
 func _safe_insets(size: Vector2) -> Rect2:
 	_safe = Rect2()
 	if not MobileProfile.is_mobile():
@@ -372,6 +386,7 @@ func _safe_insets(size: Vector2) -> Rect2:
 	return _safe
 
 
+## Port-only: touch placement glue; no shipped counterpart — deletion-review
 func _place(id: String, center: Vector2, radius: float, s: float) -> void:
 	var entry: Dictionary = _buttons.get(id, {})
 	if entry.is_empty():
@@ -393,6 +408,7 @@ func _place(id: String, center: Vector2, radius: float, s: float) -> void:
 		tr.position = Vector2(panel.size.x * 0.25, panel.size.y * 0.12)
 
 
+## Port-only: touch handling glue; no shipped counterpart — deletion-review
 func _handle_touch_down(index: int, pos: Vector2) -> void:
 	if _button_touches.has(index) or index == _stick_touch or index == _look_touch:
 		return
@@ -419,6 +435,7 @@ func _handle_touch_down(index: int, pos: Vector2) -> void:
 		_look_last = pos
 
 
+## Port-only: touch handling glue; no shipped counterpart — deletion-review
 func _handle_touch_up(index: int) -> void:
 	if index == _stick_touch:
 		_stick_touch = -1
@@ -438,6 +455,7 @@ func _handle_touch_up(index: int) -> void:
 		_release_button(id)
 
 
+## Port-only: touch drag glue; no shipped counterpart — deletion-review
 func _handle_drag(index: int, pos: Vector2) -> void:
 	if index == _stick_touch:
 		var offset: Vector2 = pos - _stick_center
@@ -453,6 +471,7 @@ func _handle_drag(index: int, pos: Vector2) -> void:
 		_apply_look(delta)
 
 
+## Port-only: touch hit-test glue; no shipped counterpart — deletion-review
 func _hit_button(pos: Vector2) -> String:
 	for i in range(_button_order.size() - 1, -1, -1):
 		var id: String = _button_order[i]
@@ -464,6 +483,7 @@ func _hit_button(pos: Vector2) -> String:
 	return ""
 
 
+## Port-only: touch press glue; no shipped counterpart — deletion-review
 func _press_button(id: String) -> void:
 	var entry: Dictionary = _buttons.get(id, {})
 	if entry.is_empty():
@@ -484,6 +504,7 @@ func _press_button(id: String) -> void:
 	_flash(id, true)
 
 
+## Port-only: touch release glue; no shipped counterpart — deletion-review
 func _release_button(id: String) -> void:
 	var entry: Dictionary = _buttons.get(id, {})
 	if entry.is_empty():
@@ -495,6 +516,7 @@ func _release_button(id: String) -> void:
 	_flash(id, false)
 
 
+## Port-only: InputEventAction dispatch glue; no shipped counterpart — deletion-review
 func _dispatch_action(action: String, pressed: bool) -> void:
 	var ev: InputEventAction = InputEventAction.new()
 	ev.action = action
@@ -502,6 +524,7 @@ func _dispatch_action(action: String, pressed: bool) -> void:
 	Input.parse_input_event(ev)
 
 
+## Port-only: touch feedback glue; no shipped counterpart — deletion-review
 func _flash(id: String, down: bool) -> void:
 	var entry: Dictionary = _buttons.get(id, {})
 	if entry.is_empty():
@@ -514,6 +537,7 @@ func _flash(id: String, down: bool) -> void:
 		style.bg_color = ThemeScript.TOUCH_FLASH_DOWN if down else ThemeScript.TOUCH_BTN_FILL
 
 
+## Port-only: virtual-stick glue; no shipped counterpart — deletion-review
 func _apply_stick() -> void:
 	# 02-66: real elapsed time since the previous stick event (drag cadence
 	# is device-rate dependent; a fixed 1/60 step per event was wrong).
@@ -553,11 +577,13 @@ func _apply_stick() -> void:
 		Input.action_release("sprint")
 
 
+## Port-only: auto-sprint glue; no shipped counterpart — deletion-review
 func _release_auto_sprint() -> void:
 	if not _held_actions.has("sprint"):
 		Input.action_release("sprint")
 
 
+## Port-only: move-action glue; no shipped counterpart — deletion-review
 func _set_move_actions(vec: Vector2) -> void:
 	if vec == Vector2.ZERO:
 		for action: String in ["move_left", "move_right", "move_forward", "move_backward"]:
@@ -565,6 +591,7 @@ func _set_move_actions(vec: Vector2) -> void:
 		return
 
 
+## Port-only: look-delta glue; no shipped counterpart — deletion-review
 func _apply_look(delta: Vector2) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
@@ -579,6 +606,7 @@ func _apply_look(delta: Vector2) -> void:
 	_player.call("add_look_pixel_delta", px)
 
 
+## Port-only: touch settings accessor; no shipped counterpart — deletion-review
 func _settings() -> Dictionary:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null:
@@ -594,6 +622,7 @@ func _settings() -> Dictionary:
 	return settings if settings is Dictionary else {}
 
 
+## Port-only: prompt refresh glue; no shipped counterpart — deletion-review
 func _refresh_prompt() -> void:
 	var prompt: String = ""
 	var verb_found: bool = false
@@ -626,6 +655,7 @@ func _refresh_prompt() -> void:
 	_prompt_label.visible = available
 
 
+## Port-only: charge-badge glue; no shipped counterpart — deletion-review
 func _refresh_charges() -> void:
 	if _player == null:
 		return
@@ -638,6 +668,7 @@ func _refresh_charges() -> void:
 	_set_badge("tool_3", int(charges.get("pickpocket_fairy", 0)))
 
 
+## Port-only: badge glue; no shipped counterpart — deletion-review
 func _set_badge(id: String, count: int) -> void:
 	var entry: Dictionary = _buttons.get(id, {})
 	if entry.is_empty():
@@ -651,6 +682,7 @@ func _set_badge(id: String, count: int) -> void:
 	label.modulate = ThemeScript.TOUCH_BADGE_FULL if count > 0 else ThemeScript.TOUCH_BADGE_EMPTY
 
 
+## Port-only: ability-label glue; no shipped counterpart — deletion-review
 func _refresh_ability_label() -> void:
 	if _player == null:
 		return

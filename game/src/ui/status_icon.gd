@@ -41,6 +41,7 @@ var _pivot: Node3D = null
 var _time: float = 0.0
 
 
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
@@ -50,6 +51,7 @@ func _ready() -> void:
 		_build_mesh_icon()
 
 
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func _process(delta: float) -> void:
 	_time += delta
 	if remaining > 0.0:
@@ -59,6 +61,7 @@ func _process(delta: float) -> void:
 		_pivot.rotation.y = sin(_time * 0.9) * 0.55
 
 
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func _draw() -> void:
 	var centre: Vector2 = Vector2(ICON_SIZE * 0.5, ICON_SIZE * 0.5)
 	var ring: Color = ring_color()
@@ -94,10 +97,12 @@ func _draw() -> void:
 
 
 ## Countdown-arc colour for the current kind (probe + HUD diagnostics).
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func ring_color() -> Color:
 	return KIND_RING_COLORS.get(kind, KIND_RING_COLORS["jaw_trap"]) as Color
 
 
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func show_icon(kind_value: String, seconds: float) -> void:
 	kind = kind_value
 	duration = maxf(seconds, 0.0)
@@ -121,6 +126,7 @@ func show_icon(kind_value: String, seconds: float) -> void:
 	queue_redraw()
 
 
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func clear_icon() -> void:
 	active = false
 	kind = ""
@@ -131,6 +137,7 @@ func clear_icon() -> void:
 	queue_redraw()
 
 
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func state() -> Dictionary:
 	return {
 		"kind": kind,
@@ -145,6 +152,7 @@ func state() -> Dictionary:
 ## KF28 unconscious head (STILL_UNVERIFIED: no authored 2D art recovered): a pale
 ## disc with crossed-out eyes. Drawn with lines only, never a font, so the
 ## headless probe and every locale render the same glyph.
+## Port-only: procedural HUD icon (no 2D art in extracted UI; unconscious head STILL_UNVERIFIED)
 func _draw_unconscious_glyph(centre: Vector2) -> void:
 	var head_col: Color = Color(0.93, 0.90, 0.84, 0.92)
 	draw_circle(centre, 13.0, head_col)
@@ -156,12 +164,15 @@ func _draw_unconscious_glyph(centre: Vector2) -> void:
 		draw_line(Vector2(ex - 2.5, ey + 2.5), Vector2(ex + 2.5, ey - 2.5), eye_col, 1.6, true)
 
 
+## Steam: SM_JawTrap* meshes (extracted/json/Art/Gameplay/Gear/JawTrap/) — mesh part only
 func _free_mesh_icon() -> void:
 	if _vp_container != null:
 		_vp_container.queue_free()
 		_vp_container = null
 
 
+## Steam: SM_JawTrapBase/FangsA/B meshes (extracted/json/Art/Gameplay/Gear/JawTrap/) — jaw_trap kind
+## only
 func _build_mesh_icon() -> void:
 	if _vp_container != null:
 		return

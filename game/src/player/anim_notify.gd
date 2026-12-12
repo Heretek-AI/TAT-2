@@ -46,6 +46,8 @@ var _ak_last: float = -1.0
 
 ## Authored length in seconds for a clip basename from anims_meta.json, or
 ## -1.0 when the clip has no metadata entry.
+## Steam: anims_meta clip meta (GuardAnimationLibrary.get_clip_meta; generated
+## res://data/generated/anims_meta.json)
 static func authored_length(clip_name: String) -> float:
 	var meta: Dictionary = GuardAnimationLibrary.get_clip_meta(clip_name)
 	if meta.is_empty():
@@ -59,6 +61,8 @@ static func authored_length(clip_name: String) -> float:
 ## AnimSequence; the `_Montage` wrapper repeats only the audio/VO events --
 ## e.g. AN_GuardEnforcer_Club_Attack_Light_A* carries 9 hitbox states while
 ## its _Montage sibling has none).
+## Steam: AnimNotifyState_CombatHitbox windows in anims_meta (generated
+## res://data/generated/anims_meta.json)
 static func windows_for(clip_name: String, notify_class: String = HITBOX_CLASS) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	if clip_name == "":
@@ -70,6 +74,8 @@ static func windows_for(clip_name: String, notify_class: String = HITBOX_CLASS) 
 	return found
 
 
+## Steam: AnimNotifyState_CombatHitbox windows in anims_meta (generated
+## res://data/generated/anims_meta.json)
 static func _windows_once(clip_name: String, notify_class: String) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var length: float = authored_length(clip_name)
@@ -91,6 +97,7 @@ static func _windows_once(clip_name: String, notify_class: String) -> Array[Vect
 
 ## The window's contact instant: midpoint between the first hitbox start and
 ## the last hitbox end. -1.0 when the clip authors no hitbox.
+## Port-only: window-crossing computation over authored notify windows (no UE polling equivalent)
 static func hit_time(clip_name: String) -> float:
 	var w := windows_for(clip_name, HITBOX_CLASS)
 	if w.is_empty():
@@ -102,6 +109,7 @@ static func hit_time(clip_name: String) -> float:
 
 
 ## Full hitbox span [first start, last end], or Vector2.ZERO when unauthored.
+## Port-only: hit-span computation over authored notify windows
 static func hit_span(clip_name: String) -> Vector2:
 	var w := windows_for(clip_name, HITBOX_CLASS)
 	if w.is_empty():
@@ -117,6 +125,8 @@ static func hit_span(clip_name: String) -> Vector2:
 ## Event property (empty when the notify authors only a BlueprintEvent --
 ## those resolve through other seams and are skipped here, never guessed).
 ## Same _Montage-to-sequence fallback as windows_for.
+## Steam: AnimNotify_AkPlayerEvent Event payload in anims_meta (generated
+## res://data/generated/anims_meta.json)
 static func ak_events_for(clip_name: String) -> Array:
 	var out: Array = []
 	if clip_name == "":
@@ -128,6 +138,8 @@ static func ak_events_for(clip_name: String) -> Array:
 	return out
 
 
+## Steam: AnimNotify_AkPlayerEvent Event payload in anims_meta (generated
+## res://data/generated/anims_meta.json)
 static func _ak_events_once(clip_name: String) -> Array:
 	var out: Array = []
 	for n: Variant in GuardAnimationLibrary.get_notifies(clip_name):
@@ -152,6 +164,7 @@ static func _ak_events_once(clip_name: String) -> Array:
 
 ## Arms the clock for `clip_name`. Returns the number of windows it will watch
 ## (0 means the caller must keep its non-animated fallback).
+## Port-only: Godot AnimationPlayer polling clock arm (UE fires FAnimNotifyEvents natively)
 func arm(clip_name: String, notify_class: String = HITBOX_CLASS) -> int:
 	clip = clip_name
 	windows = windows_for(clip_name, notify_class)
@@ -160,6 +173,7 @@ func arm(clip_name: String, notify_class: String = HITBOX_CLASS) -> int:
 	return windows.size()
 
 
+## Port-only: polling-clock state accessor
 func is_armed() -> bool:
 	return not windows.is_empty()
 
@@ -169,6 +183,7 @@ func is_armed() -> bool:
 ## handled: a position that moves backwards rewinds the cursor. Overlapping
 ## windows (the club authors 9 concurrent hitbox states) collapse into one
 ## return per poll, earliest start first.
+## Port-only: per-frame poll glue (UE notify firing has no Godot equivalent)
 func poll(position: float) -> Vector2:
 	if windows.is_empty():
 		return Vector2.ZERO
@@ -185,6 +200,7 @@ func poll(position: float) -> Vector2:
 	return hit
 
 
+## Port-only: polling-clock reset glue
 func reset() -> void:
 	clip = ""
 	windows = []
@@ -203,6 +219,7 @@ func reset() -> void:
 ## returned authored events. Nothing fires on arm (first event is at its
 ## authored time), and a backward position (loop/seek) rewinds the cursor
 ## on the Ak cursor's own last position (independent of the hitbox clock).
+## Port-only: Wwise-event clock arm glue
 func arm_ak(clip_name: String) -> int:
 	clip = clip_name
 	_ak_events = ak_events_for(clip_name)
@@ -212,6 +229,7 @@ func arm_ak(clip_name: String) -> int:
 
 ## Authored footstep-contact times (Footstep_Previewable_C / Footstep)
 ## for a clip, sorted; empty when unauthored. Same _Montage fallback.
+## Steam: AnimNotify_Footstep times in anims_meta (generated res://data/generated/anims_meta.json)
 static func footstep_times_for(clip_name: String) -> Array[float]:
 	var out: Array[float] = []
 	if clip_name == "":
@@ -223,6 +241,7 @@ static func footstep_times_for(clip_name: String) -> Array[float]:
 	return out
 
 
+## Steam: AnimNotify_Footstep times in anims_meta (generated res://data/generated/anims_meta.json)
 static func _footstep_times_once(clip_name: String) -> Array[float]:
 	var out: Array[float] = []
 	for n: Variant in GuardAnimationLibrary.get_notifies(clip_name):
@@ -238,6 +257,7 @@ static func _footstep_times_once(clip_name: String) -> Array[float]:
 ## Returns every authored Ak event whose time was crossed since the last
 ## poll (in time order). Empty array == fire nothing. Backward position
 ## rewinds (loop restart / seek), matching poll().
+## Port-only: per-frame Wwise poll glue
 func poll_ak(position: float) -> Array:
 	var fired: Array = []
 	if _ak_events.is_empty():

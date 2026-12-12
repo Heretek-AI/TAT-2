@@ -30,6 +30,8 @@ static var _port_loaded: bool = false
 
 
 ## Rows of one table (empty when the table is missing or malformed).
+## Steam: StringTables/** 54 files/1687 keys (extracted/json/StringTables/) via generated
+## tables/StringTables/ (tools/parse_tables.py)
 static func table(table_name: String) -> Dictionary:
 	if _cache.has(table_name):
 		return _cache[table_name] as Dictionary
@@ -49,6 +51,7 @@ static func table(table_name: String) -> Dictionary:
 
 
 ## The authored English row, or `fallback` when the table/key is missing.
+## Steam: StringTables/** (extracted/json/StringTables/) via generated tables
 static func raw(table_name: String, key: String, fallback: String = "") -> String:
 	var rows: Dictionary = table(table_name)
 	if rows.has(key):
@@ -56,6 +59,8 @@ static func raw(table_name: String, key: String, fallback: String = "") -> Strin
 	return fallback
 
 
+## Port-only: EXPANSION st_port.json loader (literals shipped tables lack; legitimate expansion
+## only)
 static func _port_ensure() -> void:
 	if _port_loaded:
 		return
@@ -80,6 +85,7 @@ static func _port_ensure() -> void:
 
 ## Locale-specific override for a routed PORT COPY literal, or "" when the table
 ## has no translation for the active language.
+## Port-only: EXPANSION port-copy translation lookup
 static func _port_translation(source: String) -> String:
 	_port_ensure()
 	var entry_v: Variant = _port_by_text.get(source, null)
@@ -100,11 +106,14 @@ static func _port_translation(source: String) -> String:
 
 
 ## True when this literal is tracked as PORT COPY (probe/audit surface).
+## Port-only: EXPANSION port-copy predicate
 static func is_port_copy(source: String) -> bool:
 	_port_ensure()
 	return _port_by_text.has(source)
 
 
+## Steam: StringTables/** (extracted/json/StringTables/) — port-copy branch consults st_port.json
+## first (EXPANSION)
 static func t(source: String) -> String:
 	if source.is_empty():
 		return source
@@ -125,6 +134,7 @@ static func t(source: String) -> String:
 
 
 ## Authored row -> locale translation. The one call the UI should use.
+## Steam: StringTables/** (extracted/json/StringTables/)
 static func st_text(table_name: String, key: String, fallback: String = "") -> String:
 	return t(raw(table_name, key, fallback))
 
@@ -133,12 +143,14 @@ static func st_text(table_name: String, key: String, fallback: String = "") -> S
 ## is in `sources.json`): `t("LEVEL UP!")`, `t("Level {CurrentLevel}")`. Use this
 ## only when a grep of `game/data/generated/tables/StringTables/**` proves the
 ## row has no table; `st_text` is preferred everywhere else.
+## Steam: StringTables/** + Loc routing (extracted/json/StringTables/)
 static func loc(source: String) -> String:
 	return t(source)
 
 
 ## Authored template -> locale translation with `{name}` placeholder values.
 ## Extra placeholders left in the string are kept verbatim (never blanked).
+## Steam: StringTables/** templates (extracted/json/StringTables/)
 static func st_template(
 	table_name: String,
 	key: String,
@@ -152,6 +164,7 @@ static func st_template(
 
 
 ## Locres template with `{name}` values (e.g. "Level {CurrentLevel}").
+## Steam: StringTables/** templates + Loc (extracted/json/StringTables/)
 static func loc_template(source: String, values: Dictionary) -> String:
 	var out: String = t(source)
 	for k: Variant in values.keys():
@@ -160,6 +173,7 @@ static func loc_template(source: String, values: Dictionary) -> String:
 
 
 ## Runtime coverage counters from the `Loc` autoload (W9-P3 audit).
+## Port-only: localisation telemetry glue
 static func loc_stats() -> Dictionary:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -173,6 +187,7 @@ static func loc_stats() -> Dictionary:
 	return {}
 
 
+## Port-only: localisation telemetry glue
 static func reset_loc_stats() -> void:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -186,15 +201,18 @@ static func reset_loc_stats() -> void:
 
 
 ## Upper-case authored row (the port's menu-style labels).
+## Steam: StringTables/** (extracted/json/StringTables/)
 static func st_upper(table_name: String, key: String, fallback: String = "") -> String:
 	return st_text(table_name, key, fallback).to_upper()
 
 
 ## Number of rows a table contributes (diagnostics / tests).
+## Steam: StringTables/** (extracted/json/StringTables/)
 static func row_count(table_name: String) -> int:
 	return table(table_name).size()
 
 
 ## Drop the parsed-table cache (tests that switch data trees).
+## Port-only: table-cache clear glue
 static func clear_cache() -> void:
 	_cache.clear()

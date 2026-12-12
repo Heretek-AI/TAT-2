@@ -47,11 +47,13 @@ var _back_btn: Button = null
 var _catalog: RefCounted = null
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _ready() -> void:
 	visible = false
 	_ensure_built()
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -72,6 +74,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Steam: BPUI_Progression (extracted/json/UI/Progression/BPUI_Progression.json);
+## BPUI_Progression_Contract/_Stat (extracted/json/UI/Progression/) — standalone panel form is port
+## EXPANSION over authored Ledger tab
 func open_progression() -> void:
 	_ensure_built()
 	_refresh()
@@ -80,6 +85,7 @@ func open_progression() -> void:
 	FocusNavScript.install_and_focus(_panel)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func close() -> void:
 	if not visible:
 		return
@@ -89,10 +95,12 @@ func close() -> void:
 	closed.emit()
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func is_open() -> bool:
 	return visible
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_panel)
 
@@ -100,6 +108,7 @@ func debug_controls() -> Array[Control]:
 # --- construction ----------------------------------------------------------
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _ensure_built() -> void:
 	if _built:
 		return
@@ -194,6 +203,7 @@ func _ensure_built() -> void:
 	footer.add_child(_back_btn)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _build_level_block() -> Control:
 	var block: VBoxContainer = VBoxContainer.new()
 	block.name = "LevelBlock"
@@ -223,6 +233,7 @@ func _build_level_block() -> Control:
 # --- refresh ---------------------------------------------------------------
 
 
+## Steam: BPUI_Progression rows (extracted/json/UI/Progression/BPUI_Progression.json)
 func _refresh() -> void:
 	if _panel == null:
 		return
@@ -235,6 +246,7 @@ func _refresh() -> void:
 	FocusNavScript.install(_panel)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _refresh_level() -> void:
 	var prog: Dictionary = _level_progress()
 	var level: int = int(prog.get("level", 1))
@@ -253,6 +265,8 @@ func _refresh_level() -> void:
 ## Only counters that actually exist are shown. GuardKOs / LocksPicked /
 ## Stashes have no counter in the port (no generated DT_PlayerStats table and no
 ## SaveSystem field), so they are omitted rather than printed as a false zero.
+## Steam: BPUI_Progression_Stat (extracted/json/UI/Progression/BPUI_Progression_Stat.json) over
+## GameState counters (omitted counters not faked)
 func _refresh_stats(gs: Node) -> void:
 	_clear(_stats_box)
 	var header: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.Stats", "")
@@ -275,6 +289,7 @@ func _refresh_stats(gs: Node) -> void:
 		)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _add_stat(box: VBoxContainer, key: String, value: int, available: bool) -> void:
 	if not available:
 		return
@@ -288,6 +303,7 @@ func _add_stat(box: VBoxContainer, key: String, value: int, available: bool) -> 
 ## (`SaveSystem.has_completed_contract(order)` when present, else the public
 ## `data.completed_contracts` dictionary); otherwise the current contract is
 ## shown alone, never a fabricated 1..16 sweep.
+## Steam: BPUI_Progression_Contract (extracted/json/UI/Progression/BPUI_Progression_Contract.json)
 func _refresh_contracts(gs: Node) -> void:
 	_clear(_contracts_box)
 	var header: String = UIStringsScript.st_text("ST_PostMatch", "PostMatch.Contract", "")
@@ -326,6 +342,8 @@ func _refresh_contracts(gs: Node) -> void:
 
 ## Next authored unlocks above the current level (the shipped ladder is the
 ## Black Market gate list, so it is the only authored progression ladder).
+## Steam: DA_UnlockableContentEntries ladder via UnlockCatalog
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _refresh_unlocks() -> void:
 	_clear(_unlocks_box)
 	_unlocks_box.visible = false
@@ -358,6 +376,7 @@ func _refresh_unlocks() -> void:
 	_unlocks_box.visible = true
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _unlock_row(entry: Dictionary) -> Control:
 	var card: PanelContainer = PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -396,6 +415,7 @@ func _unlock_row(entry: Dictionary) -> Control:
 # --- data access -----------------------------------------------------------
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _level_progress() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_level_progress"):
@@ -405,6 +425,7 @@ func _level_progress() -> Dictionary:
 	return { "level": 1, "xp_in_level": 0, "xp_needed": ProgressionScript.level_up_xp() }
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _payout() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_last_match"):
@@ -414,6 +435,7 @@ func _payout() -> Dictionary:
 	return {}
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _has_completion_api() -> bool:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("has_completed_contract"):
@@ -427,6 +449,7 @@ func _has_completion_api() -> bool:
 	return false
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _contract_completed(order: int) -> bool:
 	var ss: Node = _autoload("SaveSystem")
 	if ss == null:
@@ -446,6 +469,7 @@ func _contract_completed(order: int) -> bool:
 	return false
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _current_contract_order(gs: Node) -> int:
 	var order: int = int(_payout().get("contract_order", 0))
 	if order <= 0:
@@ -453,12 +477,14 @@ func _current_contract_order(gs: Node) -> int:
 	return order
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _display_name(gs: Node) -> String:
 	if gs != null and gs.has_method("player_display_name"):
 		return str(gs.call("player_display_name"))
 	return ""
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _autoload(node_name: String) -> Node:
 	if not is_inside_tree():
 		return null
@@ -468,6 +494,7 @@ func _autoload(node_name: String) -> Node:
 	return tree.root.get_node_or_null(node_name)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _node_int(node: Node, property: String, fallback: int) -> int:
 	if node == null:
 		return fallback
@@ -479,6 +506,7 @@ func _node_int(node: Node, property: String, fallback: int) -> int:
 	return fallback
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _node_array_size(node: Node, property: String) -> int:
 	if node == null:
 		return 0
@@ -490,6 +518,7 @@ func _node_array_size(node: Node, property: String) -> int:
 
 ## True only when the node actually exposes the property. A missing property
 ## must omit a stat row, never print a false zero.
+## Port-only: progression glue (rows anchored at open_progression)
 func _node_has(node: Node, property: String) -> bool:
 	if node == null:
 		return false
@@ -499,6 +528,7 @@ func _node_has(node: Node, property: String) -> bool:
 # --- small UI helpers ------------------------------------------------------
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _box(node_name: String) -> VBoxContainer:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.name = node_name
@@ -507,6 +537,7 @@ func _box(node_name: String) -> VBoxContainer:
 	return box
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _add_row(
 	box: VBoxContainer,
 	label_text: String,
@@ -535,6 +566,7 @@ func _add_row(
 	row.add_child(value)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _line(text: String, color: Color, font_size: int, font: Font) -> Label:
 	var label: Label = Label.new()
 	label.text = text
@@ -545,11 +577,13 @@ func _line(text: String, color: Color, font_size: int, font: Font) -> Label:
 	return label
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _apply_font(control: Control, font: Font) -> void:
 	if control != null and font != null:
 		control.add_theme_font_override("font", font)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _clear(box: VBoxContainer) -> void:
 	if box == null:
 		return
@@ -558,6 +592,7 @@ func _clear(box: VBoxContainer) -> void:
 		child.queue_free()
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _money(value: int) -> String:
 	var gs: Node = _autoload("GameState")
 	if gs != null and gs.has_method("format_thousands"):
@@ -565,6 +600,7 @@ func _money(value: int) -> String:
 	return str(value)
 
 
+## Port-only: progression glue (rows anchored at open_progression)
 func _play_ui(cue: String) -> void:
 	var am: Node = _autoload("AudioManager")
 	if am != null and am.has_method("play_ui"):
@@ -589,11 +625,13 @@ class XpBar extends Control:
 	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
 
 
+	## Port-only: progression glue (rows anchored at open_progression)
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_RESIZED:
 			queue_redraw()
 
 
+	## Port-only: progression glue (rows anchored at open_progression)
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
@@ -618,6 +656,7 @@ class XpBar extends Control:
 		draw_polyline(closed_poly, border_color, 1.5, true)
 
 
+	## Port-only: progression glue (rows anchored at open_progression)
 	func set_ratio(value: float) -> void:
 		var next: float = clampf(value, 0.0, 1.0)
 		if is_equal_approx(next, ratio):

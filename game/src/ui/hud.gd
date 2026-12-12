@@ -668,6 +668,7 @@ class SoundWavesDraw extends Control:
 	var energy: float = 0.0
 	var phase: float = 0.0
 
+	## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 	func _draw() -> void:
 		var center: Vector2 = size * 0.5
 		var base_r: float = 46.0
@@ -955,6 +956,7 @@ class TacticalMapDraw extends Control:
 	var boundary_source: String = "fallback"
 
 
+	## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -1103,6 +1105,7 @@ class TacticalMapDraw extends Control:
 		draw_arc(pp, 8.5, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.85), 1.5, true)
 
 
+	## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 	func _compute_bounds() -> void:
 		# Authored map extent: the Primary boundary is the map capture volume
 		# (Guildhall _0 is a 235 m wide, 2 m tall capture slab), so its XZ box is the authored
@@ -1133,6 +1136,7 @@ class TacticalMapDraw extends Control:
 		_world_span = clampf(maxf(max_x - min_x, max_z - min_z), 36.0, 220.0)
 
 
+	## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 	func _world_to_screen(pos: Vector3) -> Vector2:
 		var pad: float = 28.0
 		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
@@ -1141,6 +1145,7 @@ class TacticalMapDraw extends Control:
 		return size * 0.5 + Vector2(rel_x, rel_z) * usable
 
 
+	## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 	func _screen_to_world(pt: Vector2) -> Vector3:
 		var pad: float = 28.0
 		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
@@ -1164,6 +1169,7 @@ const PingRadialDraw := preload("res://src/ui/ping_radial_ui.gd")
 # =============================================================================
 
 
+## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# C-4 experiment: account for every HUD build (the recording showed duplicated
@@ -1416,6 +1422,7 @@ func _ready() -> void:
 
 
 ## Issue #257: safe-house marker visibility follows the linked safe-room state.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _apply_safe_room_marker_visibility() -> void:
 	if safe_room_marker != null:
 		safe_room_marker.visible = safe_room_linked
@@ -1446,6 +1453,7 @@ void fragment() {
 ## 133/W4.18) to a CanvasItem shader on the raw authored texture. Same
 ## authored compositing: alpha = smoothstep(clip, 1, luminance), RGB =
 ## tint; the node's modulate stays free.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _safe_room_glyph_material() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = SAFE_ROOM_GLYPH_SHADER
@@ -1460,6 +1468,7 @@ func _safe_room_glyph_material() -> ShaderMaterial:
 ## a draw pass and reads 0/1 headless before first paint (the probe's P5.36
 ## measures via TextServer for the same reason), so shape the text here the
 ## same way `format_briefing_layout` does. Returns 0 when there is no body.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _letter_body_total_height() -> float:
 	if _letter_body_lbl == null or _typewriter == null:
 		return 0.0
@@ -1479,6 +1488,7 @@ func _letter_body_total_height() -> float:
 	return size.y
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _letter_scroll_by(lines_delta: float) -> void:
 	if _letter_body_lbl == null:
 		return
@@ -1497,14 +1507,19 @@ func _letter_scroll_by(lines_delta: float) -> void:
 	_update_letter_scrollbar()
 
 
+## Steam: T_Glyph_SafeRoom glyph (extracted/json/Art/UI/Icons/T_Glyph_SafeRoom.json);
+## MI_ThiefWriting_SafeRoom
+## (extracted/json/Gameplay/Indicators/GlyphMaterialInstances/MI_ThiefWriting_SafeRoom.json)
 func set_safe_room_linked(linked: bool) -> void:
 	safe_room_linked = linked
 
 
+## Steam: T_Glyph_SafeRoom glyph (extracted/json/Art/UI/Icons/T_Glyph_SafeRoom.json)
 func set_safe_room_marker_visible(visible: bool) -> void:
 	safe_room_linked = visible
 
 
+## Steam: T_Glyph_SafeRoom glyph (extracted/json/Art/UI/Icons/T_Glyph_SafeRoom.json)
 func set_safe_room_marker(linked: bool) -> void:
 	safe_room_linked = linked
 
@@ -1512,6 +1527,7 @@ func set_safe_room_marker(linked: bool) -> void:
 ## W9-P3-C4: authored loot toast (`BPUI_ToastWidget` / `Toasts.MajorLootTaken`).
 ## GameState.carried_loot_changed fires once per accepted pickup; the toast is
 ## the authored major-loot row, minor pickups keep the HUD counter only.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _setup_authored_toast() -> void:
 	if _toast != null:
 		return
@@ -1548,6 +1564,7 @@ func _setup_authored_toast() -> void:
 			set_knockout_count(int(seeded_v))
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
 	if _toast == null:
 		return
@@ -1603,6 +1620,7 @@ func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
 ## #137: multiset diff of major display names (previous snapshot minus live
 ## carried). Entries key by tier|display_name so two identical majors both
 ## toast and a renamed entry cannot silently pair.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _removed_major_names(carried: Array) -> Array[String]:
 	var pending: Dictionary = {}
 	for prev_v: Variant in _carried_snapshot:
@@ -1631,11 +1649,13 @@ func _removed_major_names(carried: Array) -> Array[String]:
 	return out
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _snapshot_carried(carried: Array) -> void:
 	_carried_snapshot = carried.duplicate()
 
 
 ## Lane B2 (#335): vault-opened toast (Lane B1 signal, guarded connect).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_vault_opened(_door_id: String = "") -> void:
 	show_stacked_toast(UIStringsScript.loc("You opened the vault!"))
 
@@ -1643,6 +1663,8 @@ func _on_vault_opened(_door_id: String = "") -> void:
 ## Lane B2 (#335, KF083): authored StashValueChanged toast, driven directly by
 ## LootStash.deposit_all(). Arms the 1-frame duplicate suppression consumed by
 ## the notify that follows (see _on_carried_loot_changed).
+## Steam: BPUI_ToastWidget (extracted/json/UI/HUD/BPUI_ToastWidget.json); UTATToastWidget
+## HandleOnToastReceived (TAT.hpp:13245)
 func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 	_stash_value_toast_frame = int(Engine.get_process_frames())
 	if _toast != null and _toast.has_method("show_stash_value_changed"):
@@ -1653,6 +1675,8 @@ func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 ## Wave2 Lane E D3: stash confirm panel. Shows Cash in Hand (depositable
 ## carried value) and Stashed (banked value) plus a device-aware keycap line
 ## (KBM: live jump/cancel keys; pad: [X]/[B]). Returns false if unbuildable.
+## Steam: BPUI_StashModal (extracted/json/UI/Stashes/BPUI_StashModal.json) — confirm-gate semantics
+## STILL_UNVERIFIED
 func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -> bool:
 	_ensure_stash_confirm_built()
 	if _stash_confirm_root == null or _stash_confirm_lbl == null:
@@ -1677,12 +1701,14 @@ func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -
 ## action; no touch Cancel exists (mobile has no cancel action — its pause
 ## button toggles the pause menu), so touch cancellation stays KBM/pad-only.
 ## Single source of truth for the panel text and the _input key handling.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _stash_confirm_deposit_text() -> String:
 	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
 		return InputGlyphs.prompt("interact", UIStringsScript.loc("Deposit"))
 	return "[F] %s" % UIStringsScript.loc("Deposit")
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _stash_confirm_cancel_text() -> String:
 	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
 		# B, not MENU: the confirm handler accepts JOY_BUTTON_B (review R19); prompt("pause")
@@ -1695,6 +1721,7 @@ func _stash_confirm_cancel_text() -> String:
 
 
 ## Refresh the confirm keycap line on a device swap while the panel is open.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_stash_confirm_text() -> void:
 	if not _stash_confirm_active or _stash_confirm_lbl == null:
 		return
@@ -1705,14 +1732,17 @@ func _refresh_stash_confirm_text() -> void:
 	_stash_confirm_lbl.text = "\n".join(lines)
 
 
+## Steam: BPUI_StashModal (extracted/json/UI/Stashes/BPUI_StashModal.json)
 func is_stash_confirm_open() -> bool:
 	return _stash_confirm_active and _stash_confirm_root != null and _stash_confirm_root.visible
 
 
+## Steam: BPUI_StashModal (extracted/json/UI/Stashes/BPUI_StashModal.json)
 func stash_confirm_text() -> String:
 	return _stash_confirm_lbl.text if _stash_confirm_lbl != null else ""
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _resolve_stash_confirm(confirmed: bool) -> void:
 	if not _stash_confirm_active:
 		return
@@ -1725,6 +1755,7 @@ func _resolve_stash_confirm(confirmed: bool) -> void:
 		cb.call()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _ensure_stash_confirm_built() -> void:
 	if _stash_confirm_root != null:
 		return
@@ -1762,6 +1793,7 @@ func _ensure_stash_confirm_built() -> void:
 ## invented. The authored pickup is the HUD toast above, so the HUD suppresses
 ## the label. The creation site (game/src/interact/loot_item.gd) is a P2-owned
 ## file; deleting it there is recorded as BLOCKED-ON P2 in the W9-P3 report.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _hide_all_loot_labels() -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
@@ -1770,6 +1802,7 @@ func _hide_all_loot_labels() -> void:
 		_hide_loot_label(n)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _suppress_invented_loot_labels() -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
@@ -1780,6 +1813,7 @@ func _suppress_invented_loot_labels() -> void:
 		tree.node_added.connect(_on_hud_node_added)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_hud_node_added(n: Node) -> void:
 	if n is Node3D:
 		# H-H29: `n` may be freed before a bare call_deferred arg is
@@ -1789,6 +1823,7 @@ func _on_hud_node_added(n: Node) -> void:
 		Callable(self, "_hide_loot_label_if_grouped").bind(weakref(n)).call_deferred()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _hide_loot_label_if_grouped(wr: WeakRef) -> void:
 	var n: Variant = wr.get_ref()
 	if n == null or not is_instance_valid(n):
@@ -1797,6 +1832,7 @@ func _hide_loot_label_if_grouped(wr: WeakRef) -> void:
 		_hide_loot_label(n as Node)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _hide_loot_label(n: Node) -> void:
 	if n == null or not is_instance_valid(n):
 		return
@@ -1811,6 +1847,7 @@ func _hide_loot_label(n: Node) -> void:
 ## W9-P3-C1: the XP at HUD creation. mission_controller awards the run's XP
 ## before show_result, so `now - run_start` is the measured award for the
 ## post-match XP screen (0 on capture/free play, -1 when unreadable).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _capture_run_xp_start() -> void:
 	var ss: Node = get_node_or_null("/root/SaveSystem")
 	if ss == null or not ss.has_method("get_level_progress"):
@@ -1825,6 +1862,7 @@ func _capture_run_xp_start() -> void:
 	_run_xp_start = total
 
 
+## Port-only: SaveSystem XP-delta arithmetic (no shipped getter)
 func run_xp_awarded() -> int:
 	if _run_xp_start < 0:
 		return -1
@@ -1841,18 +1879,22 @@ func run_xp_awarded() -> int:
 
 ## Test hooks (W9-P3): the authored-boundary source for the current map, the
 ## pause panel and its first focusable control.
+## Port-only: test hook over map_boundaries producer payload
 func map_boundary_source() -> String:
 	return _boundary_source
 
 
+## Port-only: test hook over map_boundaries producer payload
 func map_boundary_rows() -> Array[Dictionary]:
 	return _boundary_rows
 
 
+## Port-only: test hook
 func pause_panel_for_test() -> Control:
 	return _pause_panel_for_focus
 
 
+## Port-only: test hook
 func pause_first_control_for_test() -> Control:
 	if _pause_panel_for_focus == null:
 		return null
@@ -1862,6 +1904,7 @@ func pause_first_control_for_test() -> Control:
 
 ## M07 (#378): the letter CONTINUE glyph is built once ([SPACE] on KBM,
 ## [A] on pad), so a device swap must re-render it like the lockpick prompt.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_letter_continue_text() -> void:
 	if _letter_continue_btn != null:
 		_letter_continue_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Continue", "CONTINUE")) % InputGlyphs.text("jump")
@@ -1869,6 +1912,7 @@ func _refresh_letter_continue_text() -> void:
 
 ## W9-P3-C3: live glyph re-render on a device swap. The labels below are built
 ## once at HUD construction, so without this a pad player keeps reading [TAB].
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_hotbar_keycap_text()
 	_refresh_hint_keycap_text()
@@ -1899,6 +1943,7 @@ func _on_input_device_changed(_device: String) -> void:
 	_refresh_letter_continue_text()
 
 
+## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 func _exit_tree() -> void:
 	var nb: Node = get_node_or_null("/root/NoiseBus")
 	if (nb != null
@@ -1942,12 +1987,16 @@ func _exit_tree() -> void:
 
 ## W5D: nearest of the eight authored headings to a compass angle in degrees
 ## (0 = north, clockwise). The centre tick is the only heading shown now.
+## Steam: BPUI_Compass (extracted/json/UI/Compass/BPUI_Compass.json); UTATCompassWidget
+## (TAT.hpp:9153)
 static func compass_heading_name(deg: float) -> String:
 	return COMPASS_DIRECTIONS[int(round(fposmod(deg, 360.0) / 45.0)) % COMPASS_DIRECTIONS.size()]
 
 
 ## W5D: write the single centre heading (kept separate so a structural test
 ## can exercise the mapping without a live player).
+## Steam: BPUI_Compass (extracted/json/UI/Compass/BPUI_Compass.json); UTATCompassWidget
+## _SetCompassPOIPosition (TAT.hpp:9166)
 func update_compass_heading(deg: float) -> String:
 	var name: String = compass_heading_name(deg)
 	if compass_lbl != null:
@@ -1955,6 +2004,7 @@ func update_compass_heading(deg: float) -> String:
 	return name
 
 
+## Steam: BPUI_Compass (extracted/json/UI/Compass/BPUI_Compass.json)
 func _build_compass_strip(root: Control) -> void:
 	var compass_box: Control = Control.new()
 	compass_box.name = "CompassStrip"
@@ -2089,6 +2139,7 @@ func _build_compass_strip(root: Control) -> void:
 	_compass_verticality_tex = ResourceLoader.load("res://assets/ue/Raw/Art/UI/HUD/T_compass_verticality_arrow.png") as Texture2D
 
 
+## Steam: BPUI_PortraitFrame (extracted/json/UI/HUD/BPUI_PortraitFrame.json)
 func _build_thief_plate(root: Control) -> void:
 	var port_anchor: Control = Control.new()
 	port_anchor.name = "PortraitBadge"
@@ -2187,6 +2238,8 @@ func _build_thief_plate(root: Control) -> void:
 	port_anchor.add_child(_thief_name_lbl)
 
 
+## Steam: BPUI_AttributeBarPanel (extracted/json/UI/HUD/BPUI_AttributeBarPanel.json);
+## BPUI_ObjectiveHUD_Root (extracted/json/UI/HUD/BPUI_ObjectiveHUD_Root.json)
 func _build_top_left_health_and_objectives(root: Control) -> void:
 	var is_hub: bool = _is_den_hub()
 	var tl_stack: VBoxContainer = VBoxContainer.new()
@@ -2339,6 +2392,7 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	tl_stack.add_child(obj_lbl)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _rebuild_hp_block_ticks(blocks: Array) -> void:
 	if _hp_ticks_box == null:
 		return
@@ -2362,6 +2416,8 @@ func _rebuild_hp_block_ticks(blocks: Array) -> void:
 		_hp_ticks_box.add_child(tick)
 
 
+## Steam: BPUI_UniversalStealthBall (extracted/json/UI/HUD/BPUI_UniversalStealthBall.json);
+## BPUI_SoundWave (extracted/json/UI/HUD/BPUI_SoundWave.json)
 func _build_stealth_ball_and_soundwaves(root: Control) -> void:
 	var is_hub: bool = _is_den_hub()
 	_stealth_holder = Control.new()
@@ -2451,6 +2507,8 @@ func _build_stealth_ball_and_soundwaves(root: Control) -> void:
 ## registered (`jaw_trap` with its authored meshes, `unconscious` as ring +
 ## glyph); anything else returns false. Triggers live in the mission layer
 ## (the foyer beam/shatter raise `jaw_trap`); the HUD only renders.
+## Steam: BPUI_HUDIndicator (extracted/json/UI/HUDIndicators/BPUI_HUDIndicator.json);
+## UTATHUDIndicatorSubsystem (TAT.hpp:10164)
 func set_status_icon(kind: String, seconds: float) -> bool:
 	var icon: Control = _status_icons.get(kind, null) as Control
 	if icon == null:
@@ -2459,12 +2517,15 @@ func set_status_icon(kind: String, seconds: float) -> bool:
 	return true
 
 
+## Steam: BPUI_HUDIndicator (extracted/json/UI/HUDIndicators/BPUI_HUDIndicator.json)
 func clear_status_icon(kind: String) -> void:
 	var icon: Control = _status_icons.get(kind, null) as Control
 	if icon != null:
 		icon.call("clear_icon")
 
 
+## Steam: BPUI_HUDIndicator (extracted/json/UI/HUDIndicators/BPUI_HUDIndicator.json);
+## GetHUDIndicatorTimer (TAT.hpp:10170)
 func status_icon_state(kind: String) -> Dictionary:
 	var icon: Control = _status_icons.get(kind, null) as Control
 	if icon == null:
@@ -2472,6 +2533,8 @@ func status_icon_state(kind: String) -> Dictionary:
 	return icon.call("state") as Dictionary
 
 
+## Steam: BPUI_ReticleContainer (extracted/json/UI/HUD/Reticles/BPUI_ReticleContainer.json);
+## BPUI_Hud_InteractPrompt (extracted/json/UI/HUD/BPUI_Hud_InteractPrompt.json)
 func _build_reticle_and_prompt(root: Control) -> void:
 	_reticle_draw = ReticleDraw.new()
 	_reticle_draw.name = "DynamicReticle"
@@ -2632,11 +2695,14 @@ func _build_reticle_and_prompt(root: Control) -> void:
 ## H-M24: the crank ring prompt is built once at HUD construction, so a device
 ## swap must re-render it (KBM [LMB] <-> pad trigger, same class as the
 ## lockpick INF-H09 fix). Single source of truth for the label text.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _crank_prompt_text() -> String:
 	var crank_key: String = InputGlyphs.bracket("primary_action")
 	return UIStringsScript.loc("Crank").to_upper() + ((" " + crank_key) if crank_key != "" else "")
 
 
+## Steam: BPUI_GearHotbar (extracted/json/UI/HUD/BPUI_GearHotbar.json); UTATHUDToolWidget
+## (TAT.hpp:10173)
 func _build_tool_hotbar(root: Control) -> void:
 	slot_count_lbls.clear()
 	_slot_icons.clear()
@@ -2822,6 +2888,7 @@ func _build_tool_hotbar(root: Control) -> void:
 
 ## Bottom-left stolen-key row, sitting just above the tool hotbar. Hidden when
 ## no keys are carried; names come from the shipped key-cabinet ids.
+## Steam: BPUI_KeysIndicator (extracted/json/UI/HUD/BPUI_KeysIndicator.json)
 func _build_key_row(root: Control) -> void:
 	_keys_anchor = Control.new()
 	_keys_anchor.name = "BottomLeftKeyRow"
@@ -2849,6 +2916,7 @@ func _build_key_row(root: Control) -> void:
 	_keys_anchor.add_child(_keys_lbl)
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_key_row(is_hub: bool) -> void:
 	if _keys_lbl == null:
 		return
@@ -2863,6 +2931,8 @@ func _update_key_row(is_hub: bool) -> void:
 	_keys_lbl.visible = show
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_action_hints(root: Control) -> void:
 	_action_hints_box = VBoxContainer.new()
 	_action_hints_box.name = "BottomRightActionHints"
@@ -2877,6 +2947,8 @@ func _build_action_hints(root: Control) -> void:
 	root.add_child(_action_hints_box)
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_den_lookat_card(root: Control) -> void:
 	_den_card_panel = PanelContainer.new()
 	_den_card_panel.name = "DenLookAtCard"
@@ -2935,6 +3007,8 @@ func _build_den_lookat_card(root: Control) -> void:
 	vb.add_child(_den_card_lines_box)
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_fps_overlay(root: Control) -> void:
 	fps_overlay = Label.new()
 	fps_overlay.position = Vector2(24, 150)
@@ -2954,6 +3028,7 @@ func _build_fps_overlay(root: Control) -> void:
 ## INF-H09: the lockpick loops read SPACE/ESC on KBM (hud._input) but the
 ## printed prompt used the interact/crouch actions ([F]/[CTRL]), which do not
 ## strike or cancel. Pad keeps the authored [X]/[B] action glyphs.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _lockpick_prompt_text() -> String:
 	var pad: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
 	var crack_key: String = InputGlyphs.bracket("interact") if pad else "[" + InputGlyphs.key_label("SpaceBar") + "]"
@@ -2977,6 +3052,7 @@ func _lockpick_prompt_text() -> String:
 	)
 
 
+## Steam: BPUI_LockpickMinigame (extracted/json/UI/Lockpick/BPUI_LockpickMinigame.json)
 func _build_lockpick_minigame(root: Control) -> void:
 	_lockpick_root = Control.new()
 	_lockpick_root.name = "LockpickMinigameOverlay"
@@ -3070,6 +3146,8 @@ func _build_lockpick_minigame(root: Control) -> void:
 	vb.add_child(_lockpick_status_lbl)
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_map_overlay(root: Control) -> void:
 	_map_root = Control.new()
 	_map_root.name = "TacticalMapOverlay"
@@ -3106,6 +3184,8 @@ func _build_map_overlay(root: Control) -> void:
 	_map_foot_lbl = _map_overlay.get("_close_hint_lbl") as Label # parchment footer hint alias
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_ping_radial(root: Control) -> void:
 	_ping_root = Control.new()
 	_ping_root.name = "PingRadialOverlay"
@@ -3172,6 +3252,8 @@ func _build_ping_radial(root: Control) -> void:
 	_ping_radial.add_child(_ping_cancel_lbl)
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_mission_letter(root: Control) -> void:
 	_letter_root = Control.new()
 	_letter_root.name = "MissionStartLetter"
@@ -3316,6 +3398,8 @@ func _build_mission_letter(root: Control) -> void:
 ## ST_Screens.PostMatch rows (T05). The old panel invented "CONTRACT COMPLETE /
 ## CAPTURED BY THE CONSTABULARY", "GHOST/SHADOW/BRAWLER" and a score line with
 ## no authored counterpart (RE-L-09).
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_result_panel(root: Control) -> void:
 	var cc: CenterContainer = CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3391,6 +3475,8 @@ func _build_result_panel(root: Control) -> void:
 	vb.add_child(_loading_lbl)
 
 
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_pause_menu(root: Control) -> void:
 	_pause_root = Control.new()
 	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3533,6 +3619,7 @@ func _build_pause_menu(root: Control) -> void:
 
 ## KF30-exact pause footer: build number (no "v" prefix), difficulty label
 ## and the deterministic run seed published by GameState.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _pause_footer_text() -> String:
 	var build: String = VERSION_STRING
 	if build.begins_with("v"):
@@ -3559,10 +3646,12 @@ func _pause_footer_text() -> String:
 # =============================================================================
 
 
+## Port-only: no FPS/perf overlay counterpart in extracted UI/HUD
 func is_fps_overlay_visible() -> bool:
 	return fps_overlay_enabled
 
 
+## Port-only: no FPS/perf overlay counterpart in extracted UI/HUD
 func toggle_fps_overlay() -> void:
 	fps_overlay_enabled = not fps_overlay_enabled
 	_fps_refresh = 0.0
@@ -3573,14 +3662,19 @@ func toggle_fps_overlay() -> void:
 	print("TAT-2 perf overlay ", "ON" if fps_overlay_enabled else "OFF")
 
 
+## Steam: BPUI_StartMenuOptions (extracted/json/UI/Management/BPUI_StartMenuOptions.json) — pause
+## scene glue port-side
 func toggle_pause() -> void:
 	_toggle_pause()
 
 
+## Port-only: trivial field setter (display anchor BPUI_ObjectiveHUD_Root)
 func set_contract_info(info: Dictionary) -> void:
 	contract_data = info
 
 
+## Steam: BPUI_MinorLootIndicator (extracted/json/UI/HUD/BPUI_MinorLootIndicator.json);
+## BPUI_ObjectiveHUD_Root (extracted/json/UI/HUD/BPUI_ObjectiveHUD_Root.json)
 func update_loot(collected: int, needed: int, value: int) -> void:
 	if _loot_lbl != null:
 		_loot_lbl.text = "(£) %d" % value
@@ -3593,12 +3687,16 @@ func update_loot(collected: int, needed: int, value: int) -> void:
 		title, collected, needed, value]
 
 
+## Steam: BPUI_Hud_InteractPrompt (extracted/json/UI/HUD/BPUI_Hud_InteractPrompt.json);
+## UTATInteractPromptWidget _OnPromptChanged (TAT.hpp:10254); DT_InteractStatus
+## (extracted/json/UI/HUD/DT_InteractStatus.json)
 func set_steal_prompt(text: String) -> void:
 	_set_prompt(text)
 
 
 ## A5-16: subscribe to the functional VO subtitle signal (was emitted to zero
 ## listeners). Rebinds defensively: disconnects any stale callable first.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _bind_subtitle_signal() -> void:
 	var am: Node = get_node_or_null("/root/AudioManager")
 	if am == null or not am.has_signal("subtitle_shown"):
@@ -3609,6 +3707,7 @@ func _bind_subtitle_signal() -> void:
 	am.connect("subtitle_shown", cb)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_subtitle_shown(text: String) -> void:
 	if subtitle_lbl == null:
 		return
@@ -3616,6 +3715,8 @@ func _on_subtitle_shown(text: String) -> void:
 	subtitle_lbl.visible = not text.strip_edges().is_empty()
 
 
+## Steam: BPUI_ToastWidget (extracted/json/UI/HUD/BPUI_ToastWidget.json); ATATToastBroadcaster
+## (TAT.hpp:6464) — line shape PORT COPY
 func show_toast(text: String) -> void:
 	# Generic banner (loot prompts, KO/objective lines): full text, no
 	# truncation, on the shared cancellable toast token so it never races a
@@ -3630,6 +3731,7 @@ func show_toast(text: String) -> void:
 ## the knocked-out + per-item drop + objective lines all display instead of
 ## overwriting each other on the single `show_toast` banner. Falls back to the
 ## banner when the stack is absent (headless seams).
+## Steam: BPUI_ToastContainerWidget (extracted/json/UI/HUD/BPUI_ToastContainerWidget.json)
 func show_stacked_toast(text: String, eye_catching: bool = false) -> void:
 	if _toast != null and _toast.has_method("show_text"):
 		_toast.call("show_text", text, "", eye_catching)
@@ -3637,6 +3739,9 @@ func show_stacked_toast(text: String, eye_catching: bool = false) -> void:
 		show_toast(text)
 
 
+## Steam: BPUI_PostMatchRackup_AllPlayers
+## (extracted/json/UI/PostMatch/BPUI_PostMatchRackup_AllPlayers.json); ST_PostMatch
+## (extracted/json/StringTables/ST_PostMatch.json)
 func show_result(won: bool, score: int, info: Dictionary) -> void:
 	set_downed_display(false, 0.0)
 	# H-C05.1: a run can resolve (timeout/door collapse) while the 5 s respawn
@@ -3747,6 +3852,7 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 ## Lane B2 (#335): live mission session gate. Headless suites and standalone
 ## HUD tests have no mission group node, so they keep the synchronous result
 ## panel path; only a live escape fades through spectate/LOADING into PostMatch.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _live_mission_node() -> Node:
 	if not is_inside_tree():
 		return null
@@ -3757,6 +3863,7 @@ func _live_mission_node() -> Node:
 
 ## Lane B2 (#335): reset the spectate/loading strip, then show it for a live
 ## escape (spectator controls when co-op allies remain, LOADING... always).
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_live_extraction_flow(won: bool) -> void:
 	_hide_live_extraction()
 	if not won:
@@ -3767,6 +3874,7 @@ func _update_live_extraction_flow(won: bool) -> void:
 	_show_live_extraction(mission)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _hide_live_extraction() -> void:
 	if _spectate_box != null:
 		_spectate_box.visible = false
@@ -3778,6 +3886,7 @@ func _hide_live_extraction() -> void:
 
 ## Lane B2 (#335): live extraction -> spectate -> LOADING... -> PostMatchUI
 ## Page 1. The status tokens above stay untouched (suite 112 / T05).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _show_live_extraction(mission: Node) -> void:
 	var spectating: bool = mission != null and mission.has_method("spectate_active") and bool(mission.call("spectate_active"))
 	if spectating:
@@ -3820,6 +3929,7 @@ func _show_live_extraction(mission: Node) -> void:
 ## #379 (KF103): spectate confirm -- hide the spectate strip, paint
 ## LOADING... for one observable frame (INF-H02), then hand off to
 ## PostMatch Page 1 exactly like the non-spectate live path.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _advance_spectate_to_postmatch() -> void:
 	if not _spectate_live:
 		return
@@ -3842,6 +3952,7 @@ func _advance_spectate_to_postmatch() -> void:
 
 ## Ends the live escape gate's spectate loop on the PostMatch transition. The
 ## mission controller owns begin/cycle; the HUD owns the hand-off.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _end_live_spectate() -> void:
 	_spectate_index = -1
 	if not is_inside_tree():
@@ -3851,16 +3962,20 @@ func _end_live_spectate() -> void:
 			gate.call("end_spectate")
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _view_next_spectate_text() -> String:
 	return UIStringsScript.st_text("ST_HUD", "Spectator.ViewNextPlayer", "View the next player")
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _escape_spectate_text() -> String:
 	return UIStringsScript.st_text("ST_HUD", "Spectator.Escape", "Escape")
 
 
 ## Lane B2 (#335): cycle the live spectate target (next/previous player).
 ## Returns the new spectate index, or -1 when no live mission spectates.
+## Steam: BPUI_SpectatorFollowedPlayerInfo
+## (extracted/json/UI/HUD/BPUI_SpectatorFollowedPlayerInfo.json) — cycling delegated port-side
 func cycle_spectate(dir: int) -> int:
 	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
 	if mission == null or not mission.has_method("cycle_spectate"):
@@ -3871,6 +3986,7 @@ func cycle_spectate(dir: int) -> int:
 
 ## Open the authored post-match/XP screen with the *measured* award (the save
 ## delta since HUD creation), so the screen never recomputes a banked number.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _open_post_match_xp() -> void:
 	var script: GDScript = load("res://src/ui/post_match_ui.gd") as GDScript
 	if script == null:
@@ -3911,6 +4027,7 @@ func _open_post_match_xp() -> void:
 ## `PostMatchUI._on_continue_pressed()` emits then closes, so normally the screen
 ## is already closed by the time this runs — but a future caller that emits
 ## without closing must not leave a HUD-owned layer behind.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_post_match_continue() -> void:
 	# #379: one Continue out of the rack-up -- Page 1 -> Page 2 stays inside
 	# PostMatchUI (XP button), and its Continue returns straight to the Den.
@@ -3922,6 +4039,7 @@ func _on_post_match_continue() -> void:
 	_continue_to_den()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_post_match_closed() -> void:
 	if _post_match_continued:
 		_post_match_continued = false
@@ -3938,6 +4056,7 @@ func _on_post_match_closed() -> void:
 ## returns false when the remembered control went away with a replaced rack-up
 ## (INV-1e), so fall back to the XP button that owns this screen; leaving focus
 ## null would strand a pad-only player outside the result panel.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _restore_result_focus() -> void:
 	FocusNavScript.install(_root)
 	if FocusNavScript.restore():
@@ -3948,6 +4067,7 @@ func _restore_result_focus() -> void:
 		_result_xp_btn.grab_focus()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _add_result_line(text: String, color: Color, font_size: int) -> void:
 	if _result_lines == null or text.strip_edges() == "":
 		return
@@ -3963,6 +4083,7 @@ func _add_result_line(text: String, color: Color, font_size: int) -> void:
 ## Authored mission outcome row: PostMatch.Mission.<Map>.<MissionType>.<Result>.
 ## The key set is data (ST_PostMatch), so an unknown map/type simply shows no
 ## line instead of inventing prose.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _post_match_mission_line(won: bool) -> String:
 	var map_tag: String = ""
 	match str(GameState.active_map_id):
@@ -3990,6 +4111,7 @@ func _post_match_mission_line(won: bool) -> String:
 ## Authored contract outcome row: PostMatch.Contract.<order>.<Result>. A
 ## first-class Cleanout (and free play) never earns campaign credit, so it must
 ## not display a hosting-contract success/failure row.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _post_match_contract_line(won: bool) -> String:
 	if not GameState.run_credits_contract():
 		return ""
@@ -4004,6 +4126,8 @@ func _post_match_contract_line(won: bool) -> String:
 	return "%s: %s" % [head, row]
 
 
+## Steam: BPUI_ThiefVisionIndicator (extracted/json/UI/HUD/BPUI_ThiefVisionIndicator.json);
+## SpawnThiefVisionIndicator (TAT.hpp:8890) — vignette shader port-side
 func set_thief_vision(enabled: bool) -> void:
 	if thief_vision_overlay != null:
 		thief_vision_overlay.visible = enabled
@@ -4023,6 +4147,8 @@ func set_thief_vision(enabled: bool) -> void:
 const RESPAWN_DISPLAY_MAX_S: float = 5.0
 
 
+## Steam: BPUI_RespawnTimer (extracted/json/UI/Respawn/BPUI_RespawnTimer.json); ST_HUD RespawnTimer
+## (extracted/json/StringTables/ST_HUD.json)
 func set_downed_display(active: bool, seconds: float) -> void:
 	if downed_lbl == null:
 		return
@@ -4049,6 +4175,7 @@ func set_downed_display(active: bool, seconds: float) -> void:
 ## can drive the suppression that H-M21 got wrong. Visibility is owned by
 ## `set_downed_display` (hidden above 5 s), not by `_respawn_open`: the prompt
 ## and the 0:04..0:00 readout are shown together.
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_downed_readout(p: Node) -> void:
 	if p == null or downed_lbl == null:
 		return
@@ -4061,23 +4188,28 @@ func _update_downed_readout(p: Node) -> void:
 ## Shipped presentation is one compass skull POI marker per death
 ## (BP_KOIndicator with distance labels), painted by _update_compass_pois
 ## from GameState.knockout_positions. Kept as a no-visual seam for callers.
+## Port-only: retired no-visual compat seam (shipped form is BP_KOIndicator POI)
 func set_knockout_count(_count: int) -> void:
 	if skull_lbl != null:
 		skull_lbl.visible = false
 		skull_lbl.text = ""
 
 
+## Port-only: retired no-visual compat seam
 func set_knockout_positions(_positions: Array) -> void:
 	if skull_lbl != null:
 		skull_lbl.visible = false
 		skull_lbl.text = ""
 
 
+## Port-only: retired no-visual compat seam
 func knockout_skull_text() -> String:
 	return ""
 
 
 ## Visible KO compass POI labels (`☠ <distance>m`), one per recorded death.
+## Steam: BP_KOIndicator (extracted/json/Gameplay/Compass/BP_KOIndicator.json); UTATCompassPOIWidget
+## (TAT.hpp:9127)
 func knockout_poi_texts() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for lbl: Label in _compass_ko_pool:
@@ -4086,6 +4218,7 @@ func knockout_poi_texts() -> PackedStringArray:
 	return out
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _knockout_death_positions() -> Array:
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs == null:
@@ -4094,6 +4227,7 @@ func _knockout_death_positions() -> Array:
 	return (v as Array).duplicate() if v is Array else []
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_compass_ko_node(idx: int) -> Label:
 	while _compass_ko_pool.size() <= idx:
 		var lbl: Label = Label.new()
@@ -4115,6 +4249,7 @@ func _get_compass_ko_node(idx: int) -> Label:
 	return _compass_ko_pool[idx]
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _respawn_hold_prompt_text() -> String:
 	var hold_respawn: String = UIStringsScript.st_template(
 		"ST_HUD",
@@ -4129,6 +4264,7 @@ func _respawn_hold_prompt_text() -> String:
 ## `InputGlyphs.prompt("interact", ...)` + `ST_HUD.Interact.HoldAction` +
 ## authored `Respawn` (KF055), or the blocked variant with authored
 ## `An enemy exists within the safe room, wait for them to disperse` (KF068).
+## Steam: BPUI_RespawnTimer (extracted/json/UI/Respawn/BPUI_RespawnTimer.json)
 func set_respawn_prompt(visible: bool, blocked: bool = false) -> void:
 	_respawn_open = visible
 	if respawn_lbl != null:
@@ -4142,10 +4278,13 @@ func set_respawn_prompt(visible: bool, blocked: bool = false) -> void:
 
 
 ## Headless/test seam: whether the hold-to-respawn window is currently open.
+## Steam: BPUI_RespawnTimer (extracted/json/UI/Respawn/BPUI_RespawnTimer.json)
 func is_respawn_window_open() -> bool:
 	return _respawn_open
 
 
+## Steam: BPUI_RespawnTimer (extracted/json/UI/Respawn/BPUI_RespawnTimer.json); ST_HUD
+## Interact.HoldAction
 func respawn_prompt_text() -> String:
 	var out: String = ""
 	if respawn_lbl != null and respawn_lbl.visible:
@@ -4155,6 +4294,7 @@ func respawn_prompt_text() -> String:
 	return out
 
 
+## Port-only: line shape PORT COPY, no authored row (rides BPUI_ToastWidget)
 func show_clue_toast(title: String, _body: String = "") -> void:
 	if clue_toast_lbl == null:
 		return
@@ -4170,6 +4310,7 @@ func show_clue_toast(title: String, _body: String = "") -> void:
 ## stale timer (second clue inside the 5.5 s window) finds a newer token and
 ## stands down instead of hiding the fresh toast early. The is_inside_tree
 ## re-check keeps a teardown-time fire from touching a dead tree.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _arm_clue_toast_hide() -> void:
 	clue_toast_lbl.visible = true
 	_clue_toast_token += 1
@@ -4191,6 +4332,7 @@ func _arm_clue_toast_hide() -> void:
 
 
 ## Hides a stale toast only when its token is still the latest arm.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _hide_clue_toast_if_current(token: int) -> void:
 	if token != _clue_toast_token:
 		return
@@ -4198,12 +4340,14 @@ func _hide_clue_toast_if_current(token: int) -> void:
 		clue_toast_lbl.visible = false
 
 
+## Port-only: documented no-op legacy seam, zero readers
 func set_lockpick_progress(_active: bool, _progress: float, _lock_level: int) -> void:
 	# P2-2: the LockpickDialDraw minigame is the live UI; legacy lockpick_bar
 	# removed (zero callers/readers in game/src or game/tests).
 	pass
 
 
+## Steam: BPUI_SoundWave (extracted/json/UI/HUD/BPUI_SoundWave.json) — getter over port energy state
 func get_soundwave_intensity() -> float:
 	return _soundwave_energy
 
@@ -4212,10 +4356,15 @@ func get_soundwave_intensity() -> float:
 ## DA_LockpickMinigameVariations.
 ## Alias kept for the LockpickWheel/LockpickArc node names referenced by the
 ## live-E2E parity capture (S15b circular_lockpick_minigame_ui).
+## Steam: BPUI_LockpickMinigame (extracted/json/UI/Lockpick/BPUI_LockpickMinigame.json);
+## UTATLockpickMinigameWidget StartMinigame (TAT.hpp:10728)
 func open_lockpick_minigame(lock_level: int, target_label: String, on_complete: Callable) -> void:
 	start_lockpick_minigame(lock_level, target_label, on_complete)
 
 
+## Steam: BPUI_LockpickMinigame (extracted/json/UI/Lockpick/BPUI_LockpickMinigame.json);
+## DA_LockpickMinigameVariations
+## (extracted/json/Gameplay/Interactables/Locks/DA_LockpickMinigameVariations.json)
 func start_lockpick_minigame(lock_level: int, target_label: String, on_complete: Callable) -> void:
 	if _lockpick_active:
 		return
@@ -4243,10 +4392,12 @@ func start_lockpick_minigame(lock_level: int, target_label: String, on_complete:
 
 ## A2-I02 audit surface: how many times the explicit headless test bypass
 ## fired process-wide. The fail-closed default never increments it.
+## Port-only: counted test-bypass surface
 static func headless_lockpick_bypass_total() -> int:
 	return _headless_lockpick_bypass_count
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _headless_auto_resolve_lockpick() -> void:
 	# A2-I02: the ONLY headless unlock path left. Suites opt in explicitly
 	# (never silently) via the tat2_headless_lockpick_bypass Engine meta,
@@ -4261,6 +4412,7 @@ func _headless_auto_resolve_lockpick() -> void:
 		_finish_lockpick(true)
 
 
+## Steam: BPUI_LockpickMinigame (extracted/json/UI/Lockpick/BPUI_LockpickMinigame.json)
 func is_lockpicking() -> bool:
 	return _lockpick_active
 
@@ -4268,10 +4420,14 @@ func is_lockpicking() -> bool:
 ## M4 Contract: Mission Start Letter overlay (T_Paper01 + [SPACE] CONTINUE).
 ## Alias kept for the Map Table look-at card name used by the Den diegetic
 ## flow and the live-E2E parity capture (S03 map_table_look_at_card).
+## Port-only: composite card; no BPUI_*LookAt/MapTable file exists (nearest
+## BP_CityMap/BPUI_MapPreview differ)
 func set_map_table_card(card: Dictionary) -> void:
 	set_den_lookat_card(card)
 
 
+## Port-only: composite screen; no BPUI_*Letter/Briefing screen (only T_Paper01 texture + ST_Screens
+## Screen.Continue)
 func show_mission_letter(title: String, intro_text: String) -> void:
 	if _letter_root == null:
 		return
@@ -4317,6 +4473,7 @@ func show_mission_letter(title: String, intro_text: String) -> void:
 
 ## M3 #82: height available to the body label (before scrolling) inside the
 ## currently fitted paper box.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _letter_body_visible_height(body_top: float) -> float:
 	var paper_h: float = BRIEFING_PAPER_SIZE.y
 	if _letter_paper_box != null and _letter_paper_box.size.y > 1.0:
@@ -4329,6 +4486,7 @@ func _letter_body_visible_height(body_top: float) -> float:
 ## reachable by scrolling instead of being cut mid-sentence at the paper's
 ## bottom edge (04:40-04:55). Re-run on every open; the box never exceeds
 ## the window.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _fit_letter_to_viewport() -> void:
 	if _letter_root == null or not is_inside_tree():
 		return
@@ -4352,6 +4510,7 @@ func _fit_letter_to_viewport() -> void:
 	_update_letter_scrollbar()
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_letter_scrollbar() -> void:
 	if _letter_scrollbar == null or _letter_body_lbl == null:
 		return
@@ -4381,6 +4540,7 @@ func _update_letter_scrollbar() -> void:
 ## with the authored typewriter face. TextServer (not Label.get_line_count,
 ## which needs a draw pass) is the source of truth so a headless test can pin
 ## the reference's 11-line layout.
+## Port-only: TextServer wrap layout (no shipped briefing widget)
 func format_briefing_layout(text: String) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	var body: String = text.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
@@ -4402,6 +4562,7 @@ func format_briefing_layout(text: String) -> PackedStringArray:
 
 ## Hide every HUD sibling while the letter is open (KF13 has no gameplay HUD
 ## behind the parchment) and restore the exact prior visibility on close.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _set_letter_hud_hidden(hide_rest: bool) -> void:
 	if _root == null:
 		return
@@ -4420,6 +4581,7 @@ func _set_letter_hud_hidden(hide_rest: bool) -> void:
 		_letter_hud_visibility.clear()
 
 
+## Port-only: composite screen state (see show_mission_letter)
 func is_mission_letter_open() -> bool:
 	return _letter_open
 
@@ -4427,12 +4589,15 @@ func is_mission_letter_open() -> bool:
 ## W1S: register/clear the NPC conversation modal. The dialogue node calls this
 ## on open/close; null clears. Kept as a reference (not a bool) so a stale
 ## freed dialogue can never keep the HUD thinking a modal is open.
+## Steam: BPUI_NPCClueDialogue (extracted/json/UI/Clues/BPUI_NPCClueDialogue.json) — registration
+## glue port-side
 func set_npc_dialogue(node: Node) -> void:
 	if node == null and _npc_dialogue != null:
 		_npc_dialogue_closed_frame = Engine.get_process_frames()
 	_npc_dialogue = node
 
 
+## Steam: BPUI_NPCClueDialogue (extracted/json/UI/Clues/BPUI_NPCClueDialogue.json)
 func is_npc_dialogue_open() -> bool:
 	if _npc_dialogue == null or not is_instance_valid(_npc_dialogue):
 		return false
@@ -4442,6 +4607,7 @@ func is_npc_dialogue_open() -> bool:
 
 
 ## M4 Contract: Render Thieves' Den diegetic Map Table / Telescope look-at card.
+## Port-only: composite Den card (no shipped BPUI_*LookAt equivalent)
 func set_den_lookat_card(card: Dictionary) -> void:
 	if _den_card_panel == null or _den_card_lines_box == null:
 		return
@@ -4498,6 +4664,7 @@ func set_den_lookat_card(card: Dictionary) -> void:
 ## is the authored interact action, so it follows the live device ([F]/[X]);
 ## "H"/"R" are hub-keyboard shortcuts with no authored pad binding
 ## (STILL_UNVERIFIED #338) and keep their letter badges.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _den_hint_key_glyph(raw_key: String) -> String:
 	if raw_key == "F":
 		var b: String = InputGlyphs.bracket("interact")
@@ -4508,6 +4675,7 @@ func _den_hint_key_glyph(raw_key: String) -> String:
 ## Rebuilds _den_bottom_hints from raw mission hint dicts with live glyphs.
 ## The raw card in _den_lookat_card is never mutated, so a device swap can
 ## re-translate losslessly.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _translated_den_hints(raw: Array) -> Array:
 	var out: Array = []
 	for hv: Variant in raw:
@@ -4520,6 +4688,7 @@ func _translated_den_hints(raw: Array) -> Array:
 
 ## Lane C3: refreshes the Den card's device-dependent glyphs (pad badge +
 ## translated hint keys) from the raw cached card.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_den_glyphs() -> void:
 	var show_badge: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
 	if _den_device_icon != null:
@@ -4537,6 +4706,7 @@ func _refresh_den_glyphs() -> void:
 
 ## Rebuilds _den_card_lines_box from the raw cached card so key["F"] re-renders
 ## as [F]/[X] on a device change. The raw card is never mutated.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _rebuild_den_card_rows() -> void:
 	if _den_card_lines_box == null or _den_lookat_card.is_empty():
 		return
@@ -4576,6 +4746,9 @@ func _rebuild_den_card_rows() -> void:
 			)
 
 
+## Steam: BPUI_MapTool_HUDWidget (extracted/json/UI/MapTool/BPUI_MapTool_HUDWidget.json);
+## UTATWorldMapWidget (TAT.hpp:14280); DA_MapActorSprites
+## (extracted/json/Gameplay/WorldMap/DA_MapActorSprites.json) — drawing port-procedural (T09-08)
 func toggle_map_overlay() -> void:
 	if _map_root == null:
 		return
@@ -4599,6 +4772,7 @@ func toggle_map_overlay() -> void:
 
 ## Lane C2 (#336): the parchment overlay closes itself on TAB/ESC/pad-B and
 ## emits `closed`; mirror the state onto the legacy members (suite 108/112).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_map_overlay_closed() -> void:
 	if not _map_open:
 		return
@@ -4609,6 +4783,8 @@ func _on_map_overlay_closed() -> void:
 
 
 ## Lane C2 (#336): parchment clue reader overlay (clue_reader_ui.gd).
+## Steam: BPUI_HUD (extracted/json/UI/HUD/BPUI_HUD.json); ATATHUD (TAT.hpp:5134) — builder glue
+## port-side
 func _build_clue_reader(root: Control) -> void:
 	_clue_reader = ClueReaderScript.new()
 	_clue_reader.name = "ClueReaderOverlay"
@@ -4617,26 +4793,34 @@ func _build_clue_reader(root: Control) -> void:
 		_clue_reader.call("set_owner_hud", self)
 
 
+## Steam: BPUI_ReadableClue_Simple (extracted/json/UI/Clues/BPUI_ReadableClue_Simple.json) —
+## delegation to clue_reader_ui.gd
 func show_clue_reader(title: String, body: String) -> void:
 	if _clue_reader != null and _clue_reader.has_method("open_reader"):
 		_clue_reader.call("open_reader", self, title, body)
 
 
+## Steam: BPUI_ReadableClue_Simple (extracted/json/UI/Clues/BPUI_ReadableClue_Simple.json)
 func close_clue_reader() -> void:
 	if _clue_reader != null and _clue_reader.has_method("close_reader"):
 		_clue_reader.call("close_reader")
 
 
+## Steam: BPUI_ReadableClue_Simple (extracted/json/UI/Clues/BPUI_ReadableClue_Simple.json)
 func is_clue_reader_open() -> bool:
 	if _clue_reader != null and _clue_reader.has_method("is_open"):
 		return bool(_clue_reader.call("is_open"))
 	return false
 
 
+## Steam: BPUI_MapTool_HUDWidget (extracted/json/UI/MapTool/BPUI_MapTool_HUDWidget.json)
 func is_map_open() -> bool:
 	return _map_open
 
 
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json);
+## DA_TATRadialSettings (extracted/json/UI/Radial/DA_TATRadialSettings.json) — delegation to
+## ping_radial_ui.gd
 func open_ping_radial() -> void:
 	if (_ping_root == null
 			or get_tree().paused
@@ -4658,6 +4842,7 @@ func open_ping_radial() -> void:
 	_ping_root.visible = true
 
 
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 func close_ping_radial(commit: bool = true) -> void:
 	if not _ping_open:
 		return
@@ -4669,17 +4854,20 @@ func close_ping_radial(commit: bool = true) -> void:
 		_commit_radial_ping(_ping_selected)
 
 
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 func is_ping_radial_open() -> bool:
 	return _ping_open
 
 
 ## Lane C3: center echo of the live ping selection (KF040).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_ping_center() -> void:
 	if _ping_center_lbl != null:
 		_ping_center_lbl.text = ping_label_text(_ping_selected)
 
 
 ## Lane C3: right-stick sector selection while the wheel is open.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _tick_ping_stick() -> void:
 	if not _ping_open:
 		return
@@ -4707,6 +4895,8 @@ func _tick_ping_stick() -> void:
 		_refresh_ping_center()
 
 
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json);
+## BPUI_PingSystemRadial_Ping (extracted/json/UI/PingSystem/BPUI_PingSystemRadial_Ping.json)
 func get_active_pings() -> Array[Dictionary]:
 	return _active_pings
 
@@ -4716,6 +4906,7 @@ func get_active_pings() -> Array[Dictionary]:
 # =============================================================================
 
 
+## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 func _input(event: InputEvent) -> void:
 	# M3 #82: mouse-wheel scrolls the open briefing letter (the key branch
 	# below handles arrows/PageUp/PageDown).
@@ -5015,12 +5206,14 @@ func _input(event: InputEvent) -> void:
 			return
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _mark_input_handled() -> void:
 	var vp: Viewport = get_viewport()
 	if vp != null:
 		vp.set_input_as_handled()
 
 
+## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		# C3-02: WM-close takes the same settle-as-capture path as the pause
@@ -5050,10 +5243,12 @@ func _notification(what: int) -> void:
 ## order 0 with map_id "ftue" (main_menu._start_tutorial_mission) — a real
 ## mission map — so the order alone must not hide the hotbar, objectives or
 ## stealth gem there. Every hub-gated surface reads this.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _is_den_hub() -> bool:
 	return GameState.active_contract_order <= 1 and str(GameState.active_map_id) != "ftue"
 
 
+## Port-only: Godot lifecycle/draw glue (BPUI_HUD root: extracted/json/UI/HUD/BPUI_HUD.json)
 func _process(delta: float) -> void:
 	# INF-C01: a mission teardown can poison the shared theme fonts mid-session.
 	# Heal before any label shapes text this frame.
@@ -5159,6 +5354,7 @@ func _process(delta: float) -> void:
 			_refresh_tactical_map()
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_objectives_and_loot(is_hub: bool) -> void:
 	if _loot_lbl != null:
 		_loot_lbl.visible = not is_hub
@@ -5264,6 +5460,7 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 ## "2nd Floor Exit" :24, GH.Basement :22, GH.FirstFloor :23, GH.ParadeSQ
 ## :21, OM.* :11-20; mirrored in the generated table). The marker->route-key
 ## census leg stays open (positions-only markers).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _endgame_escape_name() -> String:
 	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
 	if mission != null and mission.has_method("active_escape_gate_name"):
@@ -5290,6 +5487,8 @@ func _endgame_escape_name() -> String:
 
 ## W7E: active-phase countdown in the authored MM:SS form (3300 s -> "55:00",
 ## 1200 s -> "20:00"). Empty when the active phase is unlimited/resolved.
+## Steam: BPUI_MissionTimeRemaining (extracted/json/UI/HUD/BPUI_MissionTimeRemaining.json) — mm:ss
+## formatting port-side
 func phase_countdown_text() -> String:
 	var limit: float = GameState.phase_time_limit()
 	if limit <= 0.0:
@@ -5305,6 +5504,8 @@ func phase_countdown_text() -> String:
 ## the MatchEnd_5m..2m threshold toasts). The banner therefore shows only
 ## the routed authored escape name (ST_EscapeNames via _endgame_escape_name)
 ## plus the MM:SS countdown.
+## Steam: BPUI_EscapeRoute (extracted/json/UI/HUD/BPUI_EscapeRoute.json); BPUI_MissionTimeRemaining
+## (extracted/json/UI/HUD/BPUI_MissionTimeRemaining.json)
 func door_warning_text() -> String:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return ""
@@ -5314,6 +5515,7 @@ func door_warning_text() -> String:
 	return "%s %s" % [_endgame_escape_name(), countdown]
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_phase_banner(is_hub: bool) -> void:
 	if door_lbl == null:
 		return
@@ -5323,6 +5525,7 @@ func _update_phase_banner(is_hub: bool) -> void:
 		door_lbl.text = door_warning_text()
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_stealth_ball_and_soundwaves(p: Node3D, delta: float, is_hub: bool) -> void:
 	if _stealth_holder != null:
 		_stealth_holder.visible = not is_hub
@@ -5356,6 +5559,7 @@ func _update_stealth_ball_and_soundwaves(p: Node3D, delta: float, is_hub: bool) 
 ## UI3: world "direction to the strongest light" -> the gem's canvas frame.
 ## Godot's camera looks down its local -Z, so a light on the viewer's side has
 ## +Z here. The result is a unit vector in (right, down, toward-camera) space.
+## Port-only: PORT_APPROX fallback math (no shipped counterpart)
 static func light_gem_view_dir(dir_world: Vector3, cam: Camera3D) -> Vector3:
 	if dir_world.length_squared() < 0.000001:
 		return GEM_DEFAULT_DIR
@@ -5374,6 +5578,7 @@ static func light_gem_view_dir(dir_world: Vector3, cam: Camera3D) -> Vector3:
 ## `amount` (0 = point highlight, 0.5 = half sphere, 1 = full sphere). This only
 ## describes the PORT_APPROX fallback; with the authored array bound the slice
 ## carries its own measured cap and this helper is not used for selection.
+## Port-only: PORT_APPROX fallback math
 static func gem_lit_area_fraction(amount: float) -> float:
 	return clampf(amount, 0.0, 1.0)
 
@@ -5383,6 +5588,8 @@ static func gem_lit_area_fraction(amount: float) -> float:
 ## synthetic `{source, mapping_kind, slices:[{index,lit_fraction,direction,
 ## angle_deg}]}`. Returns false (leaving the procedural fallback intact) when
 ## the images disagree on size or the GPU array cannot be created.
+## Port-only: Godot Texture2DArray binding glue (data: T_stealthball_Array /
+## MI_StealthBallTextureArray)
 func bind_gem_array_images(images: Array[Image], meta: Dictionary = {}) -> bool:
 	if images.is_empty():
 		return false
@@ -5427,6 +5634,7 @@ func bind_gem_array_images(images: Array[Image], meta: Dictionary = {}) -> bool:
 
 
 ## Test/diagnostic reset: drop the array and restore the procedural shader.
+## Port-only: gem-array teardown glue
 func clear_gem_array() -> void:
 	_gem_array = null
 	_gem_array_mat = null
@@ -5443,6 +5651,7 @@ func clear_gem_array() -> void:
 		_gem_orb.size = Vector2(GEM_ORB_PROCEDURAL_SIZE, GEM_ORB_PROCEDURAL_SIZE)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _normalise_gem_mapping(meta: Dictionary) -> Dictionary:
 	var mapping: Dictionary = {}
 	if meta.get("mapping") is Dictionary:
@@ -5481,6 +5690,7 @@ func _normalise_gem_mapping(meta: Dictionary) -> Dictionary:
 ## U-4: validate a producer manifest. Returns the 21 slice rows or an empty
 ## array; a wrong status, a count other than 21, a non-dictionary row or an
 ## empty file name all reject the payload instead of binding a partial map.
+## Port-only: gem manifest probe glue
 func gem_manifest_rows(manifest: Dictionary) -> Array:
 	if str(manifest.get("status", "")) != "payload_present":
 		return []
@@ -5504,6 +5714,7 @@ func gem_manifest_rows(manifest: Dictionary) -> Array:
 
 ## U-4: the authored payload load. Runs once; anything missing (no producer
 ## output, no imported slice, wrong count/size) leaves the PORT_APPROX shader.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _ensure_gem_array() -> void:
 	if _gem_array_checked:
 		return
@@ -5543,6 +5754,8 @@ func _ensure_gem_array() -> void:
 ## authored PNGs (`tools/parse_stealthball_array.py`): an area ramp picks the
 ## nearest measured lit fraction; a directional array also scores the cap angle.
 ## Returns -1 when no authored array is bound.
+## Steam: BPUI_UniversalStealthBall (extracted/json/UI/HUD/BPUI_UniversalStealthBall.json);
+## UTATUnifiedStealthWidget _UpdateStealthValue (TAT.hpp:13887)
 func gem_slice_for(amount: float, view_dir: Vector3 = GEM_DEFAULT_DIR) -> int:
 	if _gem_array == null:
 		return -1
@@ -5581,6 +5794,7 @@ func gem_slice_for(amount: float, view_dir: Vector3 = GEM_DEFAULT_DIR) -> int:
 	return best
 
 
+## Port-only: gem-array probe glue
 func gem_array_info() -> Dictionary:
 	var mapping: Array = []
 	if _gem_array_mapping.get("slices") is Array:
@@ -5600,12 +5814,15 @@ func gem_array_info() -> Dictionary:
 
 
 ## The rendered gem path: authored only when all 21 slices actually bound.
+## Port-only: gem texture path helper
 func gem_path() -> String:
 	return "authored_array" if _gem_array != null and _gem_array_source == "authored" else "port_approx"
 
 
 ## UI3: apply one gem state (amount, canvas-space light direction, confidence).
 ## Public so the probe can drive the exact shader parameters without a camera.
+## Steam: BPUI_UniversalStealthBall (extracted/json/UI/HUD/BPUI_UniversalStealthBall.json);
+## UTATUnifiedStealthWidget (TAT.hpp:13883)
 func apply_light_gem_state(amount: float, view_dir: Vector3, strength: float) -> void:
 	_ensure_gem_array()
 	_gem_amount = clampf(amount, 0.0, 1.0)
@@ -5635,6 +5852,7 @@ func apply_light_gem_state(amount: float, view_dir: Vector3, strength: float) ->
 
 
 ## UI3: read back the applied gem state (probe + diagnostics).
+## Steam: BPUI_UniversalStealthBall (extracted/json/UI/HUD/BPUI_UniversalStealthBall.json)
 func light_gem_state() -> Dictionary:
 	var info: Dictionary = gem_array_info()
 	return {
@@ -5655,6 +5873,7 @@ func light_gem_state() -> Dictionary:
 	}
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_portrait_plate() -> void:
 	if _thief_name_lbl != null:
 		_thief_name_lbl.text = _player_display_name()
@@ -5666,10 +5885,12 @@ func _update_portrait_plate() -> void:
 
 ## Player handle (explicit save name, else the authored thief title). The
 ## portrait plate never shows an empty label or the capture persona.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _player_display_name() -> String:
 	return GameState.player_display_name()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _loc(source: String) -> String:
 	var loc: Node = get_node_or_null("/root/Loc")
 	if loc != null and loc.has_method("t"):
@@ -5677,10 +5898,13 @@ func _loc(source: String) -> String:
 	return source
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _loc_upper(source: String) -> String:
 	return _loc(source).to_upper()
 
 
+## Steam: BPUI_HealthBlocksAttributeBar (extracted/json/UI/HUD/BPUI_HealthBlocksAttributeBar.json);
+## ATATCharacter HealthBlockPercentages (TAT.hpp:4594)
 func _update_health_and_stamina(p: Node3D, is_hub: bool) -> void:
 	if _hp_container != null:
 		_hp_container.visible = not is_hub
@@ -5731,6 +5955,7 @@ func _update_health_and_stamina(p: Node3D, is_hub: bool) -> void:
 			_stam_bg.visible = st_frac < 0.999
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
 	## P2-2: legacy hotbar_lbl is a hidden API-compat stub (e2e_tier2_boundaries
 	## asserts its existence). The octagonal hotbar below is the live UI, so no
@@ -5823,6 +6048,7 @@ func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
 	_refresh_action_hints(hints_to_show)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_action_hints(hints: Array) -> void:
 	if _action_hints_box == null:
 		return
@@ -5881,6 +6107,7 @@ func _refresh_action_hints(hints: Array) -> void:
 # =============================================================================
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _init_alert_textures() -> void:
 	var sheet: Texture2D = ResourceLoader.load("res://assets/ue/Raw/Art/UI/HUD/GuardPips/T_GuardPip_SpriteSheet.png") as Texture2D
 	if sheet != null:
@@ -5899,6 +6126,8 @@ func _init_alert_textures() -> void:
 	_offscreen_tex = ResourceLoader.load("res://assets/ue/Raw/Art/UI/HUD/T_DetectionMeter_Offscreen.png") as Texture2D
 
 
+## Steam: BPUI_CompassPOI (extracted/json/UI/Compass/BPUI_CompassPOI.json); UTATCompassPOIWidget
+## (TAT.hpp:9127)
 func _update_compass_pois(p: Node3D) -> void:
 	if _compass_poi_layer == null:
 		return
@@ -5967,6 +6196,7 @@ func _update_compass_pois(p: Node3D) -> void:
 		_compass_verticality_pool[j].visible = false
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_compass_verticality_node(idx: int) -> TextureRect:
 	while _compass_verticality_pool.size() <= idx:
 		var tr: TextureRect = TextureRect.new()
@@ -5980,6 +6210,7 @@ func _get_compass_verticality_node(idx: int) -> TextureRect:
 	return _compass_verticality_pool[idx]
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_compass_poi_node(idx: int) -> TextureRect:
 	while _compass_poi_pool.size() <= idx:
 		var tr: TextureRect = TextureRect.new()
@@ -5992,6 +6223,8 @@ func _get_compass_poi_node(idx: int) -> TextureRect:
 	return _compass_poi_pool[idx]
 
 
+## Steam: BPUI_PipsBar (extracted/json/UI/HUD/BPUI_PipsBar.json); BPUI_HUDIndicator
+## (extracted/json/UI/HUDIndicators/BPUI_HUDIndicator.json)
 func _update_guard_pips_and_offscreen(p: Node3D, is_hub: bool) -> void:
 	if _alert_layer == null:
 		return
@@ -6074,6 +6307,7 @@ func _update_guard_pips_and_offscreen(p: Node3D, is_hub: bool) -> void:
 		_offscreen_pool[j].visible = false
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _read_guard_alert_state(g: Node3D) -> Dictionary:
 	if g.has_method("get_alert_state"):
 		var raw: Variant = g.call("get_alert_state")
@@ -6094,6 +6328,7 @@ func _read_guard_alert_state(g: Node3D) -> Dictionary:
 	}
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_pip_node(idx: int) -> TextureRect:
 	while _pip_pool.size() <= idx:
 		var tr: TextureRect = TextureRect.new()
@@ -6107,6 +6342,7 @@ func _get_pip_node(idx: int) -> TextureRect:
 	return _pip_pool[idx]
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_offscreen_node(idx: int) -> TextureRect:
 	while _offscreen_pool.size() <= idx:
 		var tr: TextureRect = TextureRect.new()
@@ -6127,6 +6363,7 @@ func _get_offscreen_node(idx: int) -> TextureRect:
 # =============================================================================
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _load_lockpick_db() -> void:
 	if not FileAccess.file_exists(INTERACTABLES_JSON_PATH):
 		return
@@ -6145,6 +6382,8 @@ func _load_lockpick_db() -> void:
 ## (TAT.hpp:10713) via LockpickTable facade: identity level->difficulty
 ## (clamp 0..5), FIRST matching variation, ALL tracks sequenced. The old
 ## HUD time-rotation pick (ticks/100 % size) matched no shipped selector.
+## Steam: UTATLockpickMinigameVariationDataAsset (TAT.hpp:10713) — pre-existing anchor (do not
+## duplicate)
 func _pick_lockpick_tracks(lock_level: int) -> Array:
 	var tracks: Array = LockpickTableScript.minigame_tracks_for_level(lock_level, 0)
 	if not tracks.is_empty():
@@ -6161,6 +6400,7 @@ func _pick_lockpick_tracks(lock_level: int) -> Array:
 	}]
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _init_lockpick_track(idx: int) -> void:
 	_lockpick_track_idx = clampi(idx, 0, maxi(0, _lockpick_tracks.size() - 1))
 	_lockpick_cursor_t = 0.0
@@ -6179,6 +6419,7 @@ func _init_lockpick_track(idx: int) -> void:
 	_sync_lockpick_dial(tr)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _tick_lockpick(delta: float) -> void:
 	if _lockpick_tracks.is_empty():
 		_finish_lockpick(true)
@@ -6193,6 +6434,7 @@ func _tick_lockpick(delta: float) -> void:
 	_sync_lockpick_dial(tr)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _sync_lockpick_dial(tr: Dictionary) -> void:
 	if _lockpick_dial == null:
 		return
@@ -6205,6 +6447,7 @@ func _sync_lockpick_dial(tr: Dictionary) -> void:
 	_lockpick_dial.queue_redraw()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _attempt_lockpick_strike() -> void:
 	if not _lockpick_active or _lockpick_jam_timer > 0.0 or _lockpick_tracks.is_empty():
 		return
@@ -6275,6 +6518,7 @@ func _attempt_lockpick_strike() -> void:
 		_sync_lockpick_dial(tr)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _finish_lockpick(success: bool) -> void:
 	_lockpick_active = false
 	if _lockpick_root != null:
@@ -6294,6 +6538,7 @@ func _finish_lockpick(success: bool) -> void:
 # =============================================================================
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_tactical_map() -> void:
 	if _map_draw == null:
 		return
@@ -6356,6 +6601,7 @@ func _refresh_tactical_map() -> void:
 ## INF-H08: the parchment overlay's ??? markers had 0 callers. Every loaded
 ## vault door becomes an unknown-vault PoI on the map; an already-open vault is
 ## marked discovered. The floor id mirrors the overlay's five tabs.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _sync_unknown_vault_markers() -> void:
 	if _map_overlay == null or not _map_overlay.has_method("set_unknown_vault_markers"):
 		return
@@ -6393,6 +6639,7 @@ func _sync_unknown_vault_markers() -> void:
 
 
 ## MapBoundaries floor label -> map_clues_overlay tab id (four floors + CLUES).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _vault_floor_id(label_source: String) -> String:
 	var clean: String = label_source.strip_edges().to_lower()
 	if clean.find("basement") >= 0:
@@ -6411,6 +6658,7 @@ func _vault_floor_id(label_source: String) -> String:
 	return "basement"
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_map_clicked(world_pos: Vector3) -> void:
 	_add_ping(
 		world_pos,
@@ -6422,10 +6670,13 @@ func _on_map_clicked(world_pos: Vector3) -> void:
 
 ## Routed copy for the ping radial (delegates to PingRadialUI so the labels
 ## stay Loc-routed in one place).
+## Steam: DA_PingSystemInfo names (extracted/json/UI/PingSystem/DA_PingSystemInfo.json); ST_Social
+## (extracted/json/StringTables/ST_Social.json)
 static func ping_label_text(idx: int) -> String:
 	return PingRadialDraw.sector_label(idx)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _commit_radial_ping(idx: int) -> void:
 	# Retracted (-1) or stale indices place no ping (T09-05 deadzone).
 	if idx < 0 or idx >= PingRadialDraw.sector_count():
@@ -6456,6 +6707,7 @@ func _commit_radial_ping(idx: int) -> void:
 	_add_ping(target_pos, label, col)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _add_ping(world_pos: Vector3, label: String, col: Color) -> void:
 	_active_pings.append({
 		"pos": world_pos,
@@ -6469,6 +6721,7 @@ func _add_ping(world_pos: Vector3, label: String, col: Color) -> void:
 		_active_pings.pop_front()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _tick_active_pings(delta: float) -> void:
 	var keep: Array[Dictionary] = []
 	for ping: Dictionary in _active_pings:
@@ -6479,6 +6732,7 @@ func _tick_active_pings(delta: float) -> void:
 	_active_pings = keep
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_world_ping_markers(p: Node3D) -> void:
 	if _ping_marker_layer == null:
 		return
@@ -6518,6 +6772,7 @@ func _update_world_ping_markers(p: Node3D) -> void:
 		_ping_marker_pool[i].visible = false
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_ping_marker_node(idx: int) -> Control:
 	while _ping_marker_pool.size() <= idx:
 		var box: PanelContainer = PanelContainer.new()
@@ -6540,6 +6795,7 @@ func _get_ping_marker_node(idx: int) -> Control:
 	return _ping_marker_pool[idx]
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _close_mission_letter() -> void:
 	_letter_open = false
 	_set_letter_hud_hidden(false)
@@ -6551,15 +6807,18 @@ func _close_mission_letter() -> void:
 ## M3 #82: keep the open parchment inside a resized window (the fit caps the
 ## box to the live viewport; without this a shrink after open re-clips the
 ## final briefing line exactly as at 04:40–04:55).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_viewport_size_changed() -> void:
 	if _letter_open:
 		_fit_letter_to_viewport()
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_mission_letter_requested(title: String, intro_text: String) -> void:
 	show_mission_letter(title, intro_text)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _on_noise_emitted(
 	_origin: Vector3,
 	loudness_meters: float,
@@ -6583,6 +6842,7 @@ func _on_noise_emitted(
 ## Shipped map-table order (UI3-06, KF10/S03): label, value, keycap last
 ## (`DIFFICULTY: NOVICE H`, not `H Difficulty: Novice`). The keycap is the same
 ## badge, only trailing, so no copy changes and no new string-audit rows.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) -> void:
 	if _den_card_lines_box == null:
 		return
@@ -6625,6 +6885,7 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 ## static font cache is released can still shape one frame with a freed face,
 ## which floods `Parameter "fd" is null`. Every label/font path resolves through
 ## here so a null or released Font drops to the engine fallback instead.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _live_font(font: Font, fallback: Font = null, expected_fallbacks: int = 0) -> Font:
 	if _font_is_usable(font, expected_fallbacks):
 		return font
@@ -6633,6 +6894,7 @@ func _live_font(font: Font, fallback: Font = null, expected_fallbacks: int = 0) 
 	return ThemeDB.fallback_font
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _font_is_usable(font: Font, expected_fallbacks: int = 0) -> bool:
 	if font == null or not is_instance_valid(font):
 		return false
@@ -6652,6 +6914,7 @@ func _font_is_usable(font: Font, expected_fallbacks: int = 0) -> bool:
 
 ## Clone each face's fallback array so `_cjk_fallback_cache.clear()` cannot
 ## empty it through array aliasing (the root cause of the null TextServer fd).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _detach_font_fallbacks() -> void:
 	for font_v: Variant in [_sans, _italic, _serif, _typewriter]:
 		var font: Font = font_v as Font
@@ -6662,6 +6925,7 @@ func _detach_font_fallbacks() -> void:
 ## INF-C01: rebuild a face that a mission-teardown font-cache clear poisoned.
 ## A fresh FontFile from disk has its own TextServer fd and private fallbacks,
 ## so it is immune to the shared-cache clear. Only runs when a face is unusable.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _heal_theme_fonts() -> void:
 	if not _font_is_usable(_sans, _sans_fallback_expect):
 		_sans = _restore_font(ThemeScript.FONT_SANS_PATH)
@@ -6677,6 +6941,7 @@ func _heal_theme_fonts() -> void:
 		_typewriter_fallback_expect = _typewriter.fallbacks.size() if _typewriter != null else 0
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _restore_font(path: String) -> Font:
 	var face: FontFile = FontFile.new()
 	if face.load_dynamic_font(path) != OK:
@@ -6692,6 +6957,7 @@ func _restore_font(path: String) -> Font:
 	return face
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _get_player() -> Node3D:
 	if not is_inside_tree():
 		return null
@@ -6704,10 +6970,12 @@ func _get_player() -> Node3D:
 	return members.back() as Node3D
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _toggle_pause() -> void:
 	_set_paused(not get_tree().paused)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _set_paused(value: bool) -> void:
 	get_tree().paused = value
 	if AudioManager != null and AudioManager.has_method("play_ui"):
@@ -6744,6 +7012,7 @@ func _set_paused(value: bool) -> void:
 ## KF30: the management screen hides the entire live HUD and shows only the
 ## modal + footer over the darkened world. Snapshot visibility so a resume puts
 ## every element back exactly as it was (including conditionally hidden ones).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _hide_live_hud_for_pause() -> void:
 	if _root == null or _pause_hud_hidden:
 		return
@@ -6758,6 +7027,7 @@ func _hide_live_hud_for_pause() -> void:
 	_pause_hud_hidden = true
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _restore_live_hud_after_pause() -> void:
 	if _root == null or not _pause_hud_hidden:
 		return
@@ -6772,6 +7042,7 @@ func _restore_live_hud_after_pause() -> void:
 ## Destination of the pause menu's "RETURN TO THIEF'S DEN". The Den hub is
 ## contract 1 (map thieves_den) inside the mission scene; there is no separate
 ## Den scene in this port (C3-10 / RE-L-03).
+## Port-only: returns port scene constant res://scenes/mission.tscn
 func pause_return_scene_path() -> String:
 	return DEN_SCENE_PATH
 
@@ -6782,6 +7053,7 @@ func pause_return_scene_path() -> String:
 ## Every failure path owes
 ## a payout (AGENTS.md), so settle once through the shared payout outbox before
 ## the scene change. save_system owns the bank; this only calls it.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _settle_run_for_exit() -> Dictionary:
 	# Hub exits have no run to settle. The hub is identified by MAP (Den =
 	# thieves_den), not by contract order: order 1 is a REAL contract (the
@@ -6841,6 +7113,7 @@ func _settle_run_for_exit() -> Dictionary:
 ## gated here on the hub predicate (no port decision needed: both rows and
 ## their destinations are authored; only the predicate reuses the shipped
 ## hub definition already in _is_den_hub).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_pause_return_rows() -> void:
 	var in_hub: bool = _is_den_hub()
 	if _pause_main_menu_btn != null and is_instance_valid(_pause_main_menu_btn):
@@ -6849,6 +7122,7 @@ func _refresh_pause_return_rows() -> void:
 		_pause_den_btn.visible = not in_hub
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _pause_return_to_main_menu() -> void:
 	var settle: Dictionary = _settle_run_for_exit()
 	if not bool(settle.get("persisted", true)):
@@ -6858,6 +7132,7 @@ func _pause_return_to_main_menu() -> void:
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _pause_return_to_den() -> void:
 	var settle: Dictionary = _settle_run_for_exit()
 	# PR#459 #55: both payout stores failed — stay in the session so the
@@ -6881,6 +7156,7 @@ func _pause_return_to_den() -> void:
 ## native code banks stashed on disconnect/quit is NEEDS UE5 DUMP. The
 ## settle reuses the shared loot_run_id+ledger, so HUD/mission settles are
 ## exactly-once at money level.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _quit_to_desktop() -> void:
 	var settle: Dictionary = _settle_run_for_exit()
 	# PR#459 #55: both payout stores failed — do not quit silently; the
@@ -6893,6 +7169,7 @@ func _quit_to_desktop() -> void:
 
 ## Post-match Continue: mission_controller has already banked the run, so this
 ## only returns to the Den hub (contract 1) through the mission scene.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _continue_to_den() -> void:
 	reset_run_modes_for_hub()
 	# Lane B2 (#335): headless standalone safety. Suite/test HUDs have no live
@@ -6906,6 +7183,7 @@ func _continue_to_den() -> void:
 
 ## Shared hub-return mode reset: a run mode (free play or first-class Cleanout)
 ## must never survive at the Den hub, or the next deploy would inherit it.
+## Port-only: run-state reset glue
 func reset_run_modes_for_hub() -> void:
 	GameState.active_contract_order = 1
 	GameState.end_free_play()
@@ -6922,6 +7200,7 @@ func reset_run_modes_for_hub() -> void:
 ## C-4 instrumentation: exact in-tree node counts for the elements the recorded
 ## client drew twice. One HudScript/one hp_frame is the expected result; the
 ## recording's doubling is then a render-path question, not a build-path one.
+## Port-only: C-4 instrumentation
 func debug_hud_counts() -> Dictionary:
 	if _root == null:
 		return {}
@@ -6937,6 +7216,7 @@ func debug_hud_counts() -> Dictionary:
 	}
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _set_prompt(raw: String) -> void:
 	if interact_lbl == null:
 		return
@@ -6983,6 +7263,7 @@ func _set_prompt(raw: String) -> void:
 		interact_lbl.visible = false
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _set_secondary_prompt(raw: String) -> void:
 	if _prompt_secondary_lbl == null:
 		return
@@ -7021,6 +7302,7 @@ func _set_secondary_prompt(raw: String) -> void:
 	_prompt_secondary_lbl.visible = true
 
 
+## Port-only: per-frame HUD update glue (widget anchors cited at public seams/builders)
 func _update_fps_overlay() -> void:
 	if fps_overlay == null:
 		return
@@ -7045,6 +7327,7 @@ func _update_fps_overlay() -> void:
 	]
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _tool_icon_for(tool_id: String) -> Texture2D:
 	var path: String = str(TOOL_ICON_MAP.get(tool_id, ""))
 	if path != "" and ResourceLoader.exists(path):
@@ -7060,6 +7343,7 @@ func _tool_icon_for(tool_id: String) -> Texture2D:
 ## InputActionIcon renders the key bound to tool_(i+1) on the active device.
 ## Empty (touch / unbound) falls back to the authored slot digit so slot 4
 ## keeps its identity when slot 3 is unowned (KF14).
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 static func _hotbar_slot_glyph(i: int, fallback: String) -> String:
 	var glyph: String = InputGlyphs.text("tool_%d" % (i + 1)).to_upper()
 	return glyph if glyph != "" else fallback
@@ -7068,6 +7352,7 @@ static func _hotbar_slot_glyph(i: int, fallback: String) -> String:
 ## NUI2: repaint every slot keycap from its bound tool_N action. Called on
 ## build (via _hotbar_slot_glyph) and on every device swap / rebind through
 ## _on_input_device_changed — the authored _OnInputHardwareTypeChanged rule.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_hotbar_keycap_text() -> void:
 	var defaults: Array[String] = ["1", "2", "3", "4"]
 	for i: int in range(_slot_key_lbls.size()):
@@ -7084,6 +7369,7 @@ func _refresh_hotbar_keycap_text() -> void:
 ## correct pattern (input_glyphs.gd:211-214: drop the keycap, keep the verb).
 ## Called on build (end of _build_tool_hotbar) and on every device swap /
 ## rebind through _on_input_device_changed.
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _refresh_hint_keycap_text() -> void:
 	var map_glyph: String = InputGlyphs.text("map_toggle").to_upper()
 	if _hint_map_key_lbl != null:
@@ -7097,6 +7383,7 @@ func _refresh_hint_keycap_text() -> void:
 		_hint_ping_badge.visible = ping_glyph != ""
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _loadout_tool_ids() -> Array[String]:
 	# 05-48: seed from the per-thief equipped loadout (the wardrobe-written
 	# `equipped_loadout[thief].tools`), not the never-written top-level
@@ -7113,6 +7400,7 @@ func _loadout_tool_ids() -> Array[String]:
 	return out
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _tex_rect(path: String, min_sz: Vector2) -> TextureRect:
 	if not ResourceLoader.exists(path):
 		return null
@@ -7131,6 +7419,7 @@ func _tex_rect(path: String, min_sz: Vector2) -> TextureRect:
 	return tr
 
 
+## Port-only: HUD-internal helper (no direct shipped counterpart; anchors at public seams)
 func _tex_rect_full(path: String) -> TextureRect:
 	if not ResourceLoader.exists(path):
 		return null

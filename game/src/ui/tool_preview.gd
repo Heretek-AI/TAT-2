@@ -35,18 +35,24 @@ var _loader: Node = null
 var _mesh_path: String = ""
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func _process(delta: float) -> void:
 	if not auto_rotate or holder == null or not is_visible_in_tree():
 		return
 	holder.rotate_y(spin_speed * delta)
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 static func mesh_path_for(save_id: String) -> String:
 	return str(TOOL_MESHES.get(save_id, ""))
 
 
 ## Builds the warm tool-card world inside `viewport` (mirrors the Wardrobe's
 ## KF03 staging). Call once; `holder` and `cam` are then valid.
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func setup(viewport: SubViewport) -> void:
 	name = "ToolPreviewStage"
 	var env: Environment = Environment.new()
@@ -110,6 +116,8 @@ func setup(viewport: SubViewport) -> void:
 
 ## Loads a tool mesh and binds the authored PBR slots. Returns false when the
 ## path is empty, missing or not a PackedScene (the caller shows the icon).
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func show_mesh_path(path: String) -> bool:
 	clear()
 	if path == "" or not ResourceLoader.exists(path):
@@ -125,11 +133,15 @@ func show_mesh_path(path: String) -> bool:
 	return true
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func show_save_id(save_id: String) -> bool:
 	var path: String = mesh_path_for(save_id)
 	return show_mesh_path(path)
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func clear() -> void:
 	_mesh_path = ""
 	if holder == null:
@@ -141,6 +153,8 @@ func clear() -> void:
 
 ## Auto-frames from the composed mesh bounds so small gear (a ring, a mask)
 ## fills the preview card instead of sitting as a pixel in the corner.
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func frame_camera() -> void:
 	if cam == null or holder == null:
 		return
@@ -169,10 +183,14 @@ func frame_camera() -> void:
 	cam.look_at_from_position(pos, center)
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func has_mesh() -> bool:
 	return _mesh_path != "" and holder != null and holder.get_child_count() > 0
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func _add_box(
 	parent: Node,
 	box_size: Vector3,
@@ -195,6 +213,8 @@ func _add_box(
 	return mi
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func _glb_to_ue_mesh(res_path: String) -> String:
 	var marker: String = "assets/ue/Content/"
 	var idx: int = res_path.find(marker)
@@ -206,6 +226,8 @@ func _glb_to_ue_mesh(res_path: String) -> String:
 	return "/Game/" + rel
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func _get_mat_loader() -> Node:
 	if _loader == null:
 		_loader = LevelLoaderScript.new()
@@ -213,6 +235,8 @@ func _get_mat_loader() -> Node:
 	return _loader
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func _bind_materials(root: Node, ue_mesh_path: String) -> void:
 	if root == null or ue_mesh_path == "":
 		return
@@ -229,6 +253,8 @@ func _bind_materials(root: Node, ue_mesh_path: String) -> void:
 	_bind_meshes(root, loader, slots_v as Array)
 
 
+## Port-only: 3D tool-preview stage glue (env/lights/backdrop/camera invented; TOOL_MESHES is port
+## save_id->glb map over authored gear meshes)
 func _bind_meshes(node: Node, loader: Node, slots: Array) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D

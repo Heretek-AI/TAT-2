@@ -175,6 +175,11 @@ func _ready() -> void:
 
 
 ## Instance helper: show the customizer and take mouse control.
+## Steam: BPUI_CharacterCustomization
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization.json); tools via
+## UnlockCatalog -> DA_UnlockableContentEntries
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json) — visibility/focus glue
+## port-side
 func open_customizer() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -185,6 +190,7 @@ func open_customizer() -> void:
 
 
 ## Instance helper: persist selection, restore mouse, emit closed, hide.
+## Port-only: persist-to-save close glue (no shipped APPLY/BACK widget equivalent verified)
 func close_customizer() -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("back")
@@ -235,6 +241,7 @@ func _tool(save_id: String) -> Dictionary:
 	return {}
 
 
+## Port-only: hardcoded signature slots (see _default_slots)
 func _signatures() -> Array[String]:
 	var out: Array[String] = []
 	var raw: Variant = SIGNATURES_BY_THIEF.get(_thief_id, [])
@@ -244,6 +251,8 @@ func _signatures() -> Array[String]:
 	return out
 
 
+## Port-only: hardcoded slot defaults (T09-06: Vistara fixed seat vs DA Primary1+Secondary2; no DA
+## producer)
 func _default_slots() -> Array[String]:
 	# Authored defaults (DA_CharactersMetadata): Spider Zipwire + Smoke,
 	# Chameleon Glamour + Smoke. DA DefaultLoadout length is 2, so the
@@ -261,10 +270,13 @@ func _default_slots() -> Array[String]:
 	return out
 
 
+## Port-only: signature-slot predicate (port table; DA seating in DA_CharactersMetadata.json)
 func _is_signature_slot(idx: int) -> bool:
 	return SIGNATURE_SLOTS.has(idx)
 
 
+## Steam: DA_UnlockableContentEntries ownership via UnlockCatalog
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _is_tool_owned(tool: Dictionary) -> bool:
 	if tool.is_empty():
 		return false
@@ -283,6 +295,7 @@ func _is_tool_owned(tool: Dictionary) -> bool:
 
 ## Every thief's signature tools. Glamour is the Chameleon's disguise and the
 ## Vistara Diamond is shared, so neither belongs in the Spider's swap row.
+## Port-only: signature-id list (port table)
 func _all_signature_ids() -> Array[String]:
 	var out: Array[String] = []
 	for thief_v: Variant in SIGNATURES_BY_THIEF.keys():
@@ -300,6 +313,8 @@ func _all_signature_ids() -> Array[String]:
 ## the built-in blackjack, in catalog order. Spider gets exactly the four KF04
 ## tiles (Smoke Bomb, Pickpocket Fairy, Insult Fairy, Slither Sap); the
 ## Chameleon gets the same four with Glamour as its own signature.
+## Steam: DA_UnlockableContentEntries candidates via UnlockCatalog
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _candidate_tools() -> Array[Dictionary]:
 	var sigs: Array[String] = _all_signature_ids()
 	var out: Array[Dictionary] = []
@@ -376,6 +391,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Steam: BPUI_CharacterCustomization
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization.json) — Godot chrome
+## port-side
 func _build_ui() -> void:
 	var root: Control = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -541,6 +559,8 @@ func _build_thief_card(thief: String, title: String) -> VBoxContainer:
 
 
 ## KF03 cite: selected portrait glows teal, locked portrait shows pink LOCKED.
+## Steam: DA_CharactersMetadata characters
+## (extracted/json/Character/Player/DA_CharactersMetadata.json)
 func _refresh_portraits() -> void:
 	var spider_locked: bool = not _is_thief_unlocked("spider")
 	var cham_locked: bool = not _is_thief_unlocked("chameleon")
@@ -955,6 +975,7 @@ func _build_outfit_card(on_pressed: Callable) -> Button:
 ## numbers are port-authored (standing HARD_LIMIT 5.2: no UMG/light values in
 ## cooked JSON), but the room palette follows the reference's walnut panelling,
 ## dresser, rug and warm wall lamp instead of a grey plane on black.
+## Port-only: 3D preview staging (shipped uses LoadoutActor render target; staging port-only)
 func _setup_preview_world(sv: SubViewport) -> void:
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -1147,6 +1168,7 @@ func _add_room_box(
 ## W7V: the world/mesh code is shared with the Ledger Black Market preview
 ## through ToolPreviewStage, so both panels show the same authored gear mesh,
 ## PBR slots, lighting and auto-framing.
+## Port-only: tool-preview staging glue
 func _setup_tool_world(sv: SubViewport) -> void:
 	var stage: Node3D = ToolPreviewScript.new() as Node3D
 	sv.add_child(stage)
@@ -1179,6 +1201,7 @@ func _on_preview_gui_input(event: InputEvent) -> void:
 		_last_drag_msec = Time.get_ticks_msec()
 
 
+## Port-only: thief-cycle seam (Chameleon gate Contract 3 authored in ST rows; cycle glue port-side)
 func _cycle_thief(dir: int) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
@@ -1200,6 +1223,8 @@ func _cycle_thief(dir: int) -> void:
 
 ## The authored Thief.Chameleon gate lives in SaveSystem (Contract 3, not any
 ## completed contract).
+## Steam: DA_CharactersMetadata thief gates
+## (extracted/json/Character/Player/DA_CharactersMetadata.json) — check glue port-side
 func _is_thief_unlocked(thief: String) -> bool:
 	return SaveSystem.is_thief_unlocked(thief)
 
@@ -1362,6 +1387,7 @@ func _on_card_card_pressed() -> void:
 ## KF03/KF04 cite: a card click steps to the next DT outfit in that slot
 ## (54-row table: Spider 20 Head / 3 Body / 5 CallingCard, Chameleon
 ## 18 Head / 3 Body / 5 CallingCard). Replaces the OptionButton dropdowns.
+## Port-only: outfit cycler (ownership bypass flagged T09-06 — REWRITE pending)
 func _cycle_outfit(slot: String) -> void:
 	var keys: Array[String] = _head_keys
 	var current: String = _head
@@ -1389,6 +1415,7 @@ func _cycle_outfit(slot: String) -> void:
 
 ## DT cite: "Unlocked at Level N" parsed from each row's LocalizedString
 ## description; base outfits carry no level tag.
+## Port-only: level tag regexed from copy (flagged T09-06)
 func _outfit_level_tag(key: String) -> String:
 	var desc: String = _display_desc(key)
 	var re: RegEx = RegEx.new()
@@ -1460,6 +1487,8 @@ func _default_outfit_key(slot: String) -> String:
 	return keys[0] if not keys.is_empty() else ""
 
 
+## Steam: DA_CharactersMetadata outfits (extracted/json/Character/Player/DA_CharactersMetadata.json)
+## — mesh binding port-side
 func _rebuild_figure() -> void:
 	if _turntable == null or not is_instance_valid(_turntable):
 		return
@@ -1613,6 +1642,7 @@ func _bind_preview_meshes(node: Node, loader: Node, slots: Array) -> void:
 		_bind_preview_meshes(child, loader, slots)
 
 
+## Port-only: GLB load glue (mesh assets authored; binding port-side)
 func _load_model(path: String) -> Node:
 	if path == "":
 		return null
@@ -1741,6 +1771,8 @@ func _update_desc() -> void:
 	_desc_lbl.text = "\n".join(lines)
 
 
+## Steam: DT_CharacterOutfitsMetadata rows (generated table; extracted source present) — loader glue
+## port-side
 func _load_outfit_rows() -> Dictionary:
 	var result: Dictionary = {}
 	if not FileAccess.file_exists(OUTFITS_JSON_PATH):
@@ -1833,6 +1865,7 @@ func _display_desc(key: String) -> String:
 	return str(desc_d.get("LocalizedString", ""))
 
 
+## Port-only: saved-loadout read glue
 func _load_saved_loadout() -> void:
 	var saved_thief: String = str(GameState.thief_id)
 	if THIEF_IDS.has(saved_thief):
@@ -1854,6 +1887,7 @@ func _load_saved_loadout() -> void:
 ## falls back to the authored default) -- ownership is the catalog state
 ## (_is_tool_owned); the old membership test kept any catalogued tool,
 ## including the unpurchased slither_sap, seated forever.
+## Port-only: slot normalisation glue
 func _normalize_slots(saved: Variant) -> Array[String]:
 	var defaults: Array[String] = _default_slots()
 	var sigs: Array[String] = _signatures()
@@ -1876,6 +1910,7 @@ func _normalize_slots(saved: Variant) -> Array[String]:
 
 
 ## Remember the working slots before the panel switches thief.
+## Port-only: slot persist glue
 func _stash_slots() -> void:
 	if _slots.size() == SLOT_COUNT:
 		_slots_by_thief[_thief_id] = _slots.duplicate()
@@ -1883,6 +1918,7 @@ func _stash_slots() -> void:
 
 ## Keep per-thief slot edits while the panel is open; switching thieves swaps
 ## the working set instead of losing the other thief's changes.
+## Port-only: slot sync over port tables (DA seating STILL_UNVERIFIED vs producer)
 func _sync_slots_for_thief() -> void:
 	if _slots_by_thief.is_empty():
 		_slots_by_thief[_thief_id] = _slots.duplicate() if _slots.size() == SLOT_COUNT else _default_slots()
@@ -1895,6 +1931,7 @@ func _sync_slots_for_thief() -> void:
 	_slot_index = 0
 
 
+## Port-only: persist-and-close glue
 func _apply_and_close(should_emit: bool) -> void:
 	GameState.thief_id = _thief_id
 	GameState.outfit_body = _short_name(_body)

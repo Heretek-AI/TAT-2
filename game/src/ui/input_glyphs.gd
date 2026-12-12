@@ -69,6 +69,8 @@ static var _icons: Dictionary = {}
 static var _strings: Dictionary = {}
 
 
+## Steam: DT_InputKeysToGlyphs 132 rows (extracted/json/Art/UI/Icons/DT_InputKeysToGlyphs.json) +
+## ST_Settings_Input (extracted/json/StringTables/ST_Settings_Input.json) via generated tables
 static func _ensure_tables() -> void:
 	if _icons.is_empty() and FileAccess.file_exists(GLYPHS_PATH):
 		var f: FileAccess = FileAccess.open(GLYPHS_PATH, FileAccess.READ)
@@ -98,6 +100,7 @@ static func _ensure_tables() -> void:
 				_strings = ((sdoc as Dictionary)["entries"] as Dictionary).duplicate()
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func _sprite_name(object_name: String) -> String:
 	# "PaperSprite'S_Controller_Xbox_X'" -> "S_Controller_Xbox_X"
 	var a: int = object_name.find("'")
@@ -112,10 +115,12 @@ static func _sprite_name(object_name: String) -> String:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func current_device() -> String:
 	return _device
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func set_device(device: String) -> void:
 	if device == DEVICE_PAD or device == DEVICE_TOUCH:
 		_device = device
@@ -123,6 +128,7 @@ static func set_device(device: String) -> void:
 		_device = DEVICE_KB
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func set_headless_joypad_events(enabled: bool) -> void:
 	_headless_joypad_events = enabled
 
@@ -130,6 +136,7 @@ static func set_headless_joypad_events(enabled: bool) -> void:
 ## Called by InputContext for every input event: the last device to produce input
 ## is the device whose glyphs the UI should show (authored `IA_ChangeInputMapping`
 ## is the manual override).
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func note_event(event: InputEvent) -> void:
 	if DisplayServer.get_name() == "headless" and not _headless_joypad_events:
 		return
@@ -139,6 +146,7 @@ static func note_event(event: InputEvent) -> void:
 		_device = DEVICE_PAD
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func toggle_device() -> String:
 	_device = DEVICE_PAD if _device == DEVICE_KB else DEVICE_KB
 	return _device
@@ -149,6 +157,7 @@ static func toggle_device() -> String:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func key_label(key_name: String) -> String:
 	if KEY_LABELS.has(key_name):
 		return str(KEY_LABELS[key_name])
@@ -157,11 +166,13 @@ static func key_label(key_name: String) -> String:
 	return key_name.to_upper()
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func device_of_key(key_name: String) -> String:
 	return DEVICE_PAD if key_name.begins_with("Gamepad_") else DEVICE_KB
 
 
 ## First bound key name for an action on a device ("" when unbound).
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func key_name_for_action(id: String, device: String = "") -> String:
 	if not InputMap.has_action(id):
 		return ""
@@ -175,12 +186,15 @@ static func key_name_for_action(id: String, device: String = "") -> String:
 	return ""
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func chord_of(id: String) -> String:
 	var row: Dictionary = InputActions.row_for(id)
 	return str(row.get("chord", ""))
 
 
 ## "F" / "X" / "LB + LS LEFT"; "" when the action resolves to nothing on `device`.
+## Steam: UOSEInputFunctionLibrary GetKeyTextForInputAction behaviour (OSE plugin; no TAT.hpp line)
+## — formatter port-side
 static func text(id: String, device: String = "") -> String:
 	var want: String = device if device != "" else _device
 	if want == DEVICE_TOUCH:
@@ -202,12 +216,16 @@ static func text(id: String, device: String = "") -> String:
 
 
 ## "[F]" / "[X]" / "[LB + LS LEFT]"; "" when unbound (callers keep their fallback).
+## Steam: BPUI_InputActionIcon _OnInputHardwareTypeChanged
+## (extracted/json/UI/HUD/BPUI_InputActionIcon.json) — formatter port-side
 static func bracket(id: String, device: String = "") -> String:
 	var t: String = text(id, device)
 	return "[" + t + "]" if t != "" else ""
 
 
 ## The one call a prompt needs: prompt("interact", "OPEN") -> "[F] OPEN".
+## Steam: ST_Interactables PromptTake* composition
+## (extracted/json/StringTables/ST_Interactables.json) — formatter port-side
 static func prompt(id: String, verb: String, device: String = "") -> String:
 	var k: String = bracket(id, device)
 	if k == "":
@@ -219,6 +237,7 @@ static func prompt(id: String, verb: String, device: String = "") -> String:
 ## strings "[E] Pick Lock (Lv 3)" / "[F] OPEN". Text after the token is untouched,
 ## so the KF24 phrasings and every test-facing `get_interact_prompt()` stay valid.
 ## `id` empty or unbound leaves the sentence unchanged.
+## Port-only: legacy-label re-keying helper over authored prompt rows
 static func format_legacy(raw: String, id: String, device: String = "") -> String:
 	var txt: String = raw.strip_edges()
 	if txt == "" or id == "":
@@ -240,6 +259,7 @@ static func format_legacy(raw: String, id: String, device: String = "") -> Strin
 ## Rewrites every "[TOKEN]" whose token is a key in `token_actions`
 ## ({ "LMB": "primary_action", "ESC": "pause", ... }). Used for one-line legends
 ## such as "[SPACE] / [LMB] STRIKE PIN · [ESC] CANCEL".
+## Port-only: legend formatting helper
 static func format_legend(raw: String, token_actions: Dictionary, device: String = "") -> String:
 	var txt: String = raw
 	var out: String = ""
@@ -269,6 +289,7 @@ static func format_legend(raw: String, token_actions: Dictionary, device: String
 ## Pinned API (H-H24): game/tests/test_input.gd + test_batch3_c3_carry_ping_ui.gd
 ## pin the authored sprite mapping, and icon_texture() wires it internally.
 ## Keep — do not delete as dead code.
+## Steam: DT_InputKeysToGlyphs (extracted/json/Art/UI/Icons/DT_InputKeysToGlyphs.json)
 static func icon_name(id: String, device: String = "") -> String:
 	_ensure_tables()
 	var key_name: String = key_name_for_action(id, device)
@@ -295,6 +316,7 @@ static func icon_name(id: String, device: String = "") -> String:
 
 
 ## Authored display label ("Interact", "Slot 4", ...) from ST_Settings_Input.
+## Steam: ST_Settings_Input (extracted/json/StringTables/ST_Settings_Input.json)
 static func action_label(id: String) -> String:
 	_ensure_tables()
 	var row: Dictionary = InputActions.row_for(id)
@@ -306,6 +328,7 @@ static func action_label(id: String) -> String:
 
 
 ## Authored category ("Movement", "Interaction", "Tools", "Primary Fire").
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func action_category(id: String) -> String:
 	var row: Dictionary = InputActions.row_for(id)
 	var mappable: Dictionary = row.get("mappable", {}) as Dictionary
@@ -313,6 +336,7 @@ static func action_category(id: String) -> String:
 
 
 ## Every rebindable action, grouped by authored category in the authored order.
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func rebindable_by_category() -> Dictionary:
 	var out: Dictionary = {}
 	for r: Dictionary in InputActions.rows():
@@ -477,6 +501,8 @@ const PAD_SHEET_REGIONS: Dictionary = {
 ## Text_FallbackKey text via text()/bracket()). Per-sprite sheet: Xbox-sheet
 ## sprites resolve against XBOX_SHEET_PATH, AnalogStick sprites against
 ## KBM_SHEET_PATH (PAD_SHEET_REGIONS).
+## Steam: Art/UI/Icons/Input PaperSprite regions (extracted/json/Art/UI/Icons/) — transcription
+## port-side
 static func _xbox_atlas_texture(icon: String) -> Texture2D:
 	var regions: Dictionary = XBOX_SPRITE_REGIONS
 	var path: String = XBOX_SHEET_PATH
@@ -506,6 +532,8 @@ static func _xbox_atlas_texture(icon: String) -> Texture2D:
 
 
 ## Authored cropped KBM glyph for a PC sprite, or null (callers use text).
+## Steam: Art/UI/Icons/Input PaperSprite regions (extracted/json/Art/UI/Icons/) — transcription
+## port-side
 static func _kbm_atlas_texture(icon: String) -> Texture2D:
 	var regions: Dictionary = KBM_MORE_REGIONS
 	var path: String = KBM_MORE_PATH
@@ -535,6 +563,8 @@ static func _kbm_atlas_texture(icon: String) -> Texture2D:
 ## procedural badge fallback (02-46).
 ## KBM keys resolve to the authored KBM sheet. Returns null when the action
 ## is unbound or the art is missing (headless-safe via ResourceLoader.exists).
+## Steam: DT_InputKeysToGlyphs sprite rows (extracted/json/Art/UI/Icons/DT_InputKeysToGlyphs.json) —
+## atlas binding port-side
 static func icon_texture(id: String, device: String = "") -> Texture2D:
 	var icon: String = icon_name(id, device)
 	if icon == "":
@@ -554,11 +584,13 @@ static func icon_texture(id: String, device: String = "") -> Texture2D:
 ## Lane C3 tab-switch actions (ledger/settings [Q]/[E] <-> [LB]/[RB]).
 ## project.godot ships no tab_prev/tab_next rows, so the UIs register them at
 ## runtime (physical Q/E + LB/RB). Idempotent and headless-safe.
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func ensure_tab_actions() -> void:
 	_ensure_tab_action("tab_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
 	_ensure_tab_action("tab_next", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
 
 
+## Port-only: Godot InputMap/device glue (touch device port-only; no shipped mobile UI)
 static func _ensure_tab_action(action: String, kb_keys: Array, pad_buttons: Array) -> void:
 	if not InputMap.has_action(action):
 		InputMap.add_action(action)

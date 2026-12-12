@@ -54,6 +54,10 @@ var _failed: bool = false
 # offset UP*1.3, sphere r=0.09, omni 0.35 / range 3.0. Values kept as-is.
 
 
+## Steam: BP_PickpocketFairy_FollowActor CDO FairySpeed 450cm/s, FairyLifeDuration 20.0s,
+## DelayedStartTime 0.2s
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json) —
+## flight integration port-only
 func _physics_process(delta: float) -> void:
 	if _arrived or _failed:
 		return
@@ -81,6 +85,7 @@ func _physics_process(delta: float) -> void:
 	global_position += to.normalized() * step
 
 
+## Port-only: spawn/presentation seam (mesh/light values STILL_UNVERIFIED; steal contract authored)
 static func deploy(
 	parent: Node,
 	from_pos: Vector3,
@@ -115,6 +120,8 @@ static func deploy(
 	return fairy
 
 
+## Steam: BP_PickpocketFairy_FollowActor MaximumFacingAngleToBlock 30deg
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _is_blocked() -> bool:
 	if thief == null or not is_instance_valid(thief) or not (thief is Node3D):
 		return false
@@ -129,6 +136,8 @@ func _is_blocked() -> bool:
 	return rad_to_deg(gf.normalized().angle_to(to_thief.normalized())) <= BLOCK_ANGLE_DEG
 
 
+## Steam: BP_PickpocketFairy_FollowActor TryPickpocketLoot (bytecode export .28;
+## extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _arrive() -> void:
 	_arrived = true
 	# 05-41 toggleable-by-fairy verb (guarded; see header scoped-out note:
@@ -214,6 +223,8 @@ func _arrive() -> void:
 ## item (uniform index over count 1). Empty pocket / both weights 0 ->
 ## no pick (native returns falsey with outType 0 / outIndex -1). Returns
 ## 0 = none, 1 = MinorLoot, 2 = MajorLoot (ETATLootType).
+## Steam: UTATLootInventoryComponent::GetRandomLootItem native @0x145079700 (TAT.hpp:10829;
+## docs/loop/cycle5/N1_NATIVE.md)
 static func _pick_loot_type(minor_present: bool, major_present: bool) -> int:
 	var w_minor: float = MINOR_LOOT_CHANCE if minor_present else 0.0
 	var w_major: float = MAJOR_LOOT_CHANCE if major_present else 0.0
@@ -233,6 +244,8 @@ static func _pick_loot_type(minor_present: bool, major_present: bool) -> int:
 	return 0
 
 
+## Steam: UTATLootInventoryComponent::GetRandomLootItem native @0x145079700 (TAT.hpp:10829;
+## docs/loop/cycle5/N1_NATIVE.md)
 func _try_loot_leg() -> bool:
 	# Bytecode TryPickpocketLoot: roll the authored loot chance on the
 	# mark's loot pocket; transfer ONLY on a pass. Key pockets are not
@@ -266,6 +279,8 @@ func _try_loot_leg() -> bool:
 	return false
 
 
+## Steam: BP_PickpocketFairy_FollowActor TryPickpocketKey deterministic (bytecode comment;
+## extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _try_key_leg() -> bool:
 	# Bytecode TryPickpocketKey (stmt24 @892 fallthrough_target too):
 	# FindRandomItemOfCategory(Item.Key) -> AuthorityAddItem ->
@@ -284,6 +299,8 @@ func _try_key_leg() -> bool:
 	return lifted_key is Dictionary and not (lifted_key as Dictionary).is_empty()
 
 
+## Port-only: guarded inert seam (no port actor sets toggleable_by_fairy; ATATPowerSource
+## TAT.hpp:5776 cited in header)
 func _find_toggleable_by_fairy() -> Node:
 	# 05-41: walk mark -> parents; an actor opts in via `toggleable_by_fairy`
 	# meta or an `_toggleableByFairy` property set true (UE
@@ -298,6 +315,7 @@ func _find_toggleable_by_fairy() -> Node:
 	return null
 
 
+## Port-only: mark-inventory proxy search glue
 func _find_mark_inventory_item() -> Node3D:
 	if mark == null:
 		return null
@@ -319,6 +337,7 @@ func _find_mark_inventory_item() -> Node3D:
 ## Fired at the exact authored outcomes: a transfer in _arrive (success) and
 ## the _fail() terminal paths (blocked/lifetime/mark_freed). AudioManager is
 ## an autoload lookup so isolated fixtures without it stay inert.
+## Port-only: AudioManager dispatch glue
 func _play_pickpocket_cue(cue: String) -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
@@ -328,6 +347,8 @@ func _play_pickpocket_cue(cue: String) -> void:
 		am.call("play_cue", cue, global_position)
 
 
+## Steam: BP_PickpocketFairy_FollowActor FairyDeathSystem/PlayFairyDeath
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _fail(reason: String) -> void:
 	_failed = true
 	_play_pickpocket_cue("pickpocket_fail")

@@ -93,6 +93,8 @@ var _flip_btn: Button = null
 var _close_hint_lbl: Label = null
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -100,6 +102,8 @@ func _ready() -> void:
 	_ensure_built()
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _process(_delta: float) -> void:
 	if not visible:
 		return
@@ -108,6 +112,8 @@ func _process(_delta: float) -> void:
 		_clock_lbl.text = clk if clk != "" else "--:--"
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _input(event: InputEvent) -> void:
 	# CR457 #43: touch Map dispatches InputEventAction("map_toggle"), which
 	# never matches the InputEventKey branch below -- close on it here.
@@ -185,6 +191,8 @@ func _input(event: InputEvent) -> void:
 				return
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -194,10 +202,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mark_handled()
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func set_owner_hud(owner_hud: Node) -> void:
 	_owner_hud = owner_hud
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func open_overlay(owner_hud: Node = null) -> void:
 	_ensure_built()
 	if owner_hud != null:
@@ -209,6 +221,8 @@ func open_overlay(owner_hud: Node = null) -> void:
 	FocusNavScript.install_and_focus(_sheet)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func close_overlay() -> void:
 	if not visible:
 		return
@@ -218,11 +232,15 @@ func close_overlay() -> void:
 	closed.emit()
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func is_open() -> bool:
 	return visible
 
 
 ## Reparent a live map canvas (hud TacticalMapDraw) into the parchment holder.
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func host_map_canvas(canvas: Control) -> void:
 	_ensure_built()
 	if canvas == null:
@@ -245,6 +263,8 @@ func host_map_canvas(canvas: Control) -> void:
 		_canvas_holder.move_child(_unknown_layer, _canvas_holder.get_child_count() - 1)
 
 
+## Port-only: auto-floor keys off MapBoundaries labels STILL_UNVERIFIED vs BPUI_MapToolDisplay
+## (extracted/json/UI/MapTool/BPUI_MapToolDisplay.json)
 func set_auto_floor(enabled: bool) -> void:
 	auto_floor = enabled
 	_refresh_auto_badge()
@@ -258,6 +278,7 @@ func set_auto_floor(enabled: bool) -> void:
 ## against UIStrings.loc(...) only matched in English, which silently
 ## disabled AUTO in every other locale (audit 02 row 23). Localize only
 ## at paint time (MapBoundaries.label_for). No-op unless AUTO is on.
+## Port-only: auto-floor apply glue (see set_auto_floor)
 func apply_auto_floor(label_source: String) -> void:
 	if not auto_floor:
 		return
@@ -281,6 +302,8 @@ func apply_auto_floor(label_source: String) -> void:
 		tab_changed.emit(active_tab)
 
 
+## Port-only: markers port-side; anchors UNUSED here are DA_MapActorSprites/DA_TransientMapActors
+## (extracted/json/Gameplay/WorldMap/) (T09-08 PORT-MISSING)
 func set_unknown_vault_markers(markers: Array) -> void:
 	unknown_vault_markers.clear()
 	for mv: Variant in markers:
@@ -289,6 +312,7 @@ func set_unknown_vault_markers(markers: Array) -> void:
 	_sync_unknown_layer()
 
 
+## Port-only: see set_unknown_vault_markers
 func add_unknown_vault_marker(
 	world_pos: Vector3,
 	floor_id: String = "basement",
@@ -298,6 +322,7 @@ func add_unknown_vault_marker(
 	_sync_unknown_layer()
 
 
+## Port-only: see set_unknown_vault_markers
 func set_marker_discovered(world_pos: Vector3, discovered: bool = true) -> void:
 	for i: int in range(unknown_vault_markers.size()):
 		var md: Dictionary = unknown_vault_markers[i]
@@ -306,6 +331,8 @@ func set_marker_discovered(world_pos: Vector3, discovered: bool = true) -> void:
 	_sync_unknown_layer()
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func select_tab(tab_id: String) -> void:
 	_ensure_built()
 	var clean: String = tab_id.strip_edges().to_lower()
@@ -320,6 +347,8 @@ func select_tab(tab_id: String) -> void:
 	tab_changed.emit(active_tab)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func flip_map_clues() -> void:
 	if active_tab == "clues":
 		select_tab("first_floor")
@@ -327,6 +356,8 @@ func flip_map_clues() -> void:
 		select_tab("clues")
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func cycle_floor_tab(step: int) -> void:
 	var idx: int = FLOOR_TABS.find(active_tab)
 	if idx < 0:
@@ -336,6 +367,8 @@ func cycle_floor_tab(step: int) -> void:
 	select_tab(FLOOR_TABS[idx])
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func select_prev_clue() -> void:
 	var facts: Array = _clue_facts()
 	if facts.is_empty():
@@ -344,6 +377,8 @@ func select_prev_clue() -> void:
 	_rebuild_clues_list()
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func select_next_clue() -> void:
 	var facts: Array = _clue_facts()
 	if facts.is_empty():
@@ -353,6 +388,8 @@ func select_next_clue() -> void:
 
 
 ## Live mission clock, mirroring hud.phase_countdown_text().
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func phase_countdown_text() -> String:
 	var limit: float = GameState.phase_time_limit()
 	if limit <= 0.0:
@@ -361,6 +398,8 @@ func phase_countdown_text() -> String:
 	return "%02d:%02d" % [int(remain) / 60, int(remain) % 60]
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func refresh() -> void:
 	_ensure_built()
 	var mid: String = str(GameState.get("active_map_id")).strip_edges()
@@ -380,6 +419,7 @@ func refresh() -> void:
 
 ## Pull the live boundary label from the owner HUD's TacticalMapDraw so AUTO
 ## follows the player's floor without inventing height bands.
+## Port-only: owner-floor follow glue
 func _follow_owner_floor() -> void:
 	if _owner_hud == null or not is_instance_valid(_owner_hud):
 		return
@@ -391,10 +431,14 @@ func _follow_owner_floor() -> void:
 		apply_auto_floor(str((boundary as Dictionary).get("label_source", "")))
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func get_tab_button(tab_id: String) -> Button:
 	return _tab_buttons.get(tab_id, null) as Button
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func get_clues_text() -> String:
 	var parts: Array[String] = []
 	if _clues_list != null:
@@ -407,6 +451,8 @@ func get_clues_text() -> String:
 	return "\n".join(parts)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func get_legend_items() -> Array[String]:
 	var out: Array[String] = []
 	for lbl: Label in _legend_labels:
@@ -415,22 +461,30 @@ func get_legend_items() -> Array[String]:
 	return out
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_sheet)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _stamp_escape() -> void:
 	FocusNavScript.mark_escape_consumed()
 	if _owner_hud != null and is_instance_valid(_owner_hud):
 		_owner_hud.set("_pause_consumed_frame", Engine.get_process_frames())
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _mark_handled() -> void:
 	var vp: Viewport = get_viewport()
 	if vp != null:
 		vp.set_input_as_handled()
 
 
+## Steam: ST_MapTool labels (extracted/json/StringTables/ST_MapTool.json); T_Paper01 sheet
+## (extracted/json/Art/UI/InGameScreens/T_Paper01.json) — parchment chrome port-side
 func _ensure_built() -> void:
 	if _built:
 		return
@@ -694,6 +748,7 @@ func _ensure_built() -> void:
 	_apply_tab_state()
 
 
+## Steam: ST_MapTool legend rows (extracted/json/StringTables/ST_MapTool.json) — chrome port-side
 func _build_legend() -> void:
 	_legend_labels.clear()
 	var rows: Array[Array] = [
@@ -739,6 +794,7 @@ func _build_legend() -> void:
 		_legend_box.add_child(hb)
 
 
+## Steam: ST_Screens Screen.Back + ST_ThievesDen CityMap.OldManor (extracted/json/StringTables/)
 func _map_display_title() -> String:
 	if active_map_id == "old_manor":
 		return UIStrings.st_upper("ST_ThievesDen", "CityMap.OldManor", "Elway Manor")
@@ -747,6 +803,7 @@ func _map_display_title() -> String:
 	return UIStrings.loc("Thieves' Den").to_upper()
 
 
+## Steam: ST_MapTool tab labels (extracted/json/StringTables/ST_MapTool.json)
 func _tab_label(tab_id: String) -> String:
 	match tab_id:
 		"first_floor":
@@ -762,12 +819,16 @@ func _tab_label(tab_id: String) -> String:
 	return tab_id.to_upper()
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _refresh_auto_badge() -> void:
 	if _auto_btn == null:
 		return
 	_style_parchment_btn(_auto_btn, auto_floor)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _apply_tab_state() -> void:
 	var on_clues: bool = active_tab == "clues"
 	if _map_page != null:
@@ -790,6 +851,8 @@ func _apply_tab_state() -> void:
 		FocusNavScript.install(_sheet)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _sync_unknown_layer() -> void:
 	if _unknown_layer == null:
 		return
@@ -802,6 +865,8 @@ func _sync_unknown_layer() -> void:
 ## INF-H08: derive the ??? marker frame from the live TacticalMapDraw extents so
 ## the markers reuse the same world->screen projection as every other map point.
 ## Called when the canvas is hosted and whenever the marker set changes.
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _sync_unknown_layer_extent() -> void:
 	if _unknown_layer == null:
 		return
@@ -820,11 +885,15 @@ func _sync_unknown_layer_extent() -> void:
 		_unknown_layer.world_span = maxf(float(span_v), 1.0)
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _clue_facts() -> Array:
 	var raw: Variant = GameState.get("clue_facts")
 	return raw as Array if raw is Array else []
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _rebuild_clues_list() -> void:
 	if _clues_list == null:
 		return
@@ -876,6 +945,8 @@ func _rebuild_clues_list() -> void:
 
 ## Scroll the CLUES sub-page to the card that represents `_clue_index` (the
 ## authored prev/next selection). No-op until the list has been built.
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _apply_clue_scroll() -> void:
 	if (_clues_scroll == null
 			or _clues_selected_card == null
@@ -887,6 +958,8 @@ func _apply_clue_scroll() -> void:
 	_clues_scroll.scroll_vertical = int(maxf(0.0, _clues_selected_card.position.y))
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _on_fallback_canvas_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -897,6 +970,8 @@ func _on_fallback_canvas_input(event: InputEvent) -> void:
 			waypoint_requested.emit(Vector3(rel.x * 64.0, 0.0, rel.y * 64.0))
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _style_parchment_btn(btn: Button, active: bool) -> void:
 	if btn == null:
 		return
@@ -922,6 +997,8 @@ func _style_parchment_btn(btn: Button, active: bool) -> void:
 	_apply_font(btn, ThemeScript.font_map_hand())
 
 
+## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 func _apply_font(ctl: Control, font: Font) -> void:
 	if ctl != null and font != null:
 		ctl.add_theme_font_override("font", font)
@@ -942,6 +1019,8 @@ class UnknownVaultLayer extends Control:
 	var world_span: float = 64.0
 
 
+	## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+	## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 	func _draw() -> void:
 		var font: Font = ThemeDB.fallback_font
 		for mv: Variant in markers:
@@ -972,6 +1051,8 @@ class UnknownVaultLayer extends Control:
 			)
 
 
+	## Port-only: parchment map/clues reconstruction (hardcoded tabs/colours;
+	## BPUI_MapToolDisplay/BP_CityMap anchors UNUSED) (T09-08 PORT-MISSING)
 	func _world_to_screen(pos: Vector3) -> Vector2:
 		var pad: float = 28.0
 		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)

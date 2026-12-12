@@ -33,6 +33,9 @@ var _impact_started: bool = false
 var _detonated: bool = false
 
 
+## Steam: BP_Projectile_SmokeBomb InitialSpeed/Bounciness/Friction/DestroySeconds
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_Projectile_SmokeBomb.json); BP_TATProjectile
+## InitialLifeSpan (extracted/json/Core/BP_TATProjectile.json)
 func _ready() -> void:
 	name = "SmokeProjectile"
 	collision_layer = 0
@@ -79,6 +82,8 @@ func _ready() -> void:
 		tree.create_timer(FAILSAFE_LIFETIME_S).timeout.connect(_on_failsafe_timeout)
 
 
+## Steam: ATATProjectile class (TAT.hpp:5811); UTATProjectileToolComponent ProjectileToSpawn
+## (TAT.hpp:11936) — angular velocity port-only
 static func throw_from(
 	parent: Node,
 	origin: Vector3,
@@ -108,6 +113,7 @@ static func throw_from(
 	return proj
 
 
+## Port-only: smoke material presentation glue
 func _apply_smoke_mat(root_node: Node) -> void:
 	var mat := StandardMaterial3D.new()
 	if ResourceLoader.exists(SMOKE_TEX_D):
@@ -133,6 +139,8 @@ func _apply_smoke_mat(root_node: Node) -> void:
 				mi.set_surface_override_material(s, mat)
 
 
+## Steam: BP_Projectile_SmokeBomb DestroySeconds 0.5s detonate delay
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_Projectile_SmokeBomb.json)
 func _on_body_entered(_body: Node) -> void:
 	if _impact_started or _detonated:
 		return
@@ -144,6 +152,7 @@ func _on_body_entered(_body: Node) -> void:
 		_detonate()
 
 
+## Steam: BP_TATProjectile InitialLifeSpan 10.0s (extracted/json/Core/BP_TATProjectile.json)
 func _on_failsafe_timeout() -> void:
 	if _detonated:
 		return
@@ -155,6 +164,8 @@ func _on_failsafe_timeout() -> void:
 	_detonate()
 
 
+## Steam: BP_SmokeBomb_WorldActor InitialLifeSpan 25.0s (header-cited world actor; projectile parent
+## extracted/json/Core/BP_TATProjectile.json)
 func _detonate() -> void:
 	if _detonated:
 		return
@@ -198,20 +209,24 @@ func _detonate() -> void:
 # is_test_impact_started.
 # ---------------------------------------------------------------------------
 ## Test seam: deliver the impact handler (starts the 0.5 s detonate timer).
+## Port-only: test seam (explicit test header in file)
 func test_on_body_entered(body: Node) -> void:
 	_on_body_entered(body)
 
 
 ## Test seam: fire the 10 s failsafe (silent despawn when never impacted).
+## Port-only: test seam
 func test_on_failsafe_timeout() -> void:
 	_on_failsafe_timeout()
 
 
 ## Test seam: true once the cloud has detonated.
+## Port-only: test seam
 func is_test_detonated() -> bool:
 	return _detonated
 
 
 ## Test seam: true once the first impact has armed the detonate timer.
+## Port-only: test seam
 func is_test_impact_started() -> bool:
 	return _impact_started

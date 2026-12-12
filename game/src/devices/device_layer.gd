@@ -111,6 +111,8 @@ static func runtime_document() -> Dictionary:
 	return _doc_cache
 
 
+## Port-only: Godot _ready tick-start gate (layer ticks centrally per body cite); no shipped
+## layer-ready UFunction verified
 func _ready() -> void:
 	# The layer ticks in one place; individual device scripts have no process
 	# callbacks. Mission spawns it after the swinging doors and before the
@@ -221,6 +223,9 @@ func spawn_for_map(
 ## requirements is a producer change (`parse_tables`/`parse_devices`), out of
 ## scope for this partition-stable dedup; until then the fallback above is
 ## the documented site-state policy, not an accident of iteration order.
+## Port-only: device_layer producer-data seam over devices_runtime.json; shipped devices are UE
+## actors/BPs, layer glue has no shipped UFunction counterpart verified -- vault-door
+## cluster dedup (site-state policy per doc above)
 func _deduplicate_vault_doors(records: Array) -> Array:
 	var vault_clusters: Array = []  # Array[Array[Dictionary]]
 	var cluster_pos: Array[Vector3] = []
@@ -274,6 +279,9 @@ func _deduplicate_vault_doors(records: Array) -> Array:
 const TURRET_DUP_RADIUS_M: float = 0.3
 
 
+## Port-only: device_layer producer-data seam over devices_runtime.json; shipped devices are UE
+## actors/BPs, layer glue has no shipped UFunction counterpart verified -- duplicate
+## turret-record filter; no shipped UFunction counterpart verified
 func _deduplicate_turrets(records: Array) -> Array:
 	var kept: Array[Dictionary] = []
 	for rec_v: Variant in records:
@@ -316,6 +324,7 @@ func _deduplicate_turrets(records: Array) -> Array:
 	return out
 
 
+## Port-only: record basis-array equality predicate for dedup; no shipped counterpart
 static func _record_basis_equal(a: Dictionary, b: Dictionary) -> bool:
 	var av: Variant = a.get("basis", null)
 	var bv: Variant = b.get("basis", null)
@@ -331,6 +340,7 @@ static func _record_basis_equal(a: Dictionary, b: Dictionary) -> bool:
 	return true
 
 
+## Port-only: record pos-array reader (fallback origin); no shipped counterpart
 static func _record_pos(rec: Dictionary) -> Vector3:
 	var p_v: Variant = rec.get("pos", null)
 	if p_v is Array and (p_v as Array).size() >= 3:
@@ -339,6 +349,8 @@ static func _record_pos(rec: Dictionary) -> Vector3:
 	return Vector3.ZERO
 
 
+## Port-only: open-vault record predicate (variant/state per body); no shipped UFunction
+## counterpart verified
 static func _is_open_vault_record(rec: Dictionary) -> bool:
 	var params_v: Variant = rec.get("params", {})
 	var params: Dictionary = params_v as Dictionary if params_v is Dictionary else {}
@@ -349,6 +361,8 @@ static func _is_open_vault_record(rec: Dictionary) -> bool:
 	return cls.find("StartsOpen") >= 0 or cls.find("AlwaysOpen") >= 0
 
 
+## Port-only: free-play open-variant preference over GameState scene variants; producer
+## regeneration is out of scope per dedup doc above
 func _prefer_open_vault_variant() -> bool:
 	if GameState == null or not bool(GameState.free_play):
 		return false
@@ -358,6 +372,8 @@ func _prefer_open_vault_variant() -> bool:
 	return true
 
 
+## Port-only: cluster site-record picker (prefer_open/active_variants legs); no shipped UFunction
+## counterpart verified
 static func _pick_vault_site_record(
 	cluster: Array,
 	prefer_open: bool,
@@ -407,6 +423,8 @@ func clear_spawned() -> void:
 	spawn_count = 0
 
 
+## Port-only: family -> script/node factory over producer records; shipped spawn is UE placing,
+## factory is port glue
 func _make_device(rec: Dictionary, family_defaults: Dictionary) -> Node3D:
 	var family: String = str(rec.get("family", ""))
 	var script: GDScript = null
@@ -454,12 +472,16 @@ func _make_device(rec: Dictionary, family_defaults: Dictionary) -> Node3D:
 	return node
 
 
+## Port-only: counted-drop diagnostic counter (NoiseBus leg already consumed per body cite); no
+## shipped UFunction counterpart
 func _on_noise_alarm_fired(_source: Node) -> void:
 	# Counted drop: the authored reaction leg already consumed the NoiseBus
 	# emission in this same tick (guard_ai._hear); nothing else is wired.
 	alarm_fired_drops += 1
 
 
+## Port-only: detector->action + device->power edge resolver over producer graph; no shipped graph
+## UFunction verified
 func _resolve_graph() -> void:
 	unresolved_power.clear()
 	unresolved_actions.clear()
@@ -498,6 +520,7 @@ func _resolve_graph() -> void:
 				push_warning("[device_layer] ", id, ": unresolved power source '", source_id, "'")
 
 
+## Port-only: set_player fan-out to spawned devices; protocol seam is port
 func _apply_player() -> void:
 	for id: String in device_order:
 		var node: Node = devices.get(id) as Node
@@ -510,6 +533,8 @@ func _apply_player() -> void:
 ## becomes the detector's only visual; a detector without one keeps the cheap
 ## stand-in cylinder. Positions are exact (same record), so 0.02 m is a safe
 ## pairing radius and a card is never shared by two detectors.
+## Port-only: beam-card adoption by authored position (0.02 m pairing per doc above); adoption glue
+## is port
 func _adopt_beam_cards() -> void:
 	beam_cards_adopted = 0
 	if not is_inside_tree():
@@ -542,6 +567,7 @@ func _adopt_beam_cards() -> void:
 
 ## Pair each security turret with the loader's authored SM_TurretHead mesh at the
 ## same authored position. The head becomes the turret's visible rotating visual.
+## Port-only: SM_TurretHead adoption by authored position (doc above); adoption glue is port
 func _adopt_turret_heads() -> void:
 	turret_heads_adopted = 0
 	if not is_inside_tree():
@@ -597,6 +623,7 @@ func _adopt_turret_heads() -> void:
 ## covers every loaded shard and keeps a shard from being adopted twice when
 ## two wards sit close together. Slow wards keep the authored translucent glyph
 ## quad and take no shards.
+## Port-only: ward-shard nearest-device adoption (6 m cap per doc above); adoption glue is port
 func _adopt_ward_shards() -> void:
 	ward_shards_total = 0
 	ward_shards_adopted = 0
@@ -640,6 +667,8 @@ func _adopt_ward_shards() -> void:
 		ward_shards_adopted += (per_ward[ward_v] as Array).size()
 
 
+## Port-only: 10 Hz central device tick (header); shipped device ticks are UE actor ticks, central
+## driver is port
 func _physics_process(delta: float) -> void:
 	if not _tick_enabled:
 		return
@@ -668,6 +697,7 @@ func set_tick_enabled(enabled: bool) -> void:
 	set_physics_process(enabled)
 
 
+## Port-only: proximity wake/cull updater (60 m per header); distance policy is port glue
 func _update_awake(force: bool) -> void:
 	var target: Node3D = player
 	if target == null or not is_instance_valid(target):

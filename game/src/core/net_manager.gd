@@ -101,6 +101,8 @@ var run_resolved_accept_count: int = 0
 var run_resolved_reject_count: int = 0
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## UFunction counterpart verified (header authority split) -- signal wiring
 func _ready() -> void:
 	multiplayer.peer_connected.connect(func(id: int): peer_connected.emit(id))
 	multiplayer.peer_disconnected.connect(func(id: int): peer_disconnected.emit(id))
@@ -144,12 +146,14 @@ func join(address: String, port: int = DEFAULT_PORT) -> Error:
 
 
 ## N1: server handshake completed — co-op is real now, not hoped for.
+## Port-only: server-handshake flag setter (N1 per doc above); transport is port glue
 func _on_connected_handshake() -> void:
 	is_coop = true
 	print("NetCoop: connected_to_server handshake; is_coop=true")
 
 
 ## N1: connection_failed resets the flag so post-failure broadcasts stop.
+## Port-only: connection_failed flag reset (N1 per doc above); transport is port glue
 func _on_connection_failed_reset() -> void:
 	if is_coop:
 		push_warning("[net_manager] connection_failed; is_coop reset to false (N1: no optimistic coop)")
@@ -159,6 +163,8 @@ func _on_connection_failed_reset() -> void:
 ## C3-02: server_disconnected (client-side host loss) resets the flag like
 ## connection_failed, then notifies gameplay so a live client run settles
 ## once as a capture instead of stranding in "playing" behind a dead peer.
+## Port-only: server_disconnected flag reset + gameplay notify (C3-02 per doc above); transport is
+## port glue
 func _on_server_disconnected_reset() -> void:
 	if is_coop:
 		push_warning("[net_manager] server_disconnected; is_coop reset to false (C3-02 client host loss)")
@@ -346,6 +352,8 @@ func request_run_resolved(outcome: String) -> void:
 ## RE-N-11: host gate for a run-outcome request. Bounded outcome vocabulary, a
 ## positive sender and a one-second per-peer cooldown. Returns true only when
 ## run_requested was emitted; nothing is banked here.
+## Port-only: RE-N-11 host run-outcome gate (bounded vocab + cooldown per doc above); validation
+## glue is port
 func _host_accept_run_request(outcome: String, sender: int) -> bool:
 	if sender <= 0 or not RUN_OUTCOMES.has(outcome):
 		run_resolved_reject_count += 1
@@ -440,6 +448,8 @@ func get_remote_visual(peer_id: int) -> Node3D:
 	return null
 
 
+## Port-only: mission Node3D root resolver for world-event targets; no shipped UFunction
+## counterpart verified
 func _get_mission_root() -> Node:
 	var scene: Node = get_tree().current_scene
 	if scene is Node3D:
@@ -447,6 +457,8 @@ func _get_mission_root() -> Node:
 	return self
 
 
+## Port-only: finite-value player-state validator (host gate leg); no shipped UFunction counterpart
+## verified
 func _valid_player_state(pos: Vector3, yaw: float) -> bool:
 	if not pos.is_finite() or not is_finite(yaw):
 		return false
@@ -457,6 +469,8 @@ func _valid_player_state(pos: Vector3, yaw: float) -> bool:
 	return true
 
 
+## Port-only: bounded token validator for network-carried names; no shipped UFunction counterpart
+## verified
 func _is_safe_token(token: String, max_len: int, allow_at: bool) -> bool:
 	if token.is_empty() or token.length() > max_len:
 		return false
@@ -470,6 +484,8 @@ func _is_safe_token(token: String, max_len: int, allow_at: bool) -> bool:
 	return true
 
 
+## Port-only: thief-id truncator/validator over _is_safe_token; no shipped UFunction counterpart
+## verified
 func _sanitize_thief_id(thief_id: String) -> String:
 	var t: String = thief_id.left(MAX_THIEF_ID_LEN)
 	if not _is_safe_token(t, MAX_THIEF_ID_LEN, false):
@@ -477,6 +493,8 @@ func _sanitize_thief_id(thief_id: String) -> String:
 	return t
 
 
+## Port-only: scene-tree world-event target resolver (sanitized name); shipped dispatch is UE
+## RPC/replication, resolver is port glue
 func _resolve_world_event_target(target_name: String) -> Node:
 	if not _is_safe_token(target_name, MAX_TARGET_NAME_LEN, true):
 		return null
@@ -497,6 +515,8 @@ func _resolve_world_event_target(target_name: String) -> Node:
 
 ## Position the sender is allowed to act from. The host's own player is read
 ## live; remote peers use their last validated player-state position.
+## Port-only: host-trusted sender position reader (live local / last validated remote per doc
+## above); no shipped UFunction counterpart verified
 func _sender_position(sender: int) -> Variant:
 	if sender == local_peer_id() and is_inside_tree():
 		var p: Node = get_tree().get_first_node_in_group("player")
@@ -512,6 +532,8 @@ func _sender_position(sender: int) -> Variant:
 
 ## Full host-side gate. Returns the resolved target on acceptance, null when
 ## any check fails. This is intentionally callable from the gate suite.
+## Port-only: full host-side world-event gate (sender/kind/target/distance/cooldown per doc above);
+## gate is port glue
 func _validate_world_event(kind: String, target_name: String, sender: int) -> Node:
 	if sender <= 0:
 		return null
@@ -535,6 +557,7 @@ func _validate_world_event(kind: String, target_name: String, sender: int) -> No
 	return target
 
 
+## Port-only: host accept leg (validate -> apply -> broadcast per doc above); broker glue is port
 func _host_accept_world_event(kind: String, target_name: String, sender: int) -> bool:
 	var target: Node = _validate_world_event(kind, target_name, sender)
 	if target == null:
@@ -559,6 +582,8 @@ func _host_accept_world_event(kind: String, target_name: String, sender: int) ->
 ## peers open to -90 deg while the host door swung to +90 deg. Delegate
 ## to the door's rule when the target has one; the door's fallback
 ## (non-door target / unknown position) stays the legacy back pin.
+## Steam: ATATSwingingDoor::_frontDirection (TAT.hpp:6218); swing-side derivation delegates to the
+## door rule, carriage is port glue
 func _sender_front_side(target: Node, sender: int) -> bool:
 	if not (target is Node3D):
 		return false
@@ -574,6 +599,8 @@ func _sender_front_side(target: Node, sender: int) -> bool:
 	return offset.dot(front) >= 0.0
 
 
+## Port-only: world_event_applied signal emitter after host validation/broadcast; signal seam is
+## port
 func _emit_world_event_applied(
 	kind: String,
 	target: Node,
@@ -587,6 +614,8 @@ func _emit_world_event_applied(
 	world_event_applied.emit(kind, target, from_peer)
 
 
+## Port-only: peer-connect hook is a deliberate no-spawn (N2 lazy visual per body cite); spawn leg
+## is port glue
 func _on_peer_connected_spawn(id: int) -> void:
 	# N2: no spawn-before-handshake. The visual is created lazily on the
 	# first authenticated sync_player_state for that peer (see
@@ -596,6 +625,7 @@ func _on_peer_connected_spawn(id: int) -> void:
 		return
 
 
+## Port-only: remote-visual despawn on peer disconnect; visual lifecycle is port glue
 func _on_peer_disconnected_despawn(id: int) -> void:
 	var n: Variant = remote_visuals.get(id)
 	if n is Node and is_instance_valid(n as Node):
@@ -606,6 +636,8 @@ func _on_peer_disconnected_despawn(id: int) -> void:
 	_last_world_event_msec.erase(id)
 
 
+## Port-only: lazy remote-thief visual builder (first authenticated sync per doc above);
+## packed-scene leg is port glue
 func _ensure_remote_visual(peer_id: int, thief_id: String) -> Node3D:
 	var existing: Variant = remote_visuals.get(peer_id)
 	if existing is Node3D and is_instance_valid(existing as Node):
@@ -655,6 +687,8 @@ func _ensure_remote_visual(peer_id: int, thief_id: String) -> Node3D:
 ## *local* thief, so it cannot answer for a remote peer id; the table it reads is
 ## the same source of truth. Falls back to the candidate list, skipping any path
 ## that does not exist or is not an imported PackedScene.
+## Port-only: remote-thief packed-scene candidate selector over port tables (local thief cannot
+## answer for remote per doc above); no shipped UFunction verified
 func _find_remote_packed(thief_id: String = "") -> PackedScene:
 	var key: String = thief_id.strip_edges().to_lower()
 	if key == "moth":
@@ -677,6 +711,8 @@ func _find_remote_packed(thief_id: String = "") -> PackedScene:
 
 ## One candidate: only an existing, imported scene is returned; a missing or
 ## unimported path is skipped (never a half-loaded visual).
+## Port-only: exists+imported PackedScene loader (half-loaded visuals refused per doc above); no
+## shipped counterpart
 func _load_packed_if_present(path: String) -> PackedScene:
 	if not ResourceLoader.exists(path):
 		return null

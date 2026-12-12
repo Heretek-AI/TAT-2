@@ -446,6 +446,8 @@ static func pad_move_scale(step_name: String) -> float:
 ## spaced x positions across the curve's authored time range (clamped by
 ## construction). `fallback` is the DefaultGame.ini ladder, used when the curve
 ## index, its table or the GameData autoload is unavailable.
+## Steam: shipped sensitivity-curve ladder (DefaultGame.ini fallback per doc above); ladder-step
+## interpolation is port glue
 static func _sensitivity_multiplier(
 	curve_name: String,
 	fallback: Array[float],
@@ -628,6 +630,8 @@ static func load_report() -> Dictionary:
 
 
 ## Cached rows, not copied (internal readers only).
+## Port-only: cached-row accessor over the generated table; no shipped UFunction counterpart
+## verified
 static func _table_rows() -> Array[Dictionary]:
 	if not _cache_loaded:
 		load_table()
@@ -638,6 +642,9 @@ static func _table_rows() -> Array[Dictionary]:
 	return out
 
 
+## Steam: producer input_actions.json (data/generated/gameplay/input_actions.json,
+## tat2.input_actions/1) Enhanced Input rows; builder is port glue, no shipped Script
+## UFunction counterpart verified -- single-load cache gate
 static func _load_once() -> Dictionary:
 	var warnings: Array[String] = []
 	if FileAccess.file_exists(GENERATED_PATH):
@@ -682,6 +689,10 @@ static func _load_once() -> Dictionary:
 ## (they hold the other 146 mapping rows and only add
 ## `IA_AbilityLoadout_01` / `IA_Ability_SpecialAttack`, which no shipping context
 ## binds). The producer's `shipping` flag wins; the name list is the fallback.
+## Steam: producer input_actions.json (data/generated/gameplay/input_actions.json,
+## tat2.input_actions/1) Enhanced Input rows; builder is port glue, no shipped Script
+## UFunction counterpart verified -- schema adapter (shipping contexts win, name list
+## fallback per doc above)
 static func _adapt_generated(doc: Dictionary) -> Dictionary:
 	var warnings: Array[String] = []
 	var schema: String = str(doc.get("schema", ""))
@@ -800,6 +811,8 @@ static func _adapt_generated(doc: Dictionary) -> Dictionary:
 	}
 
 
+## Port-only: context-name -> short tag mapper (map/radial/...); no shipped UFunction counterpart
+## verified
 static func _context_tag(context_name: String) -> String:
 	if context_name.ends_with("MapTool"):
 		return "map"
@@ -808,6 +821,8 @@ static func _context_tag(context_name: String) -> String:
 	return "character"
 
 
+## Port-only: PORT_DECISIONS pick lookup (producer has no 1:1 row per header); decisions table is
+## port
 static func _pick_decision_for_ia(ia: String) -> Dictionary:
 	for decision_v: Variant in PORT_DECISIONS:
 		var decision: Dictionary = decision_v as Dictionary
@@ -820,6 +835,8 @@ static func _pick_decision_for_ia(ia: String) -> Dictionary:
 ## (kb/pad union, tightest authored deadzone, first authored trigger/chord/
 ## mappable). Later mappings of the same action become coverage rows so nothing
 ## authored is dropped from the table.
+## Steam: IMC_* mappings per IA merged into one owner row (input_actions.json shipping contexts);
+## merge glue is port
 static func _owner_row(ia: String, maps: Array, id: String, decision: Dictionary) -> Dictionary:
 	var first: Dictionary = maps[0] as Dictionary
 	var row: Dictionary = {
@@ -861,6 +878,8 @@ static func _owner_row(ia: String, maps: Array, id: String, decision: Dictionary
 
 ## A coverage row for one authored mapping beyond the first: its own key, its own
 ## IA (so the action vocabulary stays complete), but no id and no rebind cell.
+## Port-only: coverage row for surplus authored mappings (no id/rebind cell per doc above); row
+## shape is port
 static func _extra_row(
 	m: Dictionary,
 	owner_label: String,
@@ -889,6 +908,8 @@ static func _extra_row(
 ## The `IA_Move` split: each declared port id takes its authored 1D key and one
 ## signed axis of the authored 2D stick key. A key the IMC no longer binds is
 ## reported, never invented.
+## Port-only: IA_Move 1D/axis split per doc above (producer has no 1:1 split, header
+## PORT_DECISIONS); split glue is port
 static func _split_rows(
 	decision: Dictionary,
 	maps: Array,
@@ -934,6 +955,8 @@ static func _split_rows(
 	return out
 
 
+## Port-only: legacy Pause mapping row builder (header PORT_DECISIONS legacy entry); builder is
+## port glue
 static func _legacy_row(decision: Dictionary) -> Dictionary:
 	var kb: Array[String] = []
 	for v: Variant in (decision.get("kb", []) as Array):
@@ -959,6 +982,8 @@ static func _legacy_row(decision: Dictionary) -> Dictionary:
 
 ## One authored key -> the port key name(s). Wheel sign comes from the authored
 ## OSEEnhancedInputModifierRequireSign; 2D sticks expand to both signed axes.
+## Steam: Enhanced Input key/trigger/modifier rows (OSEEnhancedInputModifierRequireSign wheel sign
+## per doc above); name expansion is port glue
 static func _port_key_names(key_name: String, m: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	if key_name == "":
@@ -977,6 +1002,7 @@ static func _port_key_names(key_name: String, m: Dictionary) -> Array[String]:
 	return out
 
 
+## Port-only: appends port key names into kb/pad bags; no shipped UFunction counterpart verified
 static func _add_mapping_keys(row: Dictionary, m: Dictionary) -> void:
 	var names: Array[String] = _port_key_names(str(m.get("key", "")), m)
 	var bag: Array = row["pad"] if bool(m.get("key_is_gamepad", false)) else row["kb"]
@@ -985,6 +1011,8 @@ static func _add_mapping_keys(row: Dictionary, m: Dictionary) -> void:
 			bag.append(key_name)
 
 
+## Steam: OSEEnhancedInputModifierRequireSign modifier row (input_actions.json); predicate is port
+## glue
 static func _require_sign_positive(m: Dictionary) -> bool:
 	var mods_v: Variant = m.get("modifiers", [])
 	if not (mods_v is Array):
@@ -1000,6 +1028,7 @@ static func _require_sign_positive(m: Dictionary) -> bool:
 
 
 ## The mapping's authored DeadZone lower bound, or -1 when it declares none.
+## Steam: mapping DeadZone lower bound row (input_actions.json); reader is port glue
 static func _mapping_deadzone(m: Dictionary) -> float:
 	var mods_v: Variant = m.get("modifiers", [])
 	if not (mods_v is Array):
@@ -1022,6 +1051,8 @@ static func _mapping_deadzone(m: Dictionary) -> float:
 
 ## "hold:0.2" / "tap" / "pressed" / "" from the authored trigger object.
 ## Chord triggers are recorded in `chord` instead (the port holds the chord action).
+## Steam: Enhanced Input trigger object rows (hold/tap/pressed per doc above); textifier is port
+## glue
 static func _trigger_text(m: Dictionary) -> String:
 	var trig_v: Variant = m.get("trigger", null)
 	if not (trig_v is Dictionary):
@@ -1039,6 +1070,7 @@ static func _trigger_text(m: Dictionary) -> String:
 	return ""
 
 
+## Port-only: float text trimmer (%.3f de-zeroed); no shipped counterpart
 static func _trim_float(value: float) -> String:
 	var s: String = "%.3f" % value
 	while s.ends_with("0"):
@@ -1051,6 +1083,8 @@ static func _trim_float(value: float) -> String:
 ## The authored rebind cell for a mapping: only rows the shipped settings screen
 ## offers (PlayerMappableKeySettings) carry one. Display fields are the
 ## ST_Settings_Input keys, so labels and categories stay authored.
+## Steam: PlayerMappableKeySettings / ST_Settings_Input display rows (per doc above); cell builder
+## is port glue
 static func _mappable_of(m: Dictionary) -> Dictionary:
 	if not bool(m.get("player_mappable", false)):
 		return {}
@@ -1065,6 +1099,7 @@ static func _mappable_of(m: Dictionary) -> Dictionary:
 	return { "category": category, "label": label }
 
 
+## Port-only: first-mapping mappable lookup by key name; no shipped UFunction counterpart verified
 static func _mappable_for_key(maps: Array, key_name: String) -> Dictionary:
 	for m_v: Variant in maps:
 		var m: Dictionary = m_v as Dictionary
@@ -1076,6 +1111,8 @@ static func _mappable_for_key(maps: Array, key_name: String) -> Dictionary:
 ## OSEEnhancedInputGamepadEdgeAcceleration on the look mapping: the authored
 ## threshold and boost-curve name, carried on the `look_gamepad` row so the
 ## reader never hardcodes them.
+## Steam: OSEEnhancedInputGamepadEdgeAcceleration rows (authored threshold/boost curve per doc
+## above); reader is port glue
 static func _edge_boost_of(m: Dictionary) -> Dictionary:
 	var mods_v: Variant = m.get("modifiers", [])
 	if not (mods_v is Array):
@@ -1163,6 +1200,8 @@ static func fp_bob_amplitude(full_amplitude: float, reduced: bool) -> float:
 	return full_amplitude * 0.5 if reduced else full_amplitude
 
 
+## Port-only: GameData autoload resolver via Engine main loop; no shipped UFunction counterpart
+## verified
 static func _game_data_node() -> Node:
 	if _game_data != null and is_instance_valid(_game_data):
 		return _game_data
@@ -1212,6 +1251,7 @@ static func events_for_key(key_name: String) -> Array[InputEvent]:
 	return out
 
 
+## Port-only: synthetic InputEventJoypadMotion builder; no shipped counterpart
 static func _axis_event(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
 	var e: InputEventJoypadMotion = InputEventJoypadMotion.new()
 	e.axis = axis

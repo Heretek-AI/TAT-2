@@ -430,6 +430,8 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_update_spot_aim()
 
 
+## Steam: FTATVisionPerceptionDeviceDifficultyTuningSettings SwivelSeconds/SwivelPauseSeconds
+## (TAT.hpp:4162-4163); interval selector is port glue over authored ticks
 func _difficulty_interval(metric: Dictionary, difficulty_value: int) -> float:
 	var diff: int = difficulty_value
 	if diff < 0:
@@ -441,6 +443,8 @@ func _difficulty_interval(metric: Dictionary, difficulty_value: int) -> float:
 	return float(steps[clampi(diff - 1, 0, steps.size() - 1)])
 
 
+## Port-only: param-over-metric lookup over producer records; no shipped UFunction counterpart
+## verified
 func _param_or_metric(
 	param_key: String,
 	metric_key: String,
@@ -456,6 +460,8 @@ func _param_or_metric(
 
 ## Authored per-difficulty `SecondsUntilAlarmTriggers`
 ## (family_defaults.turret.alarm_delay_seconds_by_difficulty 2.0/1.0/0.25).
+## Steam: FTATVisionPerceptionDeviceDifficultyTuningSettings::SecondsUntilAlarmTriggers
+## (TAT.hpp:4161); delay selector is port glue
 func _difficulty_alarm_delay(defaults: Dictionary, difficulty_value: int) -> float:
 	var diff: int = difficulty_value
 	if diff < 0:
@@ -467,6 +473,8 @@ func _difficulty_alarm_delay(defaults: Dictionary, difficulty_value: int) -> flo
 	return maxf(float(steps[clampi(diff - 1, 0, steps.size() - 1)]), 0.0)
 
 
+## Port-only: Godot _ready group/interactable registration; authored TATInteractableToggle cited in
+## body, registration is port glue
 func _ready() -> void:
 	add_to_group("devices")
 	# Swarm #41: authored TATInteractableToggle — the turret is a player
@@ -479,6 +487,8 @@ func _ready() -> void:
 	_update_spot_aim()
 
 
+## Port-only: Godot node build (cone/lamp/head) for BP_SecurityTurret_C; visual construction is
+## port glue
 func _build() -> void:
 	if _built:
 		return
@@ -542,6 +552,8 @@ func _build() -> void:
 	_update_light_state()
 
 
+## Port-only: Godot CylinderMesh cone resize to authored lamp cone (CameraViewLight 36 deg per
+## header); no shipped cone-geometry UFunction verified
 func _sync_cone_geometry() -> void:
 	if _cone == null or not (_cone.mesh is CylinderMesh):
 		return
@@ -562,6 +574,8 @@ func _sync_cone_geometry() -> void:
 ## own origin, preserving its world transform. The pivot rotates about the
 ## head centre (gun elevation), so the housing never swings through the base
 ## about the ground origin the way node-level pitch did.
+## Port-only: Godot pitch-pivot parenting preserving world transform; shipped head is a UE
+## component hierarchy, no UFunction verified
 func _parent_head_under_pivot(head: Node3D) -> void:
 	if head == null or not is_instance_valid(head):
 		return
@@ -586,6 +600,8 @@ func _parent_head_under_pivot(head: Node3D) -> void:
 		head.global_transform = head_global
 
 
+## Port-only: fallback SM_TurretHead GLB load when no authored head adopted; no shipped
+## fallback-head UFunction verified
 func _ensure_fallback_head() -> void:
 	if _head != null and is_instance_valid(_head):
 		return
@@ -627,6 +643,8 @@ func set_power_source(src: Node) -> void:
 		_update_light_state()
 
 
+## Port-only: power-state signal handler (device protocol seam, see configure annotations);
+## authored state is BP_SecurityTurret State.bIsOn per header
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -741,6 +759,8 @@ func set_awake(value: bool) -> void:
 ## identical in BP_MagicAlarm[2]): viewer-distance -> TickInterval seconds.
 ## No live camera (headless/unit paths) reads full rate 0.0 -- the suite's
 ## logic paths must stay deterministic at every distance.
+## Steam: ATATVisionPerceptionDevice::_significanceThresholds (TAT.hpp:6835); viewer-distance ->
+## TickInterval mapping is port glue
 func _significance_interval_s() -> float:
 	if not is_inside_tree():
 		return 0.0
@@ -843,12 +863,17 @@ func tick(delta: float) -> void:
 ## (50 cm) shifts the origin BEHIND the node along -forward (TAT.hpp:2026);
 ## the height is the UNVERIFIED 0.6 m default (see var doc). Mirrors
 ## alarm_eye 06-101, where pov_backward_m was likewise misread as a height.
+## Steam: FTATPerEscalationLevelSettings::PointOfViewBackwardOffset (TAT.hpp:2026); origin
+## composition is port glue (height UNVERIFIED per doc above)
 func _sight_origin() -> Vector3:
 	return global_position - forward_direction() * pov_backward_m \
 		+ Vector3.UP * sight_origin_height_m
 
 
 ## Raise the authored security alarm once per detection streak.
+## Steam: BP_SecurityTurret alarm path + ATATVisionPerceptionDevice alarm state
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json); raise-once driver is port
+## glue
 func _raise_alarm() -> void:
 	alarm_raised = true
 	alarm_count += 1
@@ -898,6 +923,8 @@ func can_see(target: Node3D) -> bool:
 
 ## Authored reset_seconds (10 s): the alarm state re-arms after the turret
 ## has had no target for that long.
+## Port-only: reset_seconds re-arm timer over port alarm state; authored reset value per doc above,
+## timer glue is port
 func _release_alarm_if_reset() -> void:
 	if _no_target_sec >= reset_seconds:
 		_alarm_hold = 0.0
@@ -989,6 +1016,8 @@ func forward_direction() -> Vector3:
 	return fwd.normalized() if fwd.length_squared() > 0.5 else Vector3.RIGHT
 
 
+## Steam: FTATVisionPerceptionDeviceDifficultyTuningSettings SwivelSeconds (TAT.hpp:4162);
+## trapezoid offset math is port glue
 func _swivel_offset_rad() -> float:
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
 	var offset: float = 0.0
@@ -1022,6 +1051,8 @@ func _swivel_offset_rad() -> float:
 
 ## Capture the authored spawn yaw on the first tick. configure() runs before
 ## device_layer sets node.transform, so the base cannot be read there.
+## Port-only: first-tick spawn-yaw capture (configure runs pre-transform per doc above); no shipped
+## UFunction verified
 func _init_base_yaw() -> void:
 	if _base_yaw_init:
 		return
@@ -1034,6 +1065,8 @@ func _init_base_yaw() -> void:
 ## static pose (rotation returns to base). When tracking just dropped, the gun
 ## eases from the last tracking yaw back to the trapezoid over the authored
 ## swivel_reset_seconds (#120 FullyReset) instead of snapping.
+## Steam: FTATVisionPerceptionDeviceDifficultyTuningSettings SwivelResetTime (TAT.hpp:4164);
+## sweep/resume-blend driver is port glue
 func _apply_sweep(delta: float) -> void:
 	var target_yaw: float = _base_yaw + _swivel_offset_rad()
 	if _was_tracking:
@@ -1072,6 +1105,8 @@ const HEAD_PITCH_CLAMP_RAD: float = 0.7853981853071796
 ## aim point toward the target's motion by `amount * (distance /
 ## projectile_speed) * velocity` -- the intercept fraction of one projectile
 ## flight. A stationary/null-velocity/no-projectile-speed target is unchanged.
+## Steam: ATATSecurityTurret::_targetLeadingAmount (TAT.hpp:6075) / GetProjectileVelocityForTarget
+## (TAT.hpp:6080); lead-point math is port glue
 func _lead_point(point: Vector3) -> Vector3:
 	if projectile_speed_m_s <= 0.0 or target_leading_amount == 0.0:
 		return point
@@ -1088,6 +1123,8 @@ func _lead_point(point: Vector3) -> Vector3:
 	return point + vel * (target_leading_amount * flight_s)
 
 
+## Port-only: Godot node yaw/pitch aim writer toward _lead_point; shipped aim is UE component
+## rotation, no aim UFunction verified
 func _aim_at(point: Vector3) -> void:
 	var to: Vector3 = _lead_point(point) - global_position
 	if to.length_squared() < 0.000001:
@@ -1110,6 +1147,8 @@ func _aim_at(point: Vector3) -> void:
 	_update_spot_aim()
 
 
+## Port-only: Godot head-pivot pitch writer; shipped elevation is BP_SecurityTurret
+## PitchMin/PitchMax-constrained component rotation, writer is port glue
 func _apply_head_pitch(pitch: float) -> void:
 	if _head_pivot != null and is_instance_valid(_head_pivot):
 		# Full-vector set: the pivot's local Euler may carry a yaw-compensation
@@ -1117,6 +1156,8 @@ func _apply_head_pitch(pitch: float) -> void:
 		_head_pivot.rotation = Vector3(0.0, 0.0, pitch)
 
 
+## Port-only: Godot spotlight aim writer following node rotation (header #94); no shipped spot-aim
+## UFunction verified
 func _update_spot_aim() -> void:
 	if _spot == null or not is_inside_tree():
 		return
@@ -1147,6 +1188,9 @@ func _update_spot_aim() -> void:
 		)
 
 
+## Steam: BP_SecurityTurret_360 continuous-rotation variant
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret_360.json); clamp predicate is
+## port glue
 func _clamp_sweep_yaw(want: float) -> float:
 	if swivel_type.find("ThreeSixty") >= 0:
 		return want
@@ -1167,6 +1211,8 @@ func _clamp_sweep_yaw(want: float) -> float:
 ## spotlights would blow the per-room light budget, and a spot pool is
 ## sub-perceptual beyond its 11 m range, so the cull pop is invisible while
 ## the lamp stays readable at distance.
+## Port-only: Godot lamp/spot colour+energy state writer (graded states per body cite); authored
+## lamp cone/colour per header, writer is port glue
 func _update_light_state() -> void:
 	var switched: bool = alive and is_on and (not power_required or _powered)
 	# Swarm #37 (authored shape): graded device states drive colour select +
@@ -1219,6 +1265,8 @@ func _update_light_state() -> void:
 		_lamp_mat.emission_energy_multiplier = 1.0
 
 
+## Port-only: Godot raycast LOS predicate; shipped perception is UE trace/sense, no turret LOS
+## UFunction verified
 func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 	if not is_inside_tree():
 		return true
@@ -1233,6 +1281,9 @@ func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 	return hit.is_empty()
 
 
+## Steam: BP_SecurityTurret + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json); projectile spawn driver
+## is port glue
 func _fire() -> void:
 	var fwd: Vector3 = forward_direction()
 	# Swarm #36/#39 residual: projectiles/flash leave from the same HeadPivot
@@ -1318,6 +1369,9 @@ func take_damage(amount: float, _source: String = "") -> void:
 ## Authored alive loop (CDO OnEvent Play_Obj_SecurityTurret_Alive_Loop):
 ## position-keyed sustained like alarm_eye's alarm_loop; started on the first
 ## live tick and on activation, stopped on death/disable/teardown.
+## Steam: Play_Obj_SecurityTurret_Alive_Loop
+## (extracted/json/Audio/Events/Objects/SecurityTurret/Play_Obj_SecurityTurret_Alive_Loop.json);
+## start-once driver is port glue
 func _ensure_alive_loop() -> void:
 	if _alive_loop_started:
 		return
@@ -1334,6 +1388,9 @@ func _ensure_alive_loop() -> void:
 	_alive_loop_started = true
 
 
+## Steam: Stop_Obj_SecurityTurret_Alive_Loop
+## (extracted/json/Audio/Events/Objects/SecurityTurret/Stop_Obj_SecurityTurret_Alive_Loop.json);
+## stop driver is port glue
 func _stop_alive_loop() -> void:
 	if not _alive_loop_started:
 		return
@@ -1349,6 +1406,8 @@ func _stop_alive_loop() -> void:
 
 ## Best-effort one-shot (lantern precedent): the request is recorded even with
 ## no AudioManager so the probe pins edges without audio hardware.
+## Port-only: best-effort one-shot audio request recorder (lantern precedent per doc above);
+## AudioManager is ANN2-A, request glue is port
 func _play_one_shot(cue: String, field: String) -> void:
 	set(field, cue)
 	var loop: MainLoop = Engine.get_main_loop()
@@ -1361,10 +1420,13 @@ func _play_one_shot(cue: String, field: String) -> void:
 	am.call("play_cue", cue, pos)
 
 
+## Port-only: Godot teardown stopping the alive loop; no shipped UFunction counterpart
 func _exit_tree() -> void:
 	_stop_alive_loop()
 
 
+## Port-only: player node resolver (set_player cache / group lookup); no shipped UFunction
+## counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

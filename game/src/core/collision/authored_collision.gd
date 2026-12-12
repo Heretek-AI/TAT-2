@@ -191,6 +191,8 @@ static func clear_scaled_cache() -> void:
 	_scaled_cache.clear()
 
 
+## Port-only: per-axis shape scale applier (abs-scale legs); no shipped UFunction counterpart
+## verified
 static func _scaled_shape(sh: Shape3D, s: Vector3) -> Shape3D:
 	if sh == null:
 		return null
@@ -313,6 +315,7 @@ static func phys_material_for_mesh(ue_path: String) -> String:
 	return out
 
 
+## Port-only: one-shot _phys_loaded gate over _library_parse; load glue is port
 static func _ensure_phys_loaded() -> void:
 	if _phys_loaded:
 		return
@@ -538,6 +541,7 @@ static func reset_cache() -> void:
 	_cache.clear()
 
 
+## Port-only: enabled-flag -> QueryOnly/NoCollision name mapper; no shipped counterpart
 static func _enabled_name(flag: int) -> String:
 	match flag:
 		ENABLED_QUERY_ONLY:
@@ -547,6 +551,7 @@ static func _enabled_name(flag: int) -> String:
 	return "QueryAndPhysics"
 
 
+## Port-only: name-suffix -> enabled-flag mapper; no shipped counterpart
 static func _enabled_flag(name: String) -> int:
 	if name.ends_with("QueryOnly"):
 		return ENABLED_QUERY_ONLY
@@ -563,6 +568,9 @@ static func _enabled_flag(name: String) -> int:
 ## exactly as the load path always has. Pure, so the missing-DB probe can drive
 ## the absent/empty/corrupt states from private /tmp copies without touching
 ## the shipped DATA_PATH or the shared generated tree (no path override).
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- JSON library parser (absent/corrupt -> null + warn per doc above)
 static func _library_parse(txt: String) -> Variant:
 	if txt.is_empty():
 		push_warning("[authored_collision] cannot read %s; authored collision has no data (the loader falls back to the AABB heuristic)" % DATA_PATH)
@@ -574,6 +582,7 @@ static func _library_parse(txt: String) -> Variant:
 	return parsed
 
 
+## Port-only: one-shot _loaded gate over the decoded static state; load glue is port
 static func _ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -628,6 +637,9 @@ static func _ensure_loaded() -> void:
 ## FTransform into the points and keeps an identity xf.
 ## `raw_size` is a box's authored extent BEFORE the Jolt clamp, so `resolve()`
 ## can count a clamp that actually fired (W10-A D7).
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- element decoder (kind dispatch, raw_size pre-clamp per doc above)
 static func _decode_element(el: Dictionary) -> Dictionary:
 	var kind: String = str(el.get("type", ""))
 	var center: Vector3 = _p3(el.get("center"))
@@ -673,6 +685,8 @@ static func _decode_element(el: Dictionary) -> Dictionary:
 
 
 ## `v' = R_quat · (scale3d ⊙ v) + translation` in UE space, then P(·) * 0.01.
+## Steam: convex FTransform bake v'=R_quat*(scale (x) v)+t then P(.)*0.01 (header binding, re-a1
+## SS2.4/SS3.4); baker is port glue
 static func _baked_points(el: Dictionary) -> PackedVector3Array:
 	var flat: Array = el.get("vertices_flat", []) as Array
 	var out := PackedVector3Array()
@@ -711,6 +725,8 @@ static func _baked_points(el: Dictionary) -> PackedVector3Array:
 ## Copied from `tools/parse_tables.py` (`ue_rotator_to_mat3` +
 ## `ue_mat4_to_godot_trs` column order); do not re-derive. The negated `m02`
 ## is the documented repo fix that keeps the basis orthonormal.
+## Steam: UE FRotator -> P.M.P basis copied from tools/parse_tables.py
+## ue_rotator_to_mat3/ue_mat4_to_godot_trs (doc above); copier is port glue
 static func _rotator_basis(rot_v: Variant) -> Basis:
 	var rot: Dictionary = rot_v as Dictionary if rot_v is Dictionary else {}
 	var p: float = deg_to_rad(float(rot.get("pitch", 0.0)))
@@ -735,6 +751,8 @@ static func _rotator_basis(rot_v: Variant) -> Basis:
 
 
 ## UE cm vector (JSON array) -> Godot metres with the Y/Z swap.
+## Steam: UE cm vector -> Godot metres Y/Z swap P(v)=Vector3(v.x,v.z,v.y)*0.01 (header binding,
+## re-a1 SS0/B1); converter is port glue
 static func _p3(v: Variant) -> Vector3:
 	if not (v is Array):
 		return Vector3.ZERO
@@ -744,6 +762,8 @@ static func _p3(v: Variant) -> Vector3:
 	return Vector3(float(a[0]), float(a[2]), float(a[1])) * CM_TO_M
 
 
+## Port-only: element-kind -> Godot shape factory (Handle_Box/Box/Sphere/Capsule/Convex legs);
+## factory is port glue
 static func _shape_of(el: Dictionary) -> Shape3D:
 	match int(el["kind"]):
 		KIND_BOX:
@@ -771,6 +791,10 @@ static func _shape_of(el: Dictionary) -> Shape3D:
 ## Exact closed trimesh of every primitive element, in mesh-local metres.
 ## Convex hulls are NOT handled here (they are not representable as triangles
 ## without index data); callers only route primitive-only sets to this path.
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- primitive-only trimesh tessellation (convex excluded per doc
+## above)
 static func _tessellate_elements(els: Array) -> ConcavePolygonShape3D:
 	var tris := PackedVector3Array()
 	for el_var: Variant in els:
@@ -801,6 +825,10 @@ static func _tessellate_elements(els: Array) -> ConcavePolygonShape3D:
 
 
 ## One trimesh over the element AABBs (the measured over-cap reduction).
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- one-trimesh-over-AABBs reduction (measured over-cap per doc
+## above)
 static func _coalesce_element_aabbs(els: Array) -> ConcavePolygonShape3D:
 	var tris := PackedVector3Array()
 	for el_var: Variant in els:
@@ -848,6 +876,8 @@ static func aabb_half_extent(pts: PackedVector3Array) -> Vector3:
 ## placeholder set (< 4 points, e.g. the unknown-element-type fallback) reports
 ## INF so it keeps the pre-existing placeholder behaviour instead of being
 ## silently treated as a planar surface.
+## Port-only: smallest-AABB-extent probe (malformed -> INF per doc above, W10-A D7); no shipped
+## counterpart
 static func _planar_extent(pts: PackedVector3Array) -> float:
 	if pts.size() < 4:
 		return INF
@@ -861,6 +891,9 @@ static func _planar_extent(pts: PackedVector3Array) -> float:
 
 
 ## 12 triangles, outward winding (Godot front faces are clockwise).
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- 12-triangle box appender, outward winding (doc above)
 static func _append_box(
 	tris: PackedVector3Array,
 	xf: Transform3D,
@@ -902,6 +935,9 @@ static func _append_box(
 
 
 ## UV sphere in element-local space (axis-agnostic), radius r.
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- UV-sphere appender in element-local space (doc above)
 static func _append_sphere(tris: PackedVector3Array, xf: Transform3D, r: float) -> void:
 	var rings: int = SPHERE_RINGS
 	var segs: int = SPHERE_SEGMENTS
@@ -922,6 +958,10 @@ static func _append_sphere(tris: PackedVector3Array, xf: Transform3D, r: float) 
 ## (`S` = the Y/Z swap), so the authored UE-Z capsule axis lands on local **Y**
 ## — which is also `CapsuleShape3D`'s own axis, so `xf` needs no extra ±90°.
 ## `height` is the TOTAL length including both caps.
+## Steam: mesh_collision.json AggGeom elements (game/data/generated/mesh_collision.json,
+## tat2.mesh_collision/1); Godot shape building is port glue, no shipped Script UFunction
+## counterpart verified -- capsule appender; authored UE-Z axis lands on Godot Y in xf (doc
+## above)
 static func _append_capsule(
 	tris: PackedVector3Array,
 	xf: Transform3D,
@@ -992,6 +1032,8 @@ static func _append_capsule(
 
 
 ## Quad -> 2 triangles, Godot's clockwise front-face order.
+## Port-only: quad -> 2-triangle appender, Godot clockwise front-face order (doc above); no shipped
+## counterpart
 static func _append_quad(
 	tris: PackedVector3Array,
 	a: Vector3,

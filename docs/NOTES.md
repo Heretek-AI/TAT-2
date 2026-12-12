@@ -212,3 +212,41 @@ emitted wherever authored (6/16), explicit null elsewhere.
 `systems.json` regenerated via `parse_vfx.py`: cull_distance_m key now
 present on 122/122 records (26 non-null authored ladders, rest explicit null
 = no-cull per RC-E consumer contract).
+
+## Milestone 1 — parser fixes & re-normalize (2026-12-12, dump2 from PR #463 merge)
+
+- RC-A1 `parse_weather.py`: colour dict via `_norm_color` (was `_num` →
+  null). 6/16 presets authored (blood_moon, dense_fog ×2, midnight_clear
+  ×3); other 11 dumps genuinely lack the property (UE default) — explicit
+  null + `fog.atmosphere` block. "16/16 non-null" restated honestly.
+- RC-A1 `parse_materials.py`: `_scalar_kept` allow-list removed (was
+  dropping 1,131 names/40,321 occ incl. all M_Sky scalars); blend-artefact
+  names still dropped. Stem/ranked + reference-ranked guessed albedo tiers
+  stripped (`fb=""`, `pick=stream_pick or fb`); smokestack-stem guesses on
+  Unlit/no-albedo masters gone (verified 0 records bind
+  `*Smokestack*` albedo). Remaining `except Exception`: 0 (12 sites
+  narrowed to OSError/ValueError/TypeError/KeyError/IndexError/
+  struct.error/OverflowError).
+- RC-B `parse_hearing.py`: +2 FTUE level-instance portals from tatlevel
+  normalization (AkAcousticPortal_1/2, FTUE_Geometry LevelInstance_35);
+  287 total, EXPECTED_PORTALS=287.
+- RC-E: `systems.json` regenerated via full `make normalize` (42 producers,
+  exit 0 after fixing parse_curves /Engine mount + parse_devices
+  quarantine seam); `cull_distance_m` on 122/122. New fail-closed gate
+  `tools/check_generated_schemas.py` (vfx census + weather + hearing +
+  key contracts tat2.key_contracts/1). manifest_audit stamps refreshed
+  under owner:john (6 producers registered; materials_albedo floor 1109;
+  dropped-token refresh acceptance; convert_videos --force).
+- RC-H: dangling `build/qa/w9/re-b1-exposure.md` +
+  `docs/loop/cycle4_correctness/material_graph_census.md` citations
+  removed (0 grep matches). RC-F: parity_governance doc now states co-op
+  is shipped (coop_provenance.json expansion=false); only the ENet
+  transport is refused in parity-only.
+- Restored quarantined QA tools the producer tests import
+  (build/qa/ui_pixel_stats.py, w9/p3_string_audit.py,
+  run_gates_parallel.sh, 38 capture/probe scripts, 2 wave reports) from
+  git history; re-pinned stale censuses (extractor roots 16+3, collision
+  1994/8603 @12560 files, curves 20 standalone, string-audit floors
+  170/140, parallel tasks 144 with 2 new bindings).
+- Acceptance: `make test-producers` exit 0 (64 suites);
+  `check_generated_schemas.py` exit 0; manifest_audit AUDIT PASS.

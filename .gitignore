@@ -84,3 +84,4 @@ docs/reports/logs/*
 # the fixture directory itself stays committable via tracked .gitkeep files.
 docs/reference/oracle_fixtures/*
 !docs/reference/oracle_fixtures/.gitkeep
+clean_room_rewrite_prompt.md

@@ -1207,6 +1207,8 @@ PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
         "test_parse_curves",
         "test_parse_devices",
         "test_parse_devices_coverage",
+        "test_parse_ping_system",
+        "test_parse_ui_colors",
         "test_parse_gameplay",
         "test_parse_input",
         "test_parse_interactables",

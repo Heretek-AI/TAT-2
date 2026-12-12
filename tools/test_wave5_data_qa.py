@@ -353,7 +353,11 @@ def main() -> int:
         "parallel binding happy path passes on the live runner",
     )
     _rows = list_text.splitlines()
-    _tampered_tasks = cgr.parse_parallel_tasks("\n".join([_rows[0]] + _rows[2:]) + "\n")
+    # Tamper harness: drop the LAST data row (not rows[1], which is the
+    # alphabetically-first task test_a5_vo_rows_pytest — deleting it also
+    # trips the declared-vs-bound cross-checks inside check_parallel_bindings
+    # and pollutes cgr.fails, which is exactly the noise seen at pin 144).
+    _tampered_tasks = cgr.parse_parallel_tasks("\n".join(_rows[:-1]) + "\n")
     check(
         len(_tampered_tasks) == _pin - 1
         and _parallel_fails(tasks=_tampered_tasks) != [],

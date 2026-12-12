@@ -86,8 +86,8 @@ manually reverse-engineering, sharing knowledge via shards in this dir.
 
 ## Waves
 
-- Wave 1: agents 000–019 — launched 2026-12-11; shards 004/005/008/011/
-  012/016/017/019 returned, coordinator spot-verified, merged. Rest in flight.
-- Wave 2: agents 020–039 — launched 2026-12-11 with pdata-primary method.
-- Waves 3–5: agents 040–099 — launch as prior wave returns verify.
+- Wave 1: agents 000–019 — **COMPLETE 20/20** merged + spot-verified.
+- Wave 2: agents 020–039 — **COMPLETE 20/20** merged + spot-verified.
+- Wave 3: agents 040–059 — 19/20 merged (agent_045 pending).
+- Waves 4–5: agents 060–099 — launch as wave-3 closes.
 - Coordinator merges shard tables into a master function ledger after each wave.

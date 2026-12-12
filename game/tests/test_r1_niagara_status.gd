@@ -300,7 +300,7 @@ func _run() -> void:
 				var re2: Dictionary = e_v3 as Dictionary
 				if str(re2.get("material", "<null>")) == "":
 					payload_bad.append(str(srec.get("name", "")) + ":ribbon")
-	_check(want_mesh == 85 and got_mesh == want_mesh,
+	_check(want_mesh == 87 and got_mesh == want_mesh,
 		"Wave-3 slice: all %d authored mesh renderers carried with mesh+scale (got %d)" % [
 			want_mesh,
 			got_mesh,

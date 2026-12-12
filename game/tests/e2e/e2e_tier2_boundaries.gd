@@ -472,7 +472,7 @@ func _bVA_06_vfx_glass_culling() -> void:
 	var wire_ok: bool = nldr_txt != "" and nldr_txt.find("NiagaraParams.prepare") >= 0 \
 		and nldr_txt.find("niagara_sprites") >= 0
 	var sys_ok: bool = sys_v is Dictionary \
-		and int((sys_v as Dictionary).get("system_count", 0)) == 120 \
+		and int((sys_v as Dictionary).get("system_count", 0)) == 122 \
 		and lib_ok and prm_ok and shd_ok and wire_ok
 	h.require(sys_ok, "T2-06-A",
 		"R3 Niagara authored renderer data + decoded parameters consumed (no fabricated VM)")

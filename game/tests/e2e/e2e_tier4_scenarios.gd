@@ -425,7 +425,7 @@ func _t4_12_r3_cooked_data_adversarial_audit() -> void:
 	var r3_prm: String = h.read_text("res://src/core/vfx/niagara_params.gd")
 	var r3_shd: String = h.read_text("res://src/core/level_niagara.gdshader")
 	var r3_ldr: String = h.read_text("res://src/core/level_loader.gd")
-	var r3_1: bool = sys_v is Dictionary and int((sys_v as Dictionary).get("system_count", 0)) == 120 \
+	var r3_1: bool = sys_v is Dictionary and int((sys_v as Dictionary).get("system_count", 0)) == 122 \
 		and r3_lib != "" and r3_lib.find("SYSTEMS_PATH") >= 0 and r3_lib.find("systems.json") >= 0 \
 		and r3_prm != "" and r3_prm.find("SortedParameterOffsets") >= 0 \
 		and r3_prm.find("ParameterData") >= 0 and r3_prm.find("EVENT_GATED_SYSTEMS") >= 0 \

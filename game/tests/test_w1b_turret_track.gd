@@ -173,5 +173,9 @@ func _run() -> void:
 		beam_node.queue_free()
 	turret.queue_free()
 	print("W1B_TURRET_TRACK_SUMMARY: fails=%d passed=%d" % [_fails, _checks - _fails])
-	await process_frame
+	# Teardown drain: deferred frees + audio playbacks release async;
+	# quitting after 1 frame leaked instances at exit under bundle load
+	# (wave2 leak gate). Drain 30 frames like the clinic probe.
+	for _i: int in range(30):
+		await process_frame
 	quit(0 if _fails == 0 else 1)

@@ -67,6 +67,20 @@ Leads alerted for integration: T05 (cloth producer/consumer),
 T01 (VelocityFOV producer bind), T04 (ranking curve verify vs producer),
 T10 (Exporter roots + census regen), T07/T08 (VFX thick/thin meshes).
 
+## Re-sweep (2026-12-12 21:00, post-copy)
+
+Soruce tree unchanged since 20:57 EST sweep (0 files newer than 20:30;
+latest mtime = its own census/extract_report). Post-copy state:
+
+- `json/`: 12,557 in TAT-2 (12,545 + 12 copied); missing 112 = Test 62 +
+  Movies 18 + Engine 17 + Editor 12 + UltraDynamicSky textures 3. **Zero
+  real-content gaps remain** (Cloth/Camera/Ranking closed by the copy).
+- `raw/`: 141 = 141, identical. `assets/`: 6,709 = 6,709 (6 PNGs copied),
+  missing 0. Remaining extra-side delta is local cubemap generation only.
+- Soruce census: total 12,560, dumped 12,560, missing 0 — the fresh dump
+  is *complete*; TAT-2's census.json (12453/107) is stale by exactly the
+  dispositioned sets above. Regen via T10-03 roots fix remains the closer.
+
 ## Recommended actions (remaining)
 
 1. Copy the 9 real-content JSONs (Cloth×7, Camera×1, Ranking×1) +

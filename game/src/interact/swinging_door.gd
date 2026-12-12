@@ -163,12 +163,12 @@ var _leaf_disabled: bool = false
 ## Only the primary (non-SecondPivot) record drives; a peer applying a host
 ## swing resolves it identically, so no new transport field is needed.
 var _partner_ref: WeakRef = null
+
 ## A2-I02 (audit_gameplay §2.1 #2): counted opt-in for suites/tests that
 ## legitimately need the old headless timed unlock. Default OFF: no-HUD
 ## interact fails closed. Every bypass ticks this counter and prints a
 ## line -- env-only bypass is counted/logged, never silent.
 static var _headless_lockpick_bypass_count: int = 0
-
 ## W9-P2 B2: authored locks this port deliberately does not apply, counted per
 ## reason+class (printed once per class). Reasons: `unpickable` (explicit
 ## `CanBeLockpicked == false`; the port has no key inventory) and `window` (no
@@ -244,14 +244,30 @@ func get_minigame_variation() -> Dictionary:
 	return LockableDoorScript.minigame_variation_for_level(lock_level, 0)
 
 
-func get_minigame_track() -> Dictionary:
+func get_minigame_tracks() -> Array:
 	if lock_level <= 0:
-		return {}
-	return LockableDoorScript.minigame_track_for_level(lock_level, 0)
+		return []
+	return LockableDoorScript.minigame_tracks_for_level(lock_level, 0)
 
 
+## Legacy current-track view (first track); the whole variation is
+## get_minigame_tracks() -- shipped sequencing walks every track.
+func get_minigame_track() -> Dictionary:
+	var tracks: Array = get_minigame_tracks()
+	if not tracks.is_empty() and tracks[0] is Dictionary:
+		return (tracks[0] as Dictionary).duplicate(true)
+	return {}
+
+
+## Total sequential variation duration (sum of all tracks, shipped
+## multi-track order); the old first-track-only value underreported
+## difficulties 2..5.
 func get_track_duration() -> float:
-	return float(get_minigame_track().get("duration_s", 0.0))
+	var total: float = 0.0
+	for track_v: Variant in get_minigame_tracks():
+		if track_v is Dictionary:
+			total += float((track_v as Dictionary).get("duration_s", 0.0))
+	return total
 
 
 ## Must be called before add_child (like world_pickup.setup). Applies the
@@ -1167,7 +1183,12 @@ func interact(actor: Node) -> void:
 		if actor != null and hud_node != null and hud_node.has_method("start_lockpick_minigame"):
 			is_lockpicking = true
 			lockpick_updated.emit(true, lockpick_progress, lvl)
-			NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
+			NoiseBus.emit_noise(
+				global_position,
+				3.0,
+				_noise_source(),
+				"lockpick",
+			) # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 			# A4-07: hand the completion a WeakRef, not the raw actor: a freed
 			# capture fails typed conversion at the call site before the
 			# validity guard in _on_lockpick_finished can run. The WeakRef
@@ -1186,7 +1207,12 @@ func interact(actor: Node) -> void:
 			if Engine.has_meta("tat2_headless_lockpick_bypass"):
 				is_lockpicking = true
 				lockpick_updated.emit(true, lockpick_progress, lvl)
-				NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
+				NoiseBus.emit_noise(
+					global_position,
+					3.0,
+					_noise_source(),
+					"lockpick",
+				) # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 				_headless_test_bypass_unlock(actor)
 				return
 			# Fail closed loudly (A2-I02): clear the phantom pick so the
@@ -1200,7 +1226,12 @@ func interact(actor: Node) -> void:
 		# (the old `5.0/dmg` numerator auto-unlocked at progress 1.0).
 		var dmg: float = LockableDoorScript.jam_damage_for_level(lvl)
 		lockpick_progress = minf(0.99, lockpick_progress + 5.0 / maxf(dmg, 1.0))
-		NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
+		NoiseBus.emit_noise(
+			global_position,
+			3.0,
+			_noise_source(),
+			"lockpick",
+		) # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 		lockpick_updated.emit(true, lockpick_progress, lvl)
 		return
 	_start_swing_toggle(actor)

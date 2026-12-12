@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://b1t05probe1a"]
+
+[ext_resource type="Script" path="res://tests/probe_wave2_t05.gd" id="1_probe"]
+
+[node name="ProbeWave2T05" type="Node"]
+script = ExtResource("1_probe")

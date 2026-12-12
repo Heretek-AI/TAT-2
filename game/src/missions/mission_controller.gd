@@ -5902,20 +5902,14 @@ func _spawn_quest_loot_at(
 	}
 
 
-## Deterministic weighted pick from a bucket class list (duplicates carry the
-## designer weight): a pure function of marker position + order, no RNG, so
-## every run spawns the same actor on the same marker.
-## P2 bucket-hash duplication: loot_container.bucket_index is the single
-## source of truth (same formula, one home). This wrapper keeps call sites
-## stable and pins parity: any drift between the two fails loud.
+## Weighted pick from a bucket class list (duplicates carry the designer
+## weight): uniform RNG draw over the authored list, delegated to the
+## single source of truth in loot_container.bucket_index. The old
+## deterministic position-hash parity assert is deleted with the hash
+## (an RNG pick has no formula to drift from); native spawner pick body
+## STILL_UNVERIFIED (see loot_container.bucket_index).
 static func _loot_bucket_index(pos: Vector3, order: int, size: int) -> int:
-	var shared: int = LootContainerScript.bucket_index(pos, order, size)
-	var h: int = int(absf(pos.x * 12.9898 + pos.y * 78.233 + pos.z * 37.719 + float(order) * 0.731))
-	var local: int = posmod(h, size) if size > 0 else 0
-	if shared != local:
-		push_error("[mission_controller] loot bucket hash drift vs loot_container.bucket_index (UE loot wave parity)")
-		assert(false, "loot bucket hash drift")
-	return shared
+	return LootContainerScript.bucket_index(pos, order, size)
 
 
 func _spawn_loot_entries(entries: Array, tier: String) -> void:

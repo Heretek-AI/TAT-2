@@ -9,9 +9,13 @@ extends Area3D
 ## Opening is one-shot and instant (no Interact duration is authored on the
 ## container Blueprints). Major/minor containers spawn one loot item per
 ## authored slot entry (plus one per extra-spawner slot entry) from their
-## mapped bucket, picked deterministically from the marker position; the
-## secret stash (kind "stash", no spawn bucket) is a one-use deposit-all —
-## its own loot arrives as separately placed actors.
+## mapped bucket, drawn uniformly over the authored bucket class list
+## (duplicates in the list carry designer weight; native
+## TATContainerSpawnerComponent pick body STILL_UNVERIFIED -- the old
+## deterministic position-hash pick was invented and is deleted); the
+## secret stash (kind "stash", no spawn bucket) is a deposit-all whose
+## uses count binds only to shipped fields (none authored -- unbound,
+## see loot_stash.gd) -- its own loot arrives as separately placed actors.
 
 signal lockpick_updated(active: bool, progress: float, lock_level: int)
 ## W10-A3-GC: destructible container state. `container_broken` is the gameplay
@@ -163,16 +167,17 @@ static func loot_tables() -> Dictionary:
 	return _loot_tables
 
 
-## Deterministic weighted pick from a bucket class list (duplicates carry the
-## designer weight): pure function of marker position + order, no RNG.
-## P2 bucket-hash duplication: this static is the single source of truth;
-## mission_controller._loot_bucket_index delegates here and pins parity with
-## an assert, so the two waves cannot drift.
-static func bucket_index(pos: Vector3, order: int, size: int) -> int:
+## Weighted pick from a bucket class list: uniform draw over list entries,
+## so duplicates in the authored list carry the designer weight (the
+## distribution shipped bucket data preserves). STILL_UNVERIFIED: the
+## native TATContainerSpawnerComponent pick body/stream is unrecovered
+## (closer: native dump of the spawner component); the invented
+## deterministic position-hash formula is deleted. pos/order are retained
+## for call-site compat and ignored. mission_controller delegates here.
+static func bucket_index(_pos: Vector3, _order: int, size: int) -> int:
 	if size <= 0:
 		return 0
-	var h: float = absf(pos.x * 12.9898 + pos.y * 78.233 + pos.z * 37.719 + float(order) * 0.731)
-	return posmod(int(h), size)
+	return randi_range(0, size - 1)
 
 
 ## Raw UE slot offset (cm, X-fwd/Y-right/Z-up) -> Godot metres (Y/Z swapped,
@@ -262,14 +267,30 @@ func get_minigame_variation() -> Dictionary:
 	return LockableDoorScript.minigame_variation_for_level(lock_level, spawn_index)
 
 
-func get_minigame_track() -> Dictionary:
+func get_minigame_tracks() -> Array:
 	if lock_level <= 0:
-		return {}
-	return LockableDoorScript.minigame_track_for_level(lock_level, spawn_index)
+		return []
+	return LockableDoorScript.minigame_tracks_for_level(lock_level, 0)
 
 
+## Legacy current-track view (first track); the whole variation is
+## get_minigame_tracks() -- shipped sequencing walks every track.
+func get_minigame_track() -> Dictionary:
+	var tracks: Array = get_minigame_tracks()
+	if not tracks.is_empty() and tracks[0] is Dictionary:
+		return (tracks[0] as Dictionary).duplicate(true)
+	return {}
+
+
+## Total sequential variation duration (sum of all tracks, shipped
+## multi-track order); the old first-track-only value underreported
+## difficulties 2..5.
 func get_track_duration() -> float:
-	return float(get_minigame_track().get("duration_s", 0.0))
+	var total: float = 0.0
+	for track_v: Variant in get_minigame_tracks():
+		if track_v is Dictionary:
+			total += float((track_v as Dictionary).get("duration_s", 0.0))
+	return total
 
 
 ## Must be called before add_child (like world_pickup.setup). Resolves the
@@ -295,7 +316,13 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 		var kind := str((rec as Dictionary).get("kind", "none"))
 		if kind == "stash":
 			is_stash = true
-			stash_uses = maxi(int((rec as Dictionary).get("stash_uses", 1)), 0)
+			# Uses bind only to shipped fields: the extracted ThinWall CDO
+			# (extracted/json/Gameplay/Loot/Actors/Stash/
+			# BP_LootStashInteractable_Secret_ThinWall.json, Default__
+			# properties) carries no uses/count field, and the producer
+			# stash_uses/one_use row fields are inventions -- ignored.
+			# default_uses() is the unbound sentinel (-1) until shipped.
+			stash_uses = LootStashScript.default_uses()
 		elif kind == "major" or kind == "minor":
 			loot_tier = kind
 			# Sprint Wave-3 W2 (audit 07 P0): store ALL slot entries. The old
@@ -326,10 +353,10 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 		loot_tier = "minor"
 		_warn_missing_container_class(p_class)
 	# The secret stash class keeps working (deposit trigger) when containers.json
-	# is unreadable, with the one-use port default.
+	# is unreadable, with the unbound-uses default (no shipped count field).
 	if p_class.find("LootStashInteractable") >= 0:
 		is_stash = true
-		if stash_uses <= 0:
+		if stash_uses == 0:
 			stash_uses = LootStashScript.default_uses()
 	# W9-P2 B2 authored locks only; no level is invented from the spawn index.
 	# PORT DECISION (labelled, not authored data): the dump has **no**
@@ -781,7 +808,7 @@ func _deposit_stash(actor: Node) -> void:
 	# (Cash in Hand / Stashed values, [X] deposit / [B] cancel); deposit_all
 	# runs only on confirmation. No HUD/confirm seam (headless, mocks) keeps
 	# the direct deposit_all path.
-	if stash_uses > 0 and LootInventoryScript.has_depositable():
+	if stash_uses != 0 and LootInventoryScript.has_depositable():
 		var hud_node: Node = _find_hud()
 		if hud_node != null and hud_node.has_method("show_stash_confirm"):
 			var cash_in_hand: int = 0
@@ -865,9 +892,11 @@ func _spawn_slot_item(host: Node, si: int) -> void:
 
 
 ## Shared spawn core for primary slots and extra-spawner slots: bucket pick
-## (deterministic from marker position + seed), actor-row resolution with
-## tier_entry fallback, tag assignment, placement at the authored slot
-## offset/rotation, grounding. Callers resolve offset/rotation + seed.
+## (uniform RNG draw over the authored bucket list, duplicates = weight;
+## seed_idx feeds only the labelled tier_entry fallback when the bucket
+## resolves no actor row), actor-row resolution, tag assignment,
+## placement at the authored slot offset/rotation, grounding. Callers
+## resolve offset/rotation + seed.
 func _spawn_loot_item(
 	host: Node,
 	p_tier: String,

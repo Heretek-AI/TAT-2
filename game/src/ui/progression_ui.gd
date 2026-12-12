@@ -1,23 +1,36 @@
 class_name ProgressionUI
 extends CanvasLayer
-## Authored progression / Journal panel (W9-P3-C1).
+## Authored progression / Journal panel (W9-P3-C1, cycle6 REAP-UI cuts).
 ##
 ## Shipped counterparts: `BPUI_Progression` (level + XP header, the KF07 card)
-## and `BPUI_Progression_Contract` / `BPUI_Progression_Stat` (the contract and
-## stat rows). Every label is read from `ST_Screens` / `ST_PostMatch` /
-## `unlocks.json`; the only screen title candidate in `ST_Screens` is
-## `Screen.Ledger.Journal` ("Journal"), which is also what the KF07 Ledger uses,
-## because the dump carries no "Progression" / "Character" title row.
+## and `BPUI_Progression_Contract` (the contract rows). Every label is read
+## from `ST_Screens` / `ST_PostMatch`; the only screen title candidate in
+## `ST_Screens` is `Screen.Ledger.Journal` ("Journal"), which is also what the
+## KF07 Ledger uses, because the dump carries no "Progression" / "Character"
+## title row.
 ##
-## Data gaps this screen refuses to fake (see the wave summary):
-##   * `SaveSystem` has no `has_completed_contract(order)`, but `data` is a
-##     public var and carries `completed_contracts`, so the authored 1..16
-##     sweep reads the save record directly (never a fabricated completion).
-##   * `DT_PlayerStats` is not in the generated table set and SaveSystem keeps
-##     no per-run counters, so GuardKOs / LocksPicked / Stashes are omitted
-##     instead of printing zeros. The counters that DO exist live on GameState
-##     (takedowns, clue_facts, stolen_keys) and are labelled with the authored
-##     `Screen.Stat.*` rows.
+## ## Port-only: EXPANSION-candidate — this standalone panel (dim/scroll/
+## footer Back chrome) is NOT shipped `BPUI_Progression`, which is an
+## activatable Ledger tab (`BPUI_Ledger`, `BP_OnHandleBackAction`
+## tutorial-gated). Kept with this label per cycle6 coordinator call; not
+## presented as the shipped screen.
+##
+## Data gaps this screen refuses to fake:
+##   * VM surface is `UTATCharacterProgressionViewModel` (TAT.hpp:8809-8832):
+##     `GetXP` :8821, `GetPossibleContracts` :8825, `GetMoney` :8826,
+##     `GetLastActiveContract` :8829. There are no per-run stat getters, so
+##     the old GameState-counter stat trio (StealthKOs/CluesFound/KeysFound)
+##     was CUT in REAP-UI; `BPUI_Progression_Stat` StatTag values are
+##     UNKNOWN in the extract (CDO StatTag=None) and must be RE'd before any
+##     stat row returns. The TotalAssets money row (= `GetMoney`) stays.
+##   * Contracts are keyed by authored FGameplayTag (`Contract.Main.N` in
+##     port quest data; shipped `UTATSaveGame.GetContractState(FGameplayTag)`
+##     TAT.hpp:12335), never a 1..16 order sweep. The port save record keys
+##     completions by order string (save_system.gd `record_contract_complete`)
+##     — that port save shape is labelled where read below.
+##   * No unlocks section: `BPUI_Progression` children are only XPBar /
+##     ContractList / StatList, and the VM has no unlock getter. The old
+##     next-5 ladder (BlackMarket data transplanted) was CUT in REAP-UI.
 
 signal closed()
 
@@ -25,13 +38,10 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
-const CatalogScript := preload("res://src/ui/unlock_catalog.gd")
-# EXPANSION: standalone panel vs authored Ledger tab (02-54)
+# ## Port-only: EXPANSION-candidate standalone panel vs authored Ledger tab (02-54)
 const PANEL_MIN_SIZE: Vector2 = Vector2(1100, 660)
 const DIM_COLOR: Color = Color(0.008, 0.012, 0.025, 0.86)
 const SCROLL_MIN_HEIGHT: int = 470
-const UNLOCK_LADDER_COUNT: int = 5
-const AUTHORED_CONTRACT_ORDERS: int = 16
 
 var _built: bool = false
 var _root: Control = null
@@ -42,9 +52,7 @@ var _xp_bar: XpBar = null
 var _xp_tally_lbl: Label = null
 var _stats_box: VBoxContainer = null
 var _contracts_box: VBoxContainer = null
-var _unlocks_box: VBoxContainer = null
 var _back_btn: Button = null
-var _catalog: RefCounted = null
 
 
 ## Port-only: progression glue (rows anchored at open_progression)
@@ -113,7 +121,6 @@ func _ensure_built() -> void:
 	if _built:
 		return
 	_built = true
-	_catalog = CatalogScript.new()
 	_root = Control.new()
 	_root.name = "ProgressionRoot"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -159,8 +166,8 @@ func _ensure_built() -> void:
 	header.add_child(_thief_lbl)
 	# 02-54: the gate-only duplicate HeaderBackButton is deleted. The footer
 	# BackButton below (connected to close) is the single back control.
-	# FocusNav tolerates a single focusable control (link_ring skips the
-	# self-neighbour ring; ring_is_complete returns true at size <= 1).
+	# FocusNav relies on Godot default traversal (no neighbour ring), so a
+	# single focusable control needs no special case.
 	vb.add_child(ThemeScript.teal_divider(0.55))
 
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -183,9 +190,6 @@ func _ensure_built() -> void:
 	content.add_child(ThemeScript.teal_divider(0.35))
 	_contracts_box = _box("ContractsBox")
 	content.add_child(_contracts_box)
-	content.add_child(ThemeScript.teal_divider(0.35))
-	_unlocks_box = _box("UnlocksBox")
-	content.add_child(_unlocks_box)
 
 	vb.add_child(ThemeScript.teal_divider(0.45))
 	var footer: HBoxContainer = HBoxContainer.new()
@@ -240,13 +244,14 @@ func _refresh() -> void:
 	var gs: Node = _autoload("GameState")
 	_thief_lbl.text = _display_name(gs)
 	_refresh_level()
-	_refresh_stats(gs)
+	_refresh_stats()
 	_refresh_contracts(gs)
-	_refresh_unlocks()
 	FocusNavScript.install(_panel)
 
 
-## Port-only: progression glue (rows anchored at open_progression)
+## Steam: UTATCharacterProgressionViewModel.GetXP TAT.hpp:8821 +
+## BPUI_XPBar (extracted/json/UI/Progression/BPUI_Progression.json);
+## tally string format STILL_UNVERIFIED (no authored format row)
 func _refresh_level() -> void:
 	var prog: Dictionary = _level_progress()
 	var level: int = int(prog.get("level", 1))
@@ -262,22 +267,20 @@ func _refresh_level() -> void:
 		_xp_tally_lbl.text = "%d/%d" % [in_level, needed]
 
 
-## Only counters that actually exist are shown. GuardKOs / LocksPicked /
-## Stashes have no counter in the port (no generated DT_PlayerStats table and no
-## SaveSystem field), so they are omitted rather than printed as a false zero.
-## Steam: BPUI_Progression_Stat (extracted/json/UI/Progression/BPUI_Progression_Stat.json) over
-## GameState counters (omitted counters not faked)
-func _refresh_stats(gs: Node) -> void:
+## Stats area keeps only the VM-mapped money row. The per-run stat trio
+## (StealthKOs/CluesFound/KeysFound over GameState counters) was CUT in
+## REAP-UI: `UTATCharacterProgressionViewModel` (TAT.hpp:8821-8829) has no
+## such getters, and `BPUI_Progression_Stat` rows are StatTag-keyed with
+## tag values UNKNOWN in the extract (CDO StatTag=None). No live refresh
+## is subscribed: the port has no OnMoneyChanged/OnLootChanged delegate
+## equivalents (TAT.hpp:8813/:8811), so this polls SaveSystem on open
+## (documented divergence, not invented signals).
+## Steam: UTATCharacterProgressionViewModel.GetMoney TAT.hpp:8826 (money row)
+func _refresh_stats() -> void:
 	_clear(_stats_box)
 	var header: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.Stats", "")
 	if header != "":
 		_stats_box.add_child(ThemeScript.section_header(header, ThemeScript.PX_SESSION + 2))
-	_add_stat(_stats_box, "Screen.Stat.StealthKOs", _node_int(gs, "takedowns", 0),
-		gs != null and _node_has(gs, "takedowns"))
-	_add_stat(_stats_box, "Screen.Stat.CluesFound", _node_array_size(gs, "clue_facts"),
-		gs != null and _node_has(gs, "clue_facts"))
-	_add_stat(_stats_box, "Screen.Stat.KeysFound", _node_array_size(gs, "stolen_keys"),
-		gs != null and _node_has(gs, "stolen_keys"))
 	var assets_label: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.TotalAssets", "")
 	var ss: Node = _autoload("SaveSystem")
 	if assets_label != "" and ss != null and ss.has_method("get_currency"):
@@ -289,41 +292,29 @@ func _refresh_stats(gs: Node) -> void:
 		)
 
 
-## Port-only: progression glue (rows anchored at open_progression)
-func _add_stat(box: VBoxContainer, key: String, value: int, available: bool) -> void:
-	if not available:
-		return
-	var label: String = UIStringsScript.st_text("ST_Screens", key, "")
-	if label == "":
-		return
-	_add_row(box, label, _money(value), ThemeScript.TEAL_TEXT)
-
-
-## Contract list. Complete orders come only from the authored save record
-## (`SaveSystem.has_completed_contract(order)` when present, else the public
-## `data.completed_contracts` dictionary); otherwise the current contract is
-## shown alone, never a fabricated 1..16 sweep.
+## Contract list, tag-keyed. Authored possible contracts are the
+## `Contract.Main.N` gameplay tags (`GetPossibleContracts` TAT.hpp:8825;
+## port quest data `GameData.quest_contracts` keyed by that tag, row
+## `order` field); completion state is the port save record
+## (`completed_contracts` keyed by order string — port save shape, see
+## `_contract_completed`); the active contract mirrors
+## `GetLastActiveContract` (TAT.hpp:8829) via GameState/payout order.
+## When generated quest data is absent (fresh tree), only completed rows
+## plus the active contract can be listed — never a fabricated sweep.
 ## Steam: BPUI_Progression_Contract (extracted/json/UI/Progression/BPUI_Progression_Contract.json)
+## + GetPossibleContracts TAT.hpp:8825 / GetLastActiveContract TAT.hpp:8829
 func _refresh_contracts(gs: Node) -> void:
 	_clear(_contracts_box)
 	var header: String = UIStringsScript.st_text("ST_PostMatch", "PostMatch.Contract", "")
 	if header != "":
 		_contracts_box.add_child(ThemeScript.section_header(header, ThemeScript.PX_SESSION + 2))
-	var has_api: bool = _has_completion_api()
-	var orders: Array[int] = []
-	if has_api:
-		for order: int in range(1, AUTHORED_CONTRACT_ORDERS + 1):
-			if _contract_completed(order):
-				orders.append(order)
-	if orders.is_empty():
-		var current: int = _current_contract_order(gs)
-		if current > 0:
-			orders.append(current)
-	if orders.is_empty():
+	var rows: Array[Dictionary] = _contract_rows(gs)
+	if rows.is_empty():
 		_contracts_box.visible = false
 		return
 	var rows_added: int = 0
-	for order: int in orders:
+	for row: Dictionary in rows:
+		var order: int = int(row.get("order", 0))
 		var label: String = UIStringsScript.st_text(
 			"ST_Screens",
 			"Screen.Contract.Number",
@@ -331,7 +322,7 @@ func _refresh_contracts(gs: Node) -> void:
 		).replace("{number}", str(order))
 		if label == "":
 			continue
-		var complete: bool = _contract_completed(order)
+		var complete: bool = bool(row.get("complete", false))
 		var status_key: String = "Screen.Ledger.Contract.Status.Complete" if complete else "Screen.Ledger.Contract.Status.InProgress"
 		var status: String = UIStringsScript.st_text("ST_Screens", status_key, "")
 		_add_row(_contracts_box, label, status,
@@ -340,76 +331,40 @@ func _refresh_contracts(gs: Node) -> void:
 	_contracts_box.visible = rows_added > 0
 
 
-## Next authored unlocks above the current level (the shipped ladder is the
-## Black Market gate list, so it is the only authored progression ladder).
-## Steam: DA_UnlockableContentEntries ladder via UnlockCatalog
-## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
-func _refresh_unlocks() -> void:
-	_clear(_unlocks_box)
-	_unlocks_box.visible = false
-	if _catalog == null:
-		return
-	var level: int = int(_level_progress().get("level", 1))
+## Tag-keyed contract rows {order, complete} in authored order: quest-data
+## tags sorted by row `order` when available, else completed save rows plus
+## the active contract. Completion reads the port save record only.
+## Steam: GetPossibleContracts TAT.hpp:8825 (tag list) +
+## GetContractState UTATSaveGame TAT.hpp:12335 (state per tag; port save
+## keys that state by order string — labelled port shape)
+func _contract_rows(gs: Node) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	var entries_v: Variant = _catalog.entries()
-	if entries_v is Array:
-		for entry_v: Variant in (entries_v as Array):
-			if not (entry_v is Dictionary):
-				continue
-			var entry: Dictionary = entry_v as Dictionary
-			if CatalogScript.requires_level(entry) > level:
-				rows.append(entry)
-	if rows.is_empty():
-		return
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var la: int = CatalogScript.requires_level(a)
-		var lb: int = CatalogScript.requires_level(b)
-		if la != lb:
-			return la < lb
-		return CatalogScript.title_of(a) < CatalogScript.title_of(b))
-	var header: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.Unlocks", "")
-	if header != "":
-		_unlocks_box.add_child(ThemeScript.section_header(header, ThemeScript.PX_SESSION + 2))
-	var shown: int = mini(rows.size(), UNLOCK_LADDER_COUNT)
-	for i: int in range(shown):
-		_unlocks_box.add_child(_unlock_row(rows[i]))
-	_unlocks_box.visible = true
-
-
-## Port-only: progression glue (rows anchored at open_progression)
-func _unlock_row(entry: Dictionary) -> Control:
-	var card: PanelContainer = PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style: StyleBoxFlat = ThemeScript.teal_card_style(1, 4, ThemeScript.TEAL_GROUP_BG, 10)
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	card.add_theme_stylebox_override("panel", style)
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 2)
-	card.add_child(vb)
-	var top: HBoxContainer = HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
-	vb.add_child(top)
-	var title: Label = Label.new()
-	title.text = CatalogScript.title_of(entry)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
-	title.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
-	_apply_font(title, ThemeScript.font_serif())
-	top.add_child(title)
-	var condition: Label = Label.new()
-	condition.text = CatalogScript.condition_text(entry)
-	condition.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	condition.add_theme_font_size_override("font_size", ThemeScript.PX_TINY + 4)
-	condition.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
-	_apply_font(condition, ThemeScript.font_sans())
-	top.add_child(condition)
-	var description: String = CatalogScript.description_of(entry)
-	if description != "":
-		vb.add_child(_line(description, ThemeScript.TEAL_MUTED, ThemeScript.PX_TINY + 4, ThemeScript.font_sans()))
-	return card
+	var by_order: Dictionary = {}
+	var gd: Node = _autoload("GameData")
+	if gd != null:
+		var quests_v: Variant = gd.get("quest_contracts")
+		if quests_v is Dictionary:
+			for tag_v: Variant in (quests_v as Dictionary).keys():
+				var row_v: Variant = (quests_v as Dictionary).get(tag_v, null)
+				if not (row_v is Dictionary):
+					continue
+				var qrow: Dictionary = row_v as Dictionary
+				var qorder: int = int(qrow.get("order", 0))
+				if qorder > 0 and not by_order.has(qorder):
+					by_order[qorder] = { "order": qorder, "complete": _contract_completed(qorder) }
+	for order: int in _completed_orders():
+		if not by_order.has(order):
+			by_order[order] = { "order": order, "complete": true }
+	var current: int = _current_contract_order(gs)
+	if current > 0 and not by_order.has(current):
+		by_order[current] = { "order": current, "complete": _contract_completed(current) }
+	var orders: Array[int] = []
+	for k_v: Variant in by_order.keys():
+		orders.append(int(k_v))
+	orders.sort()
+	for order: int in orders:
+		rows.append(by_order[order] as Dictionary)
+	return rows
 
 
 # --- data access -----------------------------------------------------------
@@ -435,38 +390,32 @@ func _payout() -> Dictionary:
 	return {}
 
 
-## Port-only: progression glue (rows anchored at open_progression)
-func _has_completion_api() -> bool:
-	var ss: Node = _autoload("SaveSystem")
-	if ss != null and ss.has_method("has_completed_contract"):
-		return true
-	# `SaveSystem.data` is a public var (save_system.gd:168) and the ledger /
-	# unlock catalog already read completed_contracts from it; no new API is
-	# needed for the authored 1..16 sweep.
-	if ss != null and ss.get("data") is Dictionary:
-		var data: Dictionary = ss.get("data") as Dictionary
-		return data.get("completed_contracts") is Dictionary
-	return false
-
-
-## Port-only: progression glue (rows anchored at open_progression)
-func _contract_completed(order: int) -> bool:
+## Completed orders from the port save record (`completed_contracts`,
+## keyed by order string — port save shape written by
+## `save_system.gd:record_contract_complete`). Shipped state is per-tag
+## (`GetContractState`, TAT.hpp:12335); the order key is the port's
+## translation of that record, labelled here, not claimed as authored.
+## Steam: UTATSaveGame.GetContractState TAT.hpp:12335 (per-tag state)
+func _completed_orders() -> Array[int]:
+	var out: Array[int] = []
 	var ss: Node = _autoload("SaveSystem")
 	if ss == null:
-		return false
-	if ss.has_method("has_completed_contract"):
-		var value: Variant = ss.call("has_completed_contract", order)
-		if value is bool:
-			return bool(value)
-	# `SaveSystem.data` is a public var (save_system.gd:168); the ledger and the
-	# unlock catalog already read completed_contracts from it. This is the
-	# authored record, not an invented completion.
+		return out
 	var data_v: Variant = ss.get("data")
 	if data_v is Dictionary:
 		var cc_v: Variant = (data_v as Dictionary).get("completed_contracts", {})
 		if cc_v is Dictionary:
-			return (cc_v as Dictionary).has(str(order))
-	return false
+			for k_v: Variant in (cc_v as Dictionary).keys():
+				var order: int = int(str(k_v))
+				if order > 0:
+					out.append(order)
+	out.sort()
+	return out
+
+
+## Port-only: progression glue (rows anchored at open_progression)
+func _contract_completed(order: int) -> bool:
+	return _completed_orders().has(order)
 
 
 ## Port-only: progression glue (rows anchored at open_progression)
@@ -504,25 +453,6 @@ func _node_int(node: Node, property: String, fallback: int) -> int:
 	if value is float:
 		return int(value)
 	return fallback
-
-
-## Port-only: progression glue (rows anchored at open_progression)
-func _node_array_size(node: Node, property: String) -> int:
-	if node == null:
-		return 0
-	var value: Variant = node.get(property)
-	if value is Array:
-		return (value as Array).size()
-	return 0
-
-
-## True only when the node actually exposes the property. A missing property
-## must omit a stat row, never print a false zero.
-## Port-only: progression glue (rows anchored at open_progression)
-func _node_has(node: Node, property: String) -> bool:
-	if node == null:
-		return false
-	return node.get(property) != null
 
 
 # --- small UI helpers ------------------------------------------------------
@@ -564,17 +494,6 @@ func _add_row(
 	value.add_theme_color_override("font_color", value_color)
 	_apply_font(value, ThemeScript.font_serif())
 	row.add_child(value)
-
-
-## Port-only: progression glue (rows anchored at open_progression)
-func _line(text: String, color: Color, font_size: int, font: Font) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	_apply_font(label, font)
-	return label
 
 
 ## Port-only: progression glue (rows anchored at open_progression)

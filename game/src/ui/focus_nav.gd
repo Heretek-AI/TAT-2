@@ -1,50 +1,56 @@
 class_name FocusNav
 extends RefCounted
-## Gamepad focus navigation for every menu (RE-L-13, W9-P3-C3).
+## Activation-focus for every menu (cycle6 REAP-UI rewrite).
 ##
-## The shipped frontend is CommonUI: `BPUI_MainMenu` implements
-## `BP_GetDesiredFocusTarget` and `BPUI_GamepadButton` renders the active
-## device's glyph (`extracted/json/UI/Frontend/BPUI_MainMenu.json`,
-## `Buttons/BPUI_GamepadButton.json`). The port had zero `grab_focus` /
-## `focus_neighbor` calls, so a controller-only setup could not leave the first
-## control even though Godot's built-in `ui_up/ui_down/ui_left/ui_right` are
-## bound to the D-pad and left stick.
+## Shipped model (CommonUI activatable widgets, not a neighbour table):
+## `UTATActivatableWidget : UCommonActivatableWidget` (TAT.hpp:8301-8306)
+## carries only `InputMode`/`GameMouseCaptureMode`; lifecycle is engine
+## CommonUI — `ActivateWidget` (CommonUI.hpp:212), `bIsActive` (:193),
+## `BP_OnActivated`/`BP_OnDeactivated` (:208/:207), optional
+## `bAutoActivate` (:181). Layout push/pop by layer tag is
+## `UTATLayoutSubsystem.PushWidget/PopWidget` (TAT.hpp:10554-10556).
+## No port widget stack is invented here: this file only implements the
+## activation-focus slice the existing screens consume.
 ##
-## Two pieces are needed and both live here:
-##   1. `install(root)` links every focusable, visible, enabled Control in tree
-##      order into a wrap-around ring on all four axes. A ring cannot dead-end;
-##      `tests/test_focus_walk.gd` asserts that property per menu.
-##   2. `install_and_focus(root)` also grabs the first control, and
-##      `remember()`/`restore()` put the focus back on the opener when a modal
-##      closes so focus is never trapped behind a hidden panel.
+## Desired focus target: authored `BP_GetDesiredFocusTarget` overrides
+## exist on 13 widgets; three have recoverable logic in the extract —
+## MainMenu returns `GetFirstVisibleChild` over its ButtonsBox slots
+## (`UTATUIFunctionLibrary::GetFirstVisibleChild`, TAT.hpp:13839; JSON
+## local `CallFunc_GetFirstVisibleChild_ReturnValue` in
+## `extracted/json/UI/Frontend/BPUI_MainMenu.json`), Settings_Input takes
+## the first list entry, MissionLobby gates on `IsVisible`. The other
+## overrides are stubs (no locals): graph body UNKNOWN, so for those the
+## fallback below is labelled `## Port-only:` and does not claim authored
+## logic. Neighbour movement is Godot's default traversal; no authored
+## neighbour table exists in the extract, so none is fabricated (the old
+## invented wrap ring/grid were cut in this rewrite).
 ##
-## Port decision (labelled): the authored focus graph is per-widget
-## (`BP_GetDesiredFocusTarget` on the menu and tabs) and is not extractable as a
-## neighbour table; tree-order ring linking is the port's reconstruction, not
-## authored data. The authored *behaviour* - pad-only navigation with a visible
-## focus - is what is reproduced.
+## Steam: BPUI_MainMenu BP_GetDesiredFocusTarget (extracted/json/UI/Frontend/BPUI_MainMenu.json)
+## + UTATUIFunctionLibrary.GetFirstVisibleChild TAT.hpp:13839 — first visible
+## focusable in authored (children/slot) order; stub-override screens UNKNOWN.
 
 ## Focus is drawn by the theme ("focus" stylebox). This constant is only the
 ## shared name so screens do not each invent one.
 const FOCUS_STYLEBOX: String = "focus"
 
 static var _remembered: Control = null
-## W10-A INV-1c: shared "this frame's Escape is already spent" stamp. Screens
-## that close on Escape call `mark_escape_consumed()`; the HUD's `_process`
-## pause poll skips the `pause` action only on that exact frame. This is the
-## lockpick `_pause_consumed_frame` protocol in `hud.gd` generalised: the
-## stamp must live here because Progression is opened by the Ledger
-## (`ledger_ui._open_progression()`), not by the HUD, so a HUD-side `closed`
-## connection alone cannot cover it. The process frame counter is monotonic, so
-## a stale stamp can never match a later frame and no explicit reset is needed
-## (INV-1c.8).
+## HUD pause-poll conflict, re-proven live in the port: `hud.gd` `_process`
+## polls the `pause` action every frame and reads this stamp on the exact
+## frame a screen consumed Escape (`hud.gd:5273`); port screens close on
+## Escape in `_unhandled_input`, which does not clear the `pause` action
+## state. Shipped back-routing is per-widget `BP_OnHandleBackAction`
+## (CommonUI.hpp:206; Ledger/SettingsMenu/MissionLobby overrides), so this
+## global stamp is ## Port-only: glue kept only because the live HUD poll
+## above consumes it (20 `mark_escape_consumed` call sites in game/src/ui).
+## The process frame counter is monotonic, so a stale stamp never matches.
 static var _escape_consumed_frame: int = -1
 
 
-## Every focusable descendant of `root` in tree order, skipping hidden subtrees
+## Every focusable descendant of `root` in tree order (port-built screens
+## add authored slot order as children order), skipping hidden subtrees
 ## and disabled buttons.
-## Port-only: tree-order focus ring reconstruction (authored BP_GetDesiredFocusTarget per-widget in
-## BPUI_MainMenu.json; glyph BPUI_GamepadButton.json)
+## Steam: BPUI_MainMenu GetFirstVisibleChild semantics TAT.hpp:13839 (first
+## *visible* child); collection order is port children order
 static func focusable_controls(root: Node) -> Array[Control]:
 	var out: Array[Control] = []
 	if root == null:
@@ -53,8 +59,7 @@ static func focusable_controls(root: Node) -> Array[Control]:
 	return out
 
 
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## Port-only: collection walk for focusable_controls (no shipped equivalent)
 static func _collect(node: Node, out: Array[Control]) -> void:
 	if node is Control:
 		var c: Control = node as Control
@@ -72,98 +77,42 @@ static func _collect(node: Node, out: Array[Control]) -> void:
 		_collect(child, out)
 
 
-## Link `controls` into a wrap-around ring. Both axes share the ring so every
-## D-pad direction moves (a one-column menu should still respond to left/right
-## rather than drop the press).
-## Port-only: ring linking reconstruction (no authored neighbour table)
-static func link_ring(controls: Array[Control]) -> void:
-	var n: int = controls.size()
-	if n == 0:
-		return
-	for i: int in range(n):
-		var c: Control = controls[i]
+## Desired activation-focus target: first visible, enabled focusable in
+## authored (children/slot) order — mirrors MainMenu's
+## `BP_GetDesiredFocusTarget` -> `GetFirstVisibleChild`. List screens get
+## their first entry by the same rule (Settings_Input pattern).
+## Steam: extracted/json/UI/Frontend/BPUI_MainMenu.json (ButtonsBox slot order)
+## + TAT.hpp:13839 GetFirstVisibleChild; stub-override graphs UNKNOWN
+static func desired_focus_target(root: Node) -> Control:
+	var controls: Array[Control] = focusable_controls(root)
+	if controls.is_empty():
+		return null
+	return controls[0]
+
+
+## Prepare `root` for activation focus: promote collected controls to
+## FOCUS_ALL and clear explicit neighbours so Godot's default traversal
+## applies (no fabricated neighbour table). Returns the focusable list
+## (adapts to rows added after a refresh because callers invoke it after
+## the rebuild).
+## Port-only: activation-focus glue over Godot default traversal (shipped
+## neighbour semantics beyond engine default UNKNOWN)
+static func install(root: Node) -> Array[Control]:
+	var controls: Array[Control] = focusable_controls(root)
+	for c: Control in controls:
 		if c == null or not is_instance_valid(c):
 			continue
 		c.focus_mode = Control.FOCUS_ALL
-		var prev: Control = controls[(i - 1 + n) % n]
-		var next: Control = controls[(i + 1) % n]
-		if prev == c or next == c:
-			# A single control: never point a neighbour at itself (Godot would
-			# report a focus dead end); leave the ring empty and rely on the
-			# default traversal, which cannot move either.
-			continue
-		c.focus_neighbor_top = c.get_path_to(prev)
-		c.focus_neighbor_bottom = c.get_path_to(next)
-		c.focus_neighbor_left = c.get_path_to(prev)
-		c.focus_neighbor_right = c.get_path_to(next)
-
-
-## Link a grid: left/right inside a row (wrap), up/down inside a column (wrap).
-## Rows may have different lengths; a short row wraps inside itself.
-## Port-only: grid linking reconstruction
-static func link_grid(rows: Array) -> void:
-	var grid: Array[Control] = []
-	for row_v: Variant in rows:
-		if not (row_v is Array):
-			continue
-		var row: Array[Control] = []
-		for c_v: Variant in (row_v as Array):
-			if c_v is Control:
-				var c: Control = c_v as Control
-				if c != null and is_instance_valid(c):
-					row.append(c)
-		if row.is_empty():
-			continue
-		var n: int = row.size()
-		for i: int in range(n):
-			var c: Control = row[i]
-			c.focus_mode = Control.FOCUS_ALL
-			if n > 1:
-				c.focus_neighbor_left = c.get_path_to(row[(i - 1 + n) % n])
-				c.focus_neighbor_right = c.get_path_to(row[(i + 1) % n])
-		grid.append_array(row)
-	if grid.is_empty():
-		return
-	# Column links: index within each row, wrapping the column's own length.
-	# For ragged rows the shortest legal link is to the nearest column index in
-	# the next row, so a down press always lands on a real control.
-	var rows_clean: Array = []
-	for row_v: Variant in rows:
-		if not (row_v is Array):
-			continue
-		var row: Array[Control] = []
-		for c_v: Variant in (row_v as Array):
-			if c_v is Control and is_instance_valid(c_v as Control):
-				row.append(c_v as Control)
-		if not row.is_empty():
-			rows_clean.append(row)
-	var row_count: int = rows_clean.size()
-	if row_count < 2:
-		return
-	for r: int in range(row_count):
-		var row: Array = rows_clean[r]
-		var above: Array = rows_clean[(r - 1 + row_count) % row_count]
-		var below: Array = rows_clean[(r + 1) % row_count]
-		for i: int in range(row.size()):
-			var c: Control = row[i]
-			var a: Control = above[clampi(i, 0, above.size() - 1)]
-			var b: Control = below[clampi(i, 0, below.size() - 1)]
-			c.focus_neighbor_top = c.get_path_to(a)
-			c.focus_neighbor_bottom = c.get_path_to(b)
-
-
-## Ring-link every focusable control under `root` (adapts to rows added after a
-## refresh because it is called after the rebuild).
-## Port-only: focus install glue
-static func install(root: Node) -> Array[Control]:
-	var controls: Array[Control] = focusable_controls(root)
-	link_ring(controls)
+		c.focus_neighbor_top = NodePath()
+		c.focus_neighbor_bottom = NodePath()
+		c.focus_neighbor_left = NodePath()
+		c.focus_neighbor_right = NodePath()
 	return controls
 
 
-## Link and grab the first control. Returns the linked list (empty when the
-## root has no focusable control).
-## Port-only: focus install glue
+## Prepare and grab the desired focus target (first visible focusable).
+## Returns the focusable list (empty when the root has none).
+## Steam: BP_GetDesiredFocusTarget (BPUI_MainMenu.json) via desired_focus_target
 static func install_and_focus(root: Node) -> Array[Control]:
 	var controls: Array[Control] = install(root)
 	if not controls.is_empty():
@@ -171,34 +120,42 @@ static func install_and_focus(root: Node) -> Array[Control]:
 	return controls
 
 
-## Port-only: focus-first glue
+## Grab the desired focus target without reinstalling. Returns true when
+## the target now holds focus.
+## Steam: BP_GetDesiredFocusTarget (BPUI_MainMenu.json) via desired_focus_target
 static func focus_first(root: Node) -> bool:
-	var controls: Array[Control] = focusable_controls(root)
-	if controls.is_empty():
+	var target: Control = desired_focus_target(root)
+	if target == null:
 		return false
-	controls[0].grab_focus()
-	return controls[0].has_focus()
+	target.grab_focus()
+	return target.has_focus()
 
 
 ## W10-A INV-1c.2/INV-1c.6: mark the current process frame as having consumed
 ## Escape, so the HUD's `pause` poll does not also open the pause menu behind a
 ## screen that just closed (see `_escape_consumed_frame` above).
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## Port-only: HUD pause-poll glue (shipped back-routing is per-widget
+## BP_OnHandleBackAction, CommonUI.hpp:206)
 static func mark_escape_consumed() -> void:
 	_escape_consumed_frame = Engine.get_process_frames()
 
 
 ## True only on the frame a screen called `mark_escape_consumed()`.
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## Port-only: HUD pause-poll glue (shipped back-routing is per-widget
+## BP_OnHandleBackAction, CommonUI.hpp:206)
 static func escape_consumed_this_frame() -> bool:
 	return _escape_consumed_frame == Engine.get_process_frames()
 
 
-## Remember the current focus owner before opening a modal.
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## Remember the current focus owner before opening a modal. Opt-in is
+## per-screen: shipped `bAutoRestoreFocus` (CommonUI.hpp:184) is CDO-true
+## only on CharacterCustomization, MainMenu, ConfirmationWindow and
+## BlackMarket; every other shipped widget defaults to no-restore. In the
+## port, a screen opts in by calling this (screens that never call it get
+## no restore — `restore()` below no-ops), which preserves the existing
+## call-site behaviour of main_menu/hud/ledger/contract_table.
+## Steam: bAutoRestoreFocus CommonUI.hpp:184 (CDO set on the four widgets
+## above in extracted/json/UI/**) — mechanism (remembered var) is port glue
 static func remember() -> void:
 	_remembered = null
 	var loop: MainLoop = Engine.get_main_loop()
@@ -214,9 +171,9 @@ static func remember() -> void:
 
 ## Restore the remembered control if it is still inside the tree and visible.
 ## Returns true when focus was restored (false means the caller should focus its
-## own first control).
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## own first control). No-op false when the screen never opted in via
+## `remember()` (the bAutoRestoreFocus=false default).
+## Steam: bAutoRestoreFocus CommonUI.hpp:184 — mechanism is port glue
 static func restore() -> bool:
 	if _remembered == null or not is_instance_valid(_remembered):
 		return false
@@ -226,16 +183,16 @@ static func restore() -> bool:
 	return _remembered.has_focus()
 
 
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## Port-only: remembered-owner accessor for callers/tests that inspect the
+## opt-in state (no shipped equivalent)
 static func remembered() -> Control:
 	return _remembered
 
 
-## Release focus if the current owner is hidden or inside `closing`. Called by
-## screens on close so focus is never trapped behind a hidden panel.
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
+## Release focus if the current owner is inside `closing`, so focus is
+## never trapped behind a hidden panel on close.
+## Port-only: close glue paralleling DeactivateWidget +
+## ClearFocusRestorationTarget (CommonUI.hpp:204-205)
 static func release_if_inside(node: Node) -> void:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -248,44 +205,3 @@ static func release_if_inside(node: Node) -> void:
 		return
 	if node != null and (node == owner_ctl or node.is_ancestor_of(owner_ctl)):
 		owner_ctl.release_focus()
-
-
-## Diagnostic used by tests and the debug overlay: the neighbour ring of every
-## focusable control, as {name: {top, bottom, left, right}} paths.
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
-static func ring_map(root: Node) -> Dictionary:
-	var out: Dictionary = {}
-	for c: Control in focusable_controls(root):
-		out[c.name] = {
-			"top": c.focus_neighbor_top,
-			"bottom": c.focus_neighbor_bottom,
-			"left": c.focus_neighbor_left,
-			"right": c.focus_neighbor_right,
-		}
-	return out
-
-
-## True when every focusable control has all four neighbours and each path
-## resolves to another focusable control (the "no dead end" contract).
-## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
-## is port reconstruction)
-static func ring_is_complete(root: Node) -> bool:
-	var controls: Array[Control] = focusable_controls(root)
-	if controls.size() <= 1:
-		return true
-	var valid: Dictionary = {}
-	for c: Control in controls:
-		valid[c] = true
-	for c: Control in controls:
-		var paths: Array[NodePath] = [
-			c.focus_neighbor_top, c.focus_neighbor_bottom,
-			c.focus_neighbor_left, c.focus_neighbor_right,
-		]
-		for path: NodePath in paths:
-			if path == NodePath():
-				return false
-			var target: Node = c.get_node_or_null(path)
-			if target == null or not valid.has(target):
-				return false
-	return true

@@ -11,8 +11,10 @@ extends Node3D
 ##   * the cyan junction node's only exported record is a `hidden_in_game`
 ##     light-module proxy (SM_Sphere2Count); the visible KF27 node is a
 ##     Blueprint/Niagara overlay, so the port has no visible node;
-##   * the BP_SignPlate3D Text3DComponents ("Basement\r\n Stairs", "WC") are
-##     not exported as meshes, so both plaques are blank (V4-07 legibility);
+##   * the BP_SignPlate3D Text3DComponents (16 authored plates in
+##     Building_Guildhall_POI) are
+##     not exported as meshes, so the plaques are blank (V4-07 legibility);
+##     15 are dressed below, LIBRARY documented as a gap (hidden mesh).
 ##   * the flush floor plate has an authored mesh (SM_FloorPlate) but no
 ##     authored placement anywhere in the exported POI level data.
 ##
@@ -54,26 +56,114 @@ const NODE_VISUAL_SCALE: Vector3 = Vector3(0.03, 0.35, 0.10)
 ## KF27 shows the flush plate at the foyer centre, in front of the vitrine.
 const FLOOR_PLATE_POS: Vector3 = Vector3(27.9, 27.94, -50.8)
 const FLOOR_PLATE_SCALE: float = 0.6
-## Authored Text3DComponent strings (Building_Guildhall_POI.json):
-##   BP_SignPlate3D_C_5  "Basement\r\n Stairs" -> SM_InteriorSign_WealthyA
-##   BP_SignPlate3D_C_0  "WC"                 -> SM_InteriorSign_CommonC
-const PLAQUE_TEXT: Dictionary = {
-	"WealthyA": "Basement\nStairs",
-	"CommonC": "WC",
-}
-## Authored plate placements (pos + row-major basis) from the generated POI
-## level. The Text3D relative location is (0, 3, 0) cm in the plate frame.
+## Authored BP_SignPlate3D plates (template
+## `Art/Environment/Props/Streets/CitySignage/BP_SignPlate3D.json`: Text3D
+## JosefinSlab-Bold, Bevel 2.0, Yaw-90, scale 0.25). Per-actor strings are
+## the Text3DComponent `CultureInvariantString` values and mesh overrides
+## are the SM_SignPlateB `StaticMesh` paths in
+## `Maps/Buildings/Guildhall/Building_Guildhall_POI.json` (indices
+## 1422-1437 actors, 6529-6544 meshes, 9047-9062 texts); pos/basis below are
+## the generated POI tatlevel mesh transforms (meshes[9104..9118] in
+## `levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json`).
+## `text_rel_y` is the authored Text3D RelativeLocation.Y in cm ((0,3,0)
+## for most; X/Z components are not mapped — comp-frame mapping UNKNOWN,
+## only Y is applied along basis.y as before). GAP: BP_SignPlate3D_C_4
+## "LIBRARY" is NOT dressed — its SM_SignPlateB mesh component is
+## `bVisible=false` in the POI (obj 6540) and it has no tatlevel mesh
+## entry, so there is no visible plate to put text on.
+## Steam: extracted/json/Maps/Buildings/Guildhall/Building_Guildhall_POI.json +
+## extracted/json/Art/Environment/Props/Streets/CitySignage/BP_SignPlate3D.json
 const PLAQUES: Array = [
-	{
-		"key": "WealthyA",
-		"pos": Vector3(30.72, 30.74, -45.79),
-		"basis": [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0],
-	},
-	{
-		"key": "CommonC",
-		"pos": Vector3(28.92, 30.67, -58.70),
-		"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-	},
+	{"key": "_0", "text": "WC", "mesh": "SM_InteriorSign_CommonC",
+		"pos": Vector3(
+			28.9186,
+			30.6669,
+			-58.6951,
+		), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "text_rel_y": 3.0},
+	{"key": "_10", "text": "LOUNGE", "mesh": "SM_InteriorSign_CommonC",
+		"pos": Vector3(
+			30.7045,
+			30.6669,
+			-30.7538,
+		), "basis": [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0], "text_rel_y": 2.6030104},
+	{"key": "_12", "text": "Archives", "mesh": "SM_InteriorSign_WealthyB",
+		"pos": Vector3(
+			1.2615,
+			41.7278,
+			-64.0205,
+		), "basis": [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0], "text_rel_y": 4.0},
+	{"key": "_14", "text": "Kitchen", "mesh": "SM_InteriorSign_CommonC",
+		"pos": Vector3(
+			-8.3078,
+			29.6973,
+			-36.6672,
+		), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "text_rel_y": 3.0},
+	{"key": "_15", "text": "Kitchen", "mesh": "SM_InteriorSign_CommonC",
+		"pos": Vector3(
+			0.2472,
+			29.6973,
+			-47.8214,
+		), "basis": [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0], "text_rel_y": 3.0},
+	{"key": "_16", "text": "WC", "mesh": "SM_InteriorSign_CommonC",
+		"pos": Vector3(
+			-15.7444,
+			37.6565,
+			-30.7477,
+		), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "text_rel_y": 3.0},
+	{"key": "_17", "text": "Basement", "mesh": "SM_InteriorSign_WealthyC",
+		"pos": Vector3(
+			-36.7246,
+			29.83,
+			-34.5421,
+		), "basis": [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0], "text_rel_y": 3.015706},
+	{"key": "_18", "text": "Exit", "mesh": "SM_ExteriorSign_CommonC",
+		"pos": Vector3(
+			46.1815,
+			14.5581,
+			-16.9255,
+		), "basis": [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0], "text_rel_y": 3.0},
+	{"key": "_19", "text": "Basement", "mesh": "SM_InteriorSign_WealthyC",
+		"pos": Vector3(
+			-9.8153,
+			16.821,
+			-34.0114,
+		), "basis": [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0], "text_rel_y": 3.015706},
+	{"key": "_20", "text": "Basement", "mesh": "SM_InteriorSign_WealthyC",
+		"pos": Vector3(
+			14.6747,
+			14.3009,
+			-45.3053,
+		), "basis": [-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0], "text_rel_y": 3.015706},
+	{"key": "_3", "text": "Office", "mesh": "SM_InteriorSign_WealthyC",
+		"pos": Vector3(
+			10.0346,
+			41.1669,
+			-38.709,
+		), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "text_rel_y": 4.0},
+	{"key": "_5", "text": "Basement\r\n Stairs", "mesh": "SM_InteriorSign_WealthyA",
+		"pos": Vector3(
+			30.7185,
+			30.7353,
+			-45.7922,
+		), "basis": [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0], "text_rel_y": 3.0},
+	{"key": "_7", "text": "Kitchen", "mesh": "SM_InteriorSign_CommonC",
+		"pos": Vector3(
+			-20.8494,
+			14.2934,
+			-40.7513,
+		), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "text_rel_y": 2.6143064},
+	{"key": "_8", "text": "First Floor", "mesh": "SM_ExteriorSign_CommonB",
+		"pos": Vector3(
+			32.0583,
+			21.9397,
+			-50.6838,
+		), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "text_rel_y": 3.0},
+	{"key": "_9", "text": "First Floor", "mesh": "SM_InteriorSign_WealthyC",
+		"pos": Vector3(
+			-30.6982,
+			14.4891,
+			-34.9081,
+		), "basis": [0.0, 0.0, 1.0, 0.0, 1.0, -0.0, -1.0, 0.0, 0.0], "text_rel_y": 4.0},
 ]
 
 var stats: Dictionary = {
@@ -207,12 +297,16 @@ func _repair_cyan_node(root: Node, loader: Node) -> void:
 	stats["node_created"] = 1
 
 
-## Port-only: _add_plaque_text() Godot node/visual construction glue; shipped build is UE actor data
+## Godot node/visual construction glue; shipped build is UE actor data.
+## Steam: BP_SignPlate3D plates (Building_Guildhall_POI.json actors/meshes/
+## texts + generated tatlevel transforms, cited at PLAQUES) — Label3D
+## rendering below is PORT_APPROX (no authored pixel equivalents exist)
 func _add_plaque_text(root: Node) -> void:
 	for rec_v: Variant in PLAQUES:
 		var rec: Dictionary = rec_v as Dictionary
 		var key: String = str(rec.get("key", ""))
-		if not PLAQUE_TEXT.has(key):
+		var text: String = str(rec.get("text", ""))
+		if key == "" or text == "":
 			continue
 		var b: Array = rec.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1]) as Array
 		var basis := Basis(
@@ -220,13 +314,15 @@ func _add_plaque_text(root: Node) -> void:
 			Vector3(float(b[1]), float(b[4]), float(b[7])),
 			Vector3(float(b[2]), float(b[5]), float(b[8]))
 		).orthonormalized()
-		# Text3D attaches at (0, 3, 0) cm on the plate; lift it 2 cm off the
-		# face so it is not z-fighting the wooden plate.
+		# Authored Text3D relative location Y (cm->m) along basis.y only.
+		# The invented +2 cm basis.z lift was CUT in REAP-UI.
 		var pos: Vector3 = (rec.get("pos", Vector3.ZERO) as Vector3) \
-			+ basis.y * 0.03 + basis.z * 0.02
+			+ basis.y * float(rec.get("text_rel_y", 3.0)) * 0.01
 		var label := Label3D.new()
 		label.name = "P1Plaque_%s" % key
-		label.text = str(PLAQUE_TEXT[key])
+		label.text = text
+		# PORT_APPROX styling: font_size/pixel_size/outline/colours have no
+		# authored equivalents (template is JosefinSlab/Bevel 2.0 mesh text).
 		label.font_size = 48
 		label.pixel_size = 0.006
 		label.outline_size = 10
@@ -237,7 +333,7 @@ func _add_plaque_text(root: Node) -> void:
 		label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 		label.no_depth_test = false
 		label.transform = Transform3D(basis, pos)
-		label.set_meta("p1_plaque_text", str(PLAQUE_TEXT[key]))
+		label.set_meta("p1_plaque_text", text)
 		label.set_meta("p1_authored_plate", key)
 		add_child(label)
 		stats["plaque_labels"] = int(stats["plaque_labels"]) + 1

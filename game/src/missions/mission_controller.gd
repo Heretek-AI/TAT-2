@@ -284,6 +284,7 @@ var _active_mission_row: Dictionary = {}
 var _mission_ready_emitted: bool = false
 
 
+## Port-only: mission bootstrap - port lifecycle seam, no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("mission")
 	light_probe = LightProbeScript.new()
@@ -328,6 +329,7 @@ func _ready() -> void:
 ## RE-N-11 adds the host-authoritative run outcome: the host listens for a
 ## validated client request, clients listen for the host's banked record. Both
 ## are signals — the transport never calls a method chosen by the network.
+## Port-only: co-op transport glue - port RPC seam, no shipped UFunction counterpart
 func _connect_coop_listener() -> void:
 	if NetManager == null or not NetManager.has_signal("world_event_applied"):
 		return
@@ -356,6 +358,7 @@ func _connect_coop_listener() -> void:
 ## TAT.hpp:4642), so settle-as-capture is the labelled port decision pending
 ## the native dump (closer: AuthorityOnEarlyDisconnect native body dump).
 ## The host peer_disconnected despawn path is untouched.
+## Port-only: co-op transport glue - port RPC seam, no shipped UFunction counterpart
 func _on_coop_connection_lost() -> void:
 	# PR#459 #52: the Den hub keeps the co-op connection across the scene
 	# swap; a host drop there must not settle a capture for a run that does
@@ -372,6 +375,7 @@ func _on_coop_connection_lost() -> void:
 	_finish_run("capture")
 
 
+## Port-only: co-op transport glue - port RPC seam, no shipped UFunction counterpart
 func _on_world_event_applied(kind: String, target: Node, _from_peer: int) -> void:
 	if kind != "open" and kind != "close":
 		return
@@ -390,6 +394,7 @@ func _on_world_event_applied(kind: String, target: Node, _from_peer: int) -> voi
 ## RE-N-11 host side: a client reported an outcome. Only the host resolves it,
 ## and only through the same once-per-run _finish_run the local escape uses, so
 ## a request cannot bank a second time.
+## Port-only: co-op transport glue - port RPC seam, no shipped UFunction counterpart
 func _on_coop_run_request(outcome: String, from_peer: int) -> void:
 	if NetManager == null or not NetManager.is_host():
 		return
@@ -409,6 +414,7 @@ func _on_coop_run_request(outcome: String, from_peer: int) -> void:
 ## records the host's numbers and the host's currency delta. The protocol does
 ## not carry the timeout reason, so a host timeout renders as the default
 ## TIME EXPIRED copy on the client (documented residual).
+## Port-only: co-op transport glue - port RPC seam, no shipped UFunction counterpart
 func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	if _payout_applied or GameState.state != "playing":
 		return
@@ -471,6 +477,8 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 		hud.show_result(outcome == "escape", final_score, contract_info)
 
 
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _setup_environment() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
@@ -554,6 +562,7 @@ func _setup_environment() -> void:
 ## ambient or flattening the rest of the map. Positions are the authored gate
 ## tunnel (10, 20, 100 -> 10, 22, 88) and fence/finial run (10, 24, 62 ->
 ## 10, 25.3, 48.7); ranges stop at 12 m, so the foyer and interior are untouched.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_gate_fills() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -601,6 +610,7 @@ func _add_guildhall_gate_fills() -> void:
 ## approach. Two shadowless warm omnis kiss the road surface either side of the
 ## approach axis. Deliberately NOT registered with light_probe (scene dressing,
 ## not a stealth influence) and added after the authored 160-light budget pass.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_road_fills() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -632,6 +642,7 @@ func _add_guildhall_road_fills() -> void:
 ## unchanged. Desktop only (the mobile budget stays on authored lights).
 ## The lens glass emission is applied separately (_override_guildhall_car_lenses)
 ## because it has to run after the authored sublevels are built.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_car_lights() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -671,6 +682,7 @@ func _add_guildhall_car_lights() -> void:
 ## enable the authored warm emission on the glass surface only. Runs after the
 ## Guildhall sublevels build; skips cleanly when the node is absent. Returns the
 ## overridden lens node so the KF16 street-car interaction can flash it.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _override_guildhall_car_lenses() -> MeshInstance3D:
 	if GameState.active_map_id != "guildhall":
 		return null
@@ -737,6 +749,7 @@ func _override_guildhall_car_lenses() -> MeshInstance3D:
 ## batches its mesh parts. Add the authored interaction area at that root; it
 ## fires the authored car-horn event and the authored alarm flash on the two
 ## KF16 headlight spots. Desktop only, like the headlight beams themselves.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_street_car(lens: MeshInstance3D) -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -773,6 +786,7 @@ func _add_guildhall_street_car(lens: MeshInstance3D) -> void:
 ## ladder instances (higher = Top, animated along the authored Bottom->Top
 ## axis). Starts stowed; the toggle stays available in both states, matching
 ## the authored TurnOnPrompt == TurnOffPrompt == "Pull Switch".
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_ladder_trucks() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -804,6 +818,7 @@ func _add_guildhall_ladder_trucks() -> void:
 
 ## Pair a ladder truck with its two authored SM_Automobile_Truck_Ladder
 ## instances (Bottom static reference, Top animated). Returns adopted count.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _adopt_ladder_truck_top(area: Area3D, root: Vector3) -> int:
 	var anchor: Vector3 = root + Vector3.UP * 4.5
 	const ANCHOR_RADIUS_M: float = 4.0
@@ -859,6 +874,7 @@ func _adopt_ladder_truck_top(area: Area3D, root: Vector3) -> int:
 ## amount is not one of its recognised keys, so the sign reads dull. Duplicate
 ## the cached sign material and enable the authored gold emission (clamped by
 ## the existing 4.0 emissive ceiling). The material is only used by this sign.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_macleod_emission() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -923,6 +939,7 @@ func _add_guildhall_macleod_emission() -> void:
 ## self-illumination (energy 0.10 — a lift, not a lamp). The surface material is
 ## duplicated per instance so the shared/cached sign mesh and the crest surface
 ## (surface 3) stay untouched. Runs after the Guildhall sublevels build.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_sign_letter_emission() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -980,6 +997,7 @@ func _add_guildhall_sign_letter_emission() -> void:
 ## the gate on the street axis. Decorative and shadowless: no collision, no
 ## light_probe registration, desktop only. Needs the loaded material DB, so it
 ## runs after the sublevels build.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_skyline_clocktower() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -1015,6 +1033,7 @@ func _add_guildhall_skyline_clocktower() -> void:
 ## room's far side dark. A single neutral fill at the authored safe-room start
 ## (-15.11, 26.12, 82.77) keeps it navigable. Anchored to the Area7 room the
 ## `BP_TATSafeRoom` owns (S12); the old (127.0, 29.0, -5.0) position lit Area6.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_saferoom_fill() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -1040,6 +1059,7 @@ func _add_guildhall_saferoom_fill() -> void:
 ## in this room). Runs after `_setup_environment` has a live loader (its
 ## material DBs load in `_ready`) and before the sublevels build, so the props
 ## are in the tree with the rest of the safe room.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_saferoom_dressing() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -1065,6 +1085,7 @@ func _add_guildhall_saferoom_dressing() -> void:
 ## reverted: it reached the KF27 band but failed its pre-registered threshold
 ## sweep (p2-report §0.3), so it did not land. The remaining interior delta is
 ## recorded in `build/qa/w9/p2-report.md` §B1.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_guildhall_foyer_fills() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -1093,6 +1114,7 @@ func _add_guildhall_foyer_fills() -> void:
 ##   "bulbs,node,plaques,plate"  only the named parts
 ## The switch exists so the P1 brightness A/B can attribute any glow change to
 ## one part; the shipping default stays all-on.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _p1_foyer_dressing_parts() -> Array[String]:
 	var all_parts: Array[String] = ["bulbs", "node", "plaques", "plate"]
 	var raw: String = OS.get_environment("TAT2_P1_FOYER_DRESSING").strip_edges().to_lower()
@@ -1114,6 +1136,7 @@ func _p1_foyer_dressing_parts() -> Array[String]:
 	return out
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _build_foyer_dressing() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
@@ -1144,10 +1167,14 @@ func _build_foyer_dressing() -> void:
 ## and as the full fallback when a map has no weather preset.
 ## Single owner (04-32 STILL_UNVERIFIED): delegates to
 ## WeatherProfile.apply_fallback_environment — values byte-identical there.
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _apply_fallback_environment(e: Environment) -> void:
 	WeatherProfile.apply_fallback_environment(e)
 
 
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _apply_fallback_moon(moon: DirectionalLight3D) -> void:
 	moon.rotation_degrees = Vector3(-48, 32, 0)
 	moon.light_color = Color(0.68, 0.78, 0.98)
@@ -1566,6 +1593,8 @@ func start_contract(order: int) -> void:
 ## was visible). A zero limit is the minimal honest fix: `GameState.state`'s
 ## declared "hub" value is never written by any code path and 43 files read
 ## `state`, so this deliberately mints no new state value.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _apply_run_clock(map_id: String) -> Dictionary:
 	if map_id == "thieves_den":
 		GameState.run_time_limit = 0.0
@@ -1635,6 +1664,8 @@ func _apply_run_clock(map_id: String) -> Dictionary:
 	}
 
 
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _setup_thieves_den_env(map_id: String) -> void:
 	if map_id != "thieves_den":
 		return
@@ -1700,6 +1731,8 @@ func _setup_thieves_den_env(map_id: String) -> void:
 ## last; the existing ordering is otherwise untouched. Only fields Godot
 ## supports are mapped — Lumen/UE-only post-process fields are logged as
 ## unmappable and leave the environment unchanged.
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _apply_level_atmosphere(stats: Dictionary) -> void:
 	var wenv: WorldEnvironment = null
 	for child in get_children():
@@ -1738,6 +1771,8 @@ func _apply_level_atmosphere(stats: Dictionary) -> void:
 
 ## Accepts both 0-255 UE bytes and 0-1 floats (HeightFog inscattering is
 ## already 0-1 while RectLight colours are 0-255).
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _level_color(arr: Array) -> Color:
 	var r := float(arr[0])
 	var g := float(arr[1])
@@ -1751,6 +1786,8 @@ func _level_color(arr: Array) -> Color:
 ## weather_profile). Lumen/UE-only fields — e.g. LumenSkylightLeaking,
 ## LumenFullSkylightLeakingDistance, LocalExposure* — have no Godot
 ## counterpart and are reported, not guessed.
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _apply_level_post_process(env: Environment, pp: Dictionary) -> void:
 	var settings: Dictionary = pp.get("settings", {})
 	if settings.is_empty():
@@ -1800,6 +1837,8 @@ func _apply_level_post_process(env: Environment, pp: Dictionary) -> void:
 		)
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _map_id_to_sublevels(map_id: String, order: int = 2) -> Array[String]:
 	# Base map geometry/gameplay/loot lists (kept as extracted). The old
 	# zero-padded Contract-number wildcard entry is gone: real per-contract
@@ -1860,6 +1899,7 @@ func _map_id_to_sublevels(map_id: String, order: int = 2) -> Array[String]:
 ## Godot 4.7.2 leaks the ReflectionProbe atlas (7 texture RIDs) at exit;
 ## default ON for fidelity. CI/QA can pass --no-den-probe, set
 ## TAT2_NO_DEN_PROBE=1, or set tat2/den_reflection_probe=false.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _den_probe_enabled() -> bool:
 	if OS.has_environment("TAT2_NO_DEN_PROBE"):
 		return false
@@ -1870,6 +1910,8 @@ func _den_probe_enabled() -> bool:
 	return bool(ProjectSettings.get_setting("tat2/den_reflection_probe", true))
 
 
+## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
+## counterpart
 func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> void:
 	# W1S: returning to the Den is when the pending Spider electrotype messages
 	# arrive (letter -> electrotype). Idempotent; the deploy hook may have
@@ -2236,6 +2278,7 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 ## still fire through the opening. The footprint matches the measured opening
 ## (z 270.4..272.4), stays 1.14 m inboard of the telescope Area3D centre and
 ## is invisible, so the ponder camera (1.24 m in front of it) is unaffected.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _add_den_west_window_blocker(floor_y: float) -> void:
 	if get_node_or_null("DenWestWindowBlocker") != null:
 		return
@@ -2267,6 +2310,7 @@ func _add_den_west_window_blocker(floor_y: float) -> void:
 ## material (the mesh/material is shared with OldManor via the level loader's
 ## cache, so the shared resource is never mutated) and multiply a warm
 ## emission by the albedo so the ink/crease detail survives.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _apply_den_parchment_emission() -> void:
 	const PARCHMENT_ENERGY: float = 0.20
 	for n: Node in find_children("*", "MeshInstance3D", true, false):
@@ -2301,6 +2345,7 @@ func _apply_den_parchment_emission() -> void:
 ## (EmissiveStrength 1.5) and stun truncheon (2.0) clip to white when the
 ## authored emissive maps meet AGX 1.9 + 0.85 glow. Materials are duplicated
 ## per instance so pickups/other maps keep their authored emission.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _tone_down_den_shelf_gear() -> void:
 	for n: Node in find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
@@ -2351,6 +2396,7 @@ func open_ledger_ui() -> void:
 		)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _spawn_map_table_miniatures(desk_pos: Vector3) -> void:
 	_den_tokens.clear()
 	var miniatures: Array[Dictionary] = [
@@ -2426,6 +2472,8 @@ func _spawn_map_table_miniatures(desk_pos: Vector3) -> void:
 ## P1 Jaspering fallback token: procedural stand-in so the expansion map is
 ## selectable/previewable despite the missing authored mesh. Loud by design
 ## (UE SM_MapBuilding_* family has no Jaspering entry in extracted data).
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _add_fallback_map_token(item: Dictionary, desk_pos: Vector3) -> void:
 	push_warning("[mission_controller] Jaspering Hall has no authored Den token mesh; using a procedural fallback (UE SM_MapBuilding_* family)")
 	var mi := MeshInstance3D.new()
@@ -2448,6 +2496,8 @@ func _add_fallback_map_token(item: Dictionary, desk_pos: Vector3) -> void:
 	_den_tokens[str(item.get("map_id", ""))] = mi
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _update_map_token_highlights() -> void:
 	# Selection grow/shrink (KF10/S08 KILCAIRN tokens: the selected map token
 	# reads larger with a warm-gold emissive). Per-token bases are UE-derived
@@ -2509,6 +2559,7 @@ static func is_selectable_den_map(map_id: String) -> bool:
 ## refresh only when asked (gaze runs inside the card refresh and must
 ## not re-enter it). active_map_id is NOT synced here: in the Den it
 ## stays thieves_den (load-bearing); deploy syncs it authoritatively.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _apply_den_selection(map_id: String, refresh_card: bool) -> bool:
 	if not is_selectable_den_map(map_id):
 		push_warning("[mission_controller] rejecting non-selectable Den map: ", map_id)
@@ -2603,6 +2654,7 @@ static func select_den_window_anchor(
 ## W5C: resolve the Den window staging. Consumes the parsed window_positions
 ## (previously unused) and otherwise falls back to the measured authored west
 ## opening. Logged once per hub build so a renamed mesh is visible in the run.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _den_window_staging(ue_level_data: Dictionary) -> Dictionary:
 	var facing: Vector3 = den_telescope_facing()
 	var windows: Variant = ue_level_data.get("window_positions", [])
@@ -2650,6 +2702,7 @@ static func den_vista_silhouette_color(cloud: Variant) -> Color:
 
 
 ## Resolves the silhouette colour from the live Den preset (den_vista_silhouette_color).
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _den_vista_silhouette_color() -> Color:
 	var preset: Dictionary = WeatherProfile.preset_for_map("thieves_den")
 	var cloud: Variant = WeatherProfile.sky_cloud_color(preset)
@@ -2676,6 +2729,7 @@ func _den_vista_silhouette_color() -> Color:
 ## a low backdrop luminance and reduced emission, so the replica reads as a
 ## hazy night silhouette through glass rather than a hard black cut-out.
 ## Decorative only: no collision, no occluder, unshaded materials.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _spawn_den_window_vista(win_pos: Vector3, outward: Vector3) -> void:
 	var old: Node = get_node_or_null("DenWindowVista")
 	if old != null:
@@ -2790,6 +2844,7 @@ static var _ponder_sky_tex: ImageTexture = null
 static var _ponder_glow_tex: ImageTexture = null
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_half_frame(depth: float) -> Vector2:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var aspect: float = vp.x / maxf(vp.y, 1.0)
@@ -2797,16 +2852,19 @@ func _ponder_half_frame(depth: float) -> Vector2:
 	return Vector2(half_h * aspect, half_h)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_at(nx: float, ny: float, depth: float) -> Vector3:
 	var half: Vector2 = _ponder_half_frame(depth)
 	return Vector3((nx - 0.5) * 2.0 * half.x, (0.5 - ny) * 2.0 * half.y, -depth)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_wh(w_frac: float, h_frac: float, depth: float) -> Vector2:
 	var half: Vector2 = _ponder_half_frame(depth)
 	return Vector2(w_frac * 2.0 * half.x, h_frac * 2.0 * half.y)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_hash(ix: int, iy: int) -> float:
 	var n: int = ix * 374_761_393 + iy * 668_265_263
 	n = (n ^ (n >> 13)) * 1_274_126_177
@@ -2814,6 +2872,7 @@ func _ponder_hash(ix: int, iy: int) -> float:
 	return float(n & 0x7fffffff) / 2_147_483_647.0
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_vnoise(x: float, y: float) -> float:
 	var ix: int = int(floor(x))
 	var iy: int = int(floor(y))
@@ -2828,6 +2887,7 @@ func _ponder_vnoise(x: float, y: float) -> float:
 	return lerpf(lerpf(a, b, sx), lerpf(c, d, sx), sy)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_fbm(x: float, y: float) -> float:
 	var total: float = 0.0
 	var amp: float = 0.55
@@ -2841,6 +2901,7 @@ func _ponder_fbm(x: float, y: float) -> float:
 
 ## Baked teal night sky: vertical gradient + two fbm cloud layers, plus a
 ## sparse star field in the upper third. Cached across ponder enters.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_sky_texture() -> ImageTexture:
 	if _ponder_sky_tex != null:
 		return _ponder_sky_tex
@@ -2874,6 +2935,7 @@ func _ponder_sky_texture() -> ImageTexture:
 	return _ponder_sky_tex
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_glow_texture() -> ImageTexture:
 	if _ponder_glow_tex != null:
 		return _ponder_glow_tex
@@ -2891,6 +2953,7 @@ func _ponder_glow_texture() -> ImageTexture:
 	return _ponder_glow_tex
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_surface_tri(
 	st: SurfaceTool,
 	a: Vector3,
@@ -2915,6 +2978,7 @@ func _ponder_surface_tri(
 
 ## Godot treats clockwise winding as front-facing; the wheel fan is authored
 ## CCW for readable maths, so emit it reversed.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_surface_tri_cw(
 	st: SurfaceTool,
 	a: Vector3,
@@ -2930,6 +2994,7 @@ func _ponder_surface_tri_cw(
 
 ## Pac-man cheese wheel: a solid disc with a wedge cut facing -X, extruded
 ## along Z with flat mouth faces. Vertex colours shade the front, rim and cut.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_cheese_wheel_mesh(radius: float, thickness: float, mouth_deg: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -2983,6 +3048,7 @@ func _ponder_cheese_wheel_mesh(radius: float, thickness: float, mouth_deg: float
 	return st.commit()
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_quad(
 	st: SurfaceTool,
 	a: Vector3,
@@ -3004,6 +3070,7 @@ func _ponder_quad(
 
 ## Cheese wedge chunk: a trapezoid prism with the +X top edge cut down, so it
 ## reads as a broken-off cheese block instead of a cube.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_cheese_chunk_mesh(size: Vector3) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -3032,6 +3099,7 @@ func _ponder_cheese_chunk_mesh(size: Vector3) -> ArrayMesh:
 	return st.commit()
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_roof_block(
 	root: Node3D,
 	name: String,
@@ -3054,6 +3122,7 @@ func _ponder_roof_block(
 	root.add_child(mi)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _ponder_chimney(
 	root: Node3D,
 	name: String,
@@ -3076,6 +3145,7 @@ func _ponder_chimney(
 	root.add_child(mi)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _spawn_ponder_vista() -> void:
 	if _ponder_cam == null:
 		return
@@ -3438,6 +3508,7 @@ const DEN_KF10_DESK_SPOT_POS: Vector3 = Vector3(3.6446, 41.803, 267.8289)
 const DEN_KF10_DESK_SPOT_TOL: float = 0.05
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _aim_den_desk_spot(table_pos: Vector3) -> void:
 	var best: SpotLight3D = null
 	var best_d: float = DEN_KF10_DESK_SPOT_TOL
@@ -3473,6 +3544,7 @@ func _aim_den_desk_spot(table_pos: Vector3) -> void:
 ## level-load LUT so the vista keeps its P0 capture baseline; the P1 toe comes
 ## back on exit. Opt out with `--den-kf05-p1-lut` (or TAT2_DEN_KF05_P1_LUT=1 or
 ## tat2/den_kf05_legacy_lut=false) to A/B the P1 LUT inside the scope view.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _den_kf05_legacy_lut_enabled() -> bool:
 	if OS.has_environment("TAT2_DEN_KF05_P1_LUT"):
 		return false
@@ -3483,6 +3555,7 @@ func _den_kf05_legacy_lut_enabled() -> bool:
 	return bool(ProjectSettings.get_setting("tat2/den_kf05_legacy_lut", true))
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _set_ponder_shadow_toe(legacy: bool) -> void:
 	if _den_env == null or not is_instance_valid(_den_env) or _den_lut_p1 == null:
 		return
@@ -3493,6 +3566,7 @@ func _set_ponder_shadow_toe(legacy: bool) -> void:
 		_den_env.adjustment_color_correction = _den_lut_p1
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _refresh_den_lookat_card(force_push: bool = false) -> void:
 	if not _is_thieves_den or player == null or not is_instance_valid(player):
 		return
@@ -3630,6 +3704,8 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 			hud.call("set_den_lookat_card", _den_lookat_card.duplicate(true))
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _unhandled_input(event: InputEvent) -> void:
 	if not _is_thieves_den or GameState.state != "playing":
 		return
@@ -3660,6 +3736,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _spawn_thieves_den_props(anchor: Vector3, ue_level_data: Dictionary = {}) -> void:
 	var floor_y: float = anchor.y
 	# Sprint Wave-3 W2 (audit 03): factored to thieves_den_hub.gd. The hub
@@ -3727,6 +3804,8 @@ func open_contract_table_ui() -> void:
 ## tools/parse_contracts.py MISSIONS). The id is the row's `source_row`; the
 ## record comes from the mission table so durations, title and the QG endgame
 ## stay one source. {} when the generated file has no row for this map.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _authored_contract_mission_row(map_id: String) -> Dictionary:
 	var entry_v: Variant = GameData.mission_durations.get(map_id)
 	if not (entry_v is Dictionary):
@@ -3748,6 +3827,8 @@ func _authored_contract_mission_row(map_id: String) -> Dictionary:
 ## host it. `contracts.json mission_loot_goals` only carries the Guildhall row,
 ## so the plan shape is the general test (OldManor's Cleanout row authors three
 ## `loot_amount` nodes and no Set/Vault row does).
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _is_side_mission_row(mission_id: String) -> bool:
 	if mission_id == "":
 		return false
@@ -3766,6 +3847,8 @@ func _is_side_mission_row(mission_id: String) -> bool:
 ## R10: substitute the authored contract row for a side-mission pick on a
 ## contract deploy. Free play, a first-class Cleanout deploy (Phase 3B.5) and a
 ## deploy with no mission id keep the player's pick.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _resolve_deploy_mission_row(map_id: String, row: Dictionary) -> Dictionary:
 	if GameState.free_play or GameState.cleanout_run or row.is_empty():
 		return row
@@ -3784,6 +3867,8 @@ func _resolve_deploy_mission_row(map_id: String, row: Dictionary) -> Dictionary:
 
 
 ## Id-only twin of _resolve_deploy_mission_row for the run clock.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _resolve_deploy_mission_id(map_id: String, mission_id: String) -> String:
 	if (GameState.free_play
 			or GameState.cleanout_run
@@ -3796,6 +3881,8 @@ func _resolve_deploy_mission_id(map_id: String, mission_id: String) -> String:
 	return str(canon.get("id", mission_id))
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _setup_mission_objectives(map_id: String, _order: int) -> void:
 	_active_mission_row = {}
 	if map_id == "thieves_den":
@@ -3934,6 +4021,8 @@ func _setup_mission_objectives(map_id: String, _order: int) -> void:
 ## Objective the live mode actually plays: free play reads the mission row's
 ## reachable QG objective; a contract deploy reads the contract row's authored
 ## objective (DT_LootInfo_Quest items). Returns {"objective", "plan"}.
+## Steam: DT_LootInfo_Quest (extracted/json/Gameplay/Loot/Data/DT_LootInfo_Quest.json);
+## port seam picks the live objective row for the deployed mission
 func _active_quest_objective() -> Dictionary:
 	if (GameState.free_play or GameState.cleanout_run) and GameState.active_mission_id != "":
 		var plan: Dictionary = GameData.get_mission_plan(GameState.active_mission_id)
@@ -3950,6 +4039,8 @@ func _active_quest_objective() -> Dictionary:
 ## Pick the objective node for the current difficulty. Unconditional nodes
 ## (difficulty 0, e.g. Mission.Guildhall.Set) always win; otherwise the
 ## Difficulty.Novice/Thief/MasterThief-gated node is selected.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _plan_objective_for_difficulty(plan: Dictionary) -> Dictionary:
 	var objs_v: Variant = plan.get("objectives", [])
 	if not (objs_v is Array) or (objs_v as Array).is_empty():
@@ -3965,6 +4056,8 @@ func _plan_objective_for_difficulty(plan: Dictionary) -> Dictionary:
 	return objs[0] as Dictionary if objs[0] is Dictionary else {}
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _trigger_mission_start_letter() -> void:
 	var title_s: String = str(contract_info.get("title", _active_mission_row.get("title", UIStringsScript.st_text("ST_MapTool", "Legend.Contract", "Contract"))))
 	var intro_s: String = str(contract_info.get("intro", "")).strip_edges()
@@ -4009,6 +4102,8 @@ func _trigger_mission_start_letter() -> void:
 ## (contract_table_ui.gd:310-315), then the caller fallback. The assert pins
 ## the key contract: a dict carrying neither key is a producer bug, caught
 ## in debug without changing release behavior.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _contract_clue_text(info: Dictionary, fallback: String) -> String:
 	if not info.has("clue") and not info.has("clue_facts"):
 		push_error("[mission_controller] contract dict carries neither 'clue' nor 'clue_facts'; using fallback")
@@ -4034,6 +4129,8 @@ func _contract_clue_text(info: Dictionary, fallback: String) -> String:
 ## mission QG's reachable clue nodes (a ClueSetNode spawns the whole set, a
 ## ClueSetForSpawnNode contributes one clue tied to its loot tag). A missing
 ## spawner is a loud error, never a generic parchment substitution.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_clues(_ue_spawns: Array, _anchor: Vector3) -> void:
 	var map_id: String = GameState.active_map_id
 	var requests: Array[Dictionary] = _active_clue_requests()
@@ -4067,6 +4164,8 @@ func _spawn_clues(_ue_spawns: Array, _anchor: Vector3) -> void:
 	)
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _active_clue_requests() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if (GameState.free_play or GameState.cleanout_run) and GameState.active_mission_id != "":
@@ -4102,6 +4201,8 @@ func _active_clue_requests() -> Array[Dictionary]:
 	return out
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _request_set_names(requests: Array[Dictionary]) -> String:
 	var names: Array[String] = []
 	for req: Dictionary in requests:
@@ -4127,6 +4228,8 @@ func _request_set_names(requests: Array[Dictionary]) -> String:
 var _personal_quest_spawner: Node = null
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _personal_spawner() -> Node:
 	if _personal_quest_spawner == null or not is_instance_valid(_personal_quest_spawner):
 		_personal_quest_spawner = PersonalQuestSpawnerScript.new()
@@ -4136,6 +4239,8 @@ func _personal_spawner() -> Node:
 	return _personal_quest_spawner
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_personal_quest_actors() -> void:
 	var spawner: Node = _personal_spawner()
 	spawner.call("spawn_for_map", GameState.active_map_id, GameState.thief_id)
@@ -4155,6 +4260,8 @@ func on_personal_quest_owl_taken() -> void:
 
 ## Copy the seam's records into the QA-facing list (same Dictionary objects,
 ## never a second truth).
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _sync_personal_actors(spawner: Node) -> void:
 	personal_quest_actors.clear()
 	for rec_v: Variant in spawner.get("actors") as Array:
@@ -4264,6 +4371,8 @@ func spawn_clue_requests(
 
 ## One enabled clue for a ClueSetForSpawnNode, choosing the first authored
 ## entry (seeded order) whose placement tag still has an unused spawner.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _pick_spawnable_clue(
 	set_name: String,
 	enabled: Array[Dictionary],
@@ -4298,6 +4407,8 @@ func _pick_spawnable_clue(
 	return {}
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_clue_entry(
 	clue: Dictionary,
 	set_name: String,
@@ -4351,6 +4462,8 @@ func _spawn_clue_entry(
 ## tools/parse_quests.py resolve_demand: exact, normalised (Common/Locations
 ## removed), namespace alias, then parent prefix. The generated validation
 ## uses the same rules, so a tag accepted there is accepted here.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _placement_candidate_tags(
 	map_id: String,
 	placement_tag: String,
@@ -4397,6 +4510,8 @@ func _placement_candidate_tags(
 	return []
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _normalise_placement_tag(tag: String) -> Array[String]:
 	var out: Array[String] = []
 	for part: String in tag.split("."):
@@ -4408,6 +4523,8 @@ func _normalise_placement_tag(tag: String) -> Array[String]:
 
 ## Deterministic distinct spawner pick (seed + set/node + clue index). Returns
 ## {} when every candidate is already used.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _find_distinct_spawner(
 	map_id: String,
 	placement_tag: String,
@@ -4440,6 +4557,8 @@ func _find_distinct_spawner(
 	return {}
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawner_key(rec: Dictionary) -> String:
 	var pos_v: Variant = rec.get("pos", [])
 	var pos_key: String = ""
@@ -4452,6 +4571,8 @@ func _spawner_key(rec: Dictionary) -> String:
 ## Authored {item}/{Location} values for a loot tag: the display name and the
 ## spawner's clue_location_text recorded by the quest-item pass. Empty when the
 ## cooked data does not link them (never synthesised).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _clue_params_for_loot(loot_tag: String, quest_items: Array) -> Dictionary:
 	if loot_tag == "":
 		return {}
@@ -4469,6 +4590,8 @@ func _clue_params_for_loot(loot_tag: String, quest_items: Array) -> Dictionary:
 	return {}
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _format_authored_text(text: String, params: Dictionary) -> String:
 	var out: String = text
 	for key_v: Variant in params.keys():
@@ -4482,6 +4605,8 @@ func _format_authored_text(text: String, params: Dictionary) -> String:
 	return out
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _levels_from_sublevel_paths(paths: Array[String]) -> Array[String]:
 	var out: Array[String] = []
 	for path: String in paths:
@@ -4493,6 +4618,8 @@ func _levels_from_sublevel_paths(paths: Array[String]) -> Array[String]:
 
 ## Authored spawner transform (same row-major basis -> Godot Basis conversion
 ## as level_loader._dict_to_transform).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawner_transform(rec: Dictionary) -> Transform3D:
 	var p: Array = rec.get("pos", [0.0, 0.0, 0.0]) as Array
 	var b: Array = rec.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]) as Array
@@ -4516,6 +4643,8 @@ func _spawner_transform(rec: Dictionary) -> Transform3D:
 ## falls out of the level. The authored behaviour is UNKNOWN; the [TAB] map
 ## labels the stand-in (`MapBoundaries` reports `fallback`). Do not describe
 ## this floor as authored data.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _add_safety_floor() -> void:
 	var sb := StaticBody3D.new()
 	sb.position = Vector3(0, -15.0, 0)
@@ -4534,6 +4663,8 @@ func _add_safety_floor() -> void:
 ## tilted. Returns {"yaw": float, "valid": bool}: every degenerate path warns
 ## loudly and reports valid=false, so a silent 0.0 can never pose as authored
 ## facing again (GAP-2).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_yaw_from_basis(basis_arr: Variant) -> Dictionary:
 	var b: Array = basis_arr if (basis_arr is Array) else []
 	if b.size() < 9:
@@ -4569,6 +4700,8 @@ const SPAWN_OVERRIDE_ABS_LIMIT_M: float = 1000.0
 ## +/-SPAWN_OVERRIDE_ABS_LIMIT_M. NaN/Inf/1e999/abc/""/"1,2" therefore all
 ## fall back to the unchanged default spawn path instead of booting a probe at
 ## an undefined or absurd pose.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_override_position() -> Variant:
 	if not OS.has_environment("TAT2_SPAWN_OVERRIDE"):
 		return null
@@ -4597,6 +4730,8 @@ func _spawn_override_position() -> Variant:
 	return pos
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_player(
 	ue_spawns: Array,
 	ue_spawn_transforms: Array = [],
@@ -4831,6 +4966,8 @@ func _spawn_player(
 ## fallback_no_headroom). Returns {} when nothing hits (the caller keeps the
 ## legacy mesh fallback). "face" is the loot-marker centroid the player should
 ## face when one exists, "headroom"/"forward" report which checks passed.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _marker_fallback_spawn(stats: Dictionary, w3d: World3D) -> Dictionary:
 	var majors: Array = stats.get("major_loot_spawns", [])
 	var minors: Array = stats.get("minor_loot_spawns", [])
@@ -4930,6 +5067,8 @@ func _marker_fallback_spawn(stats: Dictionary, w3d: World3D) -> Dictionary:
 ## floor + 0.3 m (standing capsule height 1.7 + margin) must be clear on
 ## layer 1, and a standing capsule (r 0.32, h 1.7, centered at floor + 0.9 m)
 ## must not overlap geometry. Fail-closed: any hit or overlap rejects.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _fallback_spawn_has_headroom(phys: PhysicsDirectSpaceState3D, ground: Vector3) -> bool:
 	var up_from: Vector3 = ground + Vector3(0, 0.3, 0)
 	var uq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
@@ -4957,6 +5096,8 @@ func _fallback_spawn_has_headroom(phys: PhysicsDirectSpaceState3D, ground: Vecto
 ## roof desktop rays hit 10-13 m ahead of Old Manor's major-loot point —
 ## passes. No centroid or a degenerate (straight-down) direction passes since
 ## there is nothing to face. Fail-closed on a hit that carries no position.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _fallback_spawn_has_forward_clearance(
 	phys: PhysicsDirectSpaceState3D,
 	ground: Vector3,
@@ -4987,6 +5128,8 @@ func _fallback_spawn_has_forward_clearance(
 ## loot_spawns vectors); the fallback spawn faces this point so the player
 ## starts looking toward the mission space. Returns null when the map has no
 ## loot markers at all.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _loot_centroid(stats: Dictionary) -> Variant:
 	var acc := Vector3.ZERO
 	var n := 0
@@ -5028,6 +5171,8 @@ const SPAWN_STANDABLE_SEARCH_STEP_M: float = 0.25
 ## safe room. #136: routes through the standable-ground pose so the anchor
 ## gets the same wedge guard as the player; returns `pos` unchanged when no
 ## floor is hit.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _grounded_spawn_like(pos: Vector3) -> Vector3:
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
@@ -5035,6 +5180,8 @@ func _grounded_spawn_like(pos: Vector3) -> Vector3:
 	return _standable_ground_pose(w3d.direct_space_state, pos)
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _snap_player_to_ground() -> void:
 	if player == null:
 		return
@@ -5054,6 +5201,8 @@ func _snap_player_to_ground() -> void:
 ## search outward from the authored XZ for the nearest headroom-clear floor
 ## and rest there instead. Fail-closed: with no standable pose in range the
 ## legacy direct hit is kept with a warning, never a blind teleport.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _standable_ground_pose(phys: PhysicsDirectSpaceState3D, pos: Vector3) -> Vector3:
 	var from_pos: Vector3 = pos + Vector3(0, 0.5, 0)
 	var direct: Vector3 = pos
@@ -5100,6 +5249,8 @@ func _standable_ground_pose(phys: PhysicsDirectSpaceState3D, pos: Vector3) -> Ve
 ## `offset_y` (legacy +0.5 fail-soft when !ok) and `hit_y` the raw floor height.
 ## Off-tree callers (unit probes / spawn previews) have no world, so they keep
 ## ok=true and the +0.15 clearance: suite 55a's synthetic square relies on it.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _ground_position(pos: Vector3, offset_y: float = 0.15) -> Dictionary:
 	if not is_inside_tree():
 		return { "ok": true, "pos": pos + Vector3(0.0, offset_y, 0.0), "hit_y": pos.y }
@@ -5141,6 +5292,8 @@ const DROPPED_LOOT_CLEARANCE_M: float = 0.35
 const DROPPED_LOOT_GROUND_RAY_UP_M: float = 0.8
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _ground_spawn_node(
 	node: Node3D,
 	marker: Vector3,
@@ -5168,6 +5321,8 @@ func _ground_spawn_node(
 ## root, civilian mesh root). Includes each MeshInstance3D's authored scale and
 ## rotation so the AABB bottom is the real resting point; 0.0 when the node
 ## carries no mesh (small clearance only).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawned_mesh_bottom(node: Node3D) -> float:
 	return PersonalQuestSpawnerScript.mesh_bottom(node)
 
@@ -5177,6 +5332,8 @@ func _spawned_mesh_bottom(node: Node3D) -> float:
 ## Guildhall Key (S22/KF25 pickpocket); Old Manor carries the Elway Manor Key;
 ## the remaining safe/lock meshes are Vault Keys. Mesh paths stay the
 ## extracted KeyCabinets assets so the belt visual is unchanged.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 	var primary_id: String = "key_vault"
 	var primary_name: String = UIStringsScript.loc("Vault Key")
@@ -5235,6 +5392,8 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 ## band + guard SpawnBucket) is unchanged.
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) -> void:
 	# P0a authored eligibility: 10-120 m from the anchor and a guard SpawnBucket
 	# (StandardGuards_*, PrivateSecurity_*, KeyHolder). Hauntstable, civilians and
@@ -5535,6 +5694,8 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 ## TAT2_GUARD_DIAG helper: one world-layer ray as {hit, pos, text}; `text` is
 ## the single-line form printed inside down/up/floor braces. Inert unless the
 ## caller is inside the env-gated block in _spawn_guards().
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _diag_ray(origin: Vector3, target: Vector3, ref_y: float) -> Dictionary:
 	if not is_inside_tree():
 		return { "hit": 0, "text": "hit=0" }
@@ -5585,6 +5746,8 @@ func _diag_ray(origin: Vector3, target: Vector3, ref_y: float) -> Dictionary:
 ## while another is available); the second pass may reuse a path better than
 ## inventing a square. The nearest point of the candidate path must be within
 ## PATROL_MATCH_RADIUS_M. `used` is index -> true and is updated by the caller.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _authored_patrol_index_for(pos: Vector3, patrol_paths: Array, used: Dictionary) -> int:
 	var best_used: int = -1
 	var best_used_d: float = PATROL_MATCH_RADIUS_M
@@ -5609,6 +5772,8 @@ func _authored_patrol_index_for(pos: Vector3, patrol_paths: Array, used: Diction
 
 ## Nearest authored waypoint distance (metres) for one path record; INF when
 ## the record has no readable points.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _patrol_path_point_distance(pos: Vector3, path: Dictionary) -> float:
 	var best: float = INF
 	for p_var: Variant in path.get("points", []) as Array:
@@ -5621,6 +5786,8 @@ func _patrol_path_point_distance(pos: Vector3, path: Dictionary) -> float:
 
 
 ## Nearest authored waypoint distance across every path; INF when none parse.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _nearest_patrol_point_distance(pos: Vector3, patrol_paths: Array) -> float:
 	var best: float = INF
 	for path_var: Variant in patrol_paths:
@@ -5631,6 +5798,8 @@ func _nearest_patrol_point_distance(pos: Vector3, patrol_paths: Array) -> float:
 
 ## Reads a parser point record (pos is a 3-element Godot-metres Array; the
 ## parser already converted UE axes) into a Vector3. INF marks a malformed row.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _patrol_point_position(point: Dictionary) -> Vector3:
 	var pos_v: Variant = point.get("pos", null)
 	if not (pos_v is Array) or (pos_v as Array).size() < 3:
@@ -5647,6 +5816,8 @@ func _patrol_point_position(point: Dictionary) -> Vector3:
 ## seconds, facing yaw in UE degrees (applied only when facing was authored)
 ## and the loop type (PingPong reverses). Records are not transformed again:
 ## the parser already wrote Godot metres/axes.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _assign_authored_patrol(guard: Node, path: Dictionary) -> void:
 	var points: Array[Vector3] = []
 	var waits: Array[float] = []
@@ -5685,6 +5856,8 @@ func _assign_authored_patrol(guard: Node, path: Dictionary) -> void:
 ## BP_QuestSpawner_Item_C transform (see _spawn_quest_items); the regular
 ## markers are never consumed for them. Escape gating, groups and the
 ## Thieves' Den skip in start_contract() are unchanged.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_loot_and_quest(stats: Dictionary, anchor: Vector3) -> void:
 	_load_loot_tables()
 	var minor: Array = []
@@ -5728,6 +5901,8 @@ func _spawn_loot_and_quest(stats: Dictionary, anchor: Vector3) -> void:
 ## QuestLocation tag. Each item is placed on a distinct authored
 ## BP_QuestSpawner_Item_C at the spawner transform; no loot marker is
 ## substituted, and a missing tag is a loud error.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_quest_items() -> int:
 	var active: Dictionary = _active_quest_objective()
 	var objective: Dictionary = active.get("objective", {}) as Dictionary
@@ -5828,6 +6003,8 @@ func spawn_authored_quest_items(
 	return out
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _find_distinct_quest_spawner(
 	candidates: Array[Dictionary],
 	used: Dictionary,
@@ -5851,6 +6028,8 @@ func _find_distinct_quest_spawner(
 	return {}
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_quest_loot_at(
 	spawner: Dictionary,
 	item: Dictionary,
@@ -5948,10 +6127,14 @@ func _spawn_quest_loot_at(
 ## deterministic position-hash parity assert is deleted with the hash
 ## (an RNG pick has no formula to drift from); native spawner pick body
 ## STILL_UNVERIFIED (see loot_container.bucket_index).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 static func _loot_bucket_index(pos: Vector3, order: int, size: int) -> int:
 	return LootContainerScript.bucket_index(pos, order, size)
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_loot_entries(entries: Array, tier: String) -> void:
 	var buckets: Dictionary = loot_tables.get("buckets", {})
 	var bucket: Array = (buckets.get(tier, {}) as Dictionary).get("classes", [])
@@ -5997,6 +6180,8 @@ func _spawn_loot_entries(entries: Array, tier: String) -> void:
 ## class lists (duplicates = designer weight), actor meshes + names/values,
 ## quest tag mapping. When the JSON is unreadable the spawns fall back to the
 ## tier-entry pool with legacy meshes (labelled fallback, counts unchanged).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _load_loot_tables() -> void:
 	if not loot_tables.is_empty():
 		return
@@ -6033,6 +6218,8 @@ func _load_loot_tables() -> void:
 ## Authored loot total for the economy audit: live spawned loot values
 ## PLUS container-contained items (authored slot rows not yet opened),
 ## so the boot-time check cannot false-error on unopened containers.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _authored_spawn_loot_total() -> int:
 	var total: int = 0
 	for n in get_tree().get_nodes_in_group("loot"):
@@ -6071,6 +6258,8 @@ func _authored_spawn_loot_total() -> int:
 	return total
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _audit_loot_economy() -> void:
 	if GameState.loot_goal <= 0:
 		return
@@ -6097,6 +6286,8 @@ func _audit_loot_economy() -> void:
 ## per container marker, placed at the marker transform. Container meshes are
 ## level geometry and are never spawned here. Skipped for the Thieves' Den hub
 ## by the caller, like the loot wave.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_loot_containers(stats: Dictionary) -> void:
 	var order := 0
 	for e_var in stats.get("loot_containers", []):
@@ -6128,6 +6319,8 @@ func _spawn_loot_containers(stats: Dictionary) -> void:
 ## for the navigation server to commit it. A missing/failed asset is logged and
 ## leaves `nav_steering` on its documented straight-line fallback; it never
 ## blocks the mission.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _start_nav_runtime(map_id: String) -> void:
 	if not NavRuntimeScript.is_enabled():
 		return
@@ -6162,6 +6355,8 @@ func _start_nav_runtime(map_id: String) -> void:
 		_clear_nav_runtime()
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _clear_nav_runtime() -> void:
 	if nav_runtime == null or not is_instance_valid(nav_runtime):
 		nav_runtime = null
@@ -6177,6 +6372,8 @@ func _clear_nav_runtime() -> void:
 ## transform + template leaf meshes. Skipped when the map has no doors; no
 ## extra meshes are ever spawned here (leaves were excluded from the static
 ## batches at parse time).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_swinging_doors(stats: Dictionary) -> void:
 	var doors: Array = stats.get("swinging_doors", [])
 	var door_records: Array = stats.get("door_spawn_records", [])
@@ -6274,6 +6471,8 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 ## node per device of the active map after the real doors; the layer owns its
 ## own 10 Hz tick and power/action graph resolution. Data-only families stay
 ## deterministic markers until their wave lands.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_devices() -> void:
 	var layer: Node3D = DeviceLayerScript.new() as Node3D
 	layer.name = "DeviceLayer"
@@ -6303,6 +6502,7 @@ func _spawn_devices() -> void:
 ## Breaking either barrier (contact dwell, STILL_UNVERIFIED RE gap — see
 ## HL-3 below) triggers the authored
 ## stairwell alarm eye's crimson spotlight and the alert music sting.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _spawn_foyer_lockdown(layer: Node) -> void:
 	if layer == null:
 		return
@@ -6351,6 +6551,7 @@ func _spawn_foyer_lockdown(layer: Node) -> void:
 	)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _on_foyer_beam_triggered(_source: Node) -> void:
 	if foyer_lockdown_active:
 		return
@@ -6371,6 +6572,7 @@ func _on_foyer_beam_triggered(_source: Node) -> void:
 
 ## One-shot completion: the alarm first (its authored action graph re-activates
 ## the ward), then both barriers collapse. Idempotent.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _complete_foyer_lockdown_break() -> void:
 	if foyer_lockdown_broken:
 		return
@@ -6395,6 +6597,7 @@ func _complete_foyer_lockdown_break() -> void:
 	)
 
 
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _on_foyer_vine_shattered(_source: Node) -> void:
 	_complete_foyer_lockdown_break()
 
@@ -6403,6 +6606,7 @@ func _on_foyer_vine_shattered(_source: Node) -> void:
 ## 2026-12-11): the cooked shatter trigger is Kismet. The port uses a
 ## short body-contact dwell on the active ward, matching the reference walk-up
 ## at 03:37.7-03:38.2. No per-frame cost before the lockdown or after the break.
+## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
 func _tick_foyer_lockdown(delta: float) -> void:
 	if not foyer_lockdown_active or foyer_lockdown_broken:
 		return
@@ -6428,6 +6632,8 @@ func _tick_foyer_lockdown(delta: float) -> void:
 ## _ground_position's fail-soft fallback, which is indistinguishable from a hit).
 ## W7E: `world_override` lets the focused suite ground the authored markers in
 ## a synthetic physics world (a detached mission node has no World3D).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _ground_escape_position(raw: Vector3, world_override: World3D = null) -> Dictionary:
 	var w3d: World3D = world_override
 	if w3d == null:
@@ -6455,6 +6661,8 @@ func _ground_escape_position(raw: Vector3, world_override: World3D = null) -> Di
 ## 10, FTUE 1); each is floor-grounded, connected to the host-once extraction
 ## handler and recorded in GameState.escape_markers. They stay dormant until
 ## the objectives complete and _start_endgame() summons them.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D = null) -> int:
 	_escape_gates.clear()
 	GameState.escape_markers = []
@@ -6565,6 +6773,8 @@ func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D =
 ## parse time); hardcoded paths below are the same extracted values and
 ## apply only when the JSON is unreadable. Pickups are trigger-only Area3Ds
 ## (no static physics bodies); meshes are distance-culled at ~45 m.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _load_spawner_tables() -> void:
 	if not spawner_meshes.is_empty():
 		return
@@ -6632,6 +6842,8 @@ func _clamp_to_spawn_group(entries: Array, tag: String, groups: Array) -> Array:
 	return entries
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_spawner_content(stats: Dictionary) -> void:
 	_load_spawner_tables()
 	# T07-06: authored SpawnGroup items bound (Throwables GH 75-100/OM 125-150,
@@ -6679,6 +6891,8 @@ func _spawn_spawner_content(stats: Dictionary) -> void:
 	)
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_pickups(spawns: Array, kind: int, meshes: Array) -> int:
 	if meshes.is_empty():
 		return 0
@@ -6697,6 +6911,8 @@ func _spawn_pickups(spawns: Array, kind: int, meshes: Array) -> int:
 	return count
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_civilians(spawns: Array) -> int:
 	var count: int = 0
 	for pos_var in spawns:
@@ -6757,6 +6973,8 @@ func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
 
 
 ## Segment-vs-AABB slab test (t in [0, 1] along a->b).
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _segment_hits_aabb(a: Vector3, b: Vector3, mn: Vector3, mx: Vector3) -> bool:
 	var t_min: float = 0.0
 	var t_max: float = 1.0
@@ -6783,6 +7001,8 @@ func _segment_hits_aabb(a: Vector3, b: Vector3, mn: Vector3, mx: Vector3) -> boo
 	return true
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _process(delta: float) -> void:
 	# Sprint Wave-3 W2 (audit 03 P1): DenShadeFill + parchment emission
 	# follow the desk-lamp toggle. The lamp Area owns `lit`; the hub parks
@@ -6866,6 +7086,8 @@ func _process(delta: float) -> void:
 ## `GE_GrantPlayerDowned_Duration` window keeps running underneath (the T4-09
 ## `downed_remaining ~= 10.0` contract is untouched). Headless tests drive
 ## `_tick_respawn_delay()` directly.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _tick_respawn_delay(delta: float) -> void:
 	if _respawn_delay_t < 0.0 or _respawn_pending:
 		return
@@ -6881,6 +7103,8 @@ func _tick_respawn_delay(delta: float) -> void:
 ## E2E direct revive) closes a pending window instead of stranding the prompt.
 ## Headless tests drive try_respawn() directly; this poll only fires on a real
 ## held input.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _tick_respawn_hold(delta: float) -> void:
 	if not _respawn_pending:
 		return
@@ -6912,6 +7136,8 @@ func set_test_spawn_pos(pos: Vector3, yaw: float = 0.0) -> void:
 
 ## W7E phase boundary: objective completion summons every authored escape
 ## door and starts the endgame window. Idempotent; only the main phase moves.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _on_objective_completed() -> void:
 	if GameState.phase == GameState.PHASE_MAIN:
 		_start_endgame("objective_complete")
@@ -6922,6 +7148,8 @@ func _on_objective_completed() -> void:
 ## GameState.active_escape_count() agrees with the gates. Returns the number of
 ## markers re-armed this tick (0 is the steady state: once re-armed the gate
 ## stays open for another 240 s cycle).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _rearm_escape_gates() -> int:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return 0
@@ -6951,6 +7179,8 @@ func _rearm_escape_gates() -> int:
 	return rearmed
 
 
+## Steam: ATATGameState::AuthorityStartEndgame (TAT.hpp:5077); port seam opens the
+## authored escape gates and ends the letter grace via GameState.begin_endgame
 func _start_endgame(reason: String = "") -> bool:
 	if _is_thieves_den:
 		return false
@@ -7018,6 +7248,8 @@ func active_escape_gate_name() -> String:
 ## set_test_peer_id seam, so the routing is drivable headless; both are false
 ## solo, which keeps the single-player path identical. `is_coop` only becomes
 ## true after the N1 connect handshake, never optimistically.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _on_escape_gate_extracted(source: Node = null) -> void:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return
@@ -7043,6 +7275,7 @@ func _on_escape_gate_extracted(source: Node = null) -> void:
 ## Contract XP including loot but writes no completion row, so the one-time
 ## FTUE bonus cannot repeat. Cleanout/side-mission XP and every non-credit
 ## completion row stay skipped.
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> void:
 	# Guard split: `GameState.state` gates the RUN (a run resolves once) while
 	# `_payout_applied` gates the PAYOUT (a match banks once). They are not the
@@ -7165,6 +7398,7 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 ## mission row, and only on the victory axis (escape + objectives_done) --
 ## capture / incomplete escape never mark it. SetSavedFtueState carries no
 ## OnlyIfLower in the asset, so the write is unconditional on this path.
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _mark_ftue_complete_if_tutorial() -> void:
 	var is_tutorial: bool = str(GameState.active_map_id) == "ftue" \
 		or str(GameState.active_mission_id) == "Mission.Tutorial.Single"
@@ -7176,6 +7410,8 @@ func _mark_ftue_complete_if_tutorial() -> void:
 
 ## Lane B2 (#335): live extraction -> spectate handoff. The first available gate
 ## with co-op allies remaining enters spectate; solo runs stay inactive.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _begin_escape_spectate() -> void:
 	for g_v: Node in _escape_gates:
 		var g: Node = g_v as Node
@@ -7209,6 +7445,8 @@ func cycle_spectate(dir: int) -> int:
 
 ## Endgame window closed: the summoned doors collapse, the run fails, and the
 ## standard result panel explains why (no new GameState.state value).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _on_door_collapsed() -> void:
 	if GameState.state != "playing":
 		return
@@ -7233,6 +7471,7 @@ func _on_door_collapsed() -> void:
 
 
 ## RE-N-08 thin wrapper kept for the existing suites/E2E call sites.
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _on_extracted() -> void:
 	_finish_run("escape")
 
@@ -7240,6 +7479,7 @@ func _on_extracted() -> void:
 ## Downed is a 10 s bleed-out window (GE_GrantPlayerDowned_Duration): show the
 ## countdown and arm the Steam 5 s respawn window (the loop opens when 5 s
 ## remain; `downed` firing at zero is only the safety net).
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _on_player_downed_started(seconds: float) -> void:
 	if hud != null and hud.has_method("set_downed_display"):
 		hud.set_downed_display(true, seconds)
@@ -7298,6 +7538,7 @@ var knockout_gloat_attempts: int = 0
 var respawn_block_override: int = -1
 
 
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _on_player_downed() -> void:
 	# The gloat is voiced by `_enter_respawn_loop` when the 5 s window arms
 	# (H-M21); this 0 s fallback only opens the loop if the 5 s arming never
@@ -7308,6 +7549,8 @@ func _on_player_downed() -> void:
 ## Steam knockout loop (SF-01, #333): KO bookkeeping shared by the live signal
 ## (via the 5 s arming, or `downed` at zero as the safety net) and the headless
 ## test seam. Never finishes the run.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _enter_respawn_loop() -> void:
 	if GameState.state != "playing":
 		return
@@ -7359,6 +7602,7 @@ func debug_knockout_for_test() -> Dictionary:
 
 ## Steam KO toast lines (SF-01, KF053/KF100), recorded for the headless seam.
 ## The objective line is appended only when the drop actually re-opened one.
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _knockout_toast_lines(
 	player_name: String,
 	dropped: Array,
@@ -7374,6 +7618,8 @@ func _knockout_toast_lines(
 	return lines
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _safe_room_center() -> Vector3:
 	if _have_run_spawn:
 		return _run_spawn_pos
@@ -7382,6 +7628,8 @@ func _safe_room_center() -> Vector3:
 	return Vector3.ZERO
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _is_guard_blocking_safe_room(gn: Node, center: Vector3, w3d: World3D) -> bool:
 	if gn == null or not is_instance_valid(gn) or not (gn is Node3D):
 		return false
@@ -7422,6 +7670,8 @@ func _is_guard_blocking_safe_room(gn: Node, center: Vector3, w3d: World3D) -> bo
 	return true
 
 
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _clear_safe_room_silhouettes() -> void:
 	for prev_g: Node in _safe_room_silhouette_guards:
 		if prev_g != null and is_instance_valid(prev_g):
@@ -7478,6 +7728,8 @@ func is_respawn_blocked() -> bool:
 	return blocked
 
 
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _refresh_respawn_prompt() -> void:
 	var blocked: bool = is_respawn_blocked()
 	if hud != null and hud.has_method("set_respawn_prompt"):
@@ -7535,6 +7787,8 @@ const DROPPED_LOOT_SEARCH_RADIUS_M: float = 1.5
 ## `hit_from_inside` is required: the KO point can be within one capsule radius
 ## of a wall, so a candidate grid slot can start inside the wall solid. Godot
 ## ignores such a hit by default, which would report an embedded slot as clear.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _dropped_loot_xz_clear(xz: Vector3) -> bool:
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
@@ -7555,6 +7809,8 @@ func _dropped_loot_xz_clear(xz: Vector3) -> bool:
 ## order: away from the grid slot's own offset first (into the room), then the
 ## four compass directions, then diagonals. Falls back to the KO point when
 ## nothing within the search radius is clear.
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _nearest_clear_dropped_loot_slot(ko_pos: Vector3, base: Vector3) -> Vector3:
 	var dirs: Array[Vector2] = []
 	var away: Vector2 = Vector2(-base.x, -base.z)
@@ -7589,6 +7845,8 @@ func _nearest_clear_dropped_loot_slot(ko_pos: Vector3, base: Vector3) -> Vector3
 ## until it has wall clearance and is grounded by `_ground_spawn_node`, so the
 ## item's mesh bottom rests on the floor (KF101: dropped loot is recoverable
 ## world loot, not floating).
+## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
+## counterpart
 func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 	if dropped.is_empty() or not is_inside_tree():
 		return
@@ -7665,6 +7923,7 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 ## the guard-beat path when a hunting guard downed the player. Audio-only: no
 ## run-flow change; the director refuses (silence) when the speaker never
 ## recorded the triple, and nothing plays when there is no honest speaker.
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _play_knockout_gloat() -> void:
 	knockout_gloat_attempts += 1
 	# This runs from `_enter_respawn_loop` (H-M21: the 5 s arming), which a
@@ -7706,6 +7965,7 @@ func _play_knockout_gloat() -> void:
 
 ## Match timer ran out: fail the run with a TIME EXPIRED reason, reusing the
 ## standard result panel (no new GameState.state value).
+## Port-only: port run-state seam, no shipped UFunction counterpart
 func _on_time_expired() -> void:
 	if GameState.state != "playing" or GameState.phase != GameState.PHASE_MAIN:
 		return
@@ -7721,6 +7981,8 @@ func _on_time_expired() -> void:
 ## Releases the process-lifetime caches owned by level/weather/VFX/animation
 ## systems when a mission leaves the tree. Without this the last mission's
 ## textures, LUTs and retarget caches survive shutdown as leaked resources.
+## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
+## counterpart
 func _exit_tree() -> void:
 	# L4-13: never leave the telescope scope's gameplay gate behind if the
 	# mission is torn down while the scope is up (startscreen return, quit).

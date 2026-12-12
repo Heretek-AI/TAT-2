@@ -67,6 +67,15 @@ manually reverse-engineering, sharing knowledge via shards in this dir.
 - **`.pdata` chunk merging** (018): ~48% of raw begins in SlateCore slices
   are chained chunks (`prev.end == begin`, `0xcc` between) — merge before
   `af`, or counts inflate ~2× (4,034 begins → 2,058 functions in agent_018).
+  **Correction (020):** blind merge over-merges abutting byte-twin clones
+  (e.g. `0x14165bb20` read as 594 B vs true 80 B) — split on prev-byte
+  `0xcc`/`0xc3` when a merged chunk would swallow a clone boundary.
+- **CVar registrar vcall** (028): `[rax+0x98]` on singleton `[0x14937e3d0]`
+  (vs getter vcalls `+0x10/+0x18` in 011) at `0x141fe7fd0`; slice-wide ×42.
+- **Shader/renderer registration families** (030/031/033/034/036/039):
+  166 B param-appenders via grow-callee `0x140fd5fa0` (×827+), 328 B
+  shader-type statics, fn-quintet `0x141118070/e50/79e0/7c90/7d40`,
+  TLS token `0xfa4` (`gs:[0x58]`), shared tail `0x146e75dac`.
 - **Straddlers:** functions crossing slice boundaries get handed off by VA
   in the shard (003 → `0x140353f50` to agent_002, `0x140477800` tail to
   agent_004); owners table them, neighbors do not duplicate.

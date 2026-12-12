@@ -306,6 +306,43 @@ PORT-MISSING producer = parse `Choices[].Options[].SceneVariant` + `NumToChoose`
 | T04-09 Guard placement/SpawnData | **KEEP** placement; **PORT-MISSING** SpawnData runtime use |
 | T04-10 MQD vs quests.json | **KEEP** facts; **PORT-MISSING** MQD producer pending census |
 
+---
+
+## Wave-2 (cycle5-w2-t04, 2026-12-12)
+
+- **T04-01 FIXED**: `gdb_fname_travel.sh` — ctor call reordered to
+  `FUN_141137140(desc, out)` (rcx=descriptor `{TCHAR*@0, len@8, wide@0xC}`,
+  rdx=out, r2 @0x141137152/155/158) and descriptor ptr tagged
+  `| 0x8000000000000000` in both wide/narrow branches (string path via `js`
+  @0x14113715e, untag @0x141137185, wide@+0xC @0x141137188). Either defect
+  alone produced D2E113 `fnames pkg=0/0 asset=0/0`. `bash -n` clean; the
+  `$(js)` heredoc-substitution trap in my first draft was caught by the
+  auditor grep and removed. Live run **not verified** (dump2 lane owns it);
+  closer unchanged: non-zero fnames → world change, else force-load package
+  / direct `FUN_143e59330`.
+- **T04-03 DONE (coordinated)**: checked `cycle5-w2-t10` — touches only
+  `security_turret.gd` + tests, zero `mission_controller.gd` overlap, so
+  the 2 downgrades landed here: `:371` C3-02 string and `:1608` endgame
+  string `PORT_DECISION` → `STILL_UNVERIFIED` (string-only, zero behaviour
+  change; headers already STILL_UNVERIFIED). Remaining PORT_DECISION hits
+  (1142/3069/3360) KEEP per dossier. Stale test label strings in
+  `game/tests/` left untouched (tests untrusted/quarantine lane).
+- **T04-06 producer+consumer landed**: `tools/parse_curves.py` synthesises
+  the probed EscapeOrderBonus export (keys (0,100)(1,50)(2,25)(3,15) from
+  `static_gaps.json`) only when the dump is absent (real dump wins);
+  emitted table JSON carries `provenance.interp = STILL_UNVERIFIED …`
+  (tags/tangents unprobed — evaluator legacy lerp). Generated JSON
+  committed at `game/data/generated/tables/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json`
+  (force-added; tree is gitignored). `Exporter.cs` `Tables()` now keeps
+  the `Matchmaking/` root so the next dump replaces the synthesis.
+  Consumer: `Progression.escape_order_bonus(placement)` stub reading
+  `GameData.eval_standalone_curve` (per-function Steam proof comment);
+  mission_controller wiring deliberately not done (no escape-order source
+  in port today — closer: post-match `EscapeOrderPlacement` field).
+  Auditor probe: disposable `/tmp/opencode/t04_probe` run — keys +
+  provenance asserted, `PROBE_PASS`; `py_compile` clean. gdstyle warnings
+  pre-existing; `gdformat` debt unchanged vs HEAD (verified via stash).
+
 Top divergences: (1) FTUE step engine absent — port has a help browser where shipped has a
 69-step gated runner (69+14+1+2+1+1+1 steps); (2) EscapeOrderBonus curve generated-but-unconsumed
 with zero src references; (3) SpawnData group counts generated-but-unread at runtime;

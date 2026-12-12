@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# dump2: construct two FNames with FUN_141137140(out, descriptor), build the
+# dump2: construct two FNames with FUN_141137140(desc, out), build the
 # 49-byte TSoftObjectPtr<UWorld> parms, and call ServerInitiateTravelToWorld.
-# ABI (Ghidra Q1): FUN_141137140(FName* out, Desc* desc)
-#   Desc: +0x0 TCHAR*, +0x8 u32 len|wide-packed, +0xC byte wide-flag
+# ABI (r2 @0x141137140; T04-01): FUN_141137140(Desc* desc, FName* out)
+#   rcx = descriptor {TCHAR* @0x0 (bit63-tagged: string path iff sign bit set,
+#         callee masks it off @0x141137185), u32 len @0x8, byte wide @0xC}
+#   rdx = out FName {idx @0x0, num @0x4}
+#   (D2E113 passed ctor(out, desc) with an untagged ptr -> copy path -> 0/0.)
 # Usage: gdb_fname_travel.sh <pid> <self> <travel_ufn> <fname_ctor> <pkg> <asset> [type]
 set -u
-PID="$1"; SELF="$2"; TUFN="$3"; CTOR="$4"; PKG="$5"; ASSET="$6"; TT="${7:-0}"
+PID="$1"
+SELF="$2"
+TUFN="$3"
+CTOR="$4"
+PKG="$5"
+ASSET="$6"
+TT="${7:-0}"
 PE=0x14135d0b0
 CMD="$(mktemp /tmp/opencode/gdb_ft_XXXX.gdb)"
 cat >"$CMD" <<GDB
@@ -33,18 +42,25 @@ def make_name(s, wide=True):
         # Q1: wide loop sets uStack_c._0_3_ flag byte0 = ((chars&0xff80)!=0),
         # then FUN_141135630(&out, &buf, 1, wideKind). Descriptor here mirrors
         # the FUN_141137140 caller layout: ptr@0, wide flag byte @0xC.
-        write(desc, struct.pack('<Q', bufaddr))
+        # T04-01 (r2): the string path is entered only via js on bit63
+        # (@0x14113715e); the callee masks it off (@0x141137185) before
+        # dereferencing. An untagged pointer takes the copy path and copies
+        # the pointer's low dword as the index -> fnames 0/0 (D2E113).
+        write(desc, struct.pack('<Q', bufaddr | 0x8000000000000000))
         write(desc + 8, struct.pack('<I', nchars))
         write(desc + 0xC, bytes([1]))
     else:
         buf = s.encode('utf-8') + b'\x00'
         bufaddr = alloc(len(buf) + 8)
         write(bufaddr, buf)
-        write(desc, struct.pack('<Q', bufaddr))
+        write(desc, struct.pack('<Q', bufaddr | 0x8000000000000000))
         write(desc + 8, struct.pack('<I', len(s)))
         write(desc + 0xC, bytes([0]))
+    # T04-01 (r2 @0x141137152/155): rcx = descriptor, rdx = out FName.
+    # The old ctor(out, desc) call read the zeroed out buffer as the
+    # descriptor (ptr@0=0 -> copy path) and wrote 0/0 into desc.
     gdb.parse_and_eval('((unsigned int* (*)(unsigned int*, void*))%d)((unsigned int*)%d, (void*)%d)'
-                       % (${CTOR}, out, desc))
+                       % (${CTOR}, desc, out))
     idx, num = struct.unpack_from('<II', inf.read_memory(out, 8))
     return idx, num
 

@@ -1,0 +1,41 @@
+{
+  "asset": "/Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus",
+  "channels": [
+    "Value"
+  ],
+  "key_count": 4,
+  "name": "C_Ranking_EscapeOrderBonus",
+  "provenance": {
+    "interp": "STILL_UNVERIFIED (tags/tangents unprobed; evaluator legacy lerp applies)",
+    "source": "docs/loop/dump2/static_gaps.json (TatDump keys only)",
+    "synthesised_from_probe": true
+  },
+  "rows": {
+    "Value": {
+      "Keys": [
+        {
+          "Time": 0.0,
+          "Value": 100.0
+        },
+        {
+          "Time": 1.0,
+          "Value": 50.0
+        },
+        {
+          "Time": 2.0,
+          "Value": 25.0
+        },
+        {
+          "Time": 3.0,
+          "Value": 15.0
+        }
+      ]
+    }
+  },
+  "sparse_channels": [],
+  "time_range": [
+    0.0,
+    3.0
+  ],
+  "type": "CurveFloat"
+}

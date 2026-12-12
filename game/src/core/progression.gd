@@ -536,6 +536,34 @@ static func carried_loot_value_multiplier_bonus() -> float:
 	)
 
 
+## Steam: UCurveFloat C_Ranking_EscapeOrderBonus (T04-06; keys in
+## docs/loop/dump2/static_gaps.json TatDump)
+## Escape-order ranking bonus by 0-based placement (0->100, 1->50, 2->25,
+## 3->15). Reads the standalone-curve table emitted by tools/parse_curves.py
+## (T04-06); GameData.eval_standalone_curve honours the authored keys and
+## returns the fallback for unknown names. STILL_UNVERIFIED: curve
+## interpolation mode/tangents were never probed (keys only), so
+## non-integer placements follow the evaluator's legacy lerp. Closer:
+## Exporter Matchmaking/ dump -> real tags/tangents.
+## Consumer stub (no mission_controller wiring yet): post-match ranking /
+## BPUI_PostMatchRackup EscapeOrderPlacement (shipped field, -1 in dumps).
+static func escape_order_bonus(placement: int) -> float:
+	if placement < 0:
+		return 0.0
+	var gd = Engine.get_main_loop().root.get_node_or_null("GameData")
+	if gd == null or not gd.has_method("eval_standalone_curve"):
+		return 0.0
+	return float(
+		gd.call(
+			"eval_standalone_curve",
+			"C_Ranking_EscapeOrderBonus",
+			float(placement),
+			"Value",
+			0.0,
+		)
+	)
+
+
 # --- authored map -> mission order ----------------------------------------
 
 

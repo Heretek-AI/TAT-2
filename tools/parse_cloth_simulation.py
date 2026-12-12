@@ -320,6 +320,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="output directory (default: <repo>/game/data/generated)",
     )
     parser.add_argument("--quiet", action="store_true", help="no stdout summary")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="regenerate into a temp dir and diff against the committed output (fail on drift)",
+    )
     return parser.parse_args(argv)
 
 
@@ -334,6 +339,23 @@ def main(argv: list[str] | None = None) -> int:
     if payload["counts"]["skeletal_meshes"] == 0:
         print(f"error: no skeletal meshes under {cloth_dir}", file=sys.stderr)
         return 1
+    if args.check:
+        import tempfile
+
+        expected = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+        out = args.out_dir / OUT_NAME
+        try:
+            actual = out.read_text(encoding="utf-8")
+        except OSError:
+            actual = None
+        if actual != expected:
+            print(
+                f"parse_cloth_simulation: CHECK FAILED: {OUT_NAME} drifted",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"parse_cloth_simulation: CHECK PASS ({OUT_NAME})")
+        return 0
     out = args.out_dir / OUT_NAME
     try:
         out.parent.mkdir(parents=True, exist_ok=True)

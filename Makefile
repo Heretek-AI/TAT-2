@@ -142,7 +142,7 @@ anims: build-extractor
 NORMALIZERS := parse_materials parse_tables parse_curves parse_gameplay \
                parse_locres parse_quests parse_contracts parse_settings parse_clues \
                parse_devices parse_containers parse_interactables parse_loot \
-               parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
+               parse_spawners parse_vfx parse_niagara_overrides parse_niagara_events parse_cloth_simulation parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
                parse_umg parse_ping_system parse_ui_colors parse_post_match_tips \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \

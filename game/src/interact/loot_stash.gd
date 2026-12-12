@@ -7,7 +7,11 @@ extends RefCounted
 ##   * "Deposit All Loot": every carried non-quest entry moves to the run's
 ##     stashed value at once;
 ##   * quest items are never depositable (they stay carried);
-##   * each stash is one-use (port policy; no uses count is authored);
+##   * each stash is one-use (STILL_UNVERIFIED RE gap -- T05-03: the
+##     shipped ThinWall CDO carries no uses field, so one-use is unproven
+##     shipped behaviour, not behaviour the port may claim as policy;
+##     PromptStashUsesRemaining implies a shipped count UI. Closer:
+##     native TATLootStashInteractable use-count dump);
 ##   * the authored prompts are PromptStashDepositLoot / PromptStashNoLoot /
 ##     PromptStashUse, with PromptStashUsesRemaining for the remaining count.
 ##

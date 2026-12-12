@@ -25,6 +25,13 @@ const FALLBACK_JAM_DAMAGE := { 1: 5.0, 2: 10.0, 3: 20.0, 4: 40.0, 5: 80.0, 6: 16
 const FALLBACK_MAX_LOCK_LEVEL := 4
 ## GA_Lockpick.distance_before_cancel fallback (200 cm).
 const FALLBACK_CANCEL_DISTANCE_CM := 200.0
+## T05-04: variation selection (posmod index vs HUD time-random) and the
+## level->difficulty offset (facade lvl-1 vs HUD lvl clamp 0-5) are
+## STILL_UNVERIFIED vs the shipped selector
+## GetLockpickMinigameVariationForComplexityLevel (GA_Lockpick); closer =
+## native dump of that selector. tracks[0] in minigame_track_for_level is a
+## facade-only truncation -- the live HUD path sequences ALL tracks, so no
+## gameplay caller is affected (documented divergence, not behaviour).
 ## Past this pivot yaw the open leaf must not block the doorway.
 const OPEN_DISABLE_DEG: float = 70.0
 

@@ -1,3 +1,56 @@
+## Wave-2 addendum (cycle5-w2-t03, 2026-12-12, lead)
+
+- **Branch/worktree:** `cycle5-w2-t03` at `../TAT-2-w2-t03`-equivalent worktree
+  (`/home/john/.local/share/opencode/worktree/318f41/w2-t03`), off `ffae8dbe`
+  (wave-1 merge; main is `d23abbb0` turret fix, `game/` untouched there).
+- **HearingLaw2 delivered, NOT run** (`tools/re/ghidra_scripts/HearingLaw2.java`):
+  retargeted at the coordinator-resolved stub map (`N1_NATIVE.md`: reg table
+  `0x1480ccb38`, stubs `0x144f46920`/`0x144f46ad0`, shared native `0x144f38f20`).
+  Decompiles native + both stubs, harvests callees touching `[reg+0x88]`
+  (SpeedOfSoundSq travel-time) / `[reg+0x134]` (closed-portal multiplier),
+  walks UTATAISettings/`DistanceMultiplier…` registration neighbours, dumps
+  the DAT globals the native gates on. Budget 8 total. Exact run command is in
+  the script header (`JAVA_TOOL_OPTIONS='-Dtat.re.logs=/tmp/tat-re-logs'`;
+  bare `-D` rejected by headless — coordinator serializes).
+- **CDO hunt result:** multiplier ABSENT from `DefaultGame.ini:615-631` and
+  `DefaultEngine.ini` (grep: no hits); `SpeedOfSoundSq=0` authored at
+  `DefaultGame.ini:612-613`. No proven `.data` CDO slot (byte hunts in
+  `/tmp/tat-re-logs/` this session: imp-store candidates at +0x134/+0x88 are
+  ABI noise, movss-stores unattributed) → seam landed with a named
+  STILL_UNVERIFIED constant (below), value to be sourced by HearingLaw2.
+- **T03-03 seam** (`game/src/ai/hearing_occlusion.gd`): `CLOSED_PORTAL_DISTANCE_`
+  `MULTIPLIER_STILL_UNVERIFIED := 0.0` sentinel, `closed_portal_distance_multiplier()`,
+  `scaled_distance_m()` (INF while unknown → binary model preserved exactly),
+  `closed_doors` counted at all 3 door sites (main/gap/tail) + stats counter
+  `closed_portal_crossings`. Behaviour unchanged until the value lands.
+- **T03-09 SEARCH data-bound:** shipped EQS donut (inner 100 cm / outer 400 cm,
+  RandomBest25Pct) bound as `SEARCH_DONUT_INNER_M/OUTER_M` in `guard_ai.gd`
+  (per-function Steam comment); SEARCH goals now draw radius from [1.0, 4.0] m
+  instead of the invented 4.0 m ring. Full `eqs.evaluate` wiring STILL blocked:
+  `graphs/eqs.gd:73` classifies AIDependentDonut UNRESOLVED and generated data
+  drops 2/13 queries — nav-projection + RandomBest25Pct remain STILL_UNVERIFIED.
+  Animation cites fixed (:559/:568 were weapon-table/setup; true EQS cites
+  :643/:652 annotated in `animation_library.gd`).
+- **Fresh probe** (`tools/probe_t03_w2.gd`, disposable, NOT a trusted gate):
+  pre-fix = parse errors on missing seam/members (exit 1); post-fix =
+  `PROBE-T03-W2 OK` (8 PASS, exit 0, verbatim below). gdstyle: hearing fmt
+  clean; guard_ai/animation_library fmt debt pre-existing (proven by stash).
+  Ghidra not run (`not verified`); existing suites not trusted/run per owner rule.
+
+```
+PASS seam: multiplier() callable, sentinel 0.0
+PASS seam: scaled_distance_m() exists
+PASS seam: multiplier sentinel 0.0 (unrecovered, no guess)
+PASS seam: closed door -> INF while multiplier unknown
+PASS seam: clear path keeps geometric distance
+PASS seam: stats() exposes closed_portal_crossings
+PASS search: inner radius 100 cm = shipped Donut.InnerRadius
+PASS search: outer radius 400 cm = shipped Donut.OuterRadius
+PROBE-T03-W2 OK
+```
+
+---
+
 # T03 — Perception & Stealth Math (native-heavy) — Wave 1 dossier, Cycle 5
 
 - Team: T03 · Date: 2026-12-11 · Branch: `dump2` · HEAD at merge: `ffae8dbed513b7b4e3485e5e985bdd79a63b3793`

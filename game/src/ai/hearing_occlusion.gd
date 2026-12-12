@@ -29,6 +29,16 @@ extends RefCounted
 ## attenuation exists to recover). TERMINAL: whether native AkAudio
 ## occlusion traces AOE or a dedicated acoustic trace.
 ##
+## STILL_UNVERIFIED scaled-distance seam (T03-03, Cycle 5 Wave 2): shipped
+## UTATAISettings carries `DistanceMultiplierWhenPropagatingThroughClosedPortal`
+## @+0x134 (`TAT.hpp:8148`) — closed-portal propagation is multiplied-distance
+## pass-through, NOT the binary block below. The multiplier value/formula is
+## UNRECOVERED: absent from DefaultGame.ini + DefaultEngine.ini, no proven
+## .data CDO slot; HearingLaw2 (tools/re/ghidra_scripts/HearingLaw2.java)
+## targets the registrar + portal-subsystem callees. closed_portal_distance_
+## multiplier() exposes the seam; consumers switch to it when the value lands.
+## The binary verdict remains the shipped-until-proven behaviour meanwhile.
+##
 ## Fail-open by construction: no physics space, a zero-length segment, or a
 ## listener/source outside the tree hears the stimulus as before. Every
 ## fail-open and every block is counted, so the condition is measurable.
@@ -79,6 +89,13 @@ const MAX_PORTAL_PASSES := 8
 ## acoustically transparent bodies re-casts from just past each hit; this
 ## caps those skips so coplanar transparent bodies cannot spin the loop.
 const MAX_TRANSPARENT_STEPS := 16
+## STILL_UNVERIFIED: shipped `UTATAISettings.DistanceMultiplierWhenPropagatingThroughClosedPortal`
+## @+0x134 (`TAT.hpp:8148`) scales distance through a closed portal. Value +
+## formula (per-hop vs once, dist×k vs range×k) unrecovered (see file header /
+## HearingLaw2). Sentinel 0.0 = unknown: scaled_distance_m() then degrades to
+## the binary model exactly (closed crossing blocks), so nothing silently
+## changes until the value is sourced. Set from the CDO/INI hunt, never guessed.
+const CLOSED_PORTAL_DISTANCE_MULTIPLIER_STILL_UNVERIFIED := 0.0
 
 static var _portals: Array = []
 static var _portals_loaded: bool = false
@@ -87,6 +104,10 @@ static var _passes: int = 0
 static var _fail_open: int = 0
 static var _portal_passes: int = 0
 static var _door_blocks: int = 0
+## STILL_UNVERIFIED seam counter: closed-door crossings (the exact events the
+## shipped +0x134 multiplier scales once sourced). Equal to _door_blocks while
+## the binary model stands; kept separate so the scaled model counts hits, not blocks.
+static var _closed_portal_crossings: int = 0
 ## #348: how many segments exhausted MAX_PORTAL_PASSES before the verdict.
 ## Counted on exhaustion regardless of the final verdict so the bound is
 ## measurable; the verdict itself still comes from inspecting the remainder.
@@ -133,6 +154,7 @@ static func reset_stats() -> void:
 	_fail_open_warned.clear()
 	_portal_passes = 0
 	_door_blocks = 0
+	_closed_portal_crossings = 0
 	_pass_exhaustions = 0
 	_seg_exhaustion_counted = false
 
@@ -143,6 +165,7 @@ static func stats() -> Dictionary:
 		"passes": _passes,
 		"portal_passes": _portal_passes,
 		"door_blocks": _door_blocks,
+		"closed_portal_crossings": _closed_portal_crossings,
 		"fail_open": _fail_open,
 		"pass_exhaustions": _pass_exhaustions,
 		"portals": _portals.size(),
@@ -174,7 +197,7 @@ static func portal_count() -> int:
 
 ## Result of one segment test. `clear` is what callers act on.
 ## {"clear": bool, "crossed": bool, "blocked_at": Vector3,
-##  "through_portal": bool, "door": String}
+##  "through_portal": bool, "door": String, "closed_doors": int}
 ##
 ## A crossing inside an open acoustic portal does not clear the whole segment by
 ## itself: the ray continues from just past the portal toward `to` (bounded by
@@ -223,6 +246,7 @@ static func path(
 		}
 	var through_portal: bool = false
 	var crossed: bool = false
+	var closed_doors: int = 0
 	var cursor: Vector3 = from
 	var last_rid := RID()
 	var passes_used: int = 0
@@ -304,6 +328,8 @@ static func path(
 			}
 		var door: String = closed_door_at(at)
 		if door != "":
+			closed_doors += 1
+			_closed_portal_crossings += 1
 			_door_blocks += 1
 			_blocks += 1
 			return {
@@ -312,6 +338,7 @@ static func path(
 				"blocked_at": at,
 				"through_portal": true,
 				"door": door,
+				"closed_doors": closed_doors,
 			}
 		through_portal = true
 		passes_used += 1
@@ -402,6 +429,8 @@ static func path(
 				break
 			var gap_door: String = closed_door_at(gap_at)
 			if gap_door != "":
+				closed_doors += 1
+				_closed_portal_crossings += 1
 				_door_blocks += 1
 				_blocks += 1
 				return {
@@ -410,6 +439,7 @@ static func path(
 					"blocked_at": gap_at,
 					"through_portal": true,
 					"door": gap_door,
+					"closed_doors": closed_doors,
 				}
 			through_portal = true
 			passes_used += 1
@@ -468,6 +498,7 @@ static func _inspect_tail(
 	var tail_cursor: Vector3 = origin
 	var tail_rid: RID = ignore
 	var tail_passes: int = passes_used
+	var closed_doors: int = 0
 	while tail_cursor.distance_squared_to(to) > 0.000001:
 		var tail_exclude: Array[RID] = []
 		tail_exclude.append_array(exclude)
@@ -516,14 +547,17 @@ static func _inspect_tail(
 			}
 		var tail_door: String = closed_door_at(tail_at)
 		if tail_door != "":
+			closed_doors += 1
+			_closed_portal_crossings += 1
 			_door_blocks += 1
 			_blocks += 1
 			return {
 				"clear": false,
 				"crossed": true,
 				"blocked_at": tail_at,
-				"through_portal": true,
+				"through_portal": through,
 				"door": tail_door,
+				"closed_doors": closed_doors,
 			}
 		tail_passes += 1
 		_charge_pass(tail_passes)
@@ -582,6 +616,30 @@ static func _collider_rid(hit: Dictionary) -> RID:
 	if c is CollisionObject3D:
 		return (c as CollisionObject3D).get_rid()
 	return RID()
+
+
+## STILL_UNVERIFIED multiplier for a closed-portal crossing (`TAT.hpp:8148`
+## +0x134). 0.0 = unrecovered (see constant). Exposed so consumers can probe
+## the seam; the binary verdict below is authoritative until sourced.
+static func closed_portal_distance_multiplier() -> float:
+	return CLOSED_PORTAL_DISTANCE_MULTIPLIER_STILL_UNVERIFIED
+
+
+## Effective (scaled) distance a listener hears a stimulus at, once the
+## closed-portal multiplier is sourced. Until then: a path that crosses a
+## closed door is unheard (binary model, +INF), an open/unblocked path keeps
+## its geometric length. `closed_doors` is the field path() already records
+## for closed-door crossings; door crossings are summed into the length via
+## the multiplier when it becomes known (per-hop vs once STILL_UNVERIFIED).
+static func scaled_distance_m(path_result: Dictionary, geometric_m: float) -> float:
+	if bool(path_result.get("clear", true)):
+		return geometric_m
+	if int(path_result.get("closed_doors", 0)) > 0:
+		var mult: float = closed_portal_distance_multiplier()
+		if mult > 0.0:
+			return geometric_m * mult
+		return INF
+	return INF
 
 
 ## Convenience boolean for listeners that only need the verdict.

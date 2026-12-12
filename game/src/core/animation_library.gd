@@ -492,6 +492,7 @@ static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -
 ## Absent field == UE default (false / 1.0 / 0.0); unknown clip is refused
 ## (-1.0 length, "" kind) so callers keep their procedural fallback.
 
+
 static func clip_kind(clip_name: String) -> String:
 	return str(get_clip_meta(clip_name).get("kind", ""))
 
@@ -651,6 +652,8 @@ func clip_for_role(role: String, _weapon: String = "") -> String:
 ## SEARCH while moving plays suspicious_walk: ST_Guard searches fan out
 ## (Move to nearby location / EQS), and the search clip is stationary, so
 ## sliding it under scripted velocity would be wrong motion.
+## (T03-09 cite fix: the stale :559/:568 cites pointed at the weapon-set
+## table comment and setup() — the EQS cites are :643/:652, here.)
 func clip_for_state(state_name: String, _weapon: String = "", moving: bool = false) -> String:
 	match String(state_name).to_upper():
 		"NEUTRAL":

@@ -13,7 +13,7 @@ extends RefCounted
 ##   * authored — the 645 lines, their `(speaker, verb, state, severity,
 ##     variant)` and whether a line carries media. The director never invents a
 ##     speaker, verb, state or line name.
-##   * PORT_DECISION — the mapping from a port cue ("SUSPICIOUS>ALERTED",
+##   * STILL_UNVERIFIED — the mapping from a port cue ("SUSPICIOUS>ALERTED",
 ##     "stash_deposit", ...) to one or more authored triples. Each mapping row
 ##     names an authored triple; a row whose triple does not exist for the
 ##     requested speaker is skipped, never rewritten.

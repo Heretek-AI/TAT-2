@@ -2037,7 +2037,7 @@ func is_loading_silence() -> bool:
 	return _loading_silence
 
 
-## S09 briefing deferral (PORT_DECISION #282): the FTUE intro line is authored
+## S09 briefing deferral (STILL_UNVERIFIED #282): the FTUE intro line is authored
 ## for the mission start, not for the loading window. REF4 S10/S11 caught it
 ## overlapping the silent screen: play_vo() refuses during the silence, so a
 ## direct call at map load is silently dropped when the overlay is still up

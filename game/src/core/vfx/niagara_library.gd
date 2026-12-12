@@ -21,8 +21,9 @@ const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
 const MATERIALS_PATH: String = "res://data/generated/materials.json"
 const SpriteMasks := preload("res://src/core/vfx/sprite_masks.gd")
 const SpriteTokens := preload("res://src/core/vfx/sprite_tokens.gd")
-## Base billboard size (metres) per authored complexity class. PORT_DECISION guessed size stand-in:
-## no authored billboard size is serialized, so placements taking this path are sized by convention,
+## Base billboard size (metres) per authored complexity class. STILL_UNVERIFIED
+## guessed size stand-in: no authored billboard size is serialized, so placements taking this
+## path are sized by convention,
 ## never by authored data. Keyed by the catalogue's own classification, never by a substring of the
 ## name.
 const BASE_SIZE_BY_CLASS: Dictionary = {
@@ -48,7 +49,7 @@ const RENDERER_FALLBACK: Dictionary = {
 	},
 	"mesh": {
 		"handling": "authored_mesh",
-		"reason": "the authored static mesh (first mesh renderer) is instanced through the level MultiMesh path with its authored renderer scale; PORT_DECISION: the surface keeps the system tint material because the authored VFX material graph is not reproducible, and a system whose authored mesh cannot be resolved is counted (niagara_mesh_missing) and stays a billboard",
+		"reason": "the authored static mesh (first mesh renderer) is instanced through the level MultiMesh path with its authored renderer scale; STILL_UNVERIFIED: the surface keeps the system tint material because the authored VFX material graph is not reproducible, and a system whose authored mesh cannot be resolved is counted (niagara_mesh_missing) and stays a billboard",
 	},
 	"ribbon": {
 		"handling": "billboard",
@@ -56,7 +57,7 @@ const RENDERER_FALLBACK: Dictionary = {
 	},
 	"light": {
 		"handling": "budgeted_light",
-		"reason": "honoured as ONE OmniLight3D per system from the remaining level-light budget (never budget-exempt; energy/range are PORT_DECISION stand-ins because color_add is an HDR unit with no Godot equivalent)",
+		"reason": "honoured as ONE OmniLight3D per system from the remaining level-light budget (never budget-exempt; energy/range are STILL_UNVERIFIED stand-ins because color_add is an HDR unit with no Godot equivalent)",
 	},
 	"decal": {
 		"handling": "billboard",

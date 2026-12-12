@@ -8,7 +8,7 @@ extends Control
 ## CLUES sub-page, AUTO badge, live mission clock, `???` unknown vault PoI
 ## markers, and the `ST_MapTool` legend.
 ##
-## PORT_DECISION: AUTO floor-follow keys off the authored map-boundary label
+## STILL_UNVERIFIED: AUTO floor-follow keys off the authored map-boundary label
 ## (`MapBoundaries` `label_source`: "First Floor" / "Second Floor" / "Rooftop" /
 ## "Basement") via `apply_auto_floor()`; manual tab selection clears AUTO.
 

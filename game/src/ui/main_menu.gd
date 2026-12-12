@@ -889,7 +889,7 @@ func _on_menu_resized() -> void:
 ## game/data/generated/tables/StringTables/ST_Screens.json). No
 ## ConfirmationWindow helper exists in game/src/ui, so the QUIT row itself
 ## carries the confirmation: first press arms (relabel to the authored
-## row), second press quits. PORT_DECISION (no window widget built).
+## row), second press quits. STILL_UNVERIFIED (no window widget built).
 func _on_quit_pressed() -> void:
 	if _quit_btn == null:
 		return

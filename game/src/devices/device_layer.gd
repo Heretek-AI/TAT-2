@@ -90,6 +90,8 @@ var _tick_enabled: bool = true
 var _record_by_id: Dictionary = {}
 
 
+## Port-only: devices_runtime.json loader seam - producer output has no shipped UFunction
+## counterpart
 static func runtime_document() -> Dictionary:
 	if _doc_loaded:
 		return _doc_cache
@@ -122,6 +124,8 @@ func _ready() -> void:
 ## authored record count when vault pairs are present). Safe to call on a
 ## layer that is already inside the tree; tests also call it on a
 ## free-standing layer for deterministic census checks.
+## Port-only: device spawner seam - Godot port contract over devices_runtime.json, no shipped
+## UFunction counterpart
 func spawn_for_map(
 	map_id_value: String,
 	player_value: Node3D = null,
@@ -380,6 +384,7 @@ static func _pick_vault_site_record(
 
 
 ## Drop a previous pass (the layer is safe to re-spawn on the same instance).
+## Port-only: device teardown seam - Godot port contract, no shipped UFunction counterpart
 func clear_spawned() -> void:
 	for id: String in device_order:
 		var node: Node = devices.get(id) as Node
@@ -648,6 +653,7 @@ func _physics_process(delta: float) -> void:
 
 ## One deterministic 10 Hz pass. Public so the suite can step the layer without
 ## waiting on real physics time.
+## Port-only: 10 Hz device tick seam - Godot port contract, no shipped UFunction counterpart
 func tick_devices(delta: float) -> void:
 	_update_awake(false)
 	for id: String in device_order:
@@ -656,6 +662,7 @@ func tick_devices(delta: float) -> void:
 			node.call("tick", delta)
 
 
+## Port-only: tick toggle seam - Godot port contract, no shipped UFunction counterpart
 func set_tick_enabled(enabled: bool) -> void:
 	_tick_enabled = enabled
 	set_physics_process(enabled)
@@ -684,14 +691,17 @@ func _update_awake(force: bool) -> void:
 		node.call("set_awake", awake)
 
 
+## Port-only: device lookup seam - Godot port contract, no shipped UFunction counterpart
 func get_device(id: String) -> Node:
 	return devices.get(id) as Node
 
 
+## Port-only: device census accessor - Godot port contract, no shipped UFunction counterpart
 func family_count(family: String) -> int:
 	return int(family_counts.get(family, 0))
 
 
+## Port-only: deferred-family accessor - Godot port contract, no shipped UFunction counterpart
 func deferred_families() -> Array[String]:
 	var out: Array[String] = []
 	for id: String in device_order:

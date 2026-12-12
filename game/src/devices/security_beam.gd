@@ -90,6 +90,8 @@ func _exit_tree() -> void:
 ## basis col2 is the beam direction and scale slot 2 the authored span; the card local X rotates
 ## onto col2. Sourceless require=true beams (GH _17/_18/_20) default unpowered and render dark until
 ## a live source powers them.
+## Steam: BP_Detector_LightBeam_C
+## (extracted/json/Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "light_beam"))
@@ -226,6 +228,8 @@ func _apply_geometry() -> void:
 ## Adopt an authored loader SM_LightBeam card as this detector's only visual.
 ## The card record is authored unrotated for BaseRotation, so apply the same
 ## pivot rotation the beam uses: card_world = A*pivot * A^-1 * card_basis.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func adopt_beam_card(card: Node3D) -> void:
 	if card == null or not is_instance_valid(card):
 		return
@@ -238,6 +242,8 @@ func adopt_beam_card(card: Node3D) -> void:
 
 
 ## Drop the adopted card and restore its authored transform/visibility.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func release_beam_card() -> void:
 	if _card != null and is_instance_valid(_card):
 		_card.global_transform = Transform3D(_card_base_basis, _card.global_transform.origin)
@@ -247,6 +253,8 @@ func release_beam_card() -> void:
 	_update_visual()
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func has_beam_card() -> bool:
 	return _card != null and is_instance_valid(_card)
 
@@ -274,14 +282,20 @@ func _update_visual() -> void:
 		_card.visible = not dark
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	# Detach the old source first: on a detached/null path a require=true
 	# device FAILS CLOSED (sourceless beam stays dark). Ungated
@@ -312,10 +326,14 @@ func _on_power_changed(on: bool) -> void:
 	_update_visual()
 
 
+## Steam: BP_Detector_LightBeam_C
+## (extracted/json/Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json)
 func can_trigger() -> bool:
 	return alive and awake and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 	monitoring = value
@@ -325,6 +343,8 @@ func set_awake(value: bool) -> void:
 		_inside = false
 
 
+## Steam: BP_Detector_LightBeam_C
+## (extracted/json/Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json)
 func tick(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(0.0, _cooldown - delta)
@@ -350,6 +370,8 @@ func tick(delta: float) -> void:
 		_fire()
 
 
+## Steam: BP_Detector_LightBeam_C
+## (extracted/json/Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json)
 func is_player_inside() -> bool:
 	return _inside
 

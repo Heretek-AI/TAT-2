@@ -149,6 +149,8 @@ static func _autoload(name: String) -> Node:
 	return null
 
 
+## Steam: BP_VaultDoor_Sliding_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "vault_door"))
@@ -268,6 +270,8 @@ func _build() -> void:
 	_apply_open_pose()
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func variant_name_is_double() -> bool:
 	return variant == "double" or variant == "double_always_open"
 
@@ -362,22 +366,32 @@ func _update_blocker() -> void:
 		_blocker_shape.set_deferred("disabled", open_now)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
+## Steam: BP_VaultDoor_Sliding_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json)
 func can_interact() -> bool:
 	return alive and not is_open and not _opening
 
@@ -390,6 +404,8 @@ func _has_wrong_key() -> bool:
 	return GameState.has_incorrect_vault_key(incorrect_key_tags)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_prompt() -> String:
 	# #368: no prompt while the 8.0 s opening timeline runs;
 	# can_interact already gates the action, the prompt must not re-offer it.
@@ -428,6 +444,8 @@ func _aperture_center() -> Vector3:
 	return DOUBLE_APERTURE_CENTER if variant_name_is_double() else SINGLE_APERTURE_OFFSET
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_point() -> Vector3:
 	return global_transform * _aperture_center()
 
@@ -438,12 +456,16 @@ func get_interact_point() -> Vector3:
 ## exceeds the 0.6 m interaction-LOS standoff: without exclusion the ray ends
 ## inside the blocker and the vault's own prompt is hidden. Physical
 ## collision is untouched — this only feeds the LOS ray's exclude list.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_blocker_rid() -> RID:
 	if _blocker == null or not is_instance_valid(_blocker):
 		return RID()
 	return _blocker.get_rid()
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_hold_seconds() -> float:
 	return 0.0
 
@@ -473,6 +495,8 @@ func _play_vault_cue(event_name: String) -> void:
 		AudioManager.call("fire_event", event_name, pos, true)
 
 
+## Steam: BP_VaultDoor_Sliding_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json)
 func interact_hold(actor: Node) -> void:
 	interact(actor)
 
@@ -489,6 +513,8 @@ func open_fraction() -> float:
 	return _eval_track(_position_keys(), _timeline_t)
 
 
+## Steam: BP_VaultDoor_Sliding_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json)
 func is_opening() -> bool:
 	return _opening
 

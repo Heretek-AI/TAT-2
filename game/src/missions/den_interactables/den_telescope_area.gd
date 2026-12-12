@@ -5,6 +5,8 @@ extends Area3D
 var mission_ctrl: Node = null
 
 
+## Steam: BP_HidingSpot_Telescope_C
+## (extracted/json/Art/Gameplay/HidingSpots/BP_HidingSpot_Telescope.json)
 func get_interact_prompt() -> String:
 	if mission_ctrl != null and mission_ctrl.get("_ponder_active") == true:
 		return InputGlyphs.prompt(
@@ -17,6 +19,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Steam: BP_HidingSpot_Telescope_C
+## (extracted/json/Art/Gameplay/HidingSpots/BP_HidingSpot_Telescope.json)
 func interact(_actor: Node) -> void:
 	if mission_ctrl != null and mission_ctrl.has_method("toggle_telescope_ponder"):
 		mission_ctrl.toggle_telescope_ponder()

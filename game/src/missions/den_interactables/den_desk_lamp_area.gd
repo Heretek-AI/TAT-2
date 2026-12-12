@@ -28,6 +28,8 @@ func _ready() -> void:
 	_apply_lit_state()
 
 
+## Steam: BP_ToggleableDeskLightA3_C
+## (extracted/json/Art/Environment/Lights/Table/BP_ToggleableDeskLightA3.json)
 func get_interact_prompt() -> String:
 	if lit:
 		return InputGlyphs.prompt(
@@ -40,6 +42,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Steam: BP_ToggleableDeskLightA3_C
+## (extracted/json/Art/Environment/Lights/Table/BP_ToggleableDeskLightA3.json)
 func interact(_actor: Node) -> void:
 	lit = not lit
 	_apply_lit_state()

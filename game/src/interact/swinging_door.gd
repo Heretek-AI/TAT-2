@@ -188,6 +188,8 @@ func _note_lock_exclusion(reason: String, p_class: String) -> void:
 		print("[swinging_door] authored lock not applied (", reason, "): ", p_class)
 
 
+## Port-only: lock_exclusions() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func lock_exclusions() -> Dictionary:
 	return _lock_excluded.duplicate()
 
@@ -195,6 +197,8 @@ static func lock_exclusions() -> Dictionary:
 ## W10-A defect 8: the authored `CanBeLockpicked == false` bucket, reason key
 ## `unpickable`. Prefer this name; `key_only` was a mislabel (26 of the 33
 ## explicit-false actors have no KeyTag — build/qa/w10/re-1-locks.md §3.3).
+## Port-only: unpickable_exclusions() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func unpickable_exclusions() -> Dictionary:
 	var out: Dictionary = {}
 	for k: String in _lock_excluded:
@@ -206,10 +210,14 @@ static func unpickable_exclusions() -> Dictionary:
 ## Deprecated alias of `unpickable_exclusions()` (W10-A defect 8 label rename).
 ## Kept so callers written before the rename — e.g. tests/test_w9p2_locks.gd,
 ## which must not be edited — keep reading the same per-class tally.
+## Port-only: key_only_exclusions() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func key_only_exclusions() -> Dictionary:
 	return unpickable_exclusions()
 
 
+## Steam: ATATSwingingDoor (TAT.hpp:6181) / BP_SwingingDoor_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json)
 func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 	locked = p_locked
 	if p_locked:
@@ -229,6 +237,8 @@ func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 ## Sprint Wave-2 (07-09): broken-state setter. Callerless until the
 ## breakable lane wires damage -> broken (flagged in the Wave-2 report);
 ## _begin_swing already scales duration by BROKEN_SWING_MULTIPLIER.
+## Steam: ATATSwingingDoor (TAT.hpp:6181) / BP_SwingingDoor_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json)
 func set_broken(v: bool) -> void:
 	is_broken = v
 	# A5-04: breaking switches on the authored DoorBreakDust (283 placed).
@@ -238,12 +248,16 @@ func set_broken(v: bool) -> void:
 			VfxManagerRef.call("request_niagara_system", "NS_DoorBreakDust", self, global_position)
 
 
+## Port-only: get_minigame_variation() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_minigame_variation() -> Dictionary:
 	if lock_level <= 0:
 		return {}
 	return LockableDoorScript.minigame_variation_for_level(lock_level, 0)
 
 
+## Port-only: get_minigame_tracks() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_minigame_tracks() -> Array:
 	if lock_level <= 0:
 		return []
@@ -252,6 +266,8 @@ func get_minigame_tracks() -> Array:
 
 ## Legacy current-track view (first track); the whole variation is
 ## get_minigame_tracks() -- shipped sequencing walks every track.
+## Port-only: get_minigame_track() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_minigame_track() -> Dictionary:
 	var tracks: Array = get_minigame_tracks()
 	if not tracks.is_empty() and tracks[0] is Dictionary:
@@ -262,6 +278,8 @@ func get_minigame_track() -> Dictionary:
 ## Total sequential variation duration (sum of all tracks, shipped
 ## multi-track order); the old first-track-only value underreported
 ## difficulties 2..5.
+## Port-only: get_track_duration() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_track_duration() -> float:
 	var total: float = 0.0
 	for track_v: Variant in get_minigame_tracks():
@@ -272,6 +290,8 @@ func get_track_duration() -> float:
 
 ## Must be called before add_child (like world_pickup.setup). Applies the
 ## pivot world transform immediately; visuals/colliders are built in _ready.
+## Steam: ATATSwingingDoor (TAT.hpp:6181) / BP_SwingingDoor_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json)
 func configure(entry: Dictionary, loader: Node) -> void:
 	door_entry = entry
 	level_loader = loader
@@ -413,6 +433,8 @@ func _fail_bind(msg: String) -> void:
 ## fixtures that never enter the tree keep today's behaviour (validity =
 ## _valid alone). Consumed by mission_controller grouping/counting
 ## (Lead03's _spawn_swinging_doors seam); exposed here for that seam.
+## Port-only: is_bind_valid() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func is_bind_valid() -> bool:
 	if not _valid:
 		return false
@@ -605,6 +627,8 @@ func _build_leaf(leaf: Dictionary) -> void:
 
 
 ## Current pivot yaw in degrees (0 = closed, 90 = fully open).
+## Steam: ATATSwingingDoor (TAT.hpp:6181) / BP_SwingingDoor_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json)
 func open_angle_deg() -> float:
 	if pivot == null:
 		return 0.0
@@ -612,6 +636,8 @@ func open_angle_deg() -> float:
 
 
 ## Pure helper so tests can assert the 70-degree gate without physics.
+## Port-only: should_disable_leaf() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func should_disable_leaf(angle_deg: float) -> bool:
 	return absf(angle_deg) > OPEN_DISABLE_DEG
 
@@ -652,6 +678,8 @@ func _process(_delta: float) -> void:
 ## R10 authored lockpick cancel radius (GA_Lockpick distance_before_cancel
 ## 200 cm): walking away ends the pick instead of letting it run from the
 ## corridor. Returns true when this call cancelled the session.
+## Port-only: check_lockpick_distance() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func check_lockpick_distance() -> bool:
 	if not is_lockpicking:
 		return false
@@ -682,6 +710,8 @@ func _cancel_lockpick() -> void:
 	_on_lockpick_finished(false, actor)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	# Sprint Wave-2 (07-15): window-class pivots never offer interaction.
 	if _window_class:
@@ -755,6 +785,8 @@ func _actor_has_incorrect_key() -> bool:
 
 ## Interaction LOS point (W2): the door root is the hinge at the jamb, which
 ## sits inside the frame; target the average leaf centre instead.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	var acc: Vector3 = Vector3.ZERO
 	var n: int = 0
@@ -787,6 +819,8 @@ func _can_hold_lock() -> bool:
 ## KF24: closed unlocked doors stack [HOLD] LOCK under the primary OPEN.
 ## Device-aware: the keycap follows the bound `interact` action (KBM [F],
 ## pad [X]); the verb stays the authored `NoKeyLock` row.
+## Port-only: get_interact_secondary_prompt() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_interact_secondary_prompt() -> String:
 	if not _can_hold_lock():
 		return ""
@@ -810,6 +844,8 @@ func get_interact_secondary_prompt() -> String:
 ## band itself is authored exact (TAT.hpp:1524-25). Named closer: TatDump
 ## relock graph (EXECUTED W-2: BP_SwingingDoor ubergraph carries no readable
 ## relock-level computation; native toggle leg owed).
+## Port-only: relock_level() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 func relock_level() -> int:
 	if authored_max_lock_level > 0:
 		return clampi(maxi(lock_level, authored_min_lock_level),
@@ -817,6 +853,8 @@ func relock_level() -> int:
 	return maxi(lock_level, 1)
 
 
+## Steam: ATATSwingingDoor (TAT.hpp:6181) / BP_SwingingDoor_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json)
 func interact_hold(actor: Node) -> void:
 	if not _can_hold_lock():
 		return
@@ -902,6 +940,8 @@ func _front_dot_at(p: Vector3) -> float:
 ## _open_sign wins, exactly as _update_open_sign resolves a local toggle.
 ## The host broadcasts this so every peer opens to the swing angle the
 ## host door itself swings to.
+## Port-only: front_side_for_position() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func front_side_for_position(p: Vector3) -> bool:
 	var d: float = _front_dot_at(p)
 	if absf(d) > 0.001:
@@ -1078,6 +1118,8 @@ func _announce_world_state() -> void:
 ## (true = front angle -90 deg). The default keeps legacy 1-arg callers
 ## (mission_controller.gd `_on_world_event_applied`, fixtures) on the +90
 ## pin — the transport cannot carry the side yet (see _announce_world_state).
+## Port-only: apply_remote_toggle() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func apply_remote_toggle(p_open: bool, p_front_side: bool = false) -> void:
 	if pivot == null:
 		return
@@ -1108,6 +1150,8 @@ func apply_remote_toggle(p_open: bool, p_front_side: bool = false) -> void:
 
 ## Sprint Wave-2 (07-02): explicit-side alias of apply_remote_toggle for
 ## callers that know the host's approach side.
+## Port-only: apply_remote_swing() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func apply_remote_swing(p_open: bool, p_front_side: bool = false) -> void:
 	apply_remote_toggle(p_open, p_front_side)
 
@@ -1144,6 +1188,8 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 		lockpick_updated.emit(false, lockpick_progress, lock_level)
 
 
+## Steam: ATATSwingingDoor (TAT.hpp:6181) / BP_SwingingDoor_C
+## (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json)
 func interact(actor: Node) -> void:
 	# Sprint Wave-2 (07-15): window-class pivots are collision-only here;
 	# the port has no window interaction (104/287 generated records).
@@ -1239,6 +1285,8 @@ func interact(actor: Node) -> void:
 
 ## A2-I02 audit surface: how many times the explicit headless test bypass
 ## fired process-wide. The fail-closed default never increments it.
+## Port-only: headless_lockpick_bypass_total() port glue - no shipped UFunction counterpart
+## verified; behaviour anchor in file header
 static func headless_lockpick_bypass_total() -> int:
 	return _headless_lockpick_bypass_count
 
@@ -1262,11 +1310,15 @@ func _on_swing_finished() -> void:
 ## Registry key for this door's SawIncorrectObject event. Stable per door
 ## instance (mirrors the `"combat:%d"` key convention in guard_ai), unique
 ## across doors. Pure so tests can pin the format without a tree.
+## Port-only: fixer_event_key_for() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func fixer_event_key_for(door_id: int) -> String:
 	return "saw_incorrect_object:%d" % door_id
 
 
 ## This door's SawIncorrectObject event key (see fixer_event_key_for).
+## Port-only: saw_incorrect_object_key() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func saw_incorrect_object_key() -> String:
 	return fixer_event_key_for(get_instance_id())
 
@@ -1277,6 +1329,8 @@ func saw_incorrect_object_key() -> String:
 ## `ReactionRoles.claim_fixer`. PORT INFERENCE (stated): the cook carries no
 ## per-sight emitter call, so the door owns the announce and the registry owns
 ## the caps; the guard perception that should call this is #89's seam.
+## Port-only: announce_saw_incorrect_object() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func announce_saw_incorrect_object(now_ms: int) -> String:
 	var key: String = saw_incorrect_object_key()
 	ReactionRoles.open_fixer_event(key, now_ms)

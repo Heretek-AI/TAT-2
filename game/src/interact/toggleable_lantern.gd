@@ -235,16 +235,22 @@ func _shader_has_uniform(mat: ShaderMaterial, uniform_name: String) -> bool:
 	return false
 
 
+## Steam: BP_ToggleableLanternA_C
+## (extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func set_lit(on: bool, announce: bool = true) -> void:
 	_apply_lit_state(on)
 	if announce:
 		toggled.emit(on)
 
 
+## Steam: BP_ToggleableLanternA_C
+## (extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func is_lit() -> bool:
 	return lit
 
 
+## Steam: BP_ToggleableLanternA_C
+## (extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func interact(_who: Node = null) -> void:
 	set_lit(not lit)
 	_play_toggle_cue()
@@ -271,6 +277,8 @@ func _play_toggle_cue() -> void:
 ## ST_Interactables PromptTurnOn/PromptTurnOff through InputGlyphs, the same
 ## `InputGlyphs.prompt("interact", ...)` routing the loot containers use, so
 ## glyph remapping applies instead of a hardcoded keycap.
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	if lit:
 		return InputGlyphs.prompt(
@@ -284,9 +292,13 @@ func get_interact_prompt() -> String:
 
 
 ## Readable interaction point: the lantern body, not the wall anchor.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3(0.0, FLAME_OFFSET_M, 0.0)
 
 
+## Port-only: interact-protocol seam (get_interact_hold_seconds) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_hold_seconds() -> float:
 	return 0.0

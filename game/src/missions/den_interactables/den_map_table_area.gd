@@ -8,10 +8,14 @@ extends Area3D
 var mission_ctrl: Node = null
 
 
+## Steam: BP_CompleteContract_Interactable_C
+## (extracted/json/Gameplay/ThievesDen/BP_CompleteContract_Interactable.json)
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", UIStrings.loc("Enter Match").to_upper())
 
 
+## Steam: BP_CompleteContract_Interactable_C
+## (extracted/json/Gameplay/ThievesDen/BP_CompleteContract_Interactable.json)
 func interact(_actor: Node) -> void:
 	if mission_ctrl != null and mission_ctrl.has_method("open_contract_table_ui"):
 		mission_ctrl.open_contract_table_ui()

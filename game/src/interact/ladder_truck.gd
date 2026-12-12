@@ -86,6 +86,8 @@ var _tops: Array[Dictionary] = []
 
 ## Must be called before add_child. extension_m is the authored per-instance
 ## LadderExtension in metres (580 cm yard truck, 400 cm alley truck).
+## Steam: BP_LadderTruckA_C / TATInteractableToggle
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_LadderTruckA.json)
 func setup(p_actor_name: String, p_extension_m: float) -> void:
 	actor_name = p_actor_name
 	extension_m = p_extension_m
@@ -120,17 +122,23 @@ func _ready() -> void:
 	set_process(false)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", PROMPT_VERB)
 
 
 ## Ladder-side target at bed height so a player on the cobbles reaches it
 ## inside the authored 1.75 m range (node origin itself gates the reach).
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 1.4
 
 
 ## Record one moving Top visual. No-op when the node is gone.
+## Port-only: adopt_top_mmi() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func adopt_top_mmi(
 	mmi: MultiMeshInstance3D, index: int, base_local: Transform3D,
 	world_axis: Vector3, distance_m: float
@@ -150,6 +158,8 @@ func adopt_top_mmi(
 	set_meta("adopted_tops", _tops.size())
 
 
+## Port-only: adopt_top_node() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func adopt_top_node(
 	mi: MeshInstance3D, base_pos: Vector3, world_axis: Vector3, distance_m: float
 ) -> void:
@@ -165,18 +175,26 @@ func adopt_top_node(
 	set_meta("adopted_tops", _tops.size())
 
 
+## Steam: BP_LadderTruckA_C / TATInteractableToggle
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_LadderTruckA.json)
 func is_extended() -> bool:
 	return extended
 
 
+## Steam: BP_LadderTruckA_C / TATInteractableToggle
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_LadderTruckA.json)
 func get_timeline_alpha() -> float:
 	return timeline_alpha
 
 
+## Port-only: get_toggle_count() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_toggle_count() -> int:
 	return toggle_count
 
 
+## Steam: BP_LadderTruckA_C / TATInteractableToggle
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_LadderTruckA.json)
 func wheel_degrees_at(elapsed: float) -> float:
 	var t: float = clampf(elapsed, 0.0, timeline_duration_s)
 	if t <= WHEEL_KEYS[0].x:
@@ -193,6 +211,8 @@ func wheel_degrees_at(elapsed: float) -> float:
 	return WHEEL_KEYS[WHEEL_KEYS.size() - 1].y
 
 
+## Steam: BP_LadderTruckA_C / TATInteractableToggle
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_LadderTruckA.json)
 func interact(_actor: Node) -> void:
 	extended = not extended
 	_dir = 1 if extended else -1

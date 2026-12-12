@@ -25,6 +25,8 @@ const BODY_HEIGHT_CROUCH_M: float = 1.0
 ## 14 acoustic portals keep their authored box scale in params.authored_scale
 ## and are data-only). A degenerate basis falls back to identity loudly enough
 ## for the caller to see it in the layer census.
+## Port-only: record-transform helper - Godot unit/basis conversion, no shipped UFunction
+## counterpart
 static func transform_from_record(rec: Dictionary) -> Transform3D:
 	var p_v: Variant = rec.get("pos", [0.0, 0.0, 0.0])
 	var b_v: Variant = rec.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
@@ -42,6 +44,7 @@ static func transform_from_record(rec: Dictionary) -> Transform3D:
 
 ## Height of the target's authored body. Prefers the controller accessor, then
 ## the player's crouch flag, then a capsule collision shape, then standing.
+## Port-only: body-height helper - Godot geometry seam, no shipped UFunction counterpart
 static func body_height_m(body: Node) -> float:
 	if body == null:
 		return BODY_HEIGHT_STANDING_M
@@ -62,6 +65,7 @@ static func body_height_m(body: Node) -> float:
 
 
 ## Vertical body segment (feet -> head) in world space.
+## Port-only: body-segment helper - Godot geometry seam, no shipped UFunction counterpart
 static func body_segment(body: Node3D) -> PackedVector3Array:
 	if body == null:
 		return PackedVector3Array()
@@ -70,6 +74,7 @@ static func body_segment(body: Node3D) -> PackedVector3Array:
 
 
 ## Point a device aims at: chest height rather than the feet origin.
+## Port-only: body aim-point helper - Godot geometry seam, no shipped UFunction counterpart
 static func body_aim_point(body: Node3D) -> Vector3:
 	if body == null:
 		return Vector3.ZERO
@@ -77,6 +82,7 @@ static func body_aim_point(body: Node3D) -> Vector3:
 
 
 ## Shortest distance between two finite 3D segments.
+## Port-only: segment-distance helper - Godot geometry seam, no shipped UFunction counterpart
 static func segment_segment_distance(a0: Vector3, a1: Vector3, b0: Vector3, b1: Vector3) -> float:
 	var pts: PackedVector3Array = Geometry3D.get_closest_points_between_segments(a0, a1, b0, b1)
 	if pts.size() < 2:
@@ -85,6 +91,7 @@ static func segment_segment_distance(a0: Vector3, a1: Vector3, b0: Vector3, b1: 
 
 
 ## Shortest distance from a point to a finite 3D segment.
+## Port-only: point-segment distance helper - Godot geometry seam, no shipped UFunction counterpart
 static func point_segment_distance(point: Vector3, a: Vector3, b: Vector3) -> float:
 	var ab: Vector3 = b - a
 	var denom: float = ab.length_squared()
@@ -95,6 +102,7 @@ static func point_segment_distance(point: Vector3, a: Vector3, b: Vector3) -> fl
 
 
 ## Slab-method segment vs axis-aligned box test in the box's own space.
+## Port-only: segment-AABB helper - Godot geometry seam, no shipped UFunction counterpart
 static func segment_intersects_aabb(p0: Vector3, p1: Vector3, box: AABB) -> bool:
 	var d: Vector3 = p1 - p0
 	var tmin: float = 0.0

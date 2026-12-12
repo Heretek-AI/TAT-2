@@ -64,6 +64,8 @@ func _ready() -> void:
 	_build()
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "pressure_plate"))
@@ -191,14 +193,20 @@ func _restore_pad() -> void:
 		_pad_mat.emission_energy_multiplier = 0.35
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	# Detach the old source first: on a detached/null path a require=true
 	# device FAILS CLOSED (the OldManor sourceless placement fires nothing
@@ -230,10 +238,14 @@ func _on_power_changed(on: bool) -> void:
 		_inside = false
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func can_trigger() -> bool:
 	return alive and awake and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 	monitoring = value
@@ -242,6 +254,8 @@ func set_awake(value: bool) -> void:
 		_inside = false
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func tick(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(0.0, _cooldown - delta)
@@ -273,6 +287,8 @@ func tick(delta: float) -> void:
 		_fire(target)
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func is_player_inside() -> bool:
 	return _inside
 

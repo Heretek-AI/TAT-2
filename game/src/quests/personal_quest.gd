@@ -24,6 +24,8 @@ static var _chain_cache: Dictionary = {}
 ## P0b parity-only: the whole Spider chain is TAT-2 expansion content, so
 ## `chain()` returns {} and every hook/plan below becomes inert. Default off
 ## keeps the authored record.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func chain() -> Dictionary:
 	if not ParityGovernance.record_allowed(EXPANSION_PATH):
 		return {}
@@ -37,33 +39,47 @@ static func chain() -> Dictionary:
 	return _chain_cache
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func stages() -> Array:
 	return chain().get("stages", []) as Array
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func stage_index(stage: String) -> int:
 	return stages().find(stage)
 
 
+## Port-only: is_valid_stage() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func is_valid_stage(stage: String) -> bool:
 	return stage_index(stage.strip_edges()) >= 0
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func fact_order() -> Array:
 	return chain().get("fact_order", []) as Array
 
 
+## Port-only: never_grant_fact_ids() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func never_grant_fact_ids() -> Array:
 	return chain().get("never_grant_fact_ids", []) as Array
 
 
 ## True only for the seven authored chain facts; Reminder/Renegade and both
 ## ObjectiveComplete_* rows are refused even if a caller asks for them.
+## Port-only: is_grantable() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func is_grantable(fact_id: String) -> bool:
 	return fact_order().has(fact_id.strip_edges())
 
 
 ## The only fact ids the chain may ever grant (shell for runtime callers).
+## Port-only: grantable_fact_ids() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func grantable_fact_ids() -> Array:
 	return fact_order().duplicate()
 
@@ -72,6 +88,8 @@ static func grantable_fact_ids() -> Array:
 ## should not distribute these from the contract clue pass. A set is released
 ## as soon as any of its beats is current (CLS_01 spans intro/letter/electrotype
 ## but its Library note exists from the intro deploy).
+## Port-only: suppressed_clue_sets() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func suppressed_clue_sets(stage: String) -> Array:
 	var first_beat: Dictionary = {}
 	for beat_v: Variant in chain().get("beats", []) as Array:
@@ -92,6 +110,8 @@ static func suppressed_clue_sets(stage: String) -> Array:
 	return out
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func beat_for(stage: String) -> Dictionary:
 	for beat_v: Variant in chain().get("beats", []) as Array:
 		if beat_v is Dictionary and str((beat_v as Dictionary).get("stage", "")) == stage:
@@ -99,6 +119,8 @@ static func beat_for(stage: String) -> Dictionary:
 	return {}
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func next_stage(stage: String) -> String:
 	var beat: Dictionary = beat_for(stage)
 	return str(beat.get("on_complete", ""))
@@ -129,6 +151,8 @@ static func _thief_id(thief_id: String) -> String:
 
 ## Persisted record for a thief (blank = Spider). Never empty when SaveSystem
 ## is available; a scene-free test can pass an explicit thief id.
+## Port-only: entry_for() port glue - no shipped UFunction counterpart verified; behaviour anchor in
+## file header
 static func entry_for(thief_id: String = "") -> Dictionary:
 	var ss: Node = _save()
 	if ss == null or not ss.has_method("get_personal_quest"):
@@ -136,20 +160,28 @@ static func entry_for(thief_id: String = "") -> Dictionary:
 	return ss.call("get_personal_quest", _thief_id(thief_id)) as Dictionary
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func stage_for(thief_id: String = "") -> String:
 	return str(entry_for(thief_id).get("stage", ""))
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func owl_for(thief_id: String = "") -> String:
 	return str(entry_for(thief_id).get("owl", "none"))
 
 
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func facts_for(thief_id: String = "") -> Array:
 	return entry_for(thief_id).get("facts", []) as Array
 
 
 ## Re-journal the persisted facts through GameState (used by reset_run and by
 ## a test that wants to prove personal facts survive a deploy).
+## Port-only: hydrate_facts() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func hydrate_facts() -> int:
 	var gs: Node = _state()
 	if gs == null or not gs.has_method("hydrate_personal_facts"):
@@ -162,6 +194,8 @@ static func hydrate_facts() -> int:
 
 ## Start the chain on the first Guildhall deploy (contract or free play).
 ## `start_when_completed_contract` is 0, so it is independent of progression.
+## Port-only: should_start() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func should_start(map_id: String, thief_id: String = "") -> bool:
 	if not ParityGovernance.record_allowed(EXPANSION_PATH):
 		return false
@@ -171,12 +205,16 @@ static func should_start(map_id: String, thief_id: String = "") -> bool:
 
 
 ## Authored owner of this chain ("spider"). Drives the runtime guard below.
+## Port-only: character_id() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func character_id() -> String:
 	return str(chain().get("save_thief_key", THIEF_ID))
 
 
 ## Thief used by the runtime hooks: an explicit id wins (QA/tests), then the
 ## live GameState thief, then the schema default. Never mutates the record.
+## Port-only: runtime_thief() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func runtime_thief(thief_id: String = "") -> String:
 	if thief_id.strip_edges() != "":
 		return _thief_id(thief_id)
@@ -198,6 +236,8 @@ static func runtime_thief(thief_id: String = "") -> String:
 ## Spider-only guard means a Chameleon deploy is a no-op. Every transition is
 ## the existing one-beat `record()` call, so re-running a deploy is idempotent.
 ## Returns {ok, reason, map_id, previous, stage, transitions[], plan[]}.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func on_deploy(map_id: String, thief_id: String = "") -> Dictionary:
 	if not ParityGovernance.record_allowed(EXPANSION_PATH):
 		return {
@@ -240,6 +280,8 @@ static func on_deploy(map_id: String, thief_id: String = "") -> Dictionary:
 ## electrotype messages arrive at the Den. Safe to call on every hub entry and
 ## after the same deploy already flushed them.
 ## Returns {ok, reason, previous, stage, granted[]}.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func on_hub_enter(thief_id: String = "") -> Dictionary:
 	if not ParityGovernance.record_allowed(EXPANSION_PATH):
 		return {
@@ -311,6 +353,8 @@ static func _apply_beat_owl(stage: String, thief_id: String) -> void:
 ## the current one, which is an idempotent no-op). Returns
 ## {ok, previous, stage, granted, reason}. The caller owns when a beat is
 ## eligible (deploy, note read, Den message delivery, conversation close).
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func record(stage: String, thief_id: String = "") -> Dictionary:
 	var clean: String = stage.strip_edges()
 	if not is_valid_stage(clean) or clean == "":
@@ -361,6 +405,8 @@ static func record(stage: String, thief_id: String = "") -> Dictionary:
 
 ## Pending electrotype messages: letter -> electrotype on the Den return or the
 ## next deploy. Safe to call repeatedly.
+## Port-only: deliver_pending_messages() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func deliver_pending_messages(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("electrotype"):
@@ -371,6 +417,8 @@ static func deliver_pending_messages(thief_id: String = "") -> Dictionary:
 
 
 ## Take the Owl: located -> carrying, owl held.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func acquire_owl(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("carrying"):
@@ -382,6 +430,8 @@ static func acquire_owl(thief_id: String = "") -> Dictionary:
 
 ## Hand the Owl to the courier: carrying -> delivered, owl delivered,
 ## 03:HandedOff granted.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func deliver_owl(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("delivered"):
@@ -392,6 +442,8 @@ static func deliver_owl(thief_id: String = "") -> Dictionary:
 
 
 ## Talk to the Old Manor informant: delivered -> info, 04:GotInfo granted.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func deliver_info(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if stage_index(current) >= stage_index("info"):
@@ -403,6 +455,8 @@ static func deliver_info(thief_id: String = "") -> Dictionary:
 
 ## Close the 04 follow-up: info -> complete. No fact is granted; `complete` is
 ## a follow-up flag, not a journal entry.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func close_info(thief_id: String = "") -> Dictionary:
 	var current: String = stage_for(thief_id)
 	if current == "complete":
@@ -421,6 +475,8 @@ static func close_info(thief_id: String = "") -> Dictionary:
 ## authored anchor plus `active` (true) and `current_stage`; the runtime grounds
 ## the pin and uses `fallbacks` only when the primary actor is absent/occupied.
 ## No position is invented here: every pos is a producer pin.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func spawn_plan(map_id: String, thief_id: String = "") -> Array:
 	var thief: String = runtime_thief(thief_id)
 	if thief != character_id():
@@ -444,6 +500,8 @@ static func spawn_plan(map_id: String, thief_id: String = "") -> Array:
 
 ## Convenience: the active pin with a given id for a thief, or {} when the
 ## beat/map is wrong (e.g. the informant on the Guildhall map, or a non-Spider).
+## Port-only: anchor() port glue - no shipped UFunction counterpart verified; behaviour anchor in
+## file header
 static func anchor(map_id: String, anchor_id: String, thief_id: String = "") -> Dictionary:
 	for rec_v: Variant in spawn_plan(map_id, thief_id):
 		if str((rec_v as Dictionary).get("id", "")) == anchor_id:

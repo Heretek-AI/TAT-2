@@ -199,6 +199,9 @@ func _poster_mesh() -> MeshInstance3D:
 
 
 ## QA helper: the authored fan-out of this dressing, printed once per load.
+## Steam: BP_EscapePoint_C + BP_ToggleableLanternA_C
+## (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json;
+## extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func report() -> String:
 	return "P1-SAFE dressing: anchor=%s portal=%s trigger=%s lantern=%s flyer=%s missing_meshes=%d missing_materials=%d" % [
 		str(WALL_ANCHOR),

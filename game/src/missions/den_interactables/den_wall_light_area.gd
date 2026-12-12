@@ -33,6 +33,8 @@ func _ready() -> void:
 	_apply_lit_state()
 
 
+## Steam: BP_ToggleableWallLightA3_C
+## (extracted/json/Art/Environment/Lights/Wall/BP_ToggleableWallLightA3.json)
 func get_interact_prompt() -> String:
 	if lit:
 		return (
@@ -51,6 +53,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Steam: BP_ToggleableWallLightA3_C
+## (extracted/json/Art/Environment/Lights/Wall/BP_ToggleableWallLightA3.json)
 func interact(_actor: Node) -> void:
 	lit = not lit
 	_apply_lit_state()

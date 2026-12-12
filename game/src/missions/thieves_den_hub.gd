@@ -51,6 +51,9 @@ var stats: Dictionary = {
 }
 
 
+## Steam: BP_TestDecoArea_Interactable_C + BP_ThievesDenLootDecoMgr
+## (extracted/json/Gameplay/ThievesDen/BP_TestDecoArea_Interactable.json;
+## extracted/json/Gameplay/ThievesDen/BP_ThievesDenLootDecoMgr.json)
 static func spawn_den_props(host: Node3D, anchor: Vector3, ue_level_data: Dictionary = {}) -> Node:
 	var script := load("res://src/missions/thieves_den_hub.gd") as GDScript
 	if script == null:

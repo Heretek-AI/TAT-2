@@ -342,6 +342,30 @@ PORT-MISSING producer = parse `Choices[].Options[].SceneVariant` + `NumToChoose`
   Auditor probe: disposable `/tmp/opencode/t04_probe` run — keys +
   provenance asserted, `PROBE_PASS`; `py_compile` clean. gdstyle warnings
   pre-existing; `gdformat` debt unchanged vs HEAD (verified via stash).
+- **T04-06 consumer wired (cycle5-w2-t04)**: real dump now on disk
+  (`extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json`:
+  RCIM_Linear, zero tangents — verified; tracked generated table still the
+  keys-only synthesis, regeneration = curves-producer follow-up).
+  `mission_controller._finish_run` registers the escaping peer before
+  `build_payout` and stamps its index in `GameState.extracted_players` as
+  `escape_order_placement` (-1 = none, fail-closed) on the payout +
+  `contract_info` (client-resolved path copies the host's verbatim);
+  `_normalise_payout` whitelists/clamps it (-1..3).
+  `SaveSystem._escape_order_bonus()` credits it flat (outside the
+  difficulty multiplier, like coop/FTUE) as the Matchmaking XP row —
+  gated to an observed co-op run, so solo stays 0/blank per KF105;
+  £ payout composition untouched. `PostMatchUI._escape_order_text()`
+  renders the credited value only (placement 0..3 + bonus > 0), else the
+  authored blank cell. Probe `game/tests/test_w2t04_escape_order_bonus.gd`:
+  pre-fix 15 FAILs (bonus unused) -> post-fix 21/21 PASS
+  (placement 0..3 -> 100/50/25/15 via record->detail->UI row; -1/solo 0).
+  Regressions green: batch2_b2 (96), m05_save_xp_ko (36), w9_progression,
+  cycle4_c6_economy (36), w7e_endgame; compile 688/0. `test_t02_save_integrity`
+  fails identically on HEAD (pre-existing `GameData` identifier at
+  save_system.gd:1899 — not this lane). gdstyle check + fmt clean on all
+  touched files (two pre-existing fmt drifts in save_system/loot_inventory
+  formatted mechanically to pass the pre-commit hook; probe + compile
+  re-verified after).
 
 Top divergences: (1) FTUE step engine absent — port has a help browser where shipped has a
 69-step gated runner (69+14+1+2+1+1+1 steps); (2) EscapeOrderBonus curve generated-but-unconsumed

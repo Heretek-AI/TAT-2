@@ -204,7 +204,6 @@ signal load_failed(reason: String, backup_path: String)
 ## success; the settings UI surfaces it. Public var (not `_`-prefixed)
 ## because the rebinder reads it by name across the seam.
 var settings_persist_failures: int = 0
-
 ## Test seam: when non-empty, every read/write/rename/quarantine path uses this
 ## path instead of SAVE_PATH, so a suite can exercise load, write and the payout
 ## outbox on a throwaway file without touching the developer save. Production
@@ -497,6 +496,7 @@ func _default_payout_record() -> Dictionary:
 		"money_taken": 0,
 		"stealth_mult": 1.0,
 		"loot_mult": 1.0,
+		"escape_order_placement": -1,
 		"objectives_complete": false,
 		"capture": false,
 		"free_play": false,
@@ -759,6 +759,12 @@ func _normalise_payout(incoming: Variant) -> Dictionary:
 		out[key] = maxi(_payout_int(src.get(key, 0)), 0)
 	out["stealth_mult"] = clampf(_payout_float(src.get("stealth_mult", 1.0)), 0.0, 16.0)
 	out["loot_mult"] = clampf(_payout_float(src.get("loot_mult", 1.0)), 0.0, 16.0)
+	# W2-T04: BPUI_PostMatchRackup EscapeOrderPlacement. -1 = no escape order
+	# assigned (solo / not escaped / corrupt input); the ranking bonus fails
+	# closed to 0 below 0 or above the curve's last key. Display-only in the
+	# record: the XP credit reads placement via _escape_order_bonus(), never
+	# from a save-authored value.
+	out["escape_order_placement"] = clampi(_payout_int(src.get("escape_order_placement", -1)), -1, 3)
 	out["objectives_complete"] = _payout_bool(src.get("objectives_complete", false))
 	out["capture"] = _payout_bool(src.get("capture", false))
 	out["free_play"] = _payout_bool(src.get("free_play", false))
@@ -1621,7 +1627,8 @@ func _remove_file(path: String) -> void:
 ##             + major_loot_xp * majors + minor_loot_xp * minors
 ##   time_xp = clamp(xp_per_minute * elapsed_minutes, 0, maximum_time_in_game_xp)
 ##   award   = round(base * difficulty_xp_multiplier) [+ FTUE credit]
-##             [+ coop_bonus]   (No Contract: contracts/time terms are 0)
+##             [+ coop_bonus] [+ escape_order_bonus]
+##             (No Contract: contracts/time terms are 0)
 ## The last_xp_award_detail() record stores the post-clamp delta the profile
 ## actually gains (a capped run banks only the headroom); the pre-clamp figure
 ## survives alongside as calculated, so ordinary awards read identically.
@@ -1725,6 +1732,12 @@ func record_contract_complete(
 	# record's coop_bonus must be part of what the profile gains.
 	var coop_bonus: int = _coop_bonus(base)
 	awarded += coop_bonus
+	# W2-T04: escape-order ranking bonus (Steam C_Ranking_EscapeOrderBonus,
+	# rendered as the Matchmaking XP row). Flat credited XP like the co-op
+	# bonus and FTUE credit — never difficulty-multiplied; the placement is
+	# the banked payout record's, 0 for the first escape in the run.
+	var escape_bonus: int = _escape_order_bonus()
+	awarded += escape_bonus
 	# The record stores what the profile actually gains: awarded is the
 	# post-clamp stored delta (a capped run banks only the headroom), while
 	# calculated keeps the pre-clamp figure. Ordinary awards below the cap
@@ -1747,10 +1760,14 @@ func record_contract_complete(
 		"ftue_xp": Progression.ftue_level_up_xp() if ftue_credit else 0,
 		"major_loot": major_loot,
 		"minor_loot": minor_loot,
-		# No matchmaking queue exists in the port: the authored open_queue
-		# weight has no run to attach to, so the tracked bonus stays 0 while
-		# the Page 2 Matchmaking row keeps its schema slot (KF105 blank cell).
-		"matchmaking_bonus": 0,
+		# W2-T04: the Page 2 Matchmaking row is the escape-order ranking
+		# bonus (placement 0..3 -> 100/50/25/15), not the open_queue weight:
+		# KF105's solo Matchmaking cell is blank, and _escape_order_bonus()
+		# fails closed to 0 without a co-op run assignment. The authored
+		# open_queue weight has no matchmade run to attach to and stays out.
+		"matchmaking_bonus": escape_bonus,
+		"escape_order_bonus": escape_bonus,
+		"escape_order_placement": _banked_escape_placement(),
 		"coop_bonus": coop_bonus,
 		"no_contract": no_contract,
 		"xp_before": xp_before,
@@ -1803,6 +1820,42 @@ func _loot_tier_award(tier: String) -> Dictionary:
 ## coop_xp_multiplier prices the bonus off the run base when a co-op run is
 ## observed (several extracted peers or the coop transport); solo runs record
 ## 0. Credited since #383: the bonus is part of the awarded XP.
+## W2-T04: the banked payout's escape-order placement (-1 = none). The
+## record is normalised on load (clamped -1..3), and a staged pre-bank record
+## already carries the host-computed placement, so both paths read the same
+## value. Fail-closed: a missing/non-integer placement is -1, never a guess.
+func _banked_escape_placement() -> int:
+	var last: Dictionary = _normalise_payout(data.get("last_match", {}))
+	var v: Variant = last.get("escape_order_placement", -1)
+	if v is int or v is float:
+		return clampi(int(v), -1, 3)
+	return -1
+
+
+## Steam: UCurveFloat /Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus
+## (extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json;
+## RCIM_Linear 0->100, 1->50, 2->25, 3->15). The ranking bonus is credited
+## (flat, outside the difficulty multiplier) only when the run observed a
+## co-op transport — solo placement 0 is NOT first-of-four: KF105's solo
+## Matchmaking cell is blank. Fail-closed defaults throughout: no GameState,
+## no co-op, or placement outside 0..3 credits 0.
+func _escape_order_bonus() -> int:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs == null:
+		return 0
+	var nm: Node = get_node_or_null("/root/NetManager")
+	var coop_run: bool = nm != null and bool(nm.get("is_coop"))
+	if not coop_run:
+		var extracted_v: Variant = gs.get("extracted_players")
+		coop_run = extracted_v is Array and (extracted_v as Array).size() > 1
+	if not coop_run:
+		return 0
+	var placement: int = _banked_escape_placement()
+	if placement < 0 or placement > 3:
+		return 0
+	return int(roundf(Progression.escape_order_bonus(placement)))
+
+
 func _coop_bonus(run_base: int) -> int:
 	var peers: int = 0
 	var gs: Node = get_node_or_null("/root/GameState")
@@ -1852,6 +1905,8 @@ func _record_no_xp(reason: String) -> void:
 		"major_loot": { "count": 0, "xp": 0 },
 		"minor_loot": { "count": 0, "xp": 0 },
 		"matchmaking_bonus": 0,
+		"escape_order_bonus": 0,
+		"escape_order_placement": -1,
 		"coop_bonus": 0,
 		"no_contract": true,
 		"xp_before": xp_now,

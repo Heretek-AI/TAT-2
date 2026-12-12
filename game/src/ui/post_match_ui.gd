@@ -682,7 +682,11 @@ func _xp_rows() -> Array[Dictionary]:
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Unsuccessful", ""), "value": "+0" })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+0" })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+0" })
-		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": "" })
+		# W2-T04: the Matchmaking row is the escape-order ranking bonus.
+		# Solo / uncredited runs fail closed to a blank cell (KF105); only a
+		# credited co-op run whose banked award carries placement 0..3
+		# renders its +N from the save record, never recomputed here.
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _escape_order_text(detail_nc) })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": "" })
 		return rows
 	var gs: Node = _autoload("GameState")
@@ -717,7 +721,10 @@ func _xp_rows() -> Array[Dictionary]:
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""), "value": "×" + _mult_text(dmult), "multiplier": true })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot_d.get("major", 0))) })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot_d.get("minor", 0))) })
-		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _bonus_text(int(detail.get("matchmaking_bonus", 0))) })
+		# W2-T04: Matchmaking = escape-order bonus credited by the save
+		# (placement 0..3 -> 100/50/25/15); blank below 0 or without a
+		# credited record. _escape_order_text never recomputes the curve.
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _escape_order_text(detail) })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": _bonus_text(int(detail.get("coop_bonus", 0))) })
 		return rows
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""),
@@ -754,6 +761,23 @@ func _last_award() -> Dictionary:
 ## Lane B2 (#335): KF105 renders absent bonuses as blank cells, not +0.
 func _bonus_text(value: int) -> String:
 	return ("+" + _money(value)) if value > 0 else ""
+
+
+## W2-T04: the Matchmaking XP row renders the escape-order ranking bonus
+## the save credited (BPUI_PostMatchRackup EscapeOrderPlacement ->
+## SaveSystem matchmaking_bonus). Steam source: UCurveFloat
+## /Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus
+## (extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json).
+## Fail-closed: blank (KF105 cell) unless the credited award carries a
+## placement in 0..3 AND a positive bonus; never recomputes the curve.
+func _escape_order_text(detail: Dictionary) -> String:
+	var placement_v: Variant = detail.get("escape_order_placement", -1)
+	if not (placement_v is int or placement_v is float):
+		return ""
+	var placement: int = int(placement_v)
+	if placement < 0 or placement > 3:
+		return ""
+	return _bonus_text(int(detail.get("matchmaking_bonus", 0)))
 
 
 ## Lane B2 (#335): loot-tier XP preferring the breakdown record, falling back

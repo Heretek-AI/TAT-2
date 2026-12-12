@@ -28,12 +28,22 @@ extends Node3D
 const CULL_DISTANCE_M: float = 60.0
 const HYSTERESIS_M: float = 10.0
 const TICK_S: float = 0.5
+const NiagaraLibrary := preload("res://src/core/vfx/niagara_library.gd")
 
 var _chunks: Array[Node3D] = []
 var _radii: Array[float] = []
 var _systems: Array[String] = []
 var _actors: Array[String] = []
 var _cull_dists: Array[float] = []
+## REAP2 §f.12: per-chunk authored empty-shell flag (parallel to _chunks).
+## Shells (niagara_library is_empty_shell: 0 enabled emitters, 0 renderers)
+## render NOTHING — every visibility write below ANDs `not _shells[i]`, so a
+## shell chunk stays hidden even when its system is switched on (event
+## bridge included). Unknown/missing systems are never shells (false), so
+## absent catalogue data cannot hide a real system. The loader still
+## instantiates shell MultiMeshes; skipping that instantiation is loader
+## wiring debt (level_loader.gd _spawn_level_niagara loop), not done here.
+var _shells: Array[bool] = []
 var _system_on: Dictionary = {}
 var _origin: Vector3 = Vector3.ZERO
 var _have_origin: bool = false
@@ -83,11 +93,13 @@ func add_chunk(
 	if node == null:
 		return
 	var key: String = system.get_file()
+	var shell: bool = NiagaraLibrary.is_empty_shell(key)
 	_chunks.append(node)
 	_radii.append(maxf(0.0, radius))
 	_systems.append(key)
 	_actors.append(source_actor)
 	_cull_dists.append(cull_distance_m if cull_distance_m > 0.0 else CULL_DISTANCE_M)
+	_shells.append(shell)
 	# H-H02: the loader spawns event-gated systems hidden and records the
 	# switch before/after the chunk loop; a chunk added while its system is
 	# already off must not flash on until the next cull tick.
@@ -97,7 +109,7 @@ func add_chunk(
 	# (loader records bAutoActivate=false system-wide) stayed visible —
 	# authored-off systems flashed on until the first cull tick.
 	var scoped_on: bool = bool(_system_on.get(_key_for(key, source_actor), _system_on.get(key, true)))
-	if not scoped_on:
+	if not scoped_on or shell:
 		node.visible = false
 
 
@@ -129,7 +141,7 @@ func set_system_active(system: String, on: bool) -> int:
 		# Before the first cull tick there is no reference position; treat the
 		# chunk as in range instead of measuring it against the world origin.
 		var in_range: bool = _in_range(i) if _have_origin else true
-		node.visible = on and in_range
+		node.visible = on and in_range and not (i < _shells.size() and _shells[i])
 		if node.visible != was:
 			_last_switched += 1
 	return _last_switched
@@ -153,7 +165,7 @@ func set_system_active_for_actor(system: String, source_actor: String, on: bool)
 			continue
 		var was: bool = node.visible
 		var in_range: bool = _in_range(i) if _have_origin else true
-		node.visible = on and in_range
+		node.visible = on and in_range and not (i < _shells.size() and _shells[i])
 		if node.visible != was:
 			_last_switched += 1
 	return _last_switched
@@ -182,7 +194,11 @@ func update_for_position(origin: Vector3) -> Dictionary:
 		var node: Node3D = _chunks[i]
 		if not is_instance_valid(node):
 			continue
-		node.visible = _in_range(i) and bool(_system_on.get(_key_for(_systems[i], _actors[i]), _system_on.get(_systems[i], true)))
+		node.visible = (
+			_in_range(i)
+			and bool(_system_on.get(_key_for(_systems[i], _actors[i]), _system_on.get(_systems[i], true)))
+			and not (i < _shells.size() and _shells[i])
+		)
 		if node.visible:
 			visible += 1
 	_last_visible = visible

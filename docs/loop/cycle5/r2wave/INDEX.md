@@ -64,6 +64,12 @@ manually reverse-engineering, sharing knowledge via shards in this dir.
 - **String caveat:** `strings.txt` is UTF-8 only; many registration stubs
   reference UTF-16LE strings invisible there (012). r2 `pd` resolves wide
   `.rdata` lea targets inline — that output is the evidence.
+- **`.pdata` chunk merging** (018): ~48% of raw begins in SlateCore slices
+  are chained chunks (`prev.end == begin`, `0xcc` between) — merge before
+  `af`, or counts inflate ~2× (4,034 begins → 2,058 functions in agent_018).
+- **Straddlers:** functions crossing slice boundaries get handed off by VA
+  in the shard (003 → `0x140353f50` to agent_002, `0x140477800` tail to
+  agent_004); owners table them, neighbors do not duplicate.
 - **No gameplay (`TAT.hpp`) names** were provable in slices 004–019 so far:
   AVX/SIMD kernels, CPU helpers, libpng (`0x1415852f0`, 019), UE
   registration machinery. Gameplay-dense text likely sits higher; unnamed

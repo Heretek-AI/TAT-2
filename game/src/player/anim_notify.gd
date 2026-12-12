@@ -23,6 +23,13 @@ extends RefCounted
 ##   if window != Vector2.ZERO and in_reach: apply_damage()
 
 const HITBOX_CLASS := "AnimNotifyState_CombatHitbox"
+## Authored MotionWarping state notify (REAP-MOTION): the 5 montage rows in
+## GuardAnimationLibrary.MOTION_WARP_ROWS. Data seam only — poll_warp below
+## never applies displacement.
+## Steam: UAnimNotifyState_MotionWarping (tools/ue4ss/output/
+##   CXXHeaderDump/MotionWarping.hpp:82-96); rows @extracted/json montages
+##   cited in GuardAnimationLibrary.MOTION_WARP_ROWS (TAT.hpp:4696)
+const MOTION_WARPING_CLASS := "AnimNotifyState_MotionWarping"
 ## Authored Wwise events carried on montages (FX-PARSE F3): payload Event
 ## names are the shipped event assets, never invented here.
 const AK_EVENT_CLASS := "AnimNotify_AkPlayerEvent"
@@ -252,6 +259,29 @@ static func _footstep_times_once(clip_name: String) -> Array[float]:
 			continue
 		out.append(float(notify.get("time", 0.0)))
 	return out
+
+
+## Authored MotionWarping rows for a clip, verbatim from
+## GuardAnimationLibrary.MOTION_WARP_ROWS (the anims_meta payload carries
+## no MotionWarping windows, so the rows are carried as library data, not
+## meta windows). [] == clip authors no warp notify (UNKNOWN, explicit).
+## Steam: AnimNotifyState_MotionWarping rows @extracted/json montages
+##   (CivMale Idle_03/04 Root x2, Hauntstable/Club Alarm StartPoint x2,
+##   Climb_Ledge_Idle LedgeTarget Static (0,-40,185) CubicInOut)
+static func warp_rows_for(clip_name: String) -> Array:
+	return GuardAnimationLibrary.motion_warp_rows(clip_name)
+
+
+## MotionWarping poll seam: returns the authored row with an explicit
+## STILL_UNVERIFIED status (UNKNOWN when the clip authors no row). The
+## native SkewWarp displacement is NOT applied here — poll() returning a
+## window must never be read as a warp having happened. Callers keep
+## their non-warped path until a native modifier body is dumped.
+## Port-only: STILL_UNVERIFIED poll stub over authored warp rows (native
+##   URootMotionModifier_SkewWarp body not in dumps; dossier §a3/a4)
+## Steam: row data per warp_rows_for cites (TAT.hpp:4696; MotionWarping.hpp:166-172)
+func poll_warp(clip_name: String, warp_target_name: String = "") -> Dictionary:
+	return GuardAnimationLibrary.motion_warp_evaluation(clip_name, warp_target_name)
 
 
 ## Returns every authored Ak event whose time was crossed since the last

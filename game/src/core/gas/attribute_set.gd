@@ -67,6 +67,18 @@ func current_value(attr: String, modifiers: Array) -> float:
 		var row: Dictionary = m as Dictionary
 		if str(row.get("attribute", "")) != attr:
 			continue
+		# Curve magnitudes are STILL_UNVERIFIED in the port (the curve
+		# table/row is carried verbatim by apply_effect, e.g.
+		# CT_StaminaSystem/StaminaPerSecond.Dodge): never fold the raw
+		# scalable_value in as if it were the curve result.
+		# Steam: GE_ConsumeStamina_Dodge_C curve row @extracted/json/
+		#   Gameplay/Abilities/Effects/Stamina/GE_ConsumeStamina_Dodge.json
+		if str(row.get("curve_row", "")) != "" or str(row.get("curve_table", "")) != "":
+			_unknown_count += 1
+			push_warning(
+				"AttributeSet: curve modifier '" + str(row.get("curve_table", ""))
+				+ "/" + str(row.get("curve_row", "")) + "' STILL_UNVERIFIED (counted, skipped)")
+			continue
 		seen = true
 		var v: float = float(row.get("value", 0.0))
 		match str(row.get("op", "")):

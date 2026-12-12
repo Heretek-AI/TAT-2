@@ -111,7 +111,7 @@ public class HearingLaw2 extends GhidraScript {
         if (done.contains(key)) { pw.println("ALREADY " + label + " -> " + f.getName() + " @" + key); return false; }
         done.add(key);
         used++;
-        int n = 0;
+        long n = 0;
         try { n = f.getBody().getNumAddresses(); } catch (Exception ignored) {}
         pw.println("=== DECOMPILE " + label + " func=" + f.getName() + " @" + key + " size=" + n);
         try {
@@ -130,8 +130,9 @@ public class HearingLaw2 extends GhidraScript {
 
     boolean bodyTouches(Function f, String needles) {
         try {
-            for (Instruction ins : f.getBody().getInstructions(true)) {
-                String s = ins.toString();
+            InstructionIterator it = currentProgram.getListing().getInstructions(f.getBody(), true);
+            while (it.hasNext()) {
+                String s = it.next().toString();
                 for (String nd : needles.split(",")) if (s.contains(nd.trim())) return true;
             }
         } catch (Exception ignored) {}
@@ -145,7 +146,9 @@ public class HearingLaw2 extends GhidraScript {
         if (f == null) return;
         HashSet<String> seen = new HashSet<String>();
         try {
-            for (Instruction ins : f.getBody().getInstructions(true)) {
+            InstructionIterator iit = currentProgram.getListing().getInstructions(f.getBody(), true);
+            while (iit.hasNext()) {
+                Instruction ins = iit.next();
                 for (Reference r : ins.getReferencesFrom()) {
                     Address to = r.getToAddress();
                     if (to == null) continue;
@@ -258,9 +261,9 @@ public class HearingLaw2 extends GhidraScript {
         // 0) Registration table neighbours (name/stub pairs, ResetGlobalStimIDForInstigator too).
         dumpTable(0x1480ccb38L, "hearing-reg-table");
         // 1) Native body first (shared implementation), then harvest +0x88/+0x134 callees.
-        Address native = addrOf(0x144f38f20L);
-        boolean spent = decompileAt(native, "native-reportnoise");
-        if (spent) harvestCallees(native, "native-reportnoise");
+        Address nativeFn = addrOf(0x144f38f20L);
+        boolean spent = decompileAt(nativeFn, "native-reportnoise");
+        if (spent) harvestCallees(nativeFn, "native-reportnoise");
         // 2) Both stubs (verify convergence + param marshaling).
         decompileAt(addrOf(0x144f46920L), "stub-reportnoise");
         decompileAt(addrOf(0x144f46ad0L), "stub-reportnoise-loud");

@@ -89,8 +89,9 @@ T03 HearingLaw2+seam+donut (`7883b0d1`), T05 N1 relative-weight roll
 Pending leads: T01 (auditor running), T02 (recovered in w2-t02, auditor),
 T06 vault (auditor running), T07 loader (fail-pre probe 4 FAILs quoted;
 GroundA→DirtC + spawn/lockdown/sky/boundaries consumption in progress),
-T08 producers, T09 (2 auditors running). HearingLaw2 run pending
-(serialized) → multiplier value → scaled model replaces seam sentinel.
+T08 producers, T09 (2 auditors running). HearingLaw2 ran 2026-12-12
+(used 4/8): offsets proven (+0x88/+0x134), loudness gate ≤1e-8; multiplier
+CDO value + travel-time leg still unrecovered — see `HEARINGLAW2.md`.
 
 ## Wave-2 queue (draft order, pending full dossiers)
 

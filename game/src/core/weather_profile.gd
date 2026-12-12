@@ -12,7 +12,7 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ## BP_WeatherPreset_* exports; fields absent from the source JSON are left
 ## untouched on the live environment (never invented).
 ##
-## Unit conversions (documented, applied in one place so they stay honest):
+## Calibrations/conversions (documented, applied in one place so they stay honest):
 ## - FOG_DENSITY_SCALE = 0.03: KF capture calibration (NOT a cm->m derivation).
 ##   Engine.hpp 14622-14682 proves only unitless FogDensity / FogHeightFalloff
 ##   floats exist (offsets only, no unit/formula/default), and factor 0.03
@@ -63,7 +63,9 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ##   outdoor presets only; a room has no height gradient).
 ## - moon_light.source_angle -> DirectionalLight3D.light_angular_distance (1:1
 ##   degrees). sky.volumetric_cloud_visible gates the procedural cloud stand-in.
-## - Night presets (`gloomy`, `midnight_clear*`) take AGX + NIGHT_EXPOSURE.
+## - Night presets (`gloomy`, `midnight_clear*`) take AGX; exposure ships the
+##   authored pow(2,bias) only (REAP-WORLD: invented NIGHT_EXPOSURE max-floor
+##   deleted, reap-world-re.md §b).
 ## - `TAT2_AEM=fixed` (default) keeps that constant path exactly. `model` uses
 ##   the authored AEM_Basic fields + V3 curve through `auto_exposure.gd`; it
 ##   resolves to the same 1.15 at the documented night anchor and is a no-op
@@ -85,6 +87,17 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ##   wiring; `rain_intensity_01()` is the ONE preset -> 0..1 converter those
 ##   consumers use (it saturates an out-of-domain preset and warns, see below).
 ##   This module never spawns rain.
+##
+## REAP-WORLD STILL_UNVERIFIED groups (generated, zero consumers here):
+## `wind.*`, `lightning.*`, `effects.*`, `tracked_surfaces.*` are emitted by
+## tools/parse_weather.py from authored BP_WeatherPreset_* fields
+## (EnableWind/windStrength/WindDebrisAmount/WindStrengthTurbulence/
+## windDirection/track-nearby-surface natives, TAT.hpp:6949-6963) but have
+## no recovered consumer semantics in this module (the shipped MPC/Niagara
+## setters are not yet RE'd). No consumer is invented; the keys stay
+## generated-but-unread until that RE lands.
+## Steam: ATATWeatherPreset wind/tracked-surfaces group (TAT.hpp:6949-6963);
+## reap-world-re.md §b rows 20/22
 
 const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
 ## W6G: SoundCarry accessor delegates the tag join to the hearing layer, so the
@@ -152,17 +165,10 @@ const AMBIENT_UE_TO_GODOT := 0.08
 ## different quantities, and their ratio is a property of the authored sky, not
 ## an error signal.
 const IBL_AMBIENT_PORT_SCALE := 1.0
-# The authored Guildhall night needs a small exposure lift under AGX; the
-# old ACES 1.0 path left the gate at p50 0.04-0.06 against the reference
-# 0.10-0.11. W5C scoped this to the bare preset id "midnight_clear", which NO
-# map resolves to (`map_weather.json`: guildhall -> gloomy), so the Guildhall --
-# WX.1 port inference note: the manager authors no PresetOverrides for guildhall, so gloomy is an
-# evidence-routed port inference, not an authored PresetOverrides row. --
-# the map this calibration was measured on (KF16/KF17/KF18 are Guildhall frames)
-# -- ran at 1.0, i.e. exactly the configuration the sentence above says crushes
-# the gate. T07 applies it to every authored night preset through
-# is_night_preset() instead of an exact-id match.
-const NIGHT_EXPOSURE := 1.15
+# REAP-WORLD cut (reap-world-re.md §b): the invented NIGHT_EXPOSURE=1.15
+# max-floor is deleted with its only application (apply_environment).
+# Night AGX exposure ships the authored tonemap_exposure() pow(2,bias)
+# value only (see tonemap_exposure).
 ## Authored AutoExposureBiasCurve (`Curve_Exposure_Compensation_Float_V3`, the
 ## curve the Gloomy -> Base_Skybox -> Base weather chain selects) now lives in
 ## `auto_exposure.gd` (one table, one reader) and is read through GameData's
@@ -176,18 +182,10 @@ const EV_CURVE_NIGHT_EV100 := -3.0
 # the 2500-lumen security spot into a white halo. 0.02 keeps the practicals
 # warm but stops the bloom from filling the frame.
 const BLOOM_TO_GLOW := 0.02
-## P3 companion: fog-energy compensation ceiling. Both density branches
-## share one cap so the tuning lives in one place, not two literals.
-const FOG_ENERGY_COMP_MAX := 8.0
-## FIX_SPEC P0 #2: the indoor Den's near-black blue inscattering (lum ~0.0019)
-## divided up to 13.4x and hit the 8.0 ceiling, veiling the attic in flat blue.
-## Keep the 0.003 density but cap the Den compensation at 2.0.
-const DEN_FOG_ENERGY_COMP_MAX := 2.0
-## Den fog-energy targets in `apply_environment` (STILL_UNVERIFIED pinned
-## tuning; no capture ref exists in repo). Low-density vs high-density Den
-## branches seek these fog-energy levels via `_clamped_fog_compensation`.
-const DEN_FOG_ENERGY_TARGET_LOW := 0.06
-const DEN_FOG_ENERGY_TARGET_HIGH := 0.025
+## REAP-WORLD cut (reap-world-re.md §b): the Den fog-energy compensation
+## constants (FOG_ENERGY_COMP_MAX / DEN_FOG_ENERGY_*) are deleted with
+## _clamped_fog_compensation; the indoor path ships authored inscattering
+## verbatim like the outdoor path (see apply_environment).
 ## P4 companion: off-Den glow uses 3 mip levels (0-2), not 5, and a 0.9x
 ## HDR scale instead of 2.0x. Levels 3-4 are explicitly disabled so a preset
 ## that leaves them on cannot stack 5 mips + 2x HDR outside the Den.
@@ -256,11 +254,8 @@ static var _ibl_state_logged: bool = false
 static var _aem_logged: bool = false
 static var _aem_non_night_logged: bool = false
 static var _cubemap_ambient_logged: bool = false
-## P3 single-sample: the clamp fires once per preset per apply (9 loud lines
-## in the reference log for 4 presets). Only the first clamp is loud; the
-## rest are counted silently. fog_clamp_total() exposes the exact count.
-static var _fog_clamp_total: int = 0
-static var _fog_clamp_sample_logged: bool = false
+# REAP-WORLD cut: _fog_clamp_total/_fog_clamp_sample_logged deleted with
+# _clamped_fog_compensation (their only writer); no external reader exists.
 ## Desktop quality toggle (P2 companion). The old path enabled volumetric
 ## fog + SSIL + 48-step SSR on every desktop GPU with no way down. Levels:
 ## 2 = high (current desktop behaviour), 1 = medium (SSR steps halved, no
@@ -279,52 +274,10 @@ static var _invalid_value_warned: Dictionary = {}
 ## Fallback-environment dispatches this session (04-32 core half).
 static var _fallback_active_total: int = 0
 
-
-## P3: the old compensation divided up to 24x on pre-exposed dark presets
-## and whited out the fog. Capped at FOG_ENERGY_COMP_MAX; anything above
-## logs the preset so the authored value stays visible, never silently cut.
-## Port-only: _clamped_fog_compensation() port fog-compensation clamp (doc above); val
-static func _clamped_fog_compensation(
-	want_energy: float,
-	is_low_density: bool,
-	preset: Dictionary,
-) -> float:
-	if is_indoor_preset(preset):
-		return clampf(want_energy, 1.0, DEN_FOG_ENERGY_COMP_MAX)
-	if want_energy <= FOG_ENERGY_COMP_MAX:
-		return maxf(want_energy, 1.0)
-	_fog_clamp_total += 1
-	if _fog_clamp_sample_logged:
-		return FOG_ENERGY_COMP_MAX
-	_fog_clamp_sample_logged = true
-	var fog_c: Variant = fog_light_color(preset)
-	var lum_dbg: String = "?"
-	if fog_c is Color:
-		var fc: Color = fog_c as Color
-		lum_dbg = str(snappedf(0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b, 0.0005))
-	push_warning(
-		"[weather_profile] fog energy compensation clamped ",
-		snappedf(want_energy, 0.1),
-		"x -> ",
-		FOG_ENERGY_COMP_MAX,
-		"x for preset '",
-		str(preset.get("preset", "?")),
-		"' (fog_lum=",
-		lum_dbg,
-		", low_density=",
-		is_low_density,
-		", clamp_total=",
-		_fog_clamp_total,
-		")",
-	)
-	return FOG_ENERGY_COMP_MAX
-
-
-## Exact clamp count this session (first clamp is the loud sample line).
-## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
-## components only (TAT.hpp:6935-6947)
-static func fog_clamp_total() -> int:
-	return _fog_clamp_total
+## REAP-WORLD cut (reap-world-re.md §b): _clamped_fog_compensation() and
+## fog_clamp_total() are deleted with the Den fog-compensation application
+## (apply_environment ships authored inscattering verbatim instead).
+## No external consumer of either symbol exists in game/src or tools/.
 
 
 ## Fail-closed numeric validation: returns `float(raw)` ONLY when `raw` is an
@@ -703,7 +656,8 @@ static func is_indoor_preset(preset: Dictionary) -> bool:
 	return pid == "midnight_clear_thieves_den" or pid == "thieves_den"
 
 
-## Authored night rows (see NIGHT_EXPOSURE). A preset is a night preset when it
+## Authored night rows. Exposure ships authored pow(2,bias) only
+## (REAP-WORLD cut of the NIGHT_EXPOSURE floor). A preset is a night preset when it
 ## is `gloomy` or a `midnight_clear*` row, or when its authored weather tag says
 ## so. `dense_fog`/`heavy_rain` are deliberately excluded: the Old Manor and
 ## Jaspering night grading has no reference calibration in this repo, and
@@ -848,9 +802,12 @@ static func stage_grade_values(preset: Dictionary) -> Dictionary:
 	var amb: Variant = ambient_energy(preset)
 	var glow: Variant = glow_intensity(preset)
 	var night: bool = is_night_preset(preset)
+	# REAP-WORLD align: authored pow(2,bias) only; the invented
+	# NIGHT_EXPOSURE floor no longer applies here either.
+	var expo: Variant = tonemap_exposure(preset)
 	return {
 		"tonemap_mode": Environment.TONE_MAPPER_AGX if night else Environment.TONE_MAPPER_ACES,
-		"tonemap_exposure": NIGHT_EXPOSURE if night else 1.0,
+		"tonemap_exposure": float(expo) if expo != null else 1.0,
 		"ambient_light_color": ambient_color(preset),
 		"ambient_light_energy": float(amb) if amb != null else AMBIENT_ENERGY_MIN,
 		"glow_intensity": float(glow) if glow != null else 0.0,
@@ -1259,6 +1216,25 @@ static func ground_wetness(preset: Dictionary) -> Variant:
 	return _section(preset, "rain").get("ground_wetness")
 
 
+## Steam: ATATWeatherPreset::CameraWetness@0x2F4 (TAT.hpp:6947); generated
+## as the top-level preset key `camera_wetness` by tools/parse_weather.py:559
+## (gloomy 1.0, stormy 0.5, most rows 0.0). Domain guard clamp [0,1] mirrors
+## moon_source_angle. Null sentinel when absent/invalid (never an invented
+## default): weather_visuals falls back to rain-intensity behaviour only
+## in that case (reap-world-re.md §b row 19).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
+static func camera_wetness(preset: Dictionary) -> Variant:
+	var raw: Variant = preset.get("camera_wetness")
+	if raw == null:
+		return null
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "camera_wetness", raw)
+		return null
+	return clampf(float(v), 0.0, 1.0)
+
+
 ## Raw sky/moon getters for weather_visuals (null when the source JSON lacks
 ## the field; no invention, fallbacks live in weather_visuals and are labelled).
 
@@ -1363,29 +1339,19 @@ static func apply_environment(
 			env.fog_light_color = fog_haze_color(preset)
 		elif fog_c != null:
 			env.fog_light_color = fog_c
-		# Compensate UE5 pre-exposed fog inscattering (0.001..0.004) via energy
-		# and aerial perspective while keeping fog_density & fog_light_color exact
-		# for Suites 10 & 17 (R3 APPROXIMATE Eye Adaptation replacement). Indoor
-		# presets keep the authored colour, so this only runs for the Den now;
-		# the outdoor haze floor replaces the divide-up path.
-		if fog_d != null and fog_c != null and is_indoor:
-			var fc: Color = fog_c as Color
-			var fog_lum: float = 0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b
-			var is_low_density: bool = float(fog_d) <= 0.1
-			if fog_lum > 0.0 and fog_lum < 0.02:
-				env.fog_light_energy = _clamped_fog_compensation(
-					DEN_FOG_ENERGY_TARGET_LOW / fog_lum,
-					is_low_density,
-					preset,
-				) if is_low_density else _clamped_fog_compensation(
-					DEN_FOG_ENERGY_TARGET_HIGH / fog_lum,
-					is_low_density,
-					preset,
-				)
-				env.fog_aerial_perspective = 0.65 if is_low_density else 0.25
+		# REAP-WORLD cut (reap-world-re.md §b): the invented Den fog-energy
+		# compensation (target/fog_lum clamped via _clamped_fog_compensation)
+		# is deleted. The indoor branch above ships authored inscattering
+		# verbatim (env.fog_light_color = fog_c), exactly like the outdoor
+		# fog_haze_color path; fog_light_energy/aerial_perspective stay at
+		# engine defaults (no invented divide-up).
 		var scatter: Variant = fog_sun_scatter(preset)
 		if scatter != null:
 			env.fog_sun_scatter = float(scatter)
+		# UNKNOWN (reap-world-re.md §b row 5): authored fog.second_fog
+		# {density, height_falloff, height_offset} is generated (gloomy
+		# 0.12/-3000.0, Den 0.05/+2.0) but Godot Environment has no
+		# second-fog slot; not fake-blended into the primary fog.
 		# Authored FogHeightFalloff (previously dead data). Outdoor presets only:
 		# the Den authors 1.0 as well, but a room has no height gradient.
 		var hf: Variant = fog_height_density(preset)
@@ -1414,65 +1380,25 @@ static func apply_environment(
 				"'",
 			)
 		if is_desktop and fog_d != null and desktop_quality >= 1:
-			# Gate ALSO on authored fog.volumetric_enabled == true (null/false
-			# -> skip block + counted note). Albedo/anisotropy/emission are
-			# consumed 1:1 from authored fields; density/length formulas have
-			# no authored Godot mapping and stay STILL_UNVERIFIED.
+			# REAP-WORLD cut (reap-world-re.md §b row 6): volumetric fog
+			# application is DISABLED (STILL_UNVERIFIED). The former
+			# length/density formulas were invented (length =
+			# maxf(vol_dist_m*2.5,120) / 60.0 Den; density =
+			# clamp(0.0035*ext+(0.002 if low),0.001,0.012)) and no honest
+			# verbatim mapping exists: length would map from authored
+			# volumetric_distance x0.01 (the former vol_dist_m), but
+			# authored extinction has no labelled Godot density scale, so
+			# nothing is invented here (re-enable needs UE shader RE).
+			# UNKNOWN (row 6): fog.volumetric_start_distance /
+			# volumetric_near_fade_in_distance have no Godot slot.
+			# UNKNOWN (row 18): sky.local_volumetric_fog_density feeds an
+			# MPC in the shipped build; the port has no MPC consumer.
+			# Steam: authored fog.volumetric_* in generated weather/*.json
+			# (tools/parse_weather.py).
 			var fog_sec: Dictionary = _section(preset, "fog")
 			var vol_enabled_raw: Variant = fog_sec.get("volumetric_enabled")
 			if vol_enabled_raw == true:
-				var vol_ext_raw: Variant = fog_sec.get("volumetric_extinction_scale", 0.6)
-				var vol_ext_v: Variant = _finite_number(vol_ext_raw)
-				if vol_ext_v == null:
-					_invalid_note(preset, "fog.volumetric_extinction_scale", vol_ext_raw)
-				var vol_ext: float = float(vol_ext_v) if vol_ext_v != null else 0.6
-				var vol_dist_raw: Variant = fog_sec.get("volumetric_distance", 4000.0)
-				var vol_dist_v: Variant = _finite_number(vol_dist_raw)
-				if vol_dist_v == null:
-					_invalid_note(preset, "fog.volumetric_distance", vol_dist_raw)
-				var vol_dist_m: float = clampf(
-					(float(vol_dist_v) if vol_dist_v != null else 4000.0) * 0.01,
-					25.0,
-					180.0,
-				)
-				var is_low_d: bool = float(fog_d) <= 0.1
-				var is_indoor_den: bool = is_indoor_preset(preset)
-				env.volumetric_fog_enabled = true
-				# Same horizon rule as fog_sky_affect: outdoor presets keep a small
-				# volumetric term over the sky, the Den keeps its pane clear.
-				env.volumetric_fog_sky_affect = 0.0 if is_indoor_den else VOLUMETRIC_FOG_SKY_AFFECT_FLOOR
-				env.volumetric_fog_gi_inject = 0.0
-				var aniso_raw: Variant = fog_sec.get("volumetric_scattering_distribution")
-				var aniso_v: Variant = _finite_number(aniso_raw) if aniso_raw != null else null
-				if aniso_v != null:
-					env.volumetric_fog_anisotropy = clampf(float(aniso_v), -1.0, 1.0)
-				else:
-					_invalid_note(preset, "fog.volumetric_scattering_distribution", aniso_raw)
-					# STILL_UNVERIFIED fallback (authored value absent/invalid).
-					env.volumetric_fog_anisotropy = 0.35
-				# STILL_UNVERIFIED: length/density formulas (no authored Godot mapping).
-				env.volumetric_fog_length = 60.0 if is_indoor_den else maxf(vol_dist_m * 2.5, 120.0)
-				env.volumetric_fog_density = clampf(
-					0.0035 * vol_ext + (0.002 if is_low_d else 0.0),
-					0.001,
-					0.012,
-				)
-				var albedo_v: Variant = _color_of(fog_sec.get("volumetric_albedo"))
-				if albedo_v != null:
-					env.volumetric_fog_albedo = albedo_v as Color
-				else:
-					# Leave env.volumetric_fog_albedo untouched (no invention).
-					_invalid_note(preset, "fog.volumetric_albedo", fog_sec.get("volumetric_albedo"))
-				var emission_v: Variant = _color_of(fog_sec.get("volumetric_emissive"))
-				if emission_v != null:
-					env.volumetric_fog_emission = emission_v as Color
-				else:
-					_invalid_note(
-						preset,
-						"fog.volumetric_emissive",
-						fog_sec.get("volumetric_emissive"),
-					)
-					env.volumetric_fog_emission = Color(0, 0, 0)
+				env.volumetric_fog_enabled = false
 			else:
 				_invalid_note(preset, "fog.volumetric_enabled", vol_enabled_raw)
 		var amb_c: Variant = ambient_color(preset)
@@ -1568,14 +1494,12 @@ static func apply_environment(
 		var expo: Variant = tonemap_exposure(preset)
 		if expo != null:
 			env.tonemap_exposure = float(expo)
-		# Guildhall's authored night is the one place the ACES 1.0 path crushed
-		# the gate into black while the interior practicals clipped. AGX rolls
-		# the highlights off instead of clipping them. Both authored night
-		# families take it, and both take the measured 1.15 anchor (see
-		# NIGHT_EXPOSURE: the lift used to be scoped to a preset no map uses).
+		# Guildhall's authored night: AGX rolls the highlights off instead of
+		# clipping them (the ACES 1.0 path crushed the gate). REAP-WORLD cut
+		# (reap-world-re.md §b): the invented NIGHT_EXPOSURE max-floor is
+		# deleted; tonemap_exposure above ships authored pow(2,bias) only.
 		if is_night_preset(preset):
 			env.tonemap_mode = Environment.TONE_MAPPER_AGX
-			env.tonemap_exposure = maxf(env.tonemap_exposure, NIGHT_EXPOSURE)
 			# Evidence line: the authored exposure path is recorded even where
 			# Godot cannot apply it (no auto exposure; EV curve is EV-space).
 			print("TAT-2 exposure: preset=%s mode=AGX exposure=%.3f authored_bias=%s ev100_night=%.1f authored_curve_bias=%.2f (curve recorded, not applied)" % [
@@ -1676,6 +1600,19 @@ static func apply_environment(
 		var mangle: Variant = moon_source_angle(preset)
 		if mangle != null:
 			moon.light_angular_distance = float(mangle)
+		# UNKNOWN (reap-world-re.md §b row 11): authored moon_light
+		# source_soft_angle/specular_scale/indirect_lighting_intensity/
+		# volumetric_scattering_intensity (gloomy 50.0/0.25/2.0/6.0) are
+		# generated but DirectionalLight3D has no slots for soft-angle,
+		# specular or indirect terms; source_angle above is the only
+		# consumed extra. No invented mapping.
+		# UNKNOWN (row 10): DynamicShadowDistanceMovableLight is authored
+		# 20000.0 in extracted BP_WeatherPreset_BloodMoon/MidnightClear/
+		# Stormy CDOs (extracted/json/Art/Environment/Weather/) but
+		# tools/parse_weather.py emits no such generated key, so
+		# directional_shadow_max_distance is NOT wired (no generated
+		# field to consume; tracked_surfaces.max_distance_cm is a
+		# different field and is not substituted).
 	return true
 
 

@@ -40,6 +40,10 @@ What this emits (schema ``tat2.cloth_simulation/1``)::
           "used_bone_names": ["SM_TarpA"],
           "lod_map": [0, -1],
           "physical_vertex_count": 599,
+          "physical_mesh": {"vertices": [[112.31, 1.86, 62.73], ...],
+                            "indices": [0, 1, 2, ...],
+                            "inverse_masses": [0.0, ...],
+                            "self_collision_vertex_set": []},
           "asset_guid": "98821FED-..."
         }, ...
       }
@@ -49,17 +53,20 @@ Field policy (fail-closed, mirroring ``parse_collision.py``): only authored
 fields are emitted, verbatim. ``ChaosClothConfig`` / ``ChaosClothSharedSimConfig``
 exports are copied whole (their keys vary per mesh -- densities etc. -- and a
 new field must not vanish silently). ``ClothingAssetCommon`` exports emit the
-metadata above; the ``LODData`` physical mesh is reduced to its vertex count
-(the full vertex cloud is the render mesh's job, already exported as glb).
-Unknown export types under ``ClothSimulation/`` fail the run.
+metadata above plus ``physical_mesh`` (``LODData[0].PhysicalMeshData``
+vertices/indices/inverse masses/self-collision vertex set, verbatim);
+``physical_vertex_count`` is kept for compat. Unknown export types under
+``ClothSimulation/`` fail the run.
 
 Consumer decision (T05-10): main-menu placements only. The 12
 ``BP_PhysicalCloth_C`` actors live in the menu backdrop; missions use
 ``SM_Tarp*`` statics (225 placements) and must NOT gain cloth sims.
-``game/src/ui/main_menu.gd`` binds the config (tick interval + shared-sim
-iteration count); a verlet/Godot cloth solver consuming these fields is
-Wave-3 work -- until then the menu tarps render as their static skeletal
-meshes (frozen pose), which is the honest fallback, not an invented sim.
+``game/src/ui/main_menu.gd`` binds the config through the verlet consumer
+in ``game/src/ui/menu_cloth.gd``: authored pinning (every ``InverseMasses``
+entry is 0.0 in SKM_TarpA/B/C) makes the shipped meshes static drapes,
+while the authored tick interval (0.04, TG_PostPhysics) and shared-sim
+iteration count (``MaxIterationCount`` 1) bound the solver when data ever
+frees particles. No gravity/wind/collision defaults are invented.
 
 CLI: ``python3 tools/parse_cloth_simulation.py [--extracted DIR]
 [--out-dir DIR] [--quiet]``. Deterministic: sorted keys, source order kept,
@@ -262,6 +269,25 @@ def _mesh_record(exports: list[dict[str, Any]], package: str) -> dict[str, Any] 
             physical = lod_data[0].get("PhysicalMeshData") or {}
             vertices = physical.get("Vertices") or []
             record["physical_vertex_count"] = len(vertices)
+            record["physical_mesh"] = {
+                "vertices": [
+                    (
+                        [
+                            v.get("X", 0.0),
+                            v.get("Y", 0.0),
+                            v.get("Z", 0.0),
+                        ]
+                        if isinstance(v, dict)
+                        else v
+                    )
+                    for v in vertices
+                ],
+                "indices": list(physical.get("Indices") or []),
+                "inverse_masses": list(physical.get("InverseMasses") or []),
+                "self_collision_vertex_set": list(
+                    physical.get("SelfCollisionVertexSet") or []
+                ),
+            }
     return record
 
 

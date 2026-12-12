@@ -1065,6 +1065,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="output directory (default: <repo>/game/data/generated)",
     )
     parser.add_argument("--quiet", action="store_true", help="no stdout summary")
+    parser.add_argument("--check", action="store_true", help="regen to temp and diff (fail on drift)")
     return parser.parse_args(argv)
 
 
@@ -1081,13 +1082,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {source}: {exc}", file=sys.stderr)
         return 1
 
+    rendered = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     out = args.out_dir / OUT_NAME
+    if args.check:
+        try:
+            actual = out.read_text(encoding="utf-8")
+        except OSError:
+            actual = None
+        if actual != rendered:
+            print(f"parse_project_ini: CHECK FAILED: {OUT_NAME} drifted", file=sys.stderr)
+            return 1
+        print(f"parse_project_ini: CHECK PASS ({OUT_NAME})")
+        return 0
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(
-            json.dumps(payload, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        out.write_text(rendered, encoding="utf-8")
     except OSError as exc:
         print(f"error: cannot write {out}: {exc}", file=sys.stderr)
         return 1

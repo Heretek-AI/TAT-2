@@ -689,7 +689,29 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--maps", default=",".join(MAPS), help="comma-separated map ids"
     )
+    parser.add_argument("--check", action="store_true", help="regen to tempdir and diff (fail on drift)")
     args = parser.parse_args(argv)
+    if args.check:
+        import tempfile
+
+        real_out = Path(args.out)
+        with tempfile.TemporaryDirectory() as td:
+            tmp_out = Path(td) / "nav"
+            rc = main(["--input", args.input, "--out", str(tmp_out), "--maps", args.maps])
+            if rc != 0:
+                return rc
+            drifted = []
+            for f in tmp_out.rglob("*"):
+                if f.is_file():
+                    rel = f.relative_to(tmp_out)
+                    want = real_out / rel
+                    if not want.is_file() or want.read_bytes() != f.read_bytes():
+                        drifted.append(str(rel))
+            if drifted:
+                print(f"parse_nav: CHECK FAILED: {len(drifted)} drifted file(s): {drifted[:5]}", file=sys.stderr)
+                return 1
+            print("parse_nav: CHECK PASS (nav outputs identical)")
+            return 0
 
     input_root = Path(args.input)
     out_root = Path(args.out)

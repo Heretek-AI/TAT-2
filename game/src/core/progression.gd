@@ -536,15 +536,13 @@ static func carried_loot_value_multiplier_bonus() -> float:
 	)
 
 
-## Steam: UCurveFloat C_Ranking_EscapeOrderBonus (T04-06; keys in
-## docs/loop/dump2/static_gaps.json TatDump)
+## Steam: UCurveFloat C_Ranking_EscapeOrderBonus (T04-06; full dump
+## extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json)
 ## Escape-order ranking bonus by 0-based placement (0->100, 1->50, 2->25,
 ## 3->15). Reads the standalone-curve table emitted by tools/parse_curves.py
 ## (T04-06); GameData.eval_standalone_curve honours the authored keys and
-## returns the fallback for unknown names. STILL_UNVERIFIED: curve
-## interpolation mode/tangents were never probed (keys only), so
-## non-integer placements follow the evaluator's legacy lerp. Closer:
-## Exporter Matchmaking/ dump -> real tags/tangents.
+## returns the fallback for unknown names. Interp VERIFIED from dump:
+## RCIM_Linear, all tangents/weights 0.0 (non-integer placements lerp).
 ## Consumer stub (no mission_controller wiring yet): post-match ranking /
 ## BPUI_PostMatchRackup EscapeOrderPlacement (shipped field, -1 in dumps).
 static func escape_order_bonus(placement: int) -> float:

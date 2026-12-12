@@ -501,7 +501,27 @@ def main() -> int:
     parser.add_argument("--extracted", default=str(ROOT / "extracted"))
     parser.add_argument("--out-dir", default=str(ROOT / "game/data/generated"))
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--check", action="store_true", help="regen to tempdir and diff (fail on drift)")
     args = parser.parse_args()
+    if args.check:
+        import tempfile
+
+        real_out = Path(args.out_dir)
+        with tempfile.TemporaryDirectory() as td:
+            tmp_out = Path(td)
+            _, written, _ = write_outputs(Path(args.extracted), tmp_out, True)
+            drifted = []
+            for f in tmp_out.rglob("*"):
+                if f.is_file():
+                    rel = f.relative_to(tmp_out)
+                    want = real_out / rel
+                    if not want.is_file() or want.read_bytes() != f.read_bytes():
+                        drifted.append(str(rel))
+            if drifted:
+                print(f"parse_curves: CHECK FAILED: {len(drifted)} drifted file(s): {drifted[:5]}", file=sys.stderr)
+                return 1
+            print(f"parse_curves: CHECK PASS ({written} files identical)")
+            return 0
     standalone, written, nested = write_outputs(
         Path(args.extracted), Path(args.out_dir), args.quiet
     )

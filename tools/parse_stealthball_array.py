@@ -385,6 +385,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--require-payload", action="store_true")
     ap.add_argument("--print", dest="print_only", action="store_true")
+    ap.add_argument("--check", action="store_true", help="regen to temp and diff (fail on drift)")
     args = ap.parse_args(argv)
 
     extracted = Path(args.extracted)
@@ -401,6 +402,16 @@ def main(argv: list[str]) -> int:
         if args.require_payload and out["status"] != "payload_present":
             code = code or 2
     text = json.dumps(out, indent=1, sort_keys=True, ensure_ascii=True) + "\n"
+    if args.check and not args.print_only:
+        try:
+            actual = Path(args.out).read_text(encoding="utf-8")
+        except OSError:
+            actual = None
+        if actual != text:
+            print("parse_stealthball_array: CHECK FAILED: stealthball_array.json drifted", file=sys.stderr)
+            return 1
+        print("parse_stealthball_array: CHECK PASS (stealthball_array.json)")
+        return code
     if args.print_only:
         sys.stdout.write(text)
         stream = sys.stderr

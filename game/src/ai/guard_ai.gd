@@ -157,6 +157,7 @@ const GUARD_BODY_GROUP: String = "guard_bodies"
 
 ## C2-06-3: the per-body synthetic stimulus id shared by every witness of a
 ## downed guard. One owner so the mint site and both release sites agree.
+## Port-only: synthetic per-body stimulus id minted for witness claims; no shipped UE helper.
 static func _downed_body_event_id(body: Object) -> int:
 	return 0x40000000 + (body.get_instance_id() % 0x3fffffff)
 
@@ -549,6 +550,8 @@ var _guard_tex_cache: Dictionary = {}
 var _guard_std_cache: Dictionary = {}
 
 
+## Port-only: Godot _ready() spawn glue (groups, collision, difficulty scaling); no shipped UE
+## counterpart.
 func _ready() -> void:
 	add_to_group("guards")
 	add_to_group("thief_vision_highlight")
@@ -621,6 +624,8 @@ func _ready() -> void:
 ## documented fallback so an unbound spawn behaves exactly as before. The old
 ## heuristic conflated Bouncer and Hauntstable -- they are different assets
 ## (Bouncer 2500/3000/40, aspect 1.2, pitch -21; Hauntstable 3000/3500/40).
+## Steam: AIC_Bouncer_C profile rows Bouncer 2500/3000 vs GuardBase
+## (extracted/json/AI/Controllers/AIC_Bouncer.json)
 func escalation_profile() -> String:
 	var profile: String = str(roster().get("profile", ""))
 	if profile != "":
@@ -636,6 +641,8 @@ func escalation_profile() -> String:
 ## Roster row backing this guard, with `source` = authored/contract/unbound.
 ## Re-resolved whenever `roster_bucket` changes, so a spawner that assigns the
 ## bucket after add_child() still wins.
+## Port-only: Godot spawner roster cache (_roster_row/roster_bucket) wrapping authored profile
+## selection; no shipped roster accessor.
 func roster() -> Dictionary:
 	if _roster_row.is_empty() or _roster_cache_key != roster_bucket:
 		_roster_cache_key = roster_bucket
@@ -644,18 +651,24 @@ func roster() -> Dictionary:
 
 
 ## Where the roster row came from ("unbound" when no spawner bucket was passed).
+## Port-only: Godot spawner provenance accessor (authored/contract/unbound); no shipped
+## counterpart.
 func roster_source() -> String:
 	return str(roster().get("source", "unbound"))
 
 
 ## Authored escalation row name ("Fresh"/"Mindful"/"Vigilant"/"Drowsy") for an
 ## alertness level. KNOCKED_OUT is the Drowsy/asleep row.
+## Steam: UTATAISenseConfig_Sight::_EscalationStateToSettings keys
+## Fresh/Mindful/Vigilant/Drowsy (TAT.hpp:8112)
 static func escalation_row_name(alertness: int) -> String:
 	return str(ESCALATION_STATE_ROWS.get(alertness, "Fresh"))
 
 
 ## Authored escalation row for this guard + alertness (producer JSON, else the
 ## documented asset fallback in SightModel.AUTHORED_FALLBACK).
+## Steam: UTATAISenseConfig_Sight::_EscalationStateToSettings (TAT.hpp:8112); row data
+## AIC_GuardBase.json
 func escalation_row(alertness: int) -> Dictionary:
 	return SightModel.row(escalation_profile(), escalation_row_name(alertness))
 
@@ -664,6 +677,8 @@ func escalation_row(alertness: int) -> Dictionary:
 ## producer drops are included (RE-I-02). Rebuilt when the alertness level or a
 ## pinned export changes, so a test/pose override takes effect immediately while
 ## an unpinned guard reads the authored row without per-frame work.
+## Steam: FTATPerEscalationLevelSettings SightRadius/LoseSightRadius (TAT.hpp:2022); cached
+## authored row, Godot cache glue.
 func sight_row() -> Dictionary:
 	var key: String = "%d|%.3f|%.3f" % [state, sight_range, fov_deg]
 	if _sight_row.is_empty() or key != _sight_key:
@@ -672,6 +687,8 @@ func sight_row() -> Dictionary:
 	return _sight_row
 
 
+## Port-only: Godot cache rebuild pinning exported sight_range/fov_deg overrides over the
+## authored row; no shipped rebuild helper.
 func _rebuild_sight_row() -> void:
 	_sight_row = escalation_row(state)
 	# The exported fov/range stay authoritative when a caller pins them: the
@@ -687,6 +704,8 @@ func _rebuild_sight_row() -> void:
 ## Writes the authored sense values for an alertness level (scaled by the
 ## retained difficulty lever). Refuses once a caller has pinned the exports, so
 ## authored escalation can never clobber a test/pose override.
+## Steam: ATATCharacterAIBase::OnEscalationStateChanged (TAT.hpp:4667); Godot pinned-export
+## guard is port glue.
 func _apply_authored_escalation(alertness: int) -> void:
 	if not _authored_senses_enabled:
 		return
@@ -710,6 +729,8 @@ func _apply_authored_escalation(alertness: int) -> void:
 ## Effective sight range for the current alertness. KNOCKED_OUT maps to the
 ## authored Drowsy/asleep row and its x0.1 vision range modifier
 ## (AI.Status.Escalation.Drowsy.Asleep). Conscious states are unchanged.
+## Steam: DA_Escalation_Drowsy x0.1 vision modifier row
+## (extracted/json/AI/Escalation/Drowsy/DA_Escalation_Drowsy.json)
 func effective_vision_range(use_lose_range: bool = false) -> float:
 	var base: float = lose_sight_range if use_lose_range else sight_range
 	if state == Alertness.KNOCKED_OUT:
@@ -725,10 +746,14 @@ func effective_vision_range(use_lose_range: bool = false) -> float:
 ## authored indoors row (1.0). The probe is throttled (WEATHER_SCOPE_PROBE_SEC)
 ## and re-runs when the guard moves; `refresh_weather_sound_carry()` still forces
 ## a fresh classification at spawn and for tests/mission reloads.
+## Port-only: Godot weather sound-carry refresh wrapper forcing an indoor/outdoor re-probe; no
+## shipped UE weather-scope helper.
 func refresh_weather_sound_carry() -> void:
 	_update_weather_scope(true)
 
 
+## Port-only: Godot ceiling-probe throttle (1 s / 2 m move) classifying indoor vs outdoor sound
+## carry; no shipped counterpart.
 func _update_weather_scope(force: bool = false) -> void:
 	var now_ms: int = Time.get_ticks_msec()
 	var moved: bool = global_position.distance_squared_to(_weather_scope_pos) >= WEATHER_SCOPE_MOVE_M * WEATHER_SCOPE_MOVE_M
@@ -749,10 +774,14 @@ func _update_weather_scope(force: bool = false) -> void:
 
 
 ## W7H: the listener side actually used for the current sound-carry row.
+## Port-only: Godot listener-side indoor flag accessor for weather sound carry; no shipped
+## counterpart.
 func weather_indoors() -> bool:
 	return _weather_indoors
 
 
+## Port-only: Godot weather sound-carry multiplier accessor applied once in _hear; no shipped
+## counterpart.
 func hearing_weather_multiplier() -> float:
 	return _weather_sound_carry
 
@@ -760,6 +789,8 @@ func hearing_weather_multiplier() -> float:
 ## One listening-side range multiplier: weather sound carry x the shared-config
 ## perception modifiers for the tags currently on this guard. Applied once, in
 ## _hear; the emitter never applies it.
+## Port-only: Godot listening-side product (weather carry x perception tags) decomposed from
+## the hearing path; no single shipped helper.
 func hearing_sense_multiplier() -> float:
 	var perception: float = HearingData.perception_range_multiplier(
 		HearingData.SENSE_HEARING,
@@ -768,6 +799,8 @@ func hearing_sense_multiplier() -> float:
 	return maxf(0.0, _weather_sound_carry * perception)
 
 
+## Port-only: Godot scene construction (capsule, visual_root, highlight material); no shipped
+## UE visual-build function.
 func _build_visuals() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -845,6 +878,8 @@ func _build_visuals() -> void:
 ## table until a lantern/security clip table is authored.
 ## W8: the authored roster bucket decides the set when one was supplied
 ## (RE-I-07); the name heuristic stays for unbound spawns.
+## Port-only: Godot roster/name heuristic mapping guard to club/lantern/hauntstable clip set;
+## no shipped weapon-set selector.
 func _guard_weapon_set() -> String:
 	var roster_weapon: String = str(roster().get("weapon", ""))
 	if roster_source() != "unbound" and roster_weapon != "":
@@ -866,6 +901,8 @@ func _guard_weapon_set() -> String:
 ## same weapon-set derivation the transition and exertion call sites use. One
 ## derivation, three readers (transitions, exertion beats, KO-gloat
 ## attribution); the director still refuses a triple the speaker never recorded.
+## Port-only: Godot VO speaker derivation (Enforcer1/Hauntstable1 refusals) from weapon set;
+## shipped VO lines are data, selector is port glue.
 func vo_speaker() -> String:
 	return "Hauntstable1" if _guard_weapon_set() == "hauntstable" else "Enforcer1"
 
@@ -874,10 +911,14 @@ func vo_speaker() -> String:
 ## fighting or searching after contact). Used only for the KO-gloat
 ## attribution: a guard that never engaged has no honest claim to the
 ## `ChasingThiefKnockOutThief` line.
+## Port-only: Godot predicate for KO-gloat attribution (ALERTED/COMBAT/SEARCH engaged); no
+## shipped predicate.
 func is_hunting() -> bool:
 	return state == Alertness.ALERTED or state == Alertness.COMBAT or state == Alertness.SEARCH
 
 
+## Port-only: Godot AudioManager exertion-beat dispatch shim; shipped content is the VO
+## recordings, call path is port glue.
 func _play_exertion_vo(beat: String) -> void:
 	if AudioManager == null or not AudioManager.has_method("play_vo_guard_beat"):
 		return
@@ -889,6 +930,8 @@ func _play_exertion_vo(beat: String) -> void:
 ## AnimSet_Guard_Club / _Hauntsable rows, anims_manifest.json clip GLBs).
 ## Guarded: any failure (missing manifest, unreadable GLB, zero shared bones)
 ## leaves anim_player null and the procedural fallback in charge.
+## Steam: ST_Guard states + DAM_CharacterAnimationMapping_Guard tags
+## (extracted/json/AI/StateTrees/ST_Guard.json)
 func _setup_guard_anims() -> void:
 	_use_real_anims = false
 	anim_player = null
@@ -917,11 +960,15 @@ func _setup_guard_anims() -> void:
 	anim_player.animation_finished.connect(_on_guard_anim_finished)
 
 
+## Port-only: Godot AnimationPlayer validity guard (real-anims flag, tree membership, lib); no
+## shipped UE guard.
 func _anim_can_play() -> bool:
 	return _use_real_anims and is_instance_valid(anim_player) and anim_player.is_inside_tree() and not is_queued_for_deletion() and _anim_lib != null
 
 
 ## Role playback (UE clip role; see GuardAnimationLibrary.clip_for_role).
+## Port-only: Godot role-to-clip playback dispatch via GuardAnimLib.clip_for_role; no shipped
+## UE playback helper.
 func _play_guard_clip(role: String, force: bool = false) -> void:
 	if not _anim_can_play():
 		return
@@ -938,6 +985,8 @@ func _play_guard_clip(role: String, force: bool = false) -> void:
 ## HA-specific attack clip exists in anims_manifest.json. DAM
 ## Guard.Attack.Ranged (AN_GuardEnforcer_Club_Attack_Ranged_Montage) is the
 ## ranged tag, not this melee swing). Locks locomotion for the clip length.
+## Steam: TATAICombatCombosAsset DA_CombatCombos Combos[0].AbilityTags
+## (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json)
 func _play_guard_attack() -> void:
 	# Lane C1 (#337): the cyan baton glow rides the whole swing, including the
 	# instant-damage fallback below (which calls _apply_guard_melee_hit).
@@ -983,6 +1032,8 @@ func _play_guard_attack() -> void:
 ## Authored manifest clip for a role in this weapon set. The animation library
 ## renames retargeted animations to role keys, so `player.current_animation`
 ## cannot be used for anims_meta lookups (notify windows, per-clip speeds).
+## Port-only: Godot manifest source-clip lookup by weapon set for notify windows; no shipped
+## counterpart.
 func _source_clip_for_role(role: String) -> String:
 	var table: Dictionary = GuardAnimLib.CLUB_CLIPS
 	if _anim_weapon == "lantern":
@@ -996,6 +1047,8 @@ func _source_clip_for_role(role: String) -> String:
 
 
 ## Authored manifest clip for the "attack" role (notify lookup).
+## Port-only: Godot one-line attack-role wrapper over _source_clip_for_role (notify lookup); no
+## shipped counterpart.
 func _attack_source_clip() -> String:
 	return _source_clip_for_role("attack")
 
@@ -1003,6 +1056,8 @@ func _attack_source_clip() -> String:
 ## Applies the authored melee contact if the player is still inside the UE
 ## DamageRadius (GA_MeleeRangedAttack 100 cm). Called from the notify poll, so
 ## the hit lands at 0.92-1.17 s of the 2.13 s club swing instead of frame 0.
+## Steam: GA_MeleeRangedAttack DamageRadius 100 cm
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GA_MeleeRangedAttack.json)
 func _apply_guard_melee_hit() -> void:
 	if not is_inside_tree():
 		return
@@ -1039,6 +1094,8 @@ func _apply_guard_melee_hit() -> void:
 		NoiseBus.emit_noise(player.global_position, 10.0, self, "combat_hit")
 
 
+## Port-only: Godot notify-window poll firing authored AkPlayerEvents as the attack clip
+## crosses them; no shipped UE tick helper.
 func _tick_attack_hit_window() -> void:
 	if _attack_clock == null:
 		return
@@ -1070,6 +1127,8 @@ func _tick_attack_hit_window() -> void:
 ## AN_GuardEnforcer_Slip_MagicSlime_Montage, anims_manifest.json), then falls
 ## through to the prone knockdown loop. Called by the tool wave; forces KO
 ## visuals if needed.
+## Port-only: Godot slip-montage trigger (MagicSlime role) forcing KO visuals; shipped clip is
+## data, trigger glue is port-specific.
 func play_slip() -> void:
 	# A5-19: slip onset bark (Enforcer1 SlippingLosingBalance, 5 recordings).
 	_play_exertion_vo("slipping")
@@ -1095,6 +1154,8 @@ func play_slip() -> void:
 ## falls through to the prone knockdown loop on finish. Loud UE-path warning
 ## (never a crash) when the role did not retarget or the player cannot play,
 ## so a silent procedural fallback is always diagnosable.
+## Port-only: Godot takedown-victim montage entry/fallback warning glue; shipped synced clip is
+## data, entry is port-specific.
 func play_takedown_vic() -> void:
 	if not _anim_can_play():
 		push_warning("[guard_ai] play_takedown_vic no-op, real anims unavailable (UE clip TAT/Content/Art/Animation/Base/Anim/Synced/AN_StealthTakedown_GuardEnforcer__Vic_Montage); knockdown loop owns KO")
@@ -1114,6 +1175,8 @@ func play_takedown_vic() -> void:
 ## One-shot handoff: slip montage -> knockdown loop, takedown victim montage
 ## -> knockdown loop (all UE roles above); attack montage end releases the
 ## locomotion lock.
+## Port-only: Godot animation_finished signal handoff (slip/takedown -> knockdown loop, attack
+## lock release); no shipped signal handler.
 func _on_guard_anim_finished(anim_name: StringName) -> void:
 	if not _anim_can_play():
 		_slip_anim = false
@@ -1139,6 +1202,8 @@ func _on_guard_anim_finished(anim_name: StringName) -> void:
 
 ## Alertness -> ST_Guard / clip_for_state state name. KNOCKED_OUT never
 ## reaches clip_for_state (KO handling owns the player in _update_guard_anim).
+## Port-only: Godot alertness-to-animation-state string shim over alertness_name; no shipped UE
+## string helper.
 func _anim_state_name() -> String:
 	return alertness_name(state)
 
@@ -1146,6 +1211,8 @@ func _anim_state_name() -> String:
 ## Alertness enum -> the authored state name. Single source for the animation
 ## state machine and the W11-A VO transition mapping (which keys on the same
 ## six names).
+## Port-only: Godot enum-to-authored-state-name table (NEUTRAL..KNOCKED_OUT) shared by anim +
+## VO; no shipped single-source helper.
 static func alertness_name(value: int) -> String:
 	match value:
 		Alertness.NEUTRAL:
@@ -1169,6 +1236,8 @@ static func alertness_name(value: int) -> String:
 ## KF25 idle stance, KF26 grapple). Falls back to procedural bob when no
 ## clips are available. Never plays while KO handling owns the player, while
 ## the slip or takedown-victim montage owns it, or while the attack lock holds it.
+## Steam: ST_Guard alert states via GuardAnimationLibrary.clip_for_state roles
+## (extracted/json/AI/StateTrees/ST_Guard.json)
 func _update_guard_anim(delta: float) -> void:
 	if not _use_real_anims or not _anim_can_play():
 		_update_procedural_anim(delta)
@@ -1201,6 +1270,8 @@ func _update_guard_anim(delta: float) -> void:
 ## walk), 2.5 m/s (suspicious walk) and 7.6 m/s (alert run); scripted speeds
 ## are 1.5/1.7/2.5, so the unmodified clips slide. Clamped to [0.35, 1.8] so a
 ## blend or a stall can never freeze or whirl the legs.
+## Port-only: Godot foot-slide playback-rate scaling (scripted vs authored clip root speed,
+## clamped [0.35,1.8]); no shipped counterpart.
 func _update_guard_loco_playback(role: String, moving: bool, delta: float) -> void:
 	_play_guard_clip(role)
 	if not _anim_can_play():
@@ -1221,6 +1292,8 @@ func _update_guard_loco_playback(role: String, moving: bool, delta: float) -> vo
 	)
 
 
+## Port-only: Godot roster/name heuristic selecting the guard GLB skin path; no shipped UE
+## skin-path selector.
 func _resolve_guard_glb_path() -> String:
 	var roster_model: String = str(roster().get("model", ""))
 	if roster_source() != "unbound" and roster_model != "":
@@ -1245,6 +1318,8 @@ func _resolve_guard_glb_path() -> String:
 ## the level_loader PBR path binds; re-read here so guards never depend on
 ## loader ordering). Keys: materials.json = UE material paths (exact +
 ## case-insensitive); mesh_materials.json = UE mesh paths without extension.
+## Port-only: Godot loader for generated materials.json/mesh_materials.json into guard caches;
+## no shipped UE material-db loader.
 func _guard_ensure_material_dbs() -> void:
 	if _guard_mats_db.is_empty() and FileAccess.file_exists("res://data/generated/materials.json"):
 		var f := FileAccess.open("res://data/generated/materials.json", FileAccess.READ)
@@ -1267,6 +1342,8 @@ func _guard_ensure_material_dbs() -> void:
 
 ## Minimal texture load for guard binds. Returns null on a missing path; the
 ## caller logs the UE material path and falls back to navy, never white.
+## Port-only: Godot texture load/cache helper with null-on-missing contract for material binds;
+## no shipped counterpart.
 func _guard_load_tex(res_path: String) -> Texture2D:
 	if res_path == "":
 		return null
@@ -1290,6 +1367,8 @@ func _guard_load_tex(res_path: String) -> Texture2D:
 ## Logged navy fallback. Never returns white: the retained uniform navy keeps
 ## the guard readable and the UE path is always pushed to the warning log
 ## (compare civilian rest-pose + bob: missing art holds a readable pose).
+## Port-only: Godot logged navy fallback material (never white) for missing authored binds; no
+## shipped fallback helper.
 func _guard_navy_fallback(ue_path: String) -> StandardMaterial3D:
 	push_warning("[guard_ai] missing authored bind, navy fallback (never white): " + ue_path)
 	var fb := StandardMaterial3D.new()
@@ -1302,6 +1381,8 @@ func _guard_navy_fallback(ue_path: String) -> StandardMaterial3D:
 ## albedo / normal / ORM + "tint"). A missing entry, a missing texture, or
 ## an authored white-with-no-texture all resolve to the logged navy fallback,
 ## never white.
+## Port-only: Godot PBR bind from generated materials.json (albedo/normal/ORM/tint) with navy
+## fallback; no shipped UE material binder.
 func get_guard_material_for_ue(ue_mat_path: String) -> Material:
 	if ue_mat_path == "":
 		return _guard_navy_fallback("(empty slot)")
@@ -1363,6 +1444,8 @@ func get_guard_material_for_ue(ue_mat_path: String) -> Material:
 
 ## GLB UE key for the mesh_materials.json lookup (keys are UE paths without
 ## extension, e.g. /Game/Art/Animation/GuardEnforcer/Skin/Hauntstable/..).
+## Port-only: Godot GLB-path to UE mesh_materials key conversion (/Game/... without extension);
+## no shipped counterpart.
 func _guard_ue_key_for_glb(glb_path: String) -> String:
 	var p: String = glb_path
 	if p.begins_with("res://assets/ue/Content/"):
@@ -1374,6 +1457,8 @@ func _guard_ue_key_for_glb(glb_path: String) -> String:
 
 ## Slot lookup shared by the body bind and the head attach (mesh_materials
 ## exact key first, case-insensitive fallback; empty = no authored data).
+## Port-only: Godot mesh_materials slot lookup (exact then case-insensitive); no shipped
+## counterpart.
 func _guard_slots_for_ue_key(ue_key: String) -> Array:
 	var slots: Array = []
 	if _guard_mesh_mats.has(ue_key):
@@ -1397,6 +1482,8 @@ func _guard_slots_for_ue_key(ue_key: String) -> Array:
 ## A Preview slot-index hit on empty slots 0-2 resolves to the authored eye
 ## rescue; only a genuinely missing bind resolves to the logged navy fallback,
 ## never white.
+## Port-only: Godot per-surface material override bind mirroring level_loader matching incl.
+## eye rescue; no shipped UE binder.
 func _bind_guard_mi_surfaces(mi: MeshInstance3D, slots: Array, ue_key: String) -> void:
 	if mi == null or mi.mesh == null:
 		return
@@ -1446,6 +1533,8 @@ func _bind_guard_mi_surfaces(mi: MeshInstance3D, slots: Array, ue_key: String) -
 ## instantiated guard GLB (per-MeshInstance3D surface overrides, so the shared
 ## import is never mutated). Head geometry for body-only SKs arrives via
 ## _attach_guard_head below; this bind covers the body instance only.
+## Port-only: Godot walk of instantiated GLB MeshInstance3Ds applying authored slot materials;
+## no shipped counterpart.
 func _bind_guard_glb_materials(inst: Node) -> void:
 	_guard_ensure_material_dbs()
 	var ue_key: String = _guard_ue_key_for_glb(_resolve_guard_glb_path())
@@ -1465,6 +1554,8 @@ func _bind_guard_glb_materials(inst: Node) -> void:
 ## the new parent; the spare head instance is freed. Head surfaces bind the
 ## head UE key slots through the same authored chain; only a genuinely missing
 ## bind falls to logged navy with the UE path.
+## Port-only: Godot head sub-skeleton reparenting for body-only SKs (joint identity verified in
+## task-7); no shipped UE head attach.
 func _attach_guard_head(inst: Node, body_glb_path: String) -> void:
 	var head_glb: String = str(GUARD_HEAD_GLB.get(body_glb_path, ""))
 	if head_glb == "":
@@ -1525,6 +1616,7 @@ func _attach_guard_head(inst: Node, body_glb_path: String) -> void:
 
 ## Real CT_AIStats values (GuardBaseHealth 30, GuardBaseHealthRegenRate 15/s);
 ## eval_curve fallbacks repeat the extracted numbers for missing tables.
+## Steam: CT_AIStats GuardBaseHealth 30 (extracted/json/Gameplay/Tuning/CT_AIStats.json)
 func _guard_max_hp() -> float:
 	return GameData.eval_curve(
 		"CT_AIStats",
@@ -1534,6 +1626,8 @@ func _guard_max_hp() -> float:
 	)
 
 
+## Steam: CT_AIStats GuardBaseHealthRegenRate 15/s
+## (extracted/json/Gameplay/Tuning/CT_AIStats.json)
 func _guard_regen_rate() -> float:
 	return GameData.eval_curve(
 		"CT_AIStats",
@@ -1545,6 +1639,8 @@ func _guard_regen_rate() -> float:
 
 ## Ally-revive hold (GA_SyncedAbility_Revive InteractHoldDuration 5.0 s);
 ## falls back to 5.0 when downed.json is unreadable.
+## Steam: GA_SyncedAbility_Revive InteractHoldDuration 5.0 s
+## (extracted/json/Gameplay/Combat/SyncedAbilities/Player/GA_SyncedAbility_Revive_Guard.json)
 static func revive_hold_s() -> float:
 	if _downed_data.is_empty() and FileAccess.file_exists(DOWNED_PATH):
 		var f: FileAccess = FileAccess.open(DOWNED_PATH, FileAccess.READ)
@@ -1560,6 +1656,8 @@ static func revive_hold_s() -> float:
 ## in ~2 s mid-fight, so chip damage evaporated (UE CT_AIStats regen rows are
 ## real; the Godot-side combat gate + damage blackout below are retained
 ## tuning, fail-loud when the table is unreadable).
+## Port-only: Godot conscious-HP regen tick with combat gate and 4 s damage blackout; rate
+## value CT_AIStats data, tick glue port-specific.
 func _tick_regen(delta: float) -> void:
 	if state == Alertness.KNOCKED_OUT or state == Alertness.COMBAT:
 		return
@@ -1575,6 +1673,8 @@ func _tick_regen(delta: float) -> void:
 ## clamps detection on a downward transition so stale meter value cannot leak
 ## into a calmer level. SEARCH also resets this clock, but SEARCH decay bypasses
 ## the gate entirely (decay_step_detection), so the reset cannot freeze the meter.
+## Steam: ATATCharacterAIBase::OnEscalationStateChanged (TAT.hpp:4667); Godot FSM
+## transition/clamp/tag glue follows.
 func _set_state(new_state: int) -> void:
 	if state == new_state:
 		return
@@ -1625,6 +1725,8 @@ func _set_state(new_state: int) -> void:
 
 ## Typed bool read for Object.get(): Godot 4.7 rejects bool(Variant) on a
 ## lookup that may be null or non-bool.
+## Port-only: Godot typed bool Variant read guard (Godot 4.7 rejects bool(Variant) on null); no
+## shipped counterpart.
 static func _bool_property(obj: Object, prop: String) -> bool:
 	if obj == null:
 		return false
@@ -1635,6 +1737,8 @@ static func _bool_property(obj: Object, prop: String) -> bool:
 ## 06-26: shout-caused entries pass their originating event_id and never
 ## re-emit (recipients of a shout must not hop it 14 m further); sight-driven
 ## entries emit once per breaker window. Default (0) keeps legacy callers.
+## Port-only: Godot NoiseBus guard_alert shout emitter with 14 m hop guard and re-emit breaker;
+## no shipped UE shout emitter.
 func _emit_shout(radius_m: float, shout_event_id: int) -> void:
 	if shout_event_id != 0:
 		# Shout-caused transition: record acted-on event, never re-emit.
@@ -1656,6 +1760,8 @@ func _emit_shout(radius_m: float, shout_event_id: int) -> void:
 	NoiseBus.emit_noise(global_position, radius_m, self, "guard_alert")
 
 
+## Steam: ATATCharacterAIBase::_alertnessComponent ALERTED entry (TAT.hpp:4706); Godot 6 s hold
+## + shout glue follows.
 func _enter_alerted(shout_event_id: int = 0) -> void:
 	if state == Alertness.ALERTED or state == Alertness.COMBAT:
 		return
@@ -1668,6 +1774,8 @@ func _enter_alerted(shout_event_id: int = 0) -> void:
 	_emit_shout(14.0, shout_event_id)
 
 
+## Steam: ATATCharacterAIBase::_alertnessComponent COMBAT entry (TAT.hpp:4706); Godot 12 m
+## shout glue follows.
 func _enter_combat(shout_event_id: int = 0) -> void:
 	if state == Alertness.COMBAT:
 		return
@@ -1675,6 +1783,8 @@ func _enter_combat(shout_event_id: int = 0) -> void:
 	_emit_shout(12.0, shout_event_id)
 
 
+## Steam: FTATDetectionSettings RampSettings per alertness (TAT.hpp:991); Godot SEARCH reuses
+## Suspicious row.
 func _ramp_for_state() -> Dictionary:
 	match state:
 		Alertness.NEUTRAL:
@@ -1691,6 +1801,7 @@ func _ramp_for_state() -> Dictionary:
 ## alertness: 100 / (agnostic * dist_m + critical_time), with the crouch
 ## multiplier applied only at/over CrouchSettings.MinimumDistance.
 ## Returns INF inside critical range (instant spot).
+## Steam: FTATDetectionRampSettings CriticalRange/CriticalTime/AgnosticPerMeter (TAT.hpp:980)
 func get_detection_rate(dist_m: float, crouching: bool) -> float:
 	var ramp: Dictionary = _ramp_for_state()
 	var time_s: float = float(ramp.get("agnostic", 0.4)) * dist_m + float(ramp.get("critical_time", 0.0))
@@ -1708,6 +1819,8 @@ func get_detection_rate(dist_m: float, crouching: bool) -> float:
 ## acquisition range in _can_see_player, so light affects whether the guard can
 ## see the player, never a second multiplicative ramp once it can. Pure, so the
 ## single-light contract is directly testable.
+## Steam: DA_DetectionSettings ramp x sprint x height curve composition
+## (extracted/json/AI/Data/DA_DetectionSettings.json)
 func detection_gain_per_second(
 	dist_m: float,
 	crouching: bool,
@@ -1723,12 +1836,16 @@ func detection_gain_per_second(
 
 
 ## Authored detection-meter decay duration for an alertness level.
+## Steam: DA_AlertnessSettings DecayTimeSeconds per level
+## (extracted/json/AI/Alertness/DA_AlertnessSettings.json)
 static func detection_decay_seconds(alertness: int) -> float:
 	return float(DECAY_SECONDS_BY_STATE.get(alertness, DECAY_BASE_SECONDS))
 
 
 ## Authored detection-meter decay in points per second: the 0..100 meter empties
 ## over DA_AlertnessSettings.DecayTimeSeconds for the current alertness level.
+## Steam: DA_AlertnessSettings DecayTimeSeconds -> 100/seconds
+## (extracted/json/AI/Alertness/DA_AlertnessSettings.json)
 static func detection_decay_per_second(alertness: int) -> float:
 	var seconds: float = detection_decay_seconds(alertness)
 	if seconds <= 0.0:
@@ -1738,6 +1855,8 @@ static func detection_decay_per_second(alertness: int) -> float:
 
 ## One frame of authored decay for the 0..100 meter. _physics_process checks
 ## the two detection.json gates before calling this.
+## Steam: UTATAlertnessComponent decay getters (TAT.hpp:8364); Godot one-frame linear step
+## clamped at 0.
 static func decayed_detection(current: float, delta: float, alertness: int) -> float:
 	return maxf(0.0, current - detection_decay_per_second(alertness) * delta)
 
@@ -1748,6 +1867,8 @@ static func decayed_detection(current: float, delta: float, alertness: int) -> f
 ## duration DetectionDecaySeconds (7.0 s): an inference from the data (the
 ## Godot-only search level reuses the base decay duration), not decompiled
 ## behaviour. Its 6 s state_timer therefore cannot freeze the meter.
+## Steam: FTATDetectionDecaySettings gates MinSecondsInLevel/MinSecondsSinceVisible
+## (TAT.hpp:963)
 static func decay_step_detection(
 	alertness: int,
 	current: float,
@@ -1767,6 +1888,8 @@ static func decay_step_detection(
 ## state's entry ceiling so stale detection cannot leak across. SEARCH has no
 ## authored/retained threshold, so it is never clamped: its unconditional
 ## fallback decay empties the meter instead.
+## Port-only: Godot downward-transition detection clamp to entry ceiling (SEARCH never
+## clamped); no shipped UE clamp helper.
 static func clamped_detection_for_transition(
 	old_state: int,
 	new_state: int,
@@ -1782,18 +1905,24 @@ static func clamped_detection_for_transition(
 
 ## Entry ceiling for a state, exposed for tests. -1.0 means the level has no
 ## clamp (SEARCH / KNOCKED_OUT).
+## Port-only: Godot accessor for DETECTION_ENTRY_CEILING table (-1.0 = no clamp); no shipped
+## counterpart.
 static func detection_entry_ceiling(alertness: int) -> float:
 	return float(DETECTION_ENTRY_CEILING.get(alertness, -1.0))
 
 
 ## detection.json tag_ramp_modifiers["Status.Sprinting"]: x8 detection ramp
 ## while the player is sprinting, x1 otherwise.
+## Steam: DA_DetectionSettings Status.Sprinting tag ramp modifier x8
+## (extracted/json/AI/Data/DA_DetectionSettings.json)
 static func sprint_ramp_multiplier(sprinting: bool) -> float:
 	return SPRINT_RAMP_MULTIPLIER if sprinting else 1.0
 
 
 ## Curve_AI_HeightDifferenceToStrengthMultiplier. The 2.0 m key is
 ## RCIM_Constant, so it holds 1.0 until the 3.0 m key drops the strength to 0.0.
+## Steam: Curve_AI_HeightDifferenceToStrengthMultiplier
+## (extracted/json/AI/Alertness/Curve_AI_HeightDifferenceToStrengthMultiplier.json)
 static func height_difference_strength_multiplier(height_diff_m: float) -> float:
 	if height_diff_m < HEIGHT_STRENGTH_ZERO_M:
 		return 1.0
@@ -1803,6 +1932,7 @@ static func height_difference_strength_multiplier(height_diff_m: float) -> float
 ## Light value the guard uses for the player: sampled light visibility raised to
 ## the authored movement-speed floor (C_MovementSpeedToMinimumLightDetectionValue,
 ## BP_TATPlayerCharacter LightDetectionComponent._MovementSpeedToMinimumLightIntensity).
+## Steam: ATATCharacterAIBase _LightIntensityToRangeMultiplierCurve speed floor (TAT.hpp:4688)
 func _player_light_value(player: CharacterBody3D) -> float:
 	if player == null:
 		return GameState.player_light_visibility
@@ -1812,6 +1942,8 @@ func _player_light_value(player: CharacterBody3D) -> float:
 
 
 ## Real movement speed (m/s) for the current alertness state.
+## Steam: UTATAIStatesSpeedMapping::StatesToSpeeds (TAT.hpp:8185); values
+## DA_AIStatesToSpeed_Guard.json
 func get_state_speed() -> float:
 	match state:
 		Alertness.NEUTRAL:
@@ -1828,6 +1960,8 @@ func get_state_speed() -> float:
 			return 0.0
 
 
+## Port-only: Godot _physics_process frame driver (KO timer, regen, perception, movement
+## dispatch); no shipped UE tick counterpart.
 func _physics_process(delta: float) -> void:
 	if GameState.state != "playing":
 		return
@@ -1939,6 +2073,8 @@ func _physics_process(delta: float) -> void:
 ## P2 players.back(): the guard sensed only the last node in the player
 ## group, fragile if a decoy/astral clone ever joins. Sense the nearest
 ## player-group body instead (single-player behavior unchanged).
+## Port-only: Godot nearest-player-group selection replacing players.back(); no shipped UE
+## nearest-target helper.
 func _nearest_player(players: Array[Node]) -> CharacterBody3D:
 	var best: CharacterBody3D = null
 	var best_d: float = INF
@@ -1953,6 +2089,8 @@ func _nearest_player(players: Array[Node]) -> CharacterBody3D:
 	return best
 
 
+## Steam: ST_Patrol waypoint walk (extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json); Godot
+## planar dispatch glue.
 func _move_ai(delta: float, player: CharacterBody3D) -> void:
 	var target: Vector3 = global_position
 	var spd: float = patrol_speed
@@ -2038,6 +2176,8 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 ## Ranged (default role): hold the authored 2..10 m EQS band, fire when the
 ## target is inside the damage curve's 20 m extent with line of sight, and back
 ## off when the player closes inside the band minimum.
+## Steam: ST_Subtree_Combat chaser/ranged roles
+## (extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Combat.json); Godot frame glue.
 func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 	ReactionRoles.prune(Time.get_ticks_msec())
 	# #442: TargetChange gates 96 authored transitions - the single highest-value
@@ -2108,6 +2248,8 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 ## True when this guard still holds the live Chaser claim in ReactionRoles
 ## for `player`. Prevents a stale cached `combat_role` from re-creating a
 ## pruned Chaser entry outside the EQS band minimum.
+## Steam: UTATAIReactionCoordinatorSubsystem::RegisterAIForActorTarget (TAT.hpp:8079); Godot
+## live-claim probe glue.
 func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
@@ -2120,6 +2262,8 @@ func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
 
 ## The authored combat role for this guard (DT_ReactionEvents.Combat: one Chaser
 ## with a 5 s registration grace, RangedAttack as the default role).
+## Steam: DT_ReactionEvents Combat one Chaser + RangedAttack default
+## (extracted/json/AI/Data/DT_ReactionEvents.json)
 func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
 	var key: String = ReactionRoles.combat_key(player.get_instance_id())
 	var previous: String = combat_role
@@ -2140,6 +2284,8 @@ func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
 	return combat_role
 
 
+## Steam: UTATAIReactionCoordinatorSubsystem::UnregisterActorForActorTarget (TAT.hpp:8077);
+## Godot release glue.
 func _release_combat_role() -> void:
 	var previous_role: String = combat_role
 	combat_role = ""
@@ -2153,6 +2299,8 @@ func _release_combat_role() -> void:
 ## Silent when the shadow runner is off (the shipped default) — the event bus is
 ## a no-op, never a synthetic test hook. Registered emitters live in
 ## `src/ai/statetree/events.gd` (EMITTERS) so the census stays honest.
+## Port-only: Godot StateTree shadow event-bus push (silent when shadow off); no shipped UE
+## event-bus counterpart.
 func _st_push(tag: String, payload: Dictionary = {}) -> void:
 	if _st_shadow == null or tag == "":
 		return
@@ -2162,6 +2310,8 @@ func _st_push(tag: String, payload: Dictionary = {}) -> void:
 ## Fire one authored ranged attack: damage from the distance curve, accuracy
 ## stack bookkeeping, 2 s cooldown, shock contract on the victim and the authored
 ## Combat.Hit hearing stimulus.
+## Steam: GA_MeleeRangedAttack ranged delivery + accuracy/cooldown
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GA_MeleeRangedAttack.json)
 func _fire_ranged_at(player: CharacterBody3D, dist_m: float) -> void:
 	var result: Dictionary = RangedAttack.deliver(player, dist_m, "guard_ranged")
 	last_ranged_damage = float(result.get("damage", 0.0))
@@ -2181,6 +2331,8 @@ func _fire_ranged_at(player: CharacterBody3D, dist_m: float) -> void:
 			VfxManagerRef.call("spawn_lightning_beam", self, muzzle, hit_pt, 0.35)
 
 
+## Steam: UTATAITask_RotateToFace::RotateToFaceLocation (TAT.hpp:8198); Godot planar look_at
+## snap glue.
 func _face_towards(point: Vector3) -> void:
 	var dir: Vector3 = point - global_position
 	dir.y = 0.0
@@ -2190,6 +2342,8 @@ func _face_towards(point: Vector3) -> void:
 
 ## World LOS from the guard eye to the player's torso, same mask/exclusions as
 ## the sight ray (layer 1 world + player/guard bodies).
+## Port-only: Godot segment-ray helper (eye to torso, SIGHT_MASK, profile-filtered); sight data
+## UTATAISense_Sight, ray glue port-specific.
 func _los_to_player(player: CharacterBody3D) -> bool:
 	if player == null or not is_inside_tree() or get_world_3d() == null:
 		return false
@@ -2212,6 +2366,8 @@ func _los_to_player(player: CharacterBody3D) -> bool:
 ## authored investigator cap as a heavy stimulus) walk to the body; everyone who
 ## sees it is at least raised to SUSPICIOUS. Throttled: eight guards do not scan
 ## eight bodies every physics frame.
+## Steam: DT_ReactionEvents GuardDowned Heavy stimulus
+## (extracted/json/AI/Data/DT_ReactionEvents.json); Godot 0.5 s scan glue.
 func _scan_downed_guards(delta: float) -> void:
 	if not is_inside_tree():
 		return
@@ -2257,6 +2413,8 @@ func _scan_downed_guards(delta: float) -> void:
 ## One witness reaction to a downed colleague. Every witness of the same body
 ## shares one stimulus id, so the authored investigator cap applies once for the
 ## body rather than once per witness.
+## Steam: UTATAIReactionCoordinatorSubsystem::RegisterAIForStimTarget (TAT.hpp:8078); Godot
+## shared body-id glue.
 func _on_downed_guard_noticed(body: Node3D) -> void:
 	if state == Alertness.KNOCKED_OUT or state == Alertness.COMBAT:
 		return
@@ -2287,6 +2445,8 @@ func _on_downed_guard_noticed(body: Node3D) -> void:
 ## Waits come from APatrolPath FPatrolPoint.WaitSeconds; the yaw is applied only
 ## for points whose HasFacing was authored. Authored positions keep their y, so
 ## the guard never floats: _move_ai is planar and gravity/floor contact own y.
+## Steam: ST_Patrol WaitSeconds dwell (extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json);
+## Godot service-frame glue.
 func _patrol_service_waypoint(delta: float) -> bool:
 	if patrol_points.is_empty():
 		return false
@@ -2310,6 +2470,8 @@ func _patrol_service_waypoint(delta: float) -> bool:
 
 ## Authored dwell still owed at the current waypoint. Read-only accessor for the
 ## StateTree shadow binding (W9-P4 S1): `_patrol_wait_left` stays private.
+## Port-only: Godot read-only dwell accessor for the StateTree shadow binding; no shipped
+## counterpart.
 func patrol_wait_remaining() -> float:
 	return maxf(0.0, _patrol_wait_left)
 
@@ -2322,6 +2484,8 @@ func patrol_wait_remaining() -> float:
 ## to six seconds"). Each arrival rolls uniform [max(0, base - dev),
 ## base + dev] on the guard's own stream. A zero deviation stays exactly the
 ## authored base (the common case: 649/673 authored points carry zero).
+## Steam: ST_Patrol WaitSeconds->Duration, WaitDeviation->RandomDeviation
+## (extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json)
 func _patrol_wait_for(index: int) -> float:
 	if index < 0 or index >= patrol_waits.size():
 		return 0.0
@@ -2337,6 +2501,8 @@ func _patrol_wait_for(index: int) -> float:
 ## Authored facing yaw for a waypoint, in Godot radians. UE yaw 0 faces +X and
 ## positive yaw turns toward +Y (Godot +Z); Godot rotation.y 0 faces -Z, so
 ## rot.y = -(yaw + 90 deg). Applied only when HasFacing was authored.
+## Steam: UTATAITask_RotateToFace::RotateToFaceDirection (TAT.hpp:8199); Godot UE-yaw
+## conversion glue.
 func _apply_patrol_yaw(delta: float, index: int) -> void:
 	if index < 0 or index >= patrol_yaws.size() or index >= patrol_facing.size():
 		return
@@ -2348,6 +2514,8 @@ func _apply_patrol_yaw(delta: float, index: int) -> void:
 
 ## Advance to the next waypoint: wrap for Loop, reverse at both ends for
 ## PingPong (APatrolPath.LoopType). No-op for a single-point path.
+## Steam: APatrolPath LoopType Loop/PingPong via ST_Patrol
+## (extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json); Godot index glue.
 func _advance_patrol_index() -> void:
 	var count: int = patrol_points.size()
 	if count <= 1:
@@ -2366,6 +2534,8 @@ func _advance_patrol_index() -> void:
 ## Wave-2 Lane B smoke helper: true when the segment crosses an active smoke volume. Prefers the
 ## spawned level_ctrl; falls back to the mission group when level_ctrl == null (probes / external
 ## spawners); fail-open with no mission.
+## Port-only: Godot smoke-volume segment query delegating to level_ctrl/mission; no shipped UE
+## smoke-gate helper.
 func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
 	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
 		return bool(level_ctrl.call("is_blocked_by_smoke", a, b))
@@ -2379,6 +2549,8 @@ func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
 ## Wave-2 Lane B: astral invisibility is a STILL_UNVERIFIED (no BP/GE/StateTree astral-perception
 ## source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Symmetric gate
 ## kept on both AI listeners.
+## Steam: UTATAISense_Sight sight cone/LOS (TAT.hpp:8132); Godot cone/LOS/light/disguise
+## decomposition, astral STILL_UNVERIFIED.
 func _can_see_player(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
@@ -2456,6 +2628,7 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	)
 
 
+## Steam: UTATAISense_Hearing::ReportNoiseEvent (TAT.hpp:8129); Godot legacy 4-arg entry glue.
 func _on_noise_emitted(origin: Vector3, loudness: float, source: Node, tag: String) -> void:
 	# Backwards-compatible 4-argument entry (external callers/tests). The bus is
 	# the normal path and hands the richer record below.
@@ -2473,10 +2646,14 @@ func _on_noise_emitted(origin: Vector3, loudness: float, source: Node, tag: Stri
 ## stale suspicion into the next sight acquisition). guard_alert keeps its
 ## authored shout behaviour: it enters ALERTED and, when a real alerted guard is
 ## the caller, marks the intruder spotted.
+## Steam: UTATAISense_Hearing::ReportNoiseEvent (TAT.hpp:8129); Godot bus-record forwarder
+## glue.
 func _on_noise_record(record: Dictionary) -> void:
 	_hear(record)
 
 
+## Steam: UTATAISense_Hearing::ReportNoiseEventWithLoudness (TAT.hpp:8128); Godot
+## alertness-only resolution glue.
 func _hear(record: Dictionary) -> void:
 	if record.is_empty():
 		return
@@ -2682,6 +2859,8 @@ func _hear(record: Dictionary) -> void:
 ## already alerted/combat is the caller (the sight path sets ever_spotted there
 ## anyway). Alarm eyes and revive calls share the guard_alert tag but are not
 ## "the thief was spotted" evidence.
+## Port-only: Godot shout-provenance predicate (real ALERTED/COMBAT guard caller only); no
+## shipped UE predicate.
 static func hearing_marks_spotted(source: Node) -> bool:
 	if source == null or not source.is_in_group("guards"):
 		return false
@@ -2691,6 +2870,8 @@ static func hearing_marks_spotted(source: Node) -> bool:
 	return int(source_state) == Alertness.ALERTED or int(source_state) == Alertness.COMBAT
 
 
+## Steam: ATATCharacterAIBase unconscious effects (TAT.hpp:4677); Godot HP/alert-raise glue
+## follows.
 func take_knockout(dmg: float) -> void:
 	health -= dmg
 	_regen_blackout = 4.0 # P1: chip damage must stick; regen resumes 4 s after the last hit.
@@ -2719,12 +2900,16 @@ func take_knockout(dmg: float) -> void:
 		knock_out()
 
 
+## Port-only: Godot generic damage entry delegating to take_knockout; no shipped UE
+## apply_damage on the guard pawn.
 func apply_damage(dmg: float) -> void:
 	take_knockout(dmg)
 
 
 ## KO durations (CT_AIStats.GuardKnockoutDuration keys 1/2/3 -> 300/180/90 s; difficulty 1/2/3
 ## NOVICE/THIEF/MASTER_THIEF): knock_out reads the live curve, 180.0 fallback is the Thief row.
+## Steam: CT_AIStats GuardKnockoutDuration 300/180/90 s
+## (extracted/json/Gameplay/Tuning/CT_AIStats.json); Godot KO transition glue.
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
@@ -2798,6 +2983,8 @@ func knock_out(duration_override: float = -1.0) -> void:
 	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
+## Port-only: Godot KO timer-force wrapper into _recover_from_ko; no shipped wake_up_from_ko
+## helper.
 func wake_up_from_ko() -> void:
 	if state != Alertness.KNOCKED_OUT:
 		return
@@ -2805,6 +2992,8 @@ func wake_up_from_ko() -> void:
 	_recover_from_ko()
 
 
+## Steam: GA_Drowsy_Asleep GE_State_Drowsy_Asleep_Cooldown
+## (extracted/json/AI/Escalation/Drowsy/GA_Drowsy_Asleep.json); Godot recovery glue.
 func _recover_from_ko() -> void:
 	# T02-05: Sleep ability ends here, so its cooldown GE starts (15 s).
 	## Steam: GA_Drowsy_Asleep_C CooldownGameplayEffectClass GE_State_Drowsy_Asleep_Cooldown
@@ -2860,6 +3049,9 @@ func _recover_from_ko() -> void:
 	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+## Steam: GA_SyncedAbility_Revive_Guard InteractHoldDuration 5.0 s
+## (extracted/json/Gameplay/Combat/SyncedAbilities/Player/GA_SyncedAbility_Revive_Guard.json);
+## Godot scan glue.
 func _update_ally_wakeup(delta: float) -> void:
 	# P1 ally-revive: the old scan acted on the first KO in group order (a
 	# distant KO blocked an adjacent one) and stranded progress when the
@@ -2925,6 +3117,8 @@ func _update_ally_wakeup(delta: float) -> void:
 			_revive_progress = 0.0
 
 
+## Port-only: Godot procedural fallback bob/pan when real clips unavailable; no shipped UE
+## procedural animator.
 func _update_procedural_anim(delta: float) -> void:
 	if visual_root == null:
 		return
@@ -2969,6 +3163,8 @@ func _update_procedural_anim(delta: float) -> void:
 				visual_root.rotation_degrees = r0
 
 
+## Port-only: Godot XrayOverlay guard-silhouette toggle (MI_XrayGuard category red); no shipped
+## UE highlight setter.
 func set_highlighted(on: bool) -> void:
 	# C2: authored MI_XrayGuard silhouette (through walls, category red).
 	if visual_root == null:
@@ -2976,10 +3172,12 @@ func set_highlighted(on: bool) -> void:
 	XrayOverlay.set_xray_highlight(visual_root, on, "guard")
 
 
+## Port-only: Godot xray interface shim delegating to set_highlighted; no shipped counterpart.
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
 
 
+## Port-only: Godot recursive MeshInstance3D material_overlay walk; no shipped counterpart.
 func _apply_highlight_recursive(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:
 		(node as MeshInstance3D).material_overlay = mat
@@ -2987,6 +3185,8 @@ func _apply_highlight_recursive(node: Node, mat: Material) -> void:
 		_apply_highlight_recursive(c, mat)
 
 
+## Port-only: Godot Label3D alert glyphs (?/!/!!/ZZZ) + hip/fill/fan updates; no authored
+## marker mesh in dumps (STILL_UNVERIFIED).
 func _update_indicator() -> void:
 	# H-M16-OPEN (carried): the alert markers stay ASCII Label3D glyphs
 	# (?/!/!!/ZZZ) with the C1 suspicion fill + state colors. No authored
@@ -3015,6 +3215,8 @@ func _update_indicator() -> void:
 			alert_indicator.text = "ZZZ"
 
 
+## Port-only: Godot instance state-name string match (duplicate of alertness_name for HUD); no
+## shipped helper.
 func _state_name() -> String:
 	match state:
 		Alertness.NEUTRAL:
@@ -3033,6 +3235,8 @@ func _state_name() -> String:
 
 
 ## Alert telemetry snapshot consumed by M3 HUD pips & offscreen threat arcs.
+## Port-only: Godot M3 HUD telemetry snapshot (state/suspicion/hearing diagnostics); no shipped
+## UE telemetry getter.
 func get_alert_state() -> Dictionary:
 	return {
 		"state": _state_name(),
@@ -3051,6 +3255,8 @@ func get_alert_state() -> Dictionary:
 	}
 
 
+## Port-only: Godot throttled alert_state_changed signal emitter (0.05 suspicion band); no
+## shipped counterpart.
 func _emit_alert_state_if_needed(force: bool) -> void:
 	var norm: float = clampf(detection / 100.0, 0.0, 1.0)
 	if not force and absf(norm - _last_emitted_suspicion) < 0.05:
@@ -3061,12 +3267,16 @@ func _emit_alert_state_if_needed(force: bool) -> void:
 
 ## Enables the warm handheld lantern on ClubLantern guards and registers its
 ## OmniLight3D with LightProbe so the guard illuminates the player for stealth.
+## Port-only: Godot lantern enable flag + lazy _build_lantern trigger for ClubLantern guards;
+## no shipped UE enable helper.
 func enable_lantern() -> void:
 	carries_lantern = true
 	if visual_root != null and lantern_light == null:
 		_build_lantern()
 
 
+## Port-only: Godot handheld lantern mesh/light construction (SM_LanternGuardA/SK_Lantern
+## GLBs); no shipped UE build helper.
 func _build_lantern() -> void:
 	if visual_root == null or lantern_root != null:
 		return
@@ -3100,6 +3310,8 @@ func _build_lantern() -> void:
 	_register_lantern_with_probe()
 
 
+## Port-only: Godot LightProbe registration lookup via level_ctrl/mission group; no shipped
+## counterpart.
 func _register_lantern_with_probe() -> void:
 	if lantern_light == null:
 		return
@@ -3122,6 +3334,8 @@ func _register_lantern_with_probe() -> void:
 ## spheres ride the visual root at head height; the authored MI_Eye_Base_Brown
 ## slot rescue is preserved untouched (shared authored materials are never
 ## mutated — the glow is an additive mesh pair, a STILL_UNVERIFIED).
+## Port-only: Godot additive crimson eye-glow sphere pair (STILL_UNVERIFIED; authored eye slots
+## untouched).
 func _build_eye_glow() -> void:
 	if visual_root == null or not _eye_glow_nodes.is_empty():
 		return
@@ -3151,6 +3365,8 @@ func _build_eye_glow() -> void:
 ## Lane C1 (#337, KF047/KF050): directional hip SpotLight3D (10 m, 32 deg,
 ## warm-white) + a subtle volumetric cone at hip height (y = 1.05 m).
 ## Disabled while KNOCKED_OUT (state 5).
+## Port-only: Godot hip SpotLight3D + cone construction (10 m/32 deg, off while KO); no shipped
+## UE hip-light builder.
 func _build_hip_flashlight() -> void:
 	if visual_root == null or _hip_light != null:
 		return
@@ -3192,6 +3408,7 @@ func _build_hip_flashlight() -> void:
 
 
 ## Lane C1: hip light follows the KO state (off while KNOCKED_OUT).
+## Port-only: Godot KO-driven hip light/cone visibility toggle; no shipped counterpart.
 func _update_hip_light() -> void:
 	var ko: bool = state == Alertness.KNOCKED_OUT
 	if _hip_light != null and is_instance_valid(_hip_light):
@@ -3204,6 +3421,8 @@ func _update_hip_light() -> void:
 ## A billboarded quad above the head scales upward with suspicion
 ## (detection / 100, amber -> red); the Label3D text/visibility contract is
 ## preserved and the icon still flips to ! at alert via _update_indicator.
+## Port-only: Godot billboard suspicion-fill quad behind alert icon; no shipped UE alert-fill
+## builder.
 func _build_alert_fill() -> void:
 	if _alert_fill != null:
 		return
@@ -3225,6 +3444,7 @@ func _build_alert_fill() -> void:
 
 
 ## Lane C1: suspicion fill follows the alert state every frame.
+## Port-only: Godot suspicion-fill scale/color follow per frame; no shipped counterpart.
 func _update_alert_fill() -> void:
 	if _alert_fill == null or _alert_fill_mat == null:
 		return
@@ -3244,6 +3464,8 @@ func _update_alert_fill() -> void:
 ## STILL_UNVERIFIED mesh pair beside the retained Label3D glyphs: no authored
 ## marker mesh exists in the dump (see `_update_indicator`), so the fan is
 ## plain unshaded quads, one shared material tinted per alertness.
+## Port-only: Godot three-bar alert fan quads (STILL_UNVERIFIED mesh pair beside Label3D; no
+## authored marker mesh).
 func _build_alert_fan() -> void:
 	if visual_root == null or not _alert_fan_bars.is_empty():
 		return
@@ -3270,6 +3492,8 @@ func _build_alert_fan() -> void:
 ## NEUTRAL/KNOCKED_OUT hidden, SUSPICIOUS/SEARCH 1 bar, ALERTED 2 bars,
 ## COMBAT 3 bars (bottom prefix lit). `knock_out()` also calls this because
 ## the KO branch early-returns `_physics_process` before `_update_indicator`.
+## Port-only: Godot alert-fan bar-count/tint follow (1/2/3 bars per alertness); no shipped
+## counterpart.
 func _update_alert_fan() -> void:
 	if _alert_fan_bars.is_empty():
 		_build_alert_fan()
@@ -3298,6 +3522,8 @@ func _update_alert_fan() -> void:
 
 
 ## Lane C1 (#337, KF052): emissive cyan-blue baton glow, flashed on swing.
+## Port-only: Godot emissive baton-glow mesh construction for swing flashes; no shipped UE
+## baton-VFX builder.
 func _build_baton_vfx() -> void:
 	if visual_root == null or _baton_vfx != null:
 		return
@@ -3320,6 +3546,7 @@ func _build_baton_vfx() -> void:
 
 
 ## Lane C1: show the baton glow for one swing beat (auto-hides in tree).
+## Port-only: Godot timed baton-glow show/hide (0.25 s tree timer); no shipped counterpart.
 func _flash_baton_vfx() -> void:
 	if _baton_vfx == null or not is_instance_valid(_baton_vfx):
 		return
@@ -3332,11 +3559,14 @@ func _flash_baton_vfx() -> void:
 	tree.create_timer(0.25).timeout.connect(_hide_baton_vfx)
 
 
+## Port-only: Godot baton-glow hide callback for the flash timer; no shipped counterpart.
 func _hide_baton_vfx() -> void:
 	if _baton_vfx != null and is_instance_valid(_baton_vfx):
 		_baton_vfx.visible = false
 
 
+## Port-only: Godot carried-loot setter rebuilding belt visual/icon; no shipped UE carried-item
+## setter for the guard pawn.
 func set_carried_item(item: Dictionary) -> void:
 	carried_item = item.duplicate(true)
 	if visual_root != null:
@@ -3348,16 +3578,22 @@ func set_carried_item(item: Dictionary) -> void:
 ## static XrayOverlay API (pinned by test_batch3_c1_vfx_devices.gd) is reused
 ## so there is one implementation; a hidden icon is reused when the pocket is
 ## emptied instead of leaking a second node.
+## Port-only: Godot belt-key billboard refresh via XrayOverlay (INF-H04); no shipped UE
+## belt-icon helper.
 func _refresh_belt_key_icon() -> void:
 	var has_key: bool = not carried_item.is_empty() \
 		and str(carried_item.get("kind", "")) == "key"
 	XrayOverlay.set_belt_key_icon(self, has_key)
 
 
+## Port-only: Godot carried-item emptiness predicate; no shipped UE has-item helper on the
+## guard.
 func has_carried_item() -> bool:
 	return not carried_item.is_empty()
 
 
+## Steam: UTATPickpocketableComponent AllowTakingDuplicates (TAT.hpp:11428); Godot steal payout
+## glue.
 func steal_carried_item() -> Dictionary:
 	if carried_item.is_empty():
 		return {}
@@ -3398,6 +3634,8 @@ func steal_carried_item() -> Dictionary:
 	return stolen
 
 
+## Port-only: Godot carried-item GLB node rebuild + interactables group management; no shipped
+## UE visual rebuilder.
 func _rebuild_carried_visual() -> void:
 	if _carried_node != null and is_instance_valid(_carried_node):
 		_carried_node.set_meta("collected", true)
@@ -3437,6 +3675,8 @@ func _rebuild_carried_visual() -> void:
 ## guard key; a `kind == "key"` pocket whose id is already held (short id or
 ## authored `Item.Key.*` tag) is the duplicate, while value-bearing non-key
 ## loot still steals normally.
+## Port-only: Godot duplicate-key pocket predicate (STILL_UNVERIFIED: short ids / Item.Key.*
+## tags); no shipped UE predicate.
 func is_duplicate_carried_key() -> bool:
 	if carried_item.is_empty():
 		return false
@@ -3452,12 +3692,16 @@ func is_duplicate_carried_key() -> bool:
 
 ## Short port ids and authored `Item.Key.*` tags are key pockets even when a
 ## value is present (see is_duplicate_carried_key).
+## Port-only: Godot known-key-id table (key_guildhall/manor/vault, Item.Key.*); no shipped
+## counterpart.
 func _is_known_key_id(kid: String) -> bool:
 	if kid == "key_guildhall" or kid == "key_manor" or kid == "key_vault":
 		return true
 	return kid.begins_with("Item.Key.")
 
 
+## Port-only: Godot prompt selection (LOOT vs PICK POCKET glyphs) over carried_item;
+## duplicate-key string row in ST_Guard.json.
 func get_interact_prompt() -> String:
 	if carried_item.is_empty():
 		return ""
@@ -3469,6 +3713,8 @@ func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", "PICK POCKET")
 
 
+## Steam: ATATCharacterAIBase::GetPickpocketableItems (TAT.hpp:4727); Godot direct-pickpocket
+## gate glue.
 func interact(_actor: Node) -> void:
 	if carried_item.is_empty():
 		return
@@ -3511,6 +3757,8 @@ func interact(_actor: Node) -> void:
 ## one get_nearest_interactable() uses for the prompt. A feet-origin check here
 ## showed [F] PICK POCKET on a guard ~1 m above the player and then refused the
 ## action (item kept), because 1.845 m at the feet is 1.553 m at the body centre.
+## Port-only: Godot reach + world-LOS predicate (player can_reach_interactable or 1.75 m
+## fallback); no shipped UE reach helper.
 func _pickpocket_reachable(actor: Node) -> bool:
 	if not (actor is Node3D):
 		return false
@@ -3539,6 +3787,9 @@ func _pickpocket_reachable(actor: Node) -> bool:
 ## DT_DisguiseV3IntegrityReduction GuardViewCone row: drains Chameleon disguise
 ## integrity at 10.0/s when disguised player is within 10.0 m and <= 65 deg
 ## half-cone with unobstructed LOS.
+## Steam: DT_DisguiseV3IntegrityReduction GuardViewCone row
+## (extracted/json/Gameplay/Tools/PrimaryTools/Disguise/DT_DisguiseV3IntegrityReduction.json);
+## Godot tick glue.
 func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 	if player == null or state == Alertness.KNOCKED_OUT or delta <= 0.0:
 		return
@@ -3575,6 +3826,8 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 
 
 ## Drops per-guard shared caches held for the process lifetime.
+## Port-only: Godot static-cache teardown (downed data, reaction registries, shadow caches); no
+## shipped UE cleanup helper.
 static func cleanup_static_caches() -> void:
 	_downed_data.clear()
 	# 06-09/06-33: reaction registries must not leak across missions.
@@ -3583,6 +3836,8 @@ static func cleanup_static_caches() -> void:
 
 
 ## 06-33: a freed guard releases its reaction claims so permits do not strand.
+## Port-only: Godot _exit_tree teardown releasing reaction claims/body event; no shipped UE
+## _exit_tree counterpart.
 func _exit_tree() -> void:
 	# C2-06-3: a still-downed body leaving the tree frees its retained
 	# per-body event (witness claims) instead of leaking it until teardown.

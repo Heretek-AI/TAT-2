@@ -130,6 +130,7 @@ const NODE_UNREFERENCED: String = "unreferenced"
 ##   { "ok": bool, "path": String, "schema": String, "trees": {name: tree},
 ##     "errors": Array[String], "warnings": Array[String], "stats": Dictionary }
 ## Nothing is cached here; the caller owns the trees.
+## Port-only: port JSON loader for generated guard_behavior.json payload.
 static func load_library(path: String = DEFAULT_PATH) -> Dictionary:
 	var out: Dictionary = {
 		"ok": false, "path": path, "schema": "", "trees": {},
@@ -152,6 +153,8 @@ static func load_library(path: String = DEFAULT_PATH) -> Dictionary:
 
 
 ## Parse an already-decoded payload dictionary (tests use this).
+## Steam: authored StateTree payload shape (extracted/json/AI/StateTrees/,
+## via guard_behavior.json tat2.guard_behavior/2)
 static func parse_payload(payload: Dictionary, path: String = "<memory>") -> Dictionary:
 	var errors: Array = []
 	var warnings: Array = []
@@ -234,6 +237,8 @@ static func parse_payload(payload: Dictionary, path: String = "<memory>") -> Dic
 ##   "required_event_to_enter": Dictionary, "consume_event_on_select": bool,
 ##   "linked_asset": String, "linked_state_index": int, "enabled": bool,
 ##   "selection": String, "is_root": bool }
+## Steam: authored StateTree payload shape (extracted/json/AI/StateTrees/,
+## via guard_behavior.json tat2.guard_behavior/2)
 static func parse_tree(tree_name: String, raw: Dictionary, path: String = "") -> Dictionary:
 	var errors: Array = []
 	var warnings: Array = []
@@ -323,6 +328,8 @@ static func parse_tree(tree_name: String, raw: Dictionary, path: String = "") ->
 ## display-name list alone: two different nodes can share a display name, and a
 ## producer that changed a parameter without changing the name would otherwise
 ## pass silently.
+## Port-only: payload-shaping helper for _join_flat_transitions over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _join_flat_transitions(tree: Dictionary, flat_raw: Variant) -> void:
 	var errors: Array = tree["errors"]
 	if not (flat_raw is Array) or (flat_raw as Array).is_empty():
@@ -415,6 +422,7 @@ static func _join_flat_transitions(tree: Dictionary, flat_raw: Variant) -> void:
 		errors.append("flat array has %d entries for %d per-state transitions" % [flat_count, total])
 
 
+## Port-only: port empty-model fallback for malformed tree payloads.
 static func _empty_tree(
 	tree_name: String,
 	raw: Dictionary,
@@ -440,6 +448,7 @@ static func _empty_tree(
 	}
 
 
+## Port-only: port fail-closed payload validator (indices/depth/links/nodes).
 static func _validate(tree: Dictionary) -> void:
 	var states: Array = tree["states"]
 	var errors: Array = tree["errors"]
@@ -526,6 +535,8 @@ static func _validate(tree: Dictionary) -> void:
 ## One task / condition entry -> its authored display name.
 ## Payload /2 carries node objects (`{name, class, node_index, …}`); /1 carried
 ## bare names. Names stay the trace key; `_normalise_node()` keeps the object.
+## Port-only: payload-shaping helper for _node_name over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _node_name(entry: Variant) -> String:
 	if entry is Dictionary:
 		return str((entry as Dictionary).get("name", ""))
@@ -534,6 +545,8 @@ static func _node_name(entry: Variant) -> String:
 
 ## Stable identity for a raw payload entry or an already-normalised node:
 ## `node:<index>` for payload /2 objects, `name:<name>` for /1 bare names.
+## Port-only: payload-shaping helper for _node_signature over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _node_signature(entry: Variant) -> String:
 	if entry is Dictionary:
 		var d: Dictionary = entry as Dictionary
@@ -547,6 +560,8 @@ static func _node_signature(entry: Variant) -> String:
 ## A `{"RefAccessIndex": {"Value": n}}` parameter is an output *slot*, not a
 ## value: the task writes it at run time. 119 authored parameter values are this
 ## shape, so treating it as data would fabricate a number.
+## Port-only: payload-shaping helper for _is_ref_access over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _is_ref_access(value: Variant) -> bool:
 	return value is Dictionary and (value as Dictionary).has("RefAccessIndex")
 
@@ -554,6 +569,8 @@ static func _is_ref_access(value: Variant) -> bool:
 ## Payload /2 node object (or /1 bare name) -> the normalised node the
 ## interpreter and bindings consume. `parameters`/`bound` are kept by reference:
 ## the parsed payload is read-only after `load_library()`.
+## Port-only: payload-shaping helper for _normalise_node over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _normalise_node(
 	entry: Variant,
 	kind: String,
@@ -618,12 +635,16 @@ static func _normalise_node(
 
 ## The identity key: `"<tree>#<node_index>"` for payload /2, `"<tree>#n:<name>"`
 ## when the payload carries only a display name. Unique across the 566 nodes.
+## Port-only: payload-shaping helper for node_key over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func node_key(tree_name: String, node_index: int, node_name: String) -> String:
 	if node_index >= 0:
 		return "%s#%d" % [tree_name, node_index]
 	return "%s#n:%s" % [tree_name, node_name]
 
 
+## Port-only: payload-shaping helper for _normalise_required_event over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _normalise_required_event(raw: Variant) -> Dictionary:
 	if raw is Dictionary:
 		var d: Dictionary = raw as Dictionary
@@ -636,6 +657,8 @@ static func _normalise_required_event(raw: Variant) -> Dictionary:
 	return {}
 
 
+## Port-only: payload-shaping helper for _normalise_state over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _normalise_state(index: int, raw: Dictionary, tree_name: String = "") -> Dictionary:
 	var out: Dictionary = {
 		"index": index,
@@ -692,6 +715,8 @@ static func _normalise_state(index: int, raw: Dictionary, tree_name: String = ""
 	return out
 
 
+## Port-only: payload-shaping helper for _normalise_transition over authored StateTrees;
+## no shipped counterpart (UE evaluates natively).
 static func _normalise_transition(
 	owner_state: int,
 	raw: Dictionary,
@@ -732,41 +757,50 @@ static func _normalise_transition(
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port accessor for tree 'states' array size.
 static func state_count(tree: Dictionary) -> int:
 	return (tree.get("states", []) as Array).size()
 
 
+## Port-only: port bounds accessor for state index in tree 'states'.
 static func has_state(tree: Dictionary, index: int) -> bool:
 	return index >= 0 and index < state_count(tree)
 
 
+## Port-only: port accessor returning tree 'states'[index] dict.
 static func state(tree: Dictionary, index: int) -> Dictionary:
 	if not has_state(tree, index):
 		return {}
 	return (tree["states"] as Array)[index]
 
 
+## Port-only: port accessor for state 'name' field by index.
 static func state_name(tree: Dictionary, index: int) -> String:
 	return str(state(tree, index).get("name", ""))
 
 
+## Port-only: port accessor for state direct 'children' field.
 static func children(tree: Dictionary, index: int) -> Array:
 	return state(tree, index).get("children", [])
 
 
+## Port-only: port accessor for state 'parent' field by index.
 static func parent_index(tree: Dictionary, index: int) -> int:
 	return int(state(tree, index).get("parent", -1))
 
 
+## Port-only: port accessor for state 'is_root' flag by index.
 static func is_root(tree: Dictionary, index: int) -> bool:
 	return bool(state(tree, index).get("is_root", false))
 
 
+## Port-only: port predicate on normalised type/linked_asset fields.
 static func is_linked_asset(tree: Dictionary, index: int) -> bool:
 	var s: Dictionary = state(tree, index)
 	return str(s.get("type", "")) == "LinkedAsset" and str(s.get("linked_asset", "")) != ""
 
 
+## Port-only: port predicate on Linked/Subtree + linked_state_index.
 static func is_local_link(tree: Dictionary, index: int) -> bool:
 	var s: Dictionary = state(tree, index)
 	if not LOCAL_LINK_TYPES.has(str(s.get("type", ""))):
@@ -774,6 +808,7 @@ static func is_local_link(tree: Dictionary, index: int) -> bool:
 	return int(s.get("linked_state_index", -1)) >= 0
 
 
+## Port-only: port entry-root lookup over normalised roots/is_root.
 static func entry_index(tree: Dictionary) -> int:
 	var states: Array = tree.get("states", [])
 	var roots: Array = tree.get("roots", [])
@@ -788,6 +823,7 @@ static func entry_index(tree: Dictionary) -> int:
 	return -1
 
 
+## Port-only: port named-root lookup over normalised is_root flags.
 static func root_index_for(tree: Dictionary, root_name: String) -> int:
 	var states: Array = tree.get("states", [])
 	for i: int in range(states.size()):
@@ -798,6 +834,7 @@ static func root_index_for(tree: Dictionary, root_name: String) -> int:
 
 
 ## `"Root/Standard States/Reset Focus"` for the trace.
+## Port-only: port ancestor path formatter for trace display.
 static func path_string(tree: Dictionary, index: int) -> String:
 	var parts: PackedStringArray = []
 	var cursor: int = index
@@ -812,6 +849,7 @@ static func path_string(tree: Dictionary, index: int) -> String:
 ## Every state index reachable from `index` through direct children and local
 ## `Linked` roots in the same asset. `LinkedAsset` targets belong to another tree
 ## and are not expanded here.
+## Port-only: port local reachability walk (children + local links).
 static func local_reach(tree: Dictionary, index: int) -> Array:
 	var seen: Dictionary = {}
 	var queue: Array = [index]
@@ -835,6 +873,7 @@ static func local_reach(tree: Dictionary, index: int) -> Array:
 
 
 ## Every distinct task name with its instance count across the given trees.
+## Port-only: port task-name census over normalised trees (measured).
 static func task_inventory(trees: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for tree_name: Variant in trees.keys():
@@ -846,6 +885,7 @@ static func task_inventory(trees: Dictionary) -> Dictionary:
 
 
 ## Every normalised node in one tree, referenced first then unreferenced.
+## Port-only: port normalised-node enumeration for one tree.
 static func all_nodes(tree: Dictionary) -> Array:
 	var out: Array = []
 	for i: int in range(state_count(tree)):
@@ -865,6 +905,7 @@ static func all_nodes(tree: Dictionary) -> Array:
 
 
 ## Sorted identity keys for one tree (referenced + unreferenced).
+## Port-only: port sorted node-key enumeration for one tree.
 static func node_keys(tree: Dictionary) -> PackedStringArray:
 	var keys: PackedStringArray = []
 	for node: Dictionary in all_nodes(tree):
@@ -874,6 +915,7 @@ static func node_keys(tree: Dictionary) -> PackedStringArray:
 
 
 ## Every distinct condition name (enter + transition) with instance counts.
+## Port-only: port condition-name census over normalised trees.
 static func condition_inventory(trees: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for tree_name: Variant in trees.keys():
@@ -890,6 +932,7 @@ static func condition_inventory(trees: Dictionary) -> Dictionary:
 ## Per-tree counts measured from the parsed model, in the payload's `stats`
 ## shape, so producer drift shows up as a mismatch. The node block is what B2.1
 ## added: 566 keys, 497 records with parameters, 676 bindings.
+## Port-only: port measured payload census in payload 'stats' shape.
 static func measure(tree: Dictionary) -> Dictionary:
 	var transitions: int = 0
 	var task_instances: int = 0

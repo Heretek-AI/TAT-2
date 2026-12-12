@@ -60,6 +60,8 @@ var _registry: Dictionary = {}
 var _loaded: bool = false
 
 
+## Steam: TATStateTreeTargetingConsiderationsAsset DA_TargetingConsideration_*
+## (extracted/json/AI/StateTrees/Targeting/DA_TargetingConsideration_Guard.json)
 func ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -84,6 +86,8 @@ func ensure_loaded() -> void:
 
 
 ## Registry keys, e.g. DA_TargetingConsideration_Guard (9 shipped).
+## Steam: DA_TargetingConsideration_* registry keys (9 shipped)
+## (extracted/json/AI/StateTrees/Targeting/DA_TargetingConsideration_Guard.json)
 func names() -> Array:
 	ensure_loaded()
 	var out: Array = _registry.keys()
@@ -91,16 +95,21 @@ func names() -> Array:
 	return out
 
 
+## Port-only: port registry-size accessor over generated targeting payload.
 func size() -> int:
 	return names().size()
 
 
+## Steam: DA_TargetingConsideration_* registry membership
+## (extracted/json/AI/StateTrees/Targeting/DA_TargetingConsideration_Guard.json)
 func has_da(da_name: String) -> bool:
 	ensure_loaded()
 	return _registry.has(da_name)
 
 
 ## Authored row for one DA ({} when absent).
+## Steam: DA_TargetingConsideration_<name> authored row
+## (extracted/json/AI/StateTrees/Targeting/DA_TargetingConsideration_Guard.json)
 func consideration(da_name: String) -> Dictionary:
 	ensure_loaded()
 	return _registry.get(da_name, {}) as Dictionary

@@ -60,6 +60,8 @@ static func fallback_rows() -> Array:
 
 ## Load the producer JSON once; a missing/corrupt file keeps the authored
 ## fallback (field-equal to the shipped rows) instead of breaking melee.
+## Steam: DA_CombatCombos Combos rows via port producer JSON
+## (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json)
 func ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -96,23 +98,29 @@ func ensure_loaded() -> void:
 
 
 ## Shipped rows (3), or the authored fallback when the producer file is absent.
+## Steam: DA_CombatCombos Combos[]
+## (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json)
 func rows() -> Array:
 	ensure_loaded()
 	return _rows
 
 
 ## Current step index inside the active row (0-based).
+## Port-only: accessor for port combo step index
 func step() -> int:
 	return _step
 
 
 ## Active combo row index. Selection among identical rows is STILL_UNVERIFIED;
 ## fixed at 0 until a shipped-binary closer proves the law (see header).
+## Port-only: accessor; row selection STILL_UNVERIFIED, fixed at 0
 func row_index() -> int:
 	return _row_index
 
 
 ## Authored ability tag for `step_index` in `row` ("" when out of range).
+## Steam: DA_CombatCombos Combos[].AbilityTags[step_index]
+## (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json)
 static func tag_at(row: Dictionary, step_index: int) -> String:
 	var tags: Array = row.get("ability_tags", []) as Array
 	if step_index < 0 or step_index >= tags.size():
@@ -121,12 +129,15 @@ static func tag_at(row: Dictionary, step_index: int) -> String:
 
 
 ## Only the authored Light tag is a valid shipped melee step today.
+## Port-only: port guard predicate accepting only the authored Light tag
 static func is_light(tag: String) -> bool:
 	return tag == FALLBACK_TAG
 
 
 ## Next authored tag in sequence, then advance (wrapping at the row length).
 ## Returns the fallback Light tag when no row is loaded.
+## Steam: DA_CombatCombos Combos[row].AbilityTags[step] sequential
+## (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json)
 func next_tag() -> String:
 	ensure_loaded()
 	if _rows.is_empty():
@@ -141,6 +152,7 @@ func next_tag() -> String:
 
 
 ## Reset sequencing (leaving combat / KO). Row stays 0: selection unproven.
+## Steam: UTATAICombatComponent::ResetCombo (TAT.hpp:8035)
 func reset() -> void:
 	_step = 0
 	_row_index = 0

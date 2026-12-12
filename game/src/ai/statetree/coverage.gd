@@ -83,6 +83,7 @@ const VACUOUS_TREES: Dictionary = {
 ##                       conditions_covered, fully_covered,
 ##                       fully_parity_covered, parity_unknown, param_sources}},
 ## }
+## Port-only: coverage table over payload trees + binding predicate.
 static func build(trees: Dictionary, bindings: RefCounted) -> Dictionary:
 	var tasks: Dictionary = {}
 	var conditions: Dictionary = {}
@@ -206,6 +207,7 @@ static func build(trees: Dictionary, bindings: RefCounted) -> Dictionary:
 	}
 
 
+## Port-only: per-instance accumulation into coverage rows; port-authored.
 static func _accumulate(
 	table: Dictionary,
 	node: Dictionary,
@@ -289,6 +291,7 @@ static func _accumulate(
 
 ## Data parity for one instance. `uncovered` first: a tree can be structurally
 ## covered only if every instance is covered, so this never hides a gap.
+## Port-only: port data-parity classification (authored/runtime-fed/unknown).
 static func _parity(covered: bool, param_source: String) -> String:
 	if not covered:
 		return PARITY_UNCOVERED
@@ -306,6 +309,7 @@ static func _parity(covered: bool, param_source: String) -> String:
 	return PARITY_AUTHORED
 
 
+## Port-only: sums a counter column across a class table; port helper.
 static func _sum(table: Dictionary, key: String) -> int:
 	var total: int = 0
 	for name: Variant in table.keys():
@@ -314,6 +318,7 @@ static func _sum(table: Dictionary, key: String) -> int:
 
 
 ## Per-row parity histogram summed across a class table.
+## Port-only: sums a per-row parity histogram across a table; port helper.
 static func _sum_dict(table: Dictionary, key: String) -> Dictionary:
 	var out: Dictionary = {}
 	for name: Variant in table.keys():
@@ -325,6 +330,7 @@ static func _sum_dict(table: Dictionary, key: String) -> Dictionary:
 
 ## One line per vacuous tree, for the probe/report:
 ##   VACUOUS|tree|states|state_flow|reason
+## Port-only: VACUOUS| report-line formatter; port-authored.
 static func vacuous_lines(coverage: Dictionary) -> PackedStringArray:
 	var out: PackedStringArray = []
 	var totals: Dictionary = coverage.get("totals", {})
@@ -340,6 +346,7 @@ static func vacuous_lines(coverage: Dictionary) -> PackedStringArray:
 
 ## A stable human table for the report/probe:
 ##   TASK|name|status|instances|covered|blind|note|param_sources|parity
+## Port-only: TASK|/COND| report-line formatter; port-authored.
 static func table_lines(coverage: Dictionary, kind: String = "tasks") -> PackedStringArray:
 	var out: PackedStringArray = []
 	var table: Dictionary = coverage.get(kind, {})
@@ -356,6 +363,7 @@ static func table_lines(coverage: Dictionary, kind: String = "tasks") -> PackedS
 	return out
 
 
+## Port-only: sorted k=v histogram formatter; port helper.
 static func _compact(counts: Dictionary) -> String:
 	var keys: Array = counts.keys()
 	keys.sort()
@@ -366,6 +374,7 @@ static func _compact(counts: Dictionary) -> String:
 
 
 ## One-line machine summary used by the probe and the test.
+## Port-only: STATETREE_COVERAGE one-line machine summary; port-authored.
 static func summary_line(coverage: Dictionary) -> String:
 	var t: Dictionary = coverage["totals"]
 	var status: Dictionary = t["by_status"]

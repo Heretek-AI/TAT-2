@@ -98,33 +98,43 @@ static func weighted_score(score: float, is_incumbent: bool = false) -> float:
 	return out
 
 
+## Port-only: port-local cooldown timer getter; authored 15 s duration is
+## marked at COOLDOWN_S (GE_State_Drowsy_Asleep_Cooldown).
 func cooldown_left_s() -> float:
 	return _cooldown_left_s
 
 
+## Port-only: port-local cooldown-state predicate feeding the UBE_Drowsy_Sleep
+## IsOnCooldown consideration.
 func on_cooldown() -> bool:
 	return _cooldown_left_s > 0.0
 
 
 ## Start the authored cooldown (GE_State_Drowsy_Asleep_Cooldown, 15 s).
 ## Called when the Sleep ability ends (here: KO recovery).
+## Steam: GE_State_Drowsy_Asleep_Cooldown HasDuration 15.0
+## (extracted/json/AI/Escalation/Drowsy/GE_State_Drowsy_Asleep_Cooldown.json)
 func start_cooldown() -> void:
 	_cooldown_left_s = COOLDOWN_S
 
 
+## Port-only: port-local cooldown timer reset.
 func clear_cooldown() -> void:
 	_cooldown_left_s = 0.0
 
 
+## Port-only: port-local cooldown timer decrement.
 func tick(delta_s: float) -> void:
 	if delta_s > 0.0:
 		_cooldown_left_s = maxf(0.0, _cooldown_left_s - delta_s)
 
 
+## Port-only: port-local incumbent-behavior state setter (Sleep momentum).
 func set_incumbent(name: String) -> void:
 	_incumbent = name
 
 
+## Port-only: port-local incumbent-behavior state getter.
 func incumbent() -> String:
 	return _incumbent
 

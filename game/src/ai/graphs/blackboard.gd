@@ -45,6 +45,8 @@ var unknown_key_count: int = 0
 var type_mismatch_count: int = 0
 
 
+## Steam: BB_NPC_Base Keys[].KeyType UE type defaults
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 static func default_for_type(key_type: String) -> Variant:
 	match _TYPE_CATEGORY.get(key_type, "any"):
 		"bool":
@@ -68,6 +70,8 @@ static func default_for_type(key_type: String) -> Variant:
 ## If the definition carries a `shared_store` Dictionary, synced keys live
 ## there (share it across instances to share synced values); otherwise each
 ## instance mints its own.
+## Steam: BB_NPC_Base Keys[] EntryName/KeyType/bInstanceSynced
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 func setup(definition: Dictionary) -> void:
 	_defs.clear()
 	_values.clear()
@@ -90,10 +94,14 @@ func setup(definition: Dictionary) -> void:
 		}
 
 
+## Steam: BB_NPC_Base Keys[].EntryName membership lookup
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 func has_key(key_name: String) -> bool:
 	return _defs.has(key_name)
 
 
+## Steam: BB_NPC_Base Keys[].KeyType authored key type
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 func key_type(key_name: String) -> String:
 	if not _defs.has(key_name):
 		_count_unknown(key_name)
@@ -101,6 +109,8 @@ func key_type(key_name: String) -> String:
 	return str(_defs[key_name].get("type", ""))
 
 
+## Steam: BB_NPC_Base Keys[].bInstanceSynced sync flag
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 func is_instance_synced(key_name: String) -> bool:
 	if not _defs.has(key_name):
 		_count_unknown(key_name)
@@ -110,6 +120,8 @@ func is_instance_synced(key_name: String) -> bool:
 
 ## Writes `value` to an authored key. Returns false (and counts) on an
 ## unknown key or a type mismatch; a refused write changes nothing.
+## Steam: BB_NPC_Base typed key store write (KeyType-validated)
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 func set_value(key_name: String, value: Variant) -> bool:
 	if not _defs.has(key_name):
 		_count_unknown(key_name)
@@ -136,6 +148,8 @@ func set_value(key_name: String, value: Variant) -> bool:
 
 ## Reads an authored key. Unknown keys return `default_value` and count;
 ## known-but-unset keys return the authored type's default.
+## Steam: BB_NPC_Base typed key store read with type defaults
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 func get_value(key_name: String, default_value: Variant = null) -> Variant:
 	if not _defs.has(key_name):
 		_count_unknown(key_name)
@@ -147,16 +161,21 @@ func get_value(key_name: String, default_value: Variant = null) -> Variant:
 	return default_for_type(str(def.get("type", "")))
 
 
+## Port-only: port-local unknown-key/type-mismatch diagnostic counters;
+## BB_NPC_Base ships key definitions only, no counter-reset counterpart.
 func reset_counters() -> void:
 	unknown_key_count = 0
 	type_mismatch_count = 0
 
 
+## Port-only: port-local unknown-key warning counter for BB_NPC_Base lookups.
 func _count_unknown(key_name: String) -> void:
 	unknown_key_count += 1
 	push_warning("blackboard.gd: unknown blackboard key '%s'" % key_name)
 
 
+## Steam: BB_NPC_Base Keys[].KeyType validation categories
+## (extracted/json/AI/Blackboards/BB_NPC_Base.json)
 static func _type_ok(category: String, value: Variant) -> bool:
 	match category:
 		"bool":

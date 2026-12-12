@@ -70,6 +70,7 @@ const EMITTERS: Dictionary = {
 ## The tag behind either payload shape, or "" when the gate is absent.
 ##   * String              -> the tag (a transition's `required_event`, payload v1)
 ##   * {tag, payload_struct} -> `tag` (a state's `required_event_to_enter`, /2)
+## Port-only: tag reader for either payload event shape (String | {tag}).
 static func _event_tag(raw: Variant) -> String:
 	if raw is String:
 		return str(raw).strip_edges()
@@ -90,6 +91,7 @@ static func _event_tag(raw: Variant) -> String:
 ##   "counts": {authored, emitted, unemitted, enter, transition, gates, total}
 ##   "emitters": {tag: path}
 ## }
+## Port-only: authored-tag vs live-emitter census over payload trees.
 static func census(trees: Dictionary) -> Dictionary:
 	var enter: Dictionary = {}
 	var transition: Dictionary = {}

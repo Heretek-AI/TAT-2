@@ -136,6 +136,7 @@ var _pending_frame_key: String = ""
 var _enter_depth: int = 0
 
 
+## Port-only: port setup wiring tree dict + bindings/trace refs; no UE counterpart.
 func setup(
 	p_trees: Dictionary,
 	p_tree_name: String,
@@ -149,6 +150,7 @@ func setup(
 
 
 ## Enter the tree's first root. Returns true when a root was selected.
+## Port-only: port root entry via _enter_state over generated trees; no UE func.
 func start() -> bool:
 	reset_stats()
 	frames.clear()
@@ -175,6 +177,7 @@ func start() -> bool:
 	return false
 
 
+## Steam: UStateTreeComponent::SendStateTreeEvent (GameplayStateTreeModule.hpp:102)
 func push_event(tag: String, payload: Dictionary = {}) -> void:
 	if tag == "":
 		return
@@ -183,6 +186,7 @@ func push_event(tag: String, payload: Dictionary = {}) -> void:
 
 
 ## One interpreter tick. `delta` is seconds.
+## Port-only: port tick driver (pending/delayed transitions, tasks, events).
 func tick(delta: float) -> void:
 	if not running:
 		return
@@ -217,6 +221,7 @@ func tick(delta: float) -> void:
 
 
 ## The current leaf path, e.g. `"ST_Guard:Root/Standard States/... -> ST_Patrol:Root"`.
+## Port-only: port leaf-path formatter over frame stack + TreeModel paths.
 func current_path() -> String:
 	var parts: PackedStringArray = []
 	for frame: Dictionary in frames:
@@ -224,18 +229,21 @@ func current_path() -> String:
 	return " -> ".join(parts)
 
 
+## Port-only: port leaf-state accessor over interpreter frame stack.
 func current_state() -> int:
 	if frames.is_empty():
 		return -1
 	return int(frames[frames.size() - 1].get("state", -1))
 
 
+## Port-only: port leaf-tree accessor over interpreter frame stack.
 func current_tree() -> String:
 	if frames.is_empty():
 		return ""
 	return str(frames[frames.size() - 1].get("tree", ""))
 
 
+## Port-only: port leaf-name accessor via TreeModel over frame stack.
 func current_state_name() -> String:
 	if frames.is_empty():
 		return ""
@@ -243,20 +251,24 @@ func current_state_name() -> String:
 	return TreeModel.state_name(trees.get(str(frame["tree"]), {}), int(frame["state"]))
 
 
+## Port-only: port frame-depth accessor over interpreter frame stack.
 func selected_index() -> int:
 	return frames.size() - 1
 
 
+## Port-only: port blocked-state diagnostic (_leaf_blocked + block rows).
 func is_blocked() -> bool:
 	return not blocks.is_empty() and _leaf_blocked()
 
 
+## Port-only: port last-block-reason accessor over diagnostic rows.
 func blocked_reason() -> String:
 	if blocks.is_empty():
 		return ""
 	return str((blocks[blocks.size() - 1] as Dictionary).get("reason", ""))
 
 
+## Port-only: port stats/diagnostic reset for interpreter counters.
 func reset_stats() -> void:
 	for key: Variant in stats.keys():
 		stats[key] = 0
@@ -274,12 +286,14 @@ func reset_stats() -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port UNSET-leaf check over frame 'own' status.
 func _leaf_blocked() -> bool:
 	if frames.is_empty():
 		return true
 	return int(frames[frames.size() - 1].get("own", RUNNING)) == UNSET
 
 
+## Port-only: port frame identity string '<tree>:<state>' for pending timers.
 func _frame_key(index: int) -> String:
 	if index < 0 or index >= frames.size():
 		return ""
@@ -287,10 +301,12 @@ func _frame_key(index: int) -> String:
 	return "%s:%d" % [str(f.get("tree", "")), int(f.get("state", -1))]
 
 
+## Port-only: port frame-to-tree-dict lookup over generated payload.
 func _tree_of(frame: Dictionary) -> Dictionary:
 	return trees.get(str(frame.get("tree", "")), {})
 
 
+## Port-only: port TryEnter/TrySelect entry + linked/child rollback mechanics.
 func _enter_state(tree: String, state_index: int) -> int:
 	if _enter_depth > MAX_FRAMES or frames.size() >= MAX_FRAMES:
 		return ENTER_UNKNOWN
@@ -386,6 +402,7 @@ func _enter_state(tree: String, state_index: int) -> int:
 ## Re-run a frame's child selection starting after the currently selected child
 ## (`EStateTreeSelectionFallback::NextSelectableSibling`). Returns true when a
 ## sibling was entered.
+## Port-only: port NextSelectableSibling resume-after-finished-child selection.
 func _select_next_sibling(index: int, after_state: int = -1) -> bool:
 	if index < 0 or index >= frames.size():
 		return false
@@ -419,6 +436,7 @@ func _select_next_sibling(index: int, after_state: int = -1) -> bool:
 	return false
 
 
+## Port-only: port TrySelectChildrenInOrder first-enterable-child selection.
 func _select_child_at(index: int) -> bool:
 	if index < 0 or index >= frames.size():
 		return false
@@ -442,6 +460,7 @@ func _select_child_at(index: int) -> bool:
 	return false
 
 
+## Port-only: port frame unwind + bindings.task_exit over frame stack.
 func _exit_to(depth: int) -> void:
 	while frames.size() > depth:
 		var frame: Dictionary = frames[frames.size() - 1]
@@ -458,6 +477,7 @@ func _exit_to(depth: int) -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port enter-condition aggregation over authored nodes via bindings.
 func _evaluate_enter_conditions(tree: String, state_index: int, count_stats: bool = true) -> int:
 	var tree_dict: Dictionary = trees.get(tree, {})
 	var nodes: Array = TreeModel.state(tree_dict, state_index).get("enter_condition_nodes", [])
@@ -477,6 +497,7 @@ func _evaluate_enter_conditions(tree: String, state_index: int, count_stats: boo
 ## Build the per-evaluation context handed to the bindings. `frames` is the
 ## live stack (read-only for bindings): `resolve()` walks it to find the frame
 ## that owns a `StateParameterData` bag.
+## Port-only: port binding-context dict builder (live frame stack + tick/time).
 func _ctx(tree: String, state_index: int, transition: Dictionary) -> Dictionary:
 	return {
 		"tree": tree,
@@ -489,6 +510,7 @@ func _ctx(tree: String, state_index: int, transition: Dictionary) -> Dictionary:
 	}
 
 
+## Port-only: port per-state parameter-bag fetch via bindings.state_bags.
 func _state_bags(tree: String, state_index: int) -> Dictionary:
 	if bindings == null:
 		return {}
@@ -500,6 +522,8 @@ func _state_bags(tree: String, state_index: int) -> Dictionary:
 
 ## `{"tag": String, "payload_struct": String}` or {} for the state's
 ## `RequiredEventToEnter`.
+## Steam: authored StateTree required_event shape (extracted/json/AI/StateTrees/,
+## via guard_behavior.json tat2.guard_behavior/2)
 func _required_event(tree: String, state_index: int) -> Dictionary:
 	var gate: Variant = TreeModel.state(
 		trees.get(tree, {}),
@@ -510,6 +534,7 @@ func _required_event(tree: String, state_index: int) -> Dictionary:
 
 ## Index in `tick_events` of a live event with this tag, or -1. The oldest
 ## matching event wins (events are processed in push order).
+## Port-only: port oldest-live-event lookup in tick_events queue.
 func _event_index_for(tag: String) -> int:
 	for i: int in range(tick_events.size()):
 		if str((tick_events[i] as Dictionary).get("tag", "")) == tag:
@@ -520,6 +545,7 @@ func _event_index_for(tag: String) -> int:
 ## Remove the oldest live event with `tag`. Returns true when one was removed;
 ## `stats.events_consumed` counts removals, so a state and its transition both
 ## asking to consume one event counts it once.
+## Port-only: port oldest-event removal + consumed counter.
 func _consume_event(tag: String) -> bool:
 	var index: int = _event_index_for(tag)
 	if index < 0:
@@ -533,6 +559,7 @@ func _consume_event(tag: String) -> bool:
 ## used by `_can_enter_deep` (no counters, no consumption). Consumption is NOT
 ## done here: it happens at the end of `_enter_state`, after the state's children
 ## have selected (port decision 3).
+## Port-only: port RequiredEventToEnter gate; consume timing is port decision 3.
 func _event_gate(tree: String, state_index: int, commit: bool) -> int:
 	var gate: Dictionary = _required_event(tree, state_index)
 	if gate.is_empty():
@@ -562,6 +589,7 @@ func _event_gate(tree: String, state_index: int, commit: bool) -> int:
 
 ## State-level `bConsumeEventOnSelect`: called at the end of `_enter_state`, after
 ## the state's own selection completed.
+## Port-only: port consume-on-select after selection; timing is port decision 3.
 func _consume_required_event(tree: String, state_index: int) -> void:
 	var gate: Dictionary = _required_event(tree, state_index)
 	if gate.is_empty():
@@ -584,6 +612,7 @@ func _consume_required_event(tree: String, state_index: int) -> void:
 
 ## Evaluate one condition INSTANCE. Returns TRUE / FALSE / UNKNOWN and records
 ## the node key in `unknown_conditions` when the answer is UNKNOWN.
+## Port-only: port condition wrapper + UNKNOWN recording/stats.
 func _condition(node: Dictionary, ctx: Dictionary, count_stats: bool = true) -> int:
 	var value: int = Bindings.COND_UNKNOWN
 	if bindings != null:
@@ -612,6 +641,7 @@ func _condition(node: Dictionary, ctx: Dictionary, count_stats: bool = true) -> 
 	return value
 
 
+## Port-only: port task-instance creation via bindings.task_enter lifecycle.
 func _enter_tasks(frame: Dictionary) -> void:
 	var tree_dict: Dictionary = _tree_of(frame)
 	var nodes: Array = TreeModel.state(tree_dict, int(frame["state"])).get("task_nodes", [])
@@ -662,6 +692,7 @@ func _enter_tasks(frame: Dictionary) -> void:
 	frame["tasks"] = instances
 
 
+## Port-only: port task ticking + own-status aggregation (FAILED/UNSET/done).
 func _tick_tasks(delta: float) -> void:
 	for frame: Dictionary in frames:
 		var instances: Array = frame.get("tasks", [])
@@ -698,6 +729,7 @@ func _tick_tasks(delta: float) -> void:
 ## Propagate child status upward and resolve frames that completed. Completed
 ## frames are left in place for one tick so their own transitions can fire; the
 ## `_completion_candidates` pass then consumes them.
+## Port-only: port child-to-parent completion propagation over frame stack.
 func _resolve_completions() -> void:
 	for i: int in range(frames.size() - 1, -1, -1):
 		var frame: Dictionary = frames[i]
@@ -736,6 +768,7 @@ func _resolve_completions() -> void:
 
 ## No transition consumed the completed frame: advance the parent's selection
 ## past it (`NextSelectableSibling`), or finish the tree when it is the root.
+## Port-only: port completed-frame fallback (next sibling or tree finish).
 func _resolve_terminal_fallback() -> void:
 	for i: int in range(frames.size() - 1, -1, -1):
 		var frame: Dictionary = frames[i]
@@ -765,6 +798,7 @@ func _resolve_terminal_fallback() -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port OnState* completion-transition collection over frames.
 func _completion_candidates() -> Array:
 	var out: Array = []
 	for i: int in range(frames.size() - 1, -1, -1):
@@ -789,6 +823,7 @@ func _completion_candidates() -> Array:
 	return out
 
 
+## Port-only: port OnTick-transition collection over active frames.
 func _tick_candidates() -> Array:
 	var out: Array = []
 	for i: int in range(frames.size()):
@@ -803,6 +838,7 @@ func _tick_candidates() -> Array:
 	return out
 
 
+## Port-only: port OnEvent collection via bindings.event_matches verdicts.
 func _event_candidates() -> Array:
 	var out: Array = []
 	if tick_events.is_empty():
@@ -826,6 +862,7 @@ func _event_candidates() -> Array:
 	return out
 
 
+## Port-only: port transition arbitration (priority/deepest/index, delays).
 func _collect_and_apply(candidates: Array, completion_pass: bool) -> bool:
 	if candidates.is_empty() or not running:
 		return false
@@ -902,6 +939,7 @@ func _collect_and_apply(candidates: Array, completion_pass: bool) -> bool:
 ## in the header): a gated target must still see the event that selected it.
 ## `consume_event_on_select: false` leaves it live for a later selection in the
 ## same tick and is counted in `stats.events_kept`.
+## Port-only: port post-entry event consumption; ordering is port decision 3.
 func _after_event_transition(tr: Dictionary, event: Dictionary) -> void:
 	var tag: String = str(event.get("tag", ""))
 	if bool(tr.get("consume_event_on_select", true)):
@@ -919,6 +957,7 @@ func _after_event_transition(tr: Dictionary, event: Dictionary) -> void:
 		})
 
 
+## Port-only: port transition-condition verdict + unmet/UNKNOWN diagnostics.
 func _evaluate_transition_conditions(tr: Dictionary, frame: Dictionary) -> Dictionary:
 	var unmet: Array = []
 	var ctx: Dictionary = _ctx(str(frame.get("tree", "")), int(frame.get("state", -1)), tr)
@@ -936,6 +975,7 @@ func _evaluate_transition_conditions(tr: Dictionary, frame: Dictionary) -> Dicti
 	return { "ok": unmet.is_empty(), "unmet": unmet }
 
 
+## Port-only: port transition application (state/Succeeded/Next) + fired log.
 func _apply_transition(tr: Dictionary) -> bool:
 	stats["transitions"] = int(stats["transitions"]) + 1
 	var owner_state: int = int(tr.get("state", -1))
@@ -1007,6 +1047,7 @@ func _apply_transition(tr: Dictionary) -> bool:
 ## target's first enterable child: a target whose own conditions pass but whose
 ## children cannot be selected would otherwise be declared viable, then fail
 ## after the stack had been exited.
+## Port-only: port dry-run target viability incl. sibling fallback check.
 func _can_select_target(tree_name: String, target: int, fallback: String) -> bool:
 	if _can_enter_deep(tree_name, target, 0):
 		return true
@@ -1029,6 +1070,7 @@ func _can_select_target(tree_name: String, target: int, fallback: String) -> boo
 ## Dry run of `_enter_state`: enter conditions, then the first enterable child
 ## (and a linked asset's root). No tasks run and nothing is mutated; bindings are
 ## deterministic inside a tick, so a true answer commits on the real call.
+## Port-only: port dry-run enterability walk (conditions/linked/children).
 func _can_enter_deep(tree_name: String, state_index: int, depth: int) -> bool:
 	if depth > 16:
 		return false
@@ -1059,6 +1101,7 @@ func _can_enter_deep(tree_name: String, state_index: int, depth: int) -> bool:
 ## selectable sibling after it (the "if/else" idiom of this AI: ST_Patrol's
 ## `Set Next Patrol Path Point -> Has Broken Location?`). Returns the entered
 ## state index, or -1.
+## Port-only: port exit-to-ancestor + enter target/sibling-fallback mechanics.
 func _select_target(tree_name: String, target: int, fallback: String) -> int:
 	var depth: int = _ancestor_depth(tree_name, target)
 	_exit_to(depth)
@@ -1098,6 +1141,7 @@ func _select_target(tree_name: String, target: int, fallback: String) -> int:
 
 ## Index one past the deepest active frame that is an ancestor of (or equal to)
 ## `target` in `tree_name`.
+## Port-only: port ancestor-chain depth lookup over TreeModel parents.
 func _ancestor_depth(tree_name: String, target: int) -> int:
 	var tree_dict: Dictionary = trees.get(tree_name, {})
 	var chain: Dictionary = {}
@@ -1116,6 +1160,7 @@ func _ancestor_depth(tree_name: String, target: int) -> int:
 	return 0
 
 
+## Port-only: port parent has_child/child-status relink after entry.
 func _link_parent_child(depth: int) -> void:
 	if depth - 1 >= 0 and depth - 1 < frames.size():
 		var parent: Dictionary = frames[depth - 1]
@@ -1123,6 +1168,7 @@ func _link_parent_child(depth: int) -> void:
 		parent["child"] = RUNNING
 
 
+## Port-only: port deduped block diagnostic rows + trace emit.
 func _record_block(tree: String, state_index: int, kind: String, reason: String) -> void:
 	stats["blocks"] = int(stats["blocks"]) + 1
 	var row: Dictionary = {
@@ -1145,6 +1191,7 @@ func _record_block(tree: String, state_index: int, kind: String, reason: String)
 	_emit({ "kind": "block", "tree": tree, "state": state_index, "block": kind, "reason": reason })
 
 
+## Port-only: port trace-row enrichment (tick/time/context) to trace sink.
 func _emit(row: Dictionary) -> void:
 	if trace == null:
 		return
@@ -1156,6 +1203,7 @@ func _emit(row: Dictionary) -> void:
 	trace.push(row)
 
 
+## Port-only: port enter-result label formatter (ok/false/unknown).
 func _enter_name(result: int) -> String:
 	match result:
 		ENTER_OK:
@@ -1167,5 +1215,6 @@ func _enter_name(result: int) -> String:
 	return "?"
 
 
+## Port-only: port visited-set key formatter '<tree>/<idx>/<name>'.
 static func frame_key(tree: String, state_index: int, state_name: String) -> String:
 	return "%s/%d/%s" % [tree, state_index, state_name]

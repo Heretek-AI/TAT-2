@@ -229,6 +229,8 @@ const RAY_BLOCKED_EPSILON_M: float = 0.001
 ## True iff `surface` (authored name, audio token, or name text) has an authored
 ## DA_LoudnessModifiers row. Roofing/ShallowWater/Slime/ClimbablePipe (06-58)
 ## resolve by name but correctly return false -> neutral 1.0 loudness.
+## Steam: TATHearingStimLoudnessModifiers /Game/AI/Data/DA_LoudnessModifiers
+## (extracted/json/AI/Data/DA_LoudnessModifiers.json)
 static func has_da_row(surface: String) -> bool:
 	# Canonical (22 DA rows) only; the KNOWN_NO_ROW physmats deliberately miss.
 	return canonical(surface) != ""
@@ -236,6 +238,7 @@ static func has_da_row(surface: String) -> bool:
 
 ## Lower-case, punctuation-free form. "WoodFloor.WoodFloor" -> "woodfloor",
 ## "/Game/.../SM_Carpet_A" -> "smcarpeta" (rules match on substrings).
+## Port-only: punctuation-free normalisation for RULES matching; no shipped helper
 static func _norm(text: String) -> String:
 	var out: String = ""
 	for ch: String in text.to_lower():
@@ -247,6 +250,8 @@ static func _norm(text: String) -> String:
 ## Canonical authored surface name for a bare token/name, "" when it is not an
 ## authored surface. Accepts the 22 names in any casing and the seven audio
 ## tokens ("wood" -> WoodFloor, "earth" -> Dirt, ...).
+## Steam: TATHearingStimLoudnessModifiers /Game/AI/Data/DA_LoudnessModifiers
+## (extracted/json/AI/Data/DA_LoudnessModifiers.json)
 static func canonical(name: String) -> String:
 	var key: String = _norm(name)
 	if key == "":
@@ -264,6 +269,8 @@ static func canonical(name: String) -> String:
 ## The file name is matched before the full path: UE paths carry folder words
 ## ("/Game/Art/Environment/...", ".../Roofs/...", ".../Props/...") that are not
 ## evidence about what the surface is made of ("Environment" contains "iron").
+## Steam: TATHearingStimLoudnessModifiers /Game/AI/Data/DA_LoudnessModifiers
+## (extracted/json/AI/Data/DA_LoudnessModifiers.json)
 static func surface_from_name(text: String) -> String:
 	if text.strip_edges() == "":
 		return ""
@@ -279,6 +286,8 @@ static func surface_from_name(text: String) -> String:
 
 ## File name without folder path or UE object suffix ("/Game/.../SM_Rug_A.Rug" ->
 ## "SM_Rug_A").
+## Port-only: basename extraction so UE folder words are not surface evidence
+## (no shipped helper)
 static func _basename(text: String) -> String:
 	var s: String = text.strip_edges()
 	var slash: int = s.rfind("/")
@@ -290,6 +299,8 @@ static func _basename(text: String) -> String:
 	return _norm(s)
 
 
+## Port-only: ordered substring RULES scan; shipped physmat join is unproven
+## (see file header)
 static func _match_rules(key: String) -> String:
 	if key == "":
 		return ""
@@ -302,6 +313,7 @@ static func _match_rules(key: String) -> String:
 
 ## Surface for free text with the documented fallback (never crashes, never
 ## returns ""). Unknown -> "stone" (the authored 1.5 multiplier).
+## Port-only: surface_from_name plus Stone fallback for free text; no shipped helper
 static func resolve_text(text: String) -> String:
 	var s: String = surface_from_name(text)
 	return s if s != "" else SURFACE_FALLBACK
@@ -309,6 +321,7 @@ static func resolve_text(text: String) -> String:
 
 ## First name in `names` that classifies, else "". Used for multi-name evidence
 ## (a merged cell's members, a mesh's material slots).
+## Port-only: first classifying name among evidence names; no shipped helper
 static func first_from_names(names: Array) -> String:
 	for n: Variant in names:
 		if not (n is String):
@@ -324,6 +337,8 @@ static func first_from_names(names: Array) -> String:
 ## no-DA-row physmats (Roofing/ShallowWater/Slime/ClimbablePipe) have no
 ## AUDIO_TOKEN entry and likewise get the "stone" pool token (documented,
 ## independent of their neutral 1.0 loudness).
+## Port-only: authored surface -> seven AudioManager pool tokens;
+## shipped audio pools are Wwise switches, not this map
 static func audio_token(surface: String) -> String:
 	var s: String = canonical(surface)
 	if s == "":
@@ -351,6 +366,8 @@ static func audio_token(surface: String) -> String:
 ## caller that already resolved the surface and one that only has the pool token
 ## agree for every layer this returns (the token "earth" collapses Grass,
 ## Foliage and Dirt, so a caller that knows the authored name must pass that).
+## Steam: AkSwitchValue FS_Layers-<layer> /Game/Audio/Switches/Materials/FS_Layers-*
+## (extracted/json/Audio/Switches/Materials/FS_Layers-Puddle.json)
 static func layer_for(surface: String) -> String:
 	var s: String = canonical(surface)
 	match s:
@@ -366,11 +383,14 @@ static func layer_for(surface: String) -> String:
 
 
 ## The authored layer values this resolver can produce, sorted (QA/tests).
+## Steam: AkSwitchValue FS_Layers-<layer> /Game/Audio/Switches/Materials/FS_Layers-*
+## (extracted/json/Audio/Switches/Materials/FS_Layers-Puddle.json)
 static func layer_values() -> PackedStringArray:
 	return PackedStringArray(["Glass_Broken", "Grass", "Foliage", "Nothing", "Puddle"])
 
 
 ## Explicit author/test override on a node (see OVERRIDE_META_KEYS).
+## Port-only: designer/test meta override read; no shipped node-meta mechanism
 static func override_surface(node: Object) -> String:
 	if node == null:
 		return ""
@@ -387,6 +407,8 @@ static func override_surface(node: Object) -> String:
 
 ## Evidence names carried by a node: its authored mesh path(s), per-instance
 ## override materials and (for a MeshInstance3D) its surface materials.
+## Port-only: collects ue_mesh/merged/material evidence names from Godot nodes
+## (no shipped counterpart)
 static func names_from_node(node: Object) -> Array:
 	var names: Array = []
 	if node == null:
@@ -420,6 +442,7 @@ static func names_from_node(node: Object) -> Array:
 
 ## Surface for a ray hit dictionary (PhysicsDirectSpaceState3D.intersect_ray
 ## result). Never returns ""; a missing/odd collider is SURFACE_FALLBACK.
+## Port-only: thin wrapper returning surface_detail_for_hit surface; no shipped counterpart
 static func surface_for_hit(hit: Dictionary) -> String:
 	return str(surface_detail_for_hit(hit).get("surface", SURFACE_FALLBACK))
 
@@ -428,6 +451,8 @@ static func surface_for_hit(hit: Dictionary) -> String:
 ## unrecognised and the documented stone fallback answered, OR when the
 ## recognised physmat has no DA_LoudnessModifiers row (06-58 KNOWN_NO_ROW:
 ## Roofing/ShallowWater/Slime/ClimbablePipe — recognised, neutral 1.0).
+## Port-only: Godot hit -> surface + known flag via node meta evidence;
+## shipped mesh->physmat join is unproven
 static func surface_detail_for_hit(hit: Dictionary) -> Dictionary:
 	if hit.is_empty():
 		return { "surface": SURFACE_FALLBACK, "known": false }
@@ -464,6 +489,8 @@ static func surface_detail_for_hit(hit: Dictionary) -> Dictionary:
 ## `collision_profile` field), "" when unstamped/unknown. Falls back to
 ## the collider body meta so a test/author may stamp either node. Pure
 ## read (get_meta default "") — never invents a mapping when absent.
+## Port-only: reads loader-stamped ue_profile meta for sight transparency;
+## shipped profile is authored collision data, not this reader
 static func profile_for_hit(hit: Dictionary) -> String:
 	if hit.is_empty():
 		return ""
@@ -497,6 +524,8 @@ static func profile_for_hit(hit: Dictionary) -> String:
 ## that RID once; a still-repeated hit blocks. `exclude` RIDs and `mask`
 ## are passed through unchanged (guard SIGHT_MASK semantics: layer 32
 ## QueryOnly hedges keep blocking).
+## Port-only: profile-filtered Godot ray loop (BlockAllExceptVision pass-through);
+## shipped trace-channel law is not this func
 static func ray_blocked(
 	space: PhysicsDirectSpaceState3D,
 	from: Vector3,
@@ -555,6 +584,7 @@ static func ray_blocked(
 
 
 ## Full resolution for a ray: surface name, audio token and the raw hit.
+## Port-only: down/full ray -> surface + audio_token + hit bundle; no shipped counterpart
 static func resolve_ray(
 	space: PhysicsDirectSpaceState3D,
 	from: Vector3,
@@ -584,6 +614,7 @@ static func resolve_ray(
 ## Down-ray under a body: the surface it stands on. `down_m` starts slightly
 ## above the origin (which for the thief is the capsule foot point) so a
 ## coincident contact still registers.
+## Port-only: under-body down-ray wrapper for footstep surface; no shipped counterpart
 static func surface_under(
 	node: Node3D,
 	down_m: float = 0.45,

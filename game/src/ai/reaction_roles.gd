@@ -109,11 +109,13 @@ static var _granted_fixer: int = 0
 
 ## Monotonic stimulus id. `NoiseBus` stamps it on every record; exposed so a
 ## record built by hand (tests) can share the space.
+## Port-only: port NoiseBus monotonic id accessor for hand-built records
 static func next_event_id() -> int:
 	_next_event_id += 1
 	return _next_event_id
 
 
+## Port-only: clears port static reaction registries (scene teardown)
 static func reset() -> void:
 	_events.clear()
 	_seen_events.clear()
@@ -129,6 +131,8 @@ static func reset() -> void:
 
 ## Investigator cap + grace for a stimulus. Heavy rows wait 0.5 s for
 ## registrants; the four light rows do not; Phonograph caps at 0.
+## Steam: DT_ReactionEvents HeavyStim/FootstepStim/Phonograph caps
+## (extracted/json/AI/Data/DT_ReactionEvents.json)
 static func investigator_policy(stim_tag: String, severity: String) -> Dictionary:
 	# 06-02: stim tag first (own DT row), severity second. Footstep.Running is
 	# Heavy in hearing.json but its DT row authors grace 0.0 — severity-first
@@ -146,6 +150,8 @@ static func investigator_policy(stim_tag: String, severity: String) -> Dictionar
 ## Register a listener for a hearing stimulus. Returns ROLE_INVESTIGATOR when a
 ## slot is free (and the event is still open) or ROLE_STANDBY otherwise.
 ## `now_ms` is a monotonic clock (Time.get_ticks_msec in game, any clock in tests).
+## Steam: UTATAIReactionCoordinatorSubsystem::RegisterAIForStimTarget
+## hearing-stim target (TAT.hpp:8078)
 static func claim_hearing(
 	event_id: int,
 	stim_tag: String,
@@ -197,6 +203,8 @@ static func claim_hearing(
 ## ("Handle Ranged Attacks and Melee up close"), so the first guard to see you
 ## from 8 m stays ranged instead of charging. `target_key` identifies the fight
 ## (the target instance id).
+## Steam: UTATAIReactionCoordinatorSubsystem::RegisterAIForActorTarget
+## combat-actor target (TAT.hpp:8079)
 static func claim_combat(
 	target_key: String,
 	listener_id: int,
@@ -230,6 +238,8 @@ static func claim_combat(
 ## `EndEventWhenNoConditionalRolesAssigned=false` on the Combat row — so
 ## repeated deaggro/reaggro cannot refresh the 5 s registration window.
 ## prune() expires empty combat events only.
+## Steam: UTATAIReactionCoordinatorSubsystem::UnregisterActorForActorTarget
+## (TAT.hpp:8077)
 static func release_combat(listener_id: int) -> void:
 	release_combat_at(listener_id, Time.get_ticks_msec())
 
@@ -237,6 +247,7 @@ static func release_combat(listener_id: int) -> void:
 ## 06-32 testable form of release_combat with an injected monotonic clock;
 ## `release_combat` uses Time.get_ticks_msec. Events whose claims become empty
 ## stamp `empty_since_ms` (target-loss age); the event itself is NOT erased.
+## Port-only: injected-clock variant of release_combat for tests
 static func release_combat_at(listener_id: int, now_ms: int) -> void:
 	for key: Variant in _combat.keys():
 		var ev: Dictionary = _combat[key] as Dictionary
@@ -249,10 +260,12 @@ static func release_combat_at(listener_id: int, now_ms: int) -> void:
 
 ## 06-14/06-40: the one combat-key format and the public live-claim probe
 ## (guard_ai must not reach into the private `_combat` registry).
+## Port-only: port combat:<id> registry key format for guard_ai seam
 static func combat_key(target_id: int) -> String:
 	return "combat:%d" % target_id
 
 
+## Port-only: public probe over port _combat claims (no registry reach-in)
 static func has_combat_claim(target_key: String, listener_id: int) -> bool:
 	var ev: Dictionary = _combat.get(target_key, {}) as Dictionary
 	if ev.is_empty():
@@ -263,6 +276,7 @@ static func has_combat_claim(target_key: String, listener_id: int) -> bool:
 ## 06-33: drop every claim `listener_id` holds (hearing/combat/fixer) when its
 ## guard leaves the tree, so a freed guard cannot strand a Chaser/Investigator
 ## permit until prune. Events themselves survive per their end conditions.
+## Port-only: drops all port claims when a guard leaves the tree
 static func release_listener(listener_id: int) -> void:
 	for id: Variant in _events.keys():
 		var ev: Dictionary = _events[id] as Dictionary
@@ -292,6 +306,8 @@ static func release_listener(listener_id: int) -> void:
 ## claimant (sight of a wrong-state door) is unwritten: guard_ai is owned by
 ## #89, so this is the registry half plus the door sender, and the listener
 ## wiring is a stacking seam for that lane.
+## Steam: DT_ReactionEvents SawIncorrectObject Fixer row
+## (extracted/json/AI/Data/DT_ReactionEvents.json)
 static func open_fixer_event(door_key: String, now_ms: int) -> void:
 	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
 	if ev.is_empty():
@@ -302,6 +318,8 @@ static func open_fixer_event(door_key: String, now_ms: int) -> void:
 		ev["opened_ms"] = now_ms
 
 
+## Steam: UTATAIReactionCoordinatorSubsystem::RegisterAIForActorTarget
+## door-actor target (TAT.hpp:8079)
 static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> String:
 	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
 	if ev.is_empty():
@@ -318,11 +336,13 @@ static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> Stri
 	return ROLE_NONE
 
 
+## Port-only: erases synthetic downed-body event; retention is owner decision
 static func release_body_event(event_id: int) -> void:
 	_events.erase(event_id)
 	_seen_events.erase(event_id)
 
 
+## Port-only: expires port registries; downed-body retention is unverified
 static func prune(now_ms: int) -> void:
 	for id: Variant in _events.keys():
 		var ev: Dictionary = _events[id] as Dictionary
@@ -351,6 +371,7 @@ static func prune(now_ms: int) -> void:
 			_fixer.erase(fkey)
 
 
+## Port-only: diagnostic counters/caps accessor for port registries
 static func stats() -> Dictionary:
 	return {
 		"events": _events.size(),
@@ -368,6 +389,7 @@ static func stats() -> Dictionary:
 
 
 ## Investigators currently registered on an event (tests / diagnostics).
+## Port-only: diagnostic investigator count on a port hearing event
 static func claim_count(event_id: int) -> int:
 	var ev: Dictionary = _events.get(event_id, {}) as Dictionary
 	if ev.is_empty():
@@ -375,6 +397,7 @@ static func claim_count(event_id: int) -> int:
 	return (ev["claims"] as Dictionary).size()
 
 
+## Port-only: diagnostic chaser-claim count on a port combat event
 static func combat_claim_count(target_key: String) -> int:
 	var ev: Dictionary = _combat.get(target_key, {}) as Dictionary
 	if ev.is_empty():
@@ -383,6 +406,7 @@ static func combat_claim_count(target_key: String) -> int:
 
 
 ## Fixers currently registered on a door event (tests / diagnostics).
+## Port-only: diagnostic fixer-claim count on a port door event
 static func fixer_claim_count(door_key: String) -> int:
 	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
 	if ev.is_empty():

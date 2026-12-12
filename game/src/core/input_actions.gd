@@ -407,15 +407,21 @@ static var _cache_loaded: bool = false
 static var _reported: bool = false
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func sensitivity_step_index(name: String) -> int:
 	var idx: int = SENSITIVITY_STEPS.find(name)
 	return idx if idx >= 0 else 2 # authored default: Normal
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func sensitivity_step_name(index: int) -> String:
 	return SENSITIVITY_STEPS[clampi(index, 0, SENSITIVITY_STEPS.size() - 1)]
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func mouse_rad_per_px(step_name: String) -> float:
 	return MOUSE_RAD_PER_PX_BASE * _sensitivity_multiplier(
 		MOUSE_LOOK_CURVE,
@@ -424,10 +430,14 @@ static func mouse_rad_per_px(step_name: String) -> float:
 	)
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func pad_look_scale(step_name: String) -> float:
 	return _sensitivity_multiplier(PAD_LOOK_CURVE, PAD_LOOK_MULT, sensitivity_step_index(step_name))
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func pad_move_scale(step_name: String) -> float:
 	return PAD_MOVE_MULT[sensitivity_step_index(step_name)]
 
@@ -456,6 +466,8 @@ static func _sensitivity_multiplier(
 
 
 ## Nearest authored step for a legacy free-slider value (migration only).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func nearest_mouse_step(rad_per_px: float) -> String:
 	var best: String = "Normal"
 	var best_d: float = INF
@@ -470,6 +482,8 @@ static func nearest_mouse_step(rad_per_px: float) -> String:
 ## Deep copy of the adapted table (91 rows on the 2026-11-25 generated file: 90
 ## rows adapted from the 91 shipping mappings — IA_Move's five mappings become the
 ## four port actions — plus the legacy Pause row).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func rows() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for r: Dictionary in _table_rows():
@@ -478,6 +492,8 @@ static func rows() -> Array[Dictionary]:
 
 
 ## The owner row for a port id (the row that carries the merged keys).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func row_for(id: String) -> Dictionary:
 	if id == "":
 		return {}
@@ -487,6 +503,8 @@ static func row_for(id: String) -> Dictionary:
 	return {}
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func ids() -> Array[String]:
 	var out: Array[String] = []
 	for r: Dictionary in _table_rows():
@@ -498,12 +516,16 @@ static func ids() -> Array[String]:
 
 ## True when a row only carries provenance (a shipped mapping with no port action,
 ## or one already consumed through another action).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func is_coverage_only(row: Dictionary) -> bool:
 	return str(row.get("id", "")) == ""
 
 
 ## True when the action exists in the table but has no bindable event (mouse look:
 ## `Mouse2D` is read as motion, so it expands to zero InputMap events).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func is_metadata_only(row: Dictionary) -> bool:
 	if is_coverage_only(row):
 		return true
@@ -515,6 +537,8 @@ static func is_metadata_only(row: Dictionary) -> bool:
 	return bindable == 0
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func authored_key_names(id: String, device: String) -> Array[String]:
 	var r: Dictionary = row_for(id)
 	var key: String = "kb" if device == DEVICE_KB else "pad"
@@ -524,6 +548,8 @@ static func authored_key_names(id: String, device: String) -> Array[String]:
 	return out
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func deadzone_for(id: String) -> float:
 	var r: Dictionary = row_for(id)
 	return float(r.get("deadzone", 0.2))
@@ -531,6 +557,8 @@ static func deadzone_for(id: String) -> float:
 
 ## The chord is authored as an IA name; the port action that carries it is
 ## `input_chord_lb`. Returns "" when the chord IA has no port action.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func port_id_for_ia(ia: String) -> String:
 	var direct: String = str(PORT_ID_FOR_IA.get(ia, ""))
 	if direct != "":
@@ -543,6 +571,8 @@ static func port_id_for_ia(ia: String) -> String:
 	return ""
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func is_pad_key(key_name: String) -> bool:
 	return key_name.begins_with("Gamepad_")
 
@@ -551,6 +581,8 @@ static func is_pad_key(key_name: String) -> bool:
 ## skipped_mappings}. `source` is "generated" or "" (nothing is bound; the
 ## actions already in project.godot [input] stay untouched). The load runs once
 ## per process and prints `INPUT_TABLE source=... rows=... shipping=... actions=...`.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func load_table() -> Dictionary:
 	if not _cache_loaded:
 		_cache = _load_once()
@@ -575,6 +607,8 @@ static func load_table() -> Dictionary:
 
 
 ## The last load's summary for tests and export logs (loads on first call).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func load_report() -> Dictionary:
 	if not _cache_loaded:
 		load_table()
@@ -1066,6 +1100,8 @@ static func _edge_boost_of(m: Dictionary) -> Dictionary:
 
 ## Authored edge-acceleration threshold read from the `look_gamepad` row (the
 ## generated modifier's `edge_threshold`); 0.95 is the documented fallback.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func gamepad_look_edge_threshold() -> float:
 	var row: Dictionary = row_for("look_gamepad")
 	var v: Variant = row.get("edge_threshold", null)
@@ -1076,6 +1112,8 @@ static func gamepad_look_edge_threshold() -> float:
 ## authored threshold: 1.0 until it crosses, then the authored 1.0 -> 1.5 ramp over
 ## the curve's 0..0.4 s BoostOverTime. The look tick that applies it belongs to the
 ## input-feel phase; this is the data reader and its tested contract.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func gamepad_look_edge_boost(stick_magnitude: float, seconds_at_edge: float) -> float:
 	var row: Dictionary = row_for("look_gamepad")
 	var threshold: float = float(row.get("edge_threshold", EDGE_BOOST_THRESHOLD_FALLBACK))
@@ -1091,6 +1129,8 @@ static func gamepad_look_edge_boost(stick_magnitude: float, seconds_at_edge: flo
 	)
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func gamepad_move_response(magnitude: float) -> float:
 	var mag: float = clampf(absf(magnitude), 0.0, 1.0)
 	var gd: Node = _game_data_node()
@@ -1117,6 +1157,8 @@ static func gamepad_move_response(magnitude: float) -> float:
 ## this scaled amplitude, `thief_character.gd` bob block). Damping is
 ## 50% and never zeroes the bob; off returns the full authored
 ## amplitude unchanged.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func fp_bob_amplitude(full_amplitude: float, reduced: bool) -> float:
 	return full_amplitude * 0.5 if reduced else full_amplitude
 
@@ -1138,6 +1180,8 @@ static func _game_data_node() -> Node:
 
 ## One event per binding name; a full axis name yields two opposite events, so the
 ## caller gets an array. `Mouse2D` yields none (mouse look is read as motion).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func events_for_key(key_name: String) -> Array[InputEvent]:
 	var out: Array[InputEvent] = []
 	if LETTER_KEYS.has(key_name) or KEY_CODES.has(key_name):
@@ -1177,6 +1221,8 @@ static func _axis_event(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
 
 ## Inverse of events_for_key for bindable events. Returns "" for motion/unknown
 ## events that the rebind UI does not accept (axis rebinding is out of scope).
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func key_name_for_event(ev: InputEvent) -> String:
 	if ev is InputEventKey:
 		var code: int = (ev as InputEventKey).physical_keycode
@@ -1211,6 +1257,8 @@ static func key_name_for_event(ev: InputEvent) -> String:
 	return ""
 
 
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func device_for_key(key_name: String) -> String:
 	return DEVICE_PAD if is_pad_key(key_name) else DEVICE_KB
 
@@ -1224,6 +1272,8 @@ static func device_for_key(key_name: String) -> String:
 ## {action: {"kb": ["G"], "pad": ["Gamepad_FaceButton_Top"]}} — a device key
 ## present in an override replaces that device's authored list; the other device
 ## keeps the authored list. Returns a small report for tests and logs.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {}) -> Dictionary:
 	# With no loaded table there is nothing to bind: rows() is empty and the
 	# actions already in project.godot [input] stay untouched (no transcription).
@@ -1293,6 +1343,8 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 
 
 ## Snapshot of one action as key names, for drift tests and the settings screen.
+## Port-only: port Enhanced Input table/InputMap builder over input_actions.json; no shipped
+## Script counterpart
 static func bound_keys(id: String) -> Dictionary:
 	var out: Dictionary = { "kb": [] as Array[String], "pad": [] as Array[String] }
 	if not InputMap.has_action(id):

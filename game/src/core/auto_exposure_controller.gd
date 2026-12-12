@@ -44,11 +44,13 @@ var _meter_mode: String = AutoExposure.MODE_FIXED
 
 ## True when the meter controller should be instantiated at all. Callers use it
 ## to avoid creating (and leaking) a Node in the default `fixed` path.
+## Port-only: port runtime adapter node (meter->model->exposure); no shipped Script counterpart
 static func wanted() -> bool:
 	return AutoExposure.mode() == AutoExposure.MODE_METER
 
 
 ## True when this node should be added to the tree.
+## Port-only: port runtime adapter node (meter->model->exposure); no shipped Script counterpart
 func setup(
 	environment: Environment,
 	weather_preset: Dictionary,
@@ -165,6 +167,7 @@ func _exit_tree() -> void:
 	attached = false
 
 
+## Port-only: port runtime adapter node (meter->model->exposure); no shipped Script counterpart
 func state() -> Dictionary:
 	var m: Dictionary = meter.state() if meter != null and meter.has_method("state") else {}
 	return {

@@ -312,12 +312,16 @@ static var _overrides_ok: bool = false
 ## True only in explicit development mode. Raw extraction is never probed
 ## otherwise, so production and exported builds cannot reach outside
 ## `res://data/generated`.
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func is_dev_mode() -> bool:
 	return OS.get_environment(DEV_MODE_ENV) == "1"
 
 
 ## Normalised asset key: case- and underscore-insensitive, because the catalogue
 ## records `NS_Fireplace` for the file `NS_FirePlace` (RE-E-01).
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func asset_key(path: String) -> String:
 	return path.get_file().to_lower().replace("_", "")
 
@@ -326,6 +330,8 @@ static func asset_key(path: String) -> String:
 ## `TAT2_EXTRACTED_JSON` override only when `TAT2_NIAGARA_DEV=1` is set and the
 ## directory exists. There is no implicit `res://assets/ue/Raw` or
 ## raw-tree probe; see BETA-08.
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func extraction_json_root() -> String:
 	if _root_probed:
 		return _root
@@ -434,6 +440,8 @@ static func _materialize_value(v: Variant) -> Variant:
 ## True when [param name] is in the authored event-gated set. Compared on the
 ## plain lower-case file name, because the table is written the way the assets
 ## are named (`NS_DoorBreakDust`) while [method asset_key] strips underscores.
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func is_event_gated(name: String) -> bool:
 	return EVENT_GATED_SYSTEMS.has(name.get_file().to_lower())
 
@@ -445,6 +453,8 @@ static func is_event_gated(name: String) -> bool:
 ## where a comp is {"actor", "asset", "auto", "params"}. `root` names the
 ## generated artifact, or the dev raw root with a " (dev)" suffix when dev
 ## raw reads were used.
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func prepare(sources: Array) -> Dictionary:
 	var overrides: Dictionary = _load_overrides()
 	var dev_root: String = extraction_json_root()
@@ -490,6 +500,8 @@ static func prepare(sources: Array) -> Dictionary:
 ## Returns {"matched": bool, "auto": Variant (bool or null), "params": Dictionary}.
 ## `matched` is false when the placement's Blueprint has no own component for the
 ## asset (inherited components on a parent BP are not chased: see the report).
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func resolve(handle: Dictionary, rec: Dictionary) -> Dictionary:
 	var out: Dictionary = { "matched": false, "auto": null, "params": {} }
 	var files: Dictionary = handle.get("files", {}) as Dictionary
@@ -523,6 +535,8 @@ static func resolve(handle: Dictionary, rec: Dictionary) -> Dictionary:
 
 ## Decode `Properties.OverrideParameters` of one NiagaraComponent export.
 ## Returns {param_name: Color|Vector3|Vector2|float|int|bool}.
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func decode_override(props: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	var ov_v: Variant = props.get("OverrideParameters", null)
@@ -658,6 +672,8 @@ static func _load_file(abs_path: String) -> Array:
 ## development cache and the versioned generated overrides (the production
 ## path is generated-dominant, so raw-only counts underreport); the
 ## `raw_*`/`generated_*` pairs keep each source available separately.
+## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
+## counterpart
 static func cache_stats() -> Dictionary:
 	var comps: int = 0
 	var decoded: int = 0

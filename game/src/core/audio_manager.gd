@@ -595,6 +595,8 @@ func _exit_tree() -> void:
 ## Release every live playback, stream reference and cached clip before the
 ## manager leaves the tree. Without this, active Ogg playbacks and their
 ## OggPacketSequence resources survive shutdown (leaked resources/RIDs).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func cleanup_on_exit() -> void:
 	# Invalidate every deferred/async producer before stopping players. The
 	# countdown coroutine and the 0.15 s second car-horn blast would otherwise
@@ -775,6 +777,8 @@ func _ww_string(method: String, args: Array) -> String:
 ## True when the authored control plane (buses/attenuation/music/emitters/VO)
 ## is loaded. False on a fresh clone; every authored path then falls back to
 ## the pre-T03 behaviour instead of failing.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func has_authored_audio() -> bool:
 	return bool(_ww_call("is_loaded", []) or false)
 
@@ -806,11 +810,15 @@ func _load_vo_director() -> void:
 
 
 ## The director instance (null on a build without the script).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func vo_director() -> RefCounted:
 	return _vo_director
 
 
 ## QA surface for the VO director (index size, cooldowns, last pick).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func vo_state() -> Dictionary:
 	var lines: int = 0
 	var stats_v: Variant = _ww_call("stats", [])
@@ -833,6 +841,8 @@ func vo_state() -> Dictionary:
 ## subtitle. Zero-media authored lines (`Play_VO_Enforcer1_0_Silent_Empty_01`)
 ## are refused before any clip lookup: they are authored silence, not a missing
 ## join. Returns true only when a real clip started.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo_line(event_name: String, pos: Variant = null) -> bool:
 	if _shutdown or _loading_silence:
 		return false
@@ -870,6 +880,8 @@ func play_vo_line(event_name: String, pos: Variant = null) -> bool:
 
 ## Resolves a guard alertness transition to an authored line and plays it.
 ## [param speaker] is the authored speaker (`Enforcer1` / `Hauntstable1`).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo_transition(
 	previous: String,
 	next: String,
@@ -897,6 +909,8 @@ func play_vo_transition(
 
 
 ## Resolves a player/quest cue (see VoDirector.EVENT_CUES) and plays it.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo_cue(cue: String, pos: Variant = null) -> bool:
 	if _shutdown or _vo_director == null:
 		return false
@@ -916,6 +930,8 @@ func play_vo_cue(cue: String, pos: Variant = null) -> bool:
 ## (GuardAi damage + melee), so these authored lines are wired here rather than
 ## left callerless. A speaker that never recorded the beat is refused by the
 ## director, never given another speaker's recording.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo_guard_beat(cue: String, speaker: String, pos: Variant = null) -> bool:
 	if _shutdown or _vo_director == null:
 		return false
@@ -1007,6 +1023,8 @@ func _disconnect_vo_player() -> void:
 ## authored `Character_DisguiseIntegrity` 0..1 domain and stores it. The curve
 ## is `[0,0] [0.39834,-1] [1,-1]`; feeding 0..100 raw made every value >= 1
 ## evaluate at the 1.0 endpoint and never traversed the authored response.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func push_disguise_integrity(integrity_0_100: float) -> bool:
 	var value: float = clampf(integrity_0_100 / RTPC_DISGUISE_MAX, 0.0, 1.0)
 	return set_rtpc("Character_DisguiseIntegrity", value)
@@ -1074,6 +1092,8 @@ func _c_set_state(group: String, value: String) -> bool:
 
 
 ## True when audio_control.json loaded (switches/states/RTPCs available).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func has_control_plane() -> bool:
 	return bool(_c_call("is_loaded", []) or false)
 
@@ -1081,11 +1101,13 @@ func has_control_plane() -> bool:
 ## Sets an authored switch (name or id either side). Public so a system that
 ## owns a group (e.g. enemy identity) can drive it without reaching into the
 ## helper.
+## Steam: UAkGameplayStatics::SetSwitch (AkAudio.hpp:679); port AudioControl bridge
 func set_switch(group: Variant, value: Variant) -> bool:
 	return bool(_c_call("set_switch", [group, value]) or false)
 
 
 ## Sets an authored state. States drive property overrides, not media selection.
+## Steam: UAkGameplayStatics::SetState (AkAudio.hpp:680); port AudioControl bridge
 func set_state(group: Variant, value: Variant) -> bool:
 	var ok: bool = bool(_c_call("set_state", [group, value]) or false)
 	if ok:
@@ -1102,6 +1124,8 @@ func set_state(group: Variant, value: Variant) -> bool:
 ## per-node Wwise ids the port does not instantiate (ActorMixer/LayerContainer/
 ## AudioBus ids: see state_override_report), so they are recorded here and
 ## exposed, never applied to an invented global bus.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func state_override_rows(group: Variant) -> Array:
 	if not has_control_plane():
 		return []
@@ -1110,11 +1134,14 @@ func state_override_rows(group: Variant) -> Array:
 
 
 ## Sets an authored RTPC value. Returns false when the id is not authored.
+## Steam: UAkGameplayStatics::SetRTPCValue (AkAudio.hpp:683); port AudioControl bridge
 func set_rtpc(name: Variant, value: float) -> bool:
 	return bool(_c_call("set_rtpc", [name, value]) or false)
 
 
 ## Switch/state/RTPC snapshot for QA (`mix_state().control`).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func control_state() -> Dictionary:
 	var out: Variant = _c_call("state", [])
 	return (out as Dictionary) if out is Dictionary else { "loaded": false, "degraded_reason": "missing_helper" }
@@ -1125,6 +1152,8 @@ func control_state() -> Dictionary:
 ## The value is always recorded; the authored music-node curve's gain and pitch
 ## are applied to the live music player (Godot has no bus pitch, and applying
 ## the gain to the Music bus would fight the slider/duck contract).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func set_detection_level(level: float) -> bool:
 	if not has_control_plane():
 		return false
@@ -1204,6 +1233,8 @@ func _apply_bus_level(bus_name: String) -> void:
 
 
 ## Effective bus gain in dB for QA/tests (slider + authored trim + duck).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func bus_level_db(bus_name: String) -> float:
 	var idx: int = AudioServer.get_bus_index(bus_name)
 	if idx < 0:
@@ -1258,6 +1289,8 @@ func _process(_delta: float) -> void:
 
 ## Push volumes from SaveSystem settings (also called by SaveSystem so the
 ## audio side never depends on load order).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func apply_volumes(
 	master_vol: float,
 	music_vol: float,
@@ -1304,6 +1337,8 @@ func _sync_environment() -> void:
 ## The per-room *bed* swap needs the TATSpatialAudioVolume geometry, which the
 ## extraction does not carry (no Brush bounds) — that half is BLOCKED-ON T09 and
 ## reported as `bed_step: "blocked:T09"` rather than invented as a dB trim.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func set_environment(indoor: bool) -> void:
 	# B3a: authored Weather_isExterior state. Set before the early return so a
 	# repeated environment push still reaches the control plane's state table.
@@ -1331,6 +1366,8 @@ func _route_bus_reverb(bus_name: String, reverb_bus: String) -> bool:
 
 
 ## Authored attenuation for [param event_name] (RE-M-02). Empty when unknown.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func authored_attenuation(event_name: String) -> Dictionary:
 	var info: Variant = _ww_call("attenuation_for", [event_name])
 	return (info as Dictionary) if info is Dictionary else {}
@@ -1376,6 +1413,8 @@ func _occlusion_cfg() -> Dictionary:
 
 ## Extra gain in dB for a 3D one-shot at [param pos], from one listener→source
 ## ray (RE-M-03). 0.0 when nothing blocks it.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func occlusion_gain_db(pos: Vector3) -> float:
 	var cfg: Dictionary = _occlusion_cfg()
 	if not bool(cfg.get("enabled", true)):
@@ -1390,6 +1429,8 @@ func occlusion_gain_db(pos: Vector3) -> float:
 
 
 ## Authored low-pass cutoff for an occluded source (Hz).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func occlusion_cutoff_hz() -> float:
 	var cfg: Dictionary = _occlusion_cfg()
 	var max_hz: float = float(cfg.get("max_cutoff_hz", 20_000.0))
@@ -1460,6 +1501,8 @@ func _listener_position() -> Vector3:
 
 ## Spawns the authored placed emitters for [param map_id] (RE-M-04). Returns the
 ## number started. `[]` for a map with no authored emitters — never invented.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_map_emitters(map_id: String) -> int:
 	stop_map_emitters()
 	if not has_authored_audio():
@@ -1524,6 +1567,8 @@ func _nearest_emitters(arr: Array, listener: Vector3, cap: int) -> Array:
 	return out
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_map_emitters() -> void:
 	for key: Variant in _emitters.keys():
 		var p: Node = _emitters[key] as Node
@@ -1536,6 +1581,8 @@ func stop_map_emitters() -> void:
 
 
 ## Count of live authored emitters (QA/probes).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func active_emitters() -> int:
 	return _emitters.size()
 
@@ -1550,6 +1597,8 @@ func active_emitters() -> int:
 
 ## Authored music event for [param kind]; [] when the build has none. Falls back
 ## to the literal authored names so this works before the JSON is regenerated.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func music_event_for(kind: String) -> String:
 	var k: String = kind.to_lower().strip_edges()
 	if has_authored_audio():
@@ -1566,6 +1615,8 @@ func music_event_for(kind: String) -> String:
 ## else MUSIC_TRIM_DB".
 ## [param fade_s] NaN means "use the authored transition fade when the event is
 ## bound to a MusicSwitchContainer, else MUSIC_FADE_FALLBACK_S" (W11-B).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_music(kind: String, trim_db: float = NAN, fade_s: float = NAN) -> bool:
 	if _shutdown:
 		return false
@@ -1578,6 +1629,8 @@ func start_music(kind: String, trim_db: float = NAN, fade_s: float = NAN) -> boo
 ## Plays an explicit authored music event (a gameplay system that knows its own
 ## state, e.g. a stinger). Only authored `Play_Mus_*` events that resolve a clip
 ## are accepted, so no map can play un-authored music.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_music_event(event_name: String, trim_db: float = NAN, fade_s: float = NAN) -> bool:
 	if _shutdown:
 		return false
@@ -1596,6 +1649,8 @@ func play_music_event(event_name: String, trim_db: float = NAN, fade_s: float = 
 ## to the already-wired guard_alerted. Kinds with no port state (endgame /
 ## end_match_1m multiplayer phases, quest_complete/escape_riser stingers
 ## without an authored hook) stay spec'd, never guessed.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_music_for_state(state: String) -> bool:
 	match state.strip_edges().to_lower():
 		"mission_begin":
@@ -1626,6 +1681,8 @@ func start_music_for_state(state: String) -> bool:
 ## nothing playing, or an unresolvable name) is counted in stop_state() and
 ## returns false -- never silent. `Mute_*`/`UnMute_*` names are not Stop
 ## targets and count as misses.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_event(event_name: String, pos: Variant = null) -> bool:
 	if _shutdown:
 		return false
@@ -1698,6 +1755,8 @@ func stop_event(event_name: String, pos: Variant = null) -> bool:
 ## Summary of the generic Stop seam for QA/tests: join coverage (84 named
 ## Stop_* events, 13 with resolved media in audio_events.json), the resolved
 ## targets, and the counted hits/misses/stings.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_state() -> Dictionary:
 	var with_media: int = 0
 	for stop_v: Variant in _stop_event_ids.keys():
@@ -1748,12 +1807,16 @@ func _emitter_event_for_key(em_key: String) -> String:
 
 
 ## Whether [param kind] has a proven owning lifecycle hook that may start it.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func music_kind_owner(kind: String) -> String:
 	return str(MUSIC_KIND_OWNERS.get(kind.to_lower().strip_edges(), ""))
 
 
 ## Label for a kind that must stay unstarted, with its owner ticket. "" when
 ## the kind is wired (or unknown).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func music_kind_unstarted(kind: String) -> String:
 	return str(MUSIC_KIND_UNSTARTED.get(kind.to_lower().strip_edges(), ""))
 
@@ -1765,6 +1828,8 @@ func music_kind_unstarted(kind: String) -> String:
 ## in the bank, so routing is the documented prefix map (Music/SFX/Ambience/
 ## UI/Dialogue) and state rows targeting unnamed AudioBus ids are reported
 ## deferred -- never applied to an invented global bus.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func music_bus_report() -> Dictionary:
 	var kinds: Dictionary = {}
 	for kind_v: Variant in MUSIC_KIND_OWNERS.keys():
@@ -1790,6 +1855,8 @@ func music_bus_report() -> Dictionary:
 ## W11-B: the authored transition fade for a music event, in seconds; NAN when
 ## the event is not bound to a MusicSwitchContainer or the document has no music
 ## block. A 0 ms authored fade is a real authored value (0.0), not "unknown".
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func music_fade_for_event(event_name: String) -> float:
 	if not has_control_plane():
 		return NAN
@@ -1853,6 +1920,8 @@ func _music_trim_db() -> float:
 	return MUSIC_TRIM_DB
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_music(fade_s: float = 0.4) -> void:
 	var p: AudioStreamPlayer = _music_player
 	_music_player = null
@@ -1878,11 +1947,15 @@ func stop_music(fade_s: float = 0.4) -> void:
 	)
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func music_kind() -> String:
 	return _music_kind
 
 
 ## True while an authored music event is playing.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func is_music_playing() -> bool:
 	return _music_kind != "" and is_instance_valid(_music_player)
 
@@ -1897,6 +1970,8 @@ func is_music_playing() -> bool:
 
 
 ## Plays one authored VO line. Back-compat alias of [method play_vo_line].
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo_event(event_name: String, pos: Variant = null) -> bool:
 	return play_vo_line(event_name, pos)
 
@@ -1905,12 +1980,16 @@ func play_vo_event(event_name: String, pos: Variant = null) -> bool:
 ## "Enforcer1 · ThiefSeen · VisionStim · Heavy (01)". The extraction carries no
 ## authored dialogue text (localization keys are GUIDs), so this is a
 ## description of the authored line, never presented as transcribed speech.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func vo_subtitle(event_name: String) -> String:
 	var s: Variant = _ww_call("vo_subtitle", [event_name])
 	return str(s) if s is String else ""
 
 
 ## Everything the mix currently is, for QA/tests and the wave report.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func mix_state() -> Dictionary:
 	var buses: Dictionary = {}
 	for bus_name: String in ["Master", BUS_MUSIC, BUS_SFX, BUS_AMBIENCE, BUS_UI, BUS_DIALOGUE]:
@@ -1943,6 +2022,8 @@ func mix_state() -> Dictionary:
 
 ## W11-B: the authored music transition state for one event (fade, container,
 ## rule). Empty-ish when the event is not bound to a MusicSwitchContainer.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func authored_music_state(event_name: String) -> Dictionary:
 	var fade: float = music_fade_for_event(event_name)
 	var out: Dictionary = {
@@ -1978,6 +2059,8 @@ func _current_music_event() -> String:
 ## its exact authored gain to the footstep playback. The detection curve is the
 ## other exception: `set_detection_level` applies its music-node gain and pitch
 ## to the live music player.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func authored_rtpc_state() -> Dictionary:
 	var out: Dictionary = {}
 	for name: String in AUTHORED_RTPCS:
@@ -2006,6 +2089,8 @@ func authored_rtpc_state() -> Dictionary:
 ## They stay served by set_rtpc/rtpc_value and are reported here with their
 ## live value instead of being dropped from the control plane; a row gains a
 ## caller by joining AUTHORED_RTPCS, never by editing this function.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func unowned_rtpc_state() -> Dictionary:
 	var out: Dictionary = {}
 	if not has_control_plane():
@@ -2035,6 +2120,8 @@ func unowned_rtpc_state() -> Dictionary:
 
 
 ## True when a LOADING screen currently owns the mix (AU1-03).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func is_loading_silence() -> bool:
 	return _loading_silence
 
@@ -2055,6 +2142,8 @@ var _deferred_vo: Array[Dictionary] = []
 ## otherwise. Returns true when the line plays or is queued, false when the
 ## cue is unknown or the manager is tearing down. At most one pending entry
 ## per cue: a repeat call while queued is a no-op, not a second line.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo_after_loading(cue: String, pos: Variant = null) -> bool:
 	if _shutdown:
 		return false
@@ -2075,6 +2164,8 @@ func play_vo_after_loading(cue: String, pos: Variant = null) -> bool:
 
 
 ## Pending briefing lines for QA/tests.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func deferred_vo_count() -> int:
 	return _deferred_vo.size()
 
@@ -2121,6 +2212,8 @@ func _pull_volumes_from_savesystem() -> void:
 ## Returns true when [param tag] currently resolves to a real extracted clip
 ## (Sprint Wave-3 W1: there is no synthesized fallback any more; an
 ## unresolved tag is silence).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func has_real_clip(tag: String) -> bool:
 	var normalized: String = tag.to_lower().strip_edges()
 	var key: String = _resolve_tag(normalized)
@@ -2400,6 +2493,8 @@ func _next_foot_clip(pool_key: String) -> String:
 ## through the resolver, which is exact for the wet/glass tokens and cannot
 ## recover Grass/Foliage from the collapsed "earth" token — a caller that knows
 ## the authored surface name should pass `SurfaceResolver.layer_for(name)`.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_footstep(
 	surface: String = "wood",
 	gait: String = "walk",
@@ -2568,6 +2663,8 @@ func _footstep_clip_control(gait: String, surface: String) -> String:
 ## AU4: recursively wires hover ticks onto every button under [param root].
 ## UIs call this once after building (and again after lazy sub-panels), so the
 ## S04/S08 metallic hover ticks fire without duplicating per-control plumbing.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func wire_hover_sfx(root: Node) -> void:
 	if root == null:
 		return
@@ -2582,6 +2679,8 @@ func _on_ui_hover() -> void:
 	play_ui("hover")
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_ui(cue: String = "click") -> bool:
 	# S10: no UI cue over the loading screen (digital silence).
 	if _loading_silence:
@@ -2644,6 +2743,8 @@ func play_ui(cue: String = "click") -> bool:
 
 
 ## AU4: single S09 countdown tick (2D, UI bus).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_countdown_tick(_n: int = 0) -> bool:
 	var clip: String = _resolve_pin(COUNTDOWN_PIN)
 	if clip.is_empty():
@@ -2657,6 +2758,8 @@ func play_countdown_tick(_n: int = 0) -> bool:
 
 ## AU4: S09 6 x 1.00 s countdown ticks. Fire-and-forget; safe across scene
 ## changes (ticks stay on the UI bus).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_countdown() -> void:
 	# S10: no ticks over the loading screen (digital silence).
 	if _loading_silence:
@@ -2669,6 +2772,8 @@ func start_countdown() -> void:
 
 ## Cancels the in-flight tick loop (prep UNREADY / BACK). Bumping the token
 ## makes the suspended coroutine stop at its next 1 s boundary.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_countdown() -> void:
 	_countdown_token += 1
 	_countdown_running = false
@@ -2782,6 +2887,8 @@ func _fade_out_bed(key: String, player: AudioStreamPlayer, fade_s: float) -> voi
 	)
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_bed(bed: String, fade_s: float = 0.6) -> bool:
 	if _shutdown:
 		return false
@@ -2810,6 +2917,8 @@ func start_bed(bed: String, fade_s: float = 0.6) -> bool:
 	return true
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_bed(bed: String, fade_s: float = 0.25) -> void:
 	var key := bed.to_lower().strip_edges()
 	if not _beds.has(key):
@@ -2821,6 +2930,8 @@ func stop_bed(bed: String, fade_s: float = 0.25) -> void:
 	_fade_out_bed(key, player, fade_s)
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_all_beds(fade_s: float = 0.0) -> void:
 	for key: Variant in _beds.keys():
 		var player: AudioStreamPlayer = _beds[key] as AudioStreamPlayer
@@ -2837,6 +2948,8 @@ func stop_all_beds(fade_s: float = 0.0) -> void:
 ## buses are muted until the next scene. The caller keeps ownership of *when*
 ## (loading_screen.gd:197 already stops the beds); this guarantees the result is
 ## digital zero instead of a 0.35 s tail.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func begin_loading_silence(auto: bool = false) -> void:
 	var cfg: Variant = _mix_cfg.get("mix_states", {})
 	if cfg is Dictionary:
@@ -2874,6 +2987,8 @@ func begin_loading_silence(auto: bool = false) -> void:
 
 
 ## Restores the gameplay buses muted by begin_loading_silence().
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func end_loading_silence(auto_only: bool = false) -> void:
 	if not _loading_silence:
 		return
@@ -2918,6 +3033,8 @@ func _sync_loading_silence() -> void:
 
 ## Starts a looped 2D bed from an authored event (any event, first resolvable
 ## clip). Used by the authored ambience path; [param key] is the bed slot.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_event_bed(key: String, ev_name: String, trim_db: float, fade_s: float = 0.6) -> bool:
 	if _shutdown:
 		return false
@@ -2953,6 +3070,8 @@ func start_event_bed(key: String, ev_name: String, trim_db: float, fade_s: float
 ## per-room bed replace the invented bed keys. The legacy path stays as the
 ## documented degraded fallback and is what mix_state() reports as
 ## `authored_audio: false`.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_bed_scene(map_id: String) -> void:
 	end_loading_silence()
 	# S01 menu-mute: the title theme is MainMenu_C-scoped (Music_Start/Stop
@@ -2994,6 +3113,8 @@ func play_bed_scene(map_id: String) -> void:
 ## 2026-11-24 capture's startscreen bed matches neither that event nor any port
 ## bed (see game/data/expansion/audio_mix.json), so the switch exists to match
 ## the recording instead of the build.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func title_music_enabled() -> bool:
 	var music: Variant = _mix_cfg.get("music", {})
 	if music is Dictionary:
@@ -3039,6 +3160,8 @@ func _autostart_scene_bed() -> void:
 
 ## T03: authored base ambience event for a scene, from the TAT-2 overlay
 ## (scene_beds.<key>.event). Empty when the scene has none.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func scene_bed_event(scene_key: String) -> String:
 	var beds: Variant = _mix_cfg.get("scene_beds", {})
 	if not (beds is Dictionary):
@@ -3051,10 +3174,14 @@ func scene_bed_event(scene_key: String) -> String:
 
 ## Effective bed level on the bus for QA/reporting: target dBFS, applied trim
 ## and which beds are currently live.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func bed_target_dbfs(bed: String) -> float:
 	return float(BED_TARGET_DBFS.get(bed.to_lower().strip_edges(), 0.0))
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func active_bed_levels() -> Dictionary:
 	var out: Dictionary = {}
 	for key: Variant in _beds.keys():
@@ -3074,6 +3201,8 @@ func active_bed_levels() -> Dictionary:
 ## (Play_Phonograph_Record_Mixed_Demo_Loop); stop is immediate (the authored
 ## Stop_Phonograph_Record_Mixed_Demo_Loop vinyl-stop sting has no separate
 ## clip here, so none is invented).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func start_gramophone() -> bool:
 	if _shutdown:
 		return false
@@ -3105,6 +3234,8 @@ func start_gramophone() -> bool:
 	return true
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_gramophone() -> void:
 	if not is_instance_valid(_gramophone_player):
 		_gramophone_player = null
@@ -3133,6 +3264,8 @@ func _gramophone_anchor() -> Vector3:
 	return Vector3.ZERO
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func is_gramophone_playing() -> bool:
 	# Sprint Wave-3 W2 (audit 03 P2): the old body returned true for a
 	# stopped-but-valid player node; require actual playback.
@@ -3140,6 +3273,8 @@ func is_gramophone_playing() -> bool:
 
 
 ## Gramophone [F] toggle for the Den interactable.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func toggle_gramophone() -> bool:
 	if is_gramophone_playing():
 		stop_gramophone()
@@ -3150,6 +3285,8 @@ func toggle_gramophone() -> bool:
 
 ## AU6: voice line (Dialogue bus; 3D when a position is given).
 ## Cues: guard_alert / guard_suspicious / guard_search / fairy_intro.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_vo(cue: String, pos: Variant = null) -> bool:
 	# S10: no briefing line over the loading screen (digital silence). Covers
 	# the legacy pin path; the director path is gated in play_vo_line.
@@ -3187,6 +3324,8 @@ func play_vo(cue: String, pos: Variant = null) -> bool:
 
 
 ## AU5: vintage car double-honk (S13: short blast, ~50 ms gap, long blast).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_car_horn(pos: Vector3 = Vector3.ZERO) -> bool:
 	if not _sfx.has("car_horn"):
 		return false
@@ -3230,6 +3369,8 @@ func _ambience_trim_db(ev: String) -> float:
 
 ## Generic probe/event entry: plays the first joined clip of any Wwise event
 ## on the bus its name implies. Returns true when a real clip fired.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func fire_event(event_name: String, pos: Vector3 = Vector3.ZERO, use_3d: bool = false) -> bool:
 	# S10: no event cue over the loading screen (digital silence).
 	if _loading_silence:
@@ -3317,6 +3458,8 @@ func _resolve_tag(tag: String) -> String:
 	return ""
 
 
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_sfx(tag: String, pos: Vector3 = Vector3.ZERO) -> void:
 	var key: String = _resolve_tag(tag)
 	if key.is_empty():
@@ -3346,6 +3489,8 @@ func _on_noise_emitted(origin: Vector3, loudness_meters: float, _source: Node, t
 ## resolve through the events join, or when the same cue|position already
 ## fired inside CUE_DEDUPE_MS. Sustained cues (LOOP_CUES) replace the previous
 ## handle instead of stacking and can be stopped by name/position.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func play_cue(cue: String, pos: Variant = null, duration_s: float = 0.0) -> bool:
 	# S10: no gameplay cue over the loading screen (digital silence).
 	if _loading_silence:
@@ -3485,6 +3630,8 @@ func _stop_loop_key(key: String) -> void:
 
 ## W5D: stop sustained cue handles. With [param pos] only that position stops
 ## (one alarm eye's loop); without it every live handle for the cue stops.
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func stop_cue(cue: String, pos: Variant = null) -> void:
 	var key: String = cue.to_lower().strip_edges()
 	if _loop_players.is_empty():
@@ -3498,6 +3645,8 @@ func stop_cue(cue: String, pos: Variant = null) -> void:
 
 
 ## W5D: sorted handle keys for QA/tests (cue|position).
+## Port-only: port Godot audio runtime (AudioServer buses/clips); shipped audio is Wwise via
+## UAkGameplayStatics (AkAudio.hpp:717 PostEvent), no 1:1 native body
 func active_loop_cues() -> Array[String]:
 	var out: Array[String] = []
 	for held: Variant in _loop_players.keys():

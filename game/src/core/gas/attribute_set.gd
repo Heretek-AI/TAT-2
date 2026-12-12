@@ -21,20 +21,24 @@ var _base: Dictionary = {}
 var _unknown_count: int = 0
 
 
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func unknown_count() -> int:
 	return _unknown_count
 
 
 ## bases: {attribute_name: float} authored values only (e.g. CT_PlayerStats
 ## BaseHealth level-1 key = 300.0; never invented here).
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func setup(bases: Dictionary) -> void:
 	_base = bases.duplicate()
 
 
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func has_attribute(attr: String) -> bool:
 	return _base.has(attr)
 
 
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func base_value(attr: String) -> float:
 	if not _base.has(attr):
 		_unknown_count += 1
@@ -45,6 +49,7 @@ func base_value(attr: String) -> float:
 
 ## modifiers: authored rows {attribute, op, value} in GE list order.
 ## active instances are re-evaluated from base each call (expiry restores).
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func current_value(attr: String, modifiers: Array) -> float:
 	if not _base.has(attr) and not _has_modifier(modifiers, attr):
 		_unknown_count += 1

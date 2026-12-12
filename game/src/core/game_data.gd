@@ -163,6 +163,8 @@ func _ready() -> void:
 
 
 ## Test-isolation helper (issue #209): reset published difficulty index.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func clear_difficulty_index() -> void:
 	current_difficulty_index = -1
 
@@ -200,12 +202,16 @@ func _load_abilities_runtime() -> void:
 
 
 ## Authored CDO record for one ability class (e.g. "GA_Drowsy_Asleep_C").
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_ability_record(cls: String) -> Dictionary:
 	var v: Variant = (abilities_runtime.get("ga", {}) as Dictionary).get(cls, null)
 	return v as Dictionary if v is Dictionary else {}
 
 
 ## Authored CDO record for one gameplay-effect class (e.g. "GE_X_C").
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_effect_record(cls: String) -> Dictionary:
 	var v: Variant = (abilities_runtime.get("ge", {}) as Dictionary).get(cls, null)
 	return v as Dictionary if v is Dictionary else {}
@@ -235,6 +241,8 @@ func _load_timelines() -> void:
 ## LengthMode-driven timeline serialises length 0 and puts the real span in its
 ## key times (BP_LadderTruckA_C: Extension 0 -> 1 at t=5.0), so the maximum key
 ## time is the fallback.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_timeline_duration(cls: String) -> float:
 	var best: float = 0.0
 	for rec_v: Variant in get_timelines(cls):
@@ -256,6 +264,8 @@ func get_timeline_duration(cls: String) -> float:
 
 
 ## Authored timelines for one Blueprint class (e.g. "BP_ChestTrunk_C").
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_timelines(bp_class: String) -> Array:
 	var v: Variant = timelines.get(bp_class, null)
 	return v as Array if v is Array else []
@@ -361,6 +371,8 @@ func _rows_look_like_curves(rows: Dictionary) -> bool:
 	return false
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func eval_curve(table_name: String, row_name: String, x: float, fallback: float = 0.0) -> float:
 	var tbl: Variant = curves.get(table_name)
 	if (tbl == null or not (tbl is Dictionary)) and tables.has(table_name):
@@ -511,6 +523,8 @@ func _eval_cubic_segment(
 
 
 ## Every standalone curve the producer emitted, sorted (16 on the 2026-11-25 tree).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func standalone_curve_names() -> Array[String]:
 	_load_curves_index()
 	var out: Array[String] = []
@@ -523,6 +537,8 @@ func standalone_curve_names() -> Array[String]:
 ## Authored [first key time, last key time] for a standalone curve, or
 ## Vector2.ZERO when the curve is unknown. Read from the index's `time_range`;
 ## the sensitivity ladders in input_actions.gd sample across this range.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func standalone_curve_range(curve_name: String) -> Vector2:
 	_load_curves_index()
 	var rec_v: Variant = standalone_curves.get(curve_name)
@@ -544,6 +560,8 @@ func standalone_curve_range(curve_name: String) -> Vector2:
 ## Samples one channel of a standalone curve by name. The table file the index
 ## names is preferred (`curves`), then the index's own `rows`; an unknown name or
 ## an unreadable curve returns `fallback` — never a crash.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func eval_standalone_curve(
 	curve_name: String,
 	x: float,
@@ -596,6 +614,8 @@ func _load_surface_loudness() -> void:
 
 
 ## Authored loudness multiplier for a footstep surface. "" / unknown -> 1.0.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_surface_loudness(surface: String) -> float:
 	var key: String = surface.strip_edges()
 	if key == "":
@@ -630,12 +650,16 @@ func _curve_by_hint(hint: String) -> Dictionary:
 
 
 ## DT_PlayerStats row by id (Alarms.Disabled, Cooperation.Respawns, ...).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_player_stat_def(id: String) -> Dictionary:
 	var row: Variant = _table_by_hint("PlayerStats").get(id)
 	return row as Dictionary if row is Dictionary else {}
 
 
 ## DT_PlayerExperience row by category (FinishedTutorial, MajorLoot, ...).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_xp_def(category: String) -> Dictionary:
 	var row: Variant = _table_by_hint("PlayerExperience").get(category)
 	return row as Dictionary if row is Dictionary else {}
@@ -643,6 +667,8 @@ func get_xp_def(category: String) -> Dictionary:
 
 ## CT_UpgradeStatCurves sampled at a level (falls back to the curve table if the
 ## progression table is keyed by row name).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_upgrade_curve(id: String, level: int) -> float:
 	var curve_name: String = ""
 	for key: Variant in curves.keys():
@@ -654,6 +680,8 @@ func get_upgrade_curve(id: String, level: int) -> float:
 	return eval_curve(curve_name, id, float(level), 0.0)
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_data_row(table_name: String, row_name: String) -> Dictionary:
 	var tbl: Variant = tables.get(table_name)
 	if tbl == null or not (tbl is Dictionary):
@@ -740,12 +768,16 @@ func _load_contracts() -> void:
 
 
 ## Exactly the 16 contracts Steam ships (Contract.Main.1..16).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_contracts() -> Array[Dictionary]:
 	return contracts
 
 
 ## The tutorial route: Steam's FTUE maps, in load order. The port previously
 ## routed "jaspering_hall" at a scene that does not exist.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_ftue_sublevels() -> Array[String]:
 	return [
 		"FTUE_P",
@@ -788,6 +820,8 @@ func _load_contract_strings() -> void:
 	dir.list_dir_end()
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_contract_sublevel_tag(order: int) -> String:
 	for c: Dictionary in contracts:
 		if int(c.get("order", -1)) == order:
@@ -808,6 +842,8 @@ func get_contract_sublevel_tag(order: int) -> String:
 ## no Money reward -- it said thieves_den=0 while Contract.Main.1 authors
 ## £1000, and the payout trusted the table (audit3_economy C6-03).
 ## Returns -1 when no row matches the order (caller falls back).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func contract_reward_for_order(order: int, _map_id: String = "") -> int:
 	for c: Dictionary in contracts:
 		if int(c.get("order", -1)) == order:
@@ -825,6 +861,8 @@ func contract_reward_for_order(order: int, _map_id: String = "") -> int:
 
 ## P2-D5 accessor: which source table the contracts.json overlay came from
 ## ("" when the overlay is absent and the DT_ rows stand as-is).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func contracts_source() -> String:
 	return contracts_source_table
 
@@ -914,6 +952,8 @@ func _ue_sublevel_to_res(asset_path: String) -> String:
 
 ## Resolved contract sublevel files that actually exist on disk.
 ## Used by the mission controller instead of the old Contract%02d wildcard.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_contract_sublevels(order: int) -> Array[String]:
 	var out: Array[String] = []
 	for c: Dictionary in contracts:
@@ -950,6 +990,8 @@ func get_contract_sublevels(order: int) -> Array[String]:
 ##       data that predates the parser key).
 ## Without this, a `--qa-mission` Cleanout would be treated as a contract
 ## deploy and re-credit the hosting order.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func is_side_mission(mission_id: String) -> bool:
 	if mission_id == "":
 		return false
@@ -968,6 +1010,8 @@ func is_side_mission(mission_id: String) -> bool:
 ## Free play uses the mission row's authored limit (LootTheRoom Novice = 3300,
 ## i.e. 55:00) instead of the map row's contract window. Returns 0.0 for an
 ## unknown id (unlimited), matching get_match_duration's safe default.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_duration(mission_id: String, difficulty: int) -> float:
 	var entry_v: Variant = missions_by_id.get(mission_id)
 	if not (entry_v is Dictionary):
@@ -985,6 +1029,8 @@ func get_mission_duration(mission_id: String, difficulty: int) -> float:
 ## amounts parsed by tools/parse_contracts.py) with a documented static
 ## fallback for generated data that predates the parser key. Returns 0 when
 ## the mission authors no loot target.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_loot_goal(mission_id: String, difficulty: int) -> int:
 	var goals_v: Variant = mission_loot_goals.get(mission_id, null)
 	if not (goals_v is Array):
@@ -999,6 +1045,8 @@ func get_mission_loot_goal(mission_id: String, difficulty: int) -> int:
 ## Authored briefing letter record for a mission id (StringTables/ST_Missions_*).
 ## `text` is raw: the `{MatchDurationInMinutes}` / `{EndgameDurationInMinutes}`
 ## placeholders are still present. Empty when the mission authors no letter.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_briefing_record(mission_id: String) -> Dictionary:
 	var rec_v: Variant = mission_briefings.get(mission_id)
 	if not (rec_v is Dictionary):
@@ -1024,6 +1072,8 @@ func get_mission_briefing_record(mission_id: String) -> Dictionary:
 ## is written by GameState.reset_run() (clampi(difficulty - 1, 0, 2)), so the
 ## run clock gets the ladder without a mission_controller edit. -1 (default,
 ## nothing published) preserves the pre-W9 behaviour exactly: the QG plan.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_endgame_seconds(mission_id: String, difficulty_index: int = -1) -> float:
 	var ov_v: Variant = briefing_overrides.get(mission_id)
 	if ov_v is Dictionary:
@@ -1048,6 +1098,8 @@ func get_mission_endgame_seconds(mission_id: String, difficulty_index: int = -1)
 ## "project_settings" (authored per-difficulty ladder) or "quest_graph" (the
 ## plan's EndgameDuration node / the caller's fallback). Printed by the mission
 ## controller so the provenance of the door window is visible in the log.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_endgame_source(mission_id: String, difficulty_index: int = -1) -> String:
 	var ov_v: Variant = briefing_overrides.get(mission_id)
 	if ov_v is Dictionary:
@@ -1061,6 +1113,8 @@ func get_mission_endgame_source(mission_id: String, difficulty_index: int = -1) 
 ## Format an authored briefing letter for the HUD. Only the two authored
 ## placeholders are substituted, from seconds (never a hand-typed minute count
 ## in UI code). CRLF is normalised so Label renders the authored line breaks.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 static func format_mission_briefing(
 	raw: String,
 	match_seconds: float,
@@ -1092,6 +1146,8 @@ static func format_mission_briefing(
 
 ## Convenience: formatted letter for a mission, defaulting the match window to
 ## the mission row's Novice limit and the endgame window to the override/plan.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_briefing_text(
 	mission_id: String,
 	match_seconds: float = -1.0,
@@ -1164,6 +1220,8 @@ func _load_briefing_overrides() -> void:
 ## miss is push_error'd with the key and counted, never silently shared.
 ## Callers (mission_controller start_contract) keep working; the error tells
 ## the author which row to fix.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_match_duration(map_id: String, difficulty: int) -> float:
 	var key: String = map_id.strip_edges().to_lower()
 	if key == "jaspering_hall" or key == "jaspering" or key == "tutorial":
@@ -1203,6 +1261,8 @@ func _note_map_fallback(row_key: String, why: String) -> void:
 	)
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_contract_display(order: int) -> Dictionary:
 	var base: Dictionary = {}
 	for c in contracts:
@@ -1422,10 +1482,14 @@ func _load_missions() -> void:
 			missions_by_id[rk] = entry
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_all_missions() -> Array[Dictionary]:
 	return missions
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_missions_for_map(p_map_id: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for m: Dictionary in missions:
@@ -1501,6 +1565,8 @@ func _string_array(value: Variant) -> Array[String]:
 
 ## Authored clue fact by id ("DT_ClueFacts_Contracts_02:Clue01"). Returns the
 ## record including journal_text, display_priority and fact_tag, or {}.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_fact(id: String) -> Dictionary:
 	var row_v: Variant = clue_facts.get(id)
 	return (row_v as Dictionary).duplicate(true) if row_v is Dictionary else {}
@@ -1508,6 +1574,8 @@ func get_fact(id: String) -> Dictionary:
 
 ## Fact ids authored for a ClueFact.* tag. `tables` optionally limits the
 ## answer to facts from those DT_ClueFacts_* tables.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_fact_ids_for_tag(tag: String, tables: Array = []) -> Array[String]:
 	var out: Array[String] = []
 	var ids_v: Variant = clue_fact_tags.get(tag)
@@ -1525,6 +1593,8 @@ func get_fact_ids_for_tag(tag: String, tables: Array = []) -> Array[String]:
 
 ## Clue set by asset name ("CLS_Contract_02") or UE path
 ## ("/Game/.../CLS_Contract_02.CLS_Contract_02").
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_clue_set(name_or_asset: String) -> Dictionary:
 	var key: String = _clue_set_key(name_or_asset)
 	if key == "":
@@ -1553,6 +1623,8 @@ func _clue_set_key(name_or_asset: String) -> String:
 
 ## Authored readable-clue spawner records for a map (and optional exact
 ## placement tag / loaded level filter). Never synthesises a position.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_readable_spawners(
 	map_id: String,
 	placement_tag: String = "",
@@ -1572,6 +1644,8 @@ func get_readable_spawners(
 
 ## Authored quest-item spawner records for a map + QuestLocation.* tag with
 ## the full pos/basis transform (readable by mission_controller).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_quest_spawners(
 	map_id: String,
 	quest_location_tag: String = "",
@@ -1590,6 +1664,8 @@ func get_quest_spawners(
 	return out
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_civilian_meshes() -> Array[Dictionary]:
 	if not _civilian_meshes.is_empty():
 		return _civilian_meshes
@@ -1661,6 +1737,8 @@ func get_spawn_group_interval(map_id: String, tag: String) -> Dictionary:
 
 
 ## Authored pickup clue for a DT_LootInfo_Quest row or loot tag.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_pickup_clue(loot_row: String) -> Dictionary:
 	var row_v: Variant = pickup_clues.get(loot_row)
 	if row_v is Dictionary:
@@ -1711,6 +1789,8 @@ func _load_quests() -> void:
 
 
 ## Authored contract row from quests.json (quest objective, clue set, texts).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_quest_contract(order_or_id: Variant) -> Dictionary:
 	for key_v: Variant in quest_contracts.keys():
 		var row_v: Variant = quest_contracts[key_v]
@@ -1727,6 +1807,8 @@ func get_quest_contract(order_or_id: Variant) -> Dictionary:
 
 ## Authored DT_LootInfo_Quest row by row name ("RedGem") or loot tag
 ## ("Loot.Quest.Set.RedGem").
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_loot_quest_row(row: String) -> Dictionary:
 	var by_row: Variant = loot_quest.get(row)
 	if by_row is Dictionary:
@@ -1738,6 +1820,8 @@ func get_loot_quest_row(row: String) -> Dictionary:
 
 
 ## Authored quest graph by name ("QG_Guildhall_Set") or UE asset path.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_quest_graph(name: String) -> Dictionary:
 	var key: String = name.strip_edges()
 	if key == "":
@@ -1754,6 +1838,8 @@ func get_quest_graph(name: String) -> Dictionary:
 
 
 ## Authored St_Clues_TextReplacement entry (e.g. "Missions.GH.Set").
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_text_replacement(key: String) -> String:
 	var rec_v: Variant = _quest_text_replacement.get(key)
 	if rec_v is Dictionary:
@@ -1767,6 +1853,8 @@ func get_text_replacement(key: String) -> String:
 ## Authored mission plan: DT mission row + reachable QG objectives (items
 ## enriched from DT_LootInfo_Quest), reachable clue-set nodes, and the QG
 ## MatchMainPhase/Endgame durations. Cached per mission id.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_mission_plan(mission_id: String) -> Dictionary:
 	if _mission_plan_cache.has(mission_id):
 		return (_mission_plan_cache[mission_id] as Dictionary).duplicate(true)
@@ -2010,6 +2098,8 @@ func _objective_seen(objectives: Array, candidate: Dictionary) -> bool:
 ## plan's weighted entries for that node; total weight 0 picks nothing;
 ## weight-0.0 variants are never emitted. Deterministic per seed (the
 ## run seed, same source as LevelLoader.select_scene_variants).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func pick_scene_variant_requests(plan: Dictionary, seed_value: int) -> Array[String]:
 	var out: Array[String] = []
 	var by_node: Dictionary = {}
@@ -2050,6 +2140,8 @@ func pick_scene_variant_requests(plan: Dictionary, seed_value: int) -> Array[Str
 ## objective -- a prep-selected Set mission must play its Set QG, not the
 ## hosting contract's single-item objective. Returns
 ## {"source": "plan"|"contract", "objective": {...}}.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func get_deploy_objective(
 		mission_id: String, order: int, difficulty: int, free_play: bool, cleanout: bool,
 ) -> Dictionary:
@@ -2097,6 +2189,8 @@ func _plan_set_objective(plan: Dictionary, _difficulty: int) -> Dictionary:
 ## Enrich an authored objective dictionary: loot rows, display names, actor
 ## classes and the effective QuestLocation tag. Shared by mission plans and
 ## contract deploys so both read the shipped DT_LootInfo_Quest row.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func enrich_quest_objective(objective_in: Dictionary) -> Dictionary:
 	var objective: Dictionary = objective_in.duplicate(true)
 	var items: Array[Dictionary] = []

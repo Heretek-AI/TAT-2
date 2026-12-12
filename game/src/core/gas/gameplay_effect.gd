@@ -11,6 +11,7 @@ extends RefCounted
 ## (AttributeSet re-evaluates from base, so restore is structural).
 
 
+## Port-only: port UE GAS GE-instance subset over parse_gas output; engine body not mirrored 1:1
 static func make_instance(def: Dictionary) -> Instance:
 	var inst := Instance.new()
 	inst.def_name = str(def.get("name", ""))
@@ -28,6 +29,7 @@ static func make_instance(def: Dictionary) -> Instance:
 ## MMC duration resolution for GE_CauseStagger_Base-shaped defs.
 ## Returns null (STILL_UNVERIFIED) when the MMC base magnitude is absent
 ## from the dump — the tag-present branch still resolves (0.7 x coefficient).
+## Port-only: port UE GAS GE-instance subset over parse_gas output; engine body not mirrored 1:1
 static func resolve_mmc_duration(
 		def: Dictionary, mmc: Dictionary, target_has_tag: bool) -> Variant:
 	var block: Dictionary = def.get("duration_mmc", {}) as Dictionary

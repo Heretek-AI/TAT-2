@@ -61,6 +61,8 @@ func _process(delta: float) -> void:
 ## [param source_actor] (03-08) optionally scopes activation to one authored
 ## actor instance sharing the system name (candelabra _C_0/_C_1); empty =
 ## legacy system-wide key. Additive: existing 3-arg callers unchanged.
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
 func add_chunk(node: Node3D, radius: float, system: String = "", source_actor: String = "") -> void:
 	if node == null:
 		return
@@ -89,6 +91,8 @@ func _key_for(system_key: String, source_actor: String) -> String:
 ## The Blueprint switch. Returns the number of chunk nodes whose visibility
 ## changed. Off wins over distance; turning a system back on restores the normal
 ## distance rule immediately.
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
 func set_system_active(system: String, on: bool) -> int:
 	var key: String = system.get_file()
 	_system_on[key] = on
@@ -115,6 +119,8 @@ func set_system_active(system: String, on: bool) -> int:
 
 ## 03-08: switch one (system, source_actor) scope only — the other instance
 ## sharing the system name keeps its authored state. Returns switched count.
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
 func set_system_active_for_actor(system: String, source_actor: String, on: bool) -> int:
 	var key: String = system.get_file()
 	if source_actor.strip_edges() == "":
@@ -137,6 +143,8 @@ func set_system_active_for_actor(system: String, source_actor: String, on: bool)
 
 ## Whether [param system] is switched on (default true: authored-on systems).
 ## Optional [param source_actor] scopes the query (03-08).
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
 func is_system_active(system: String, source_actor: String = "") -> bool:
 	if source_actor.strip_edges() != "":
 		return bool(_system_on.get(_key_for(system.get_file(), source_actor), _system_on.get(system.get_file(), true)))
@@ -145,6 +153,8 @@ func is_system_active(system: String, source_actor: String = "") -> bool:
 
 ## Hide every chunk whose bounding sphere is farther than CULL_DISTANCE_M from
 ## [param origin] and show the rest. Returns {"visible", "hidden", "total"}.
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
 func update_for_position(origin: Vector3) -> Dictionary:
 	_origin = origin
 	_have_origin = true
@@ -160,6 +170,8 @@ func update_for_position(origin: Vector3) -> Dictionary:
 	return { "visible": visible, "hidden": _chunks.size() - visible, "total": _chunks.size() }
 
 
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
 func stats() -> Dictionary:
 	return { "visible": _last_visible, "total": _chunks.size(), "origin": _origin }
 

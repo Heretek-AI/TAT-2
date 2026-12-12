@@ -52,6 +52,8 @@ static var _materials: Dictionary = {}
 static var _silhouette_mat: StandardMaterial3D = null
 
 
+## Steam: MI_XrayGuard/MI_XrayLoot/MI_XrayClue/MI_XrayPlayer
+## (extracted/json/Graphics/MI_Xray*.json)
 static func material_for(category: String) -> ShaderMaterial:
 	var key: String = category if CATEGORIES.has(category) else "loot"
 	if _materials.has(key):
@@ -70,6 +72,8 @@ static func material_for(category: String) -> ShaderMaterial:
 
 
 ## The reserved component interface: enabled + category.
+## Port-only: port OSEXray material-overlay applier; shipped MI_Xray* materials are data
+## (extracted/json/Graphics/)
 static func set_xray_highlight(target: Node, enabled: bool, category: String = "") -> void:
 	if target == null or not is_instance_valid(target):
 		return
@@ -117,11 +121,14 @@ static func set_xray_highlight(target: Node, enabled: bool, category: String = "
 			gi.remove_meta("_xray_category")
 
 
+## Port-only: port OSEXray material-overlay applier; shipped MI_Xray* materials are data
+## (extracted/json/Graphics/)
 static func clear_static_caches() -> void:
 	_materials.clear()
 	_silhouette_mat = null
 
 
+## Steam: MI_Xray* authored colours (extracted/json/Graphics/MI_XrayGuard.json etc.)
 static func category_color(category: String) -> Color:
 	var spec: Dictionary = CATEGORIES.get(category, CATEGORIES["loot"]) as Dictionary
 	return spec["color"] as Color
@@ -131,6 +138,8 @@ static func category_color(category: String) -> Color:
 ## on a guard carrying a key. Billboarded, depth-test disabled, render
 ## priority 12; tinted crimson over the authored key/glyph texture when one
 ## resolves, untextured crimson quad otherwise (never white).
+## Port-only: port OSEXray material-overlay applier; shipped MI_Xray* materials are data
+## (extracted/json/Graphics/)
 static func set_belt_key_icon(target: Node, enabled: bool) -> void:
 	if target == null or not is_instance_valid(target):
 		return
@@ -180,6 +189,8 @@ static func _belt_key_texture() -> Texture2D:
 ## (applied by mission_controller, never by Thief Vision).
 ## Applied as material_overlay with depth test disabled; previous overlays
 ## are restored on disable.
+## Port-only: port OSEXray material-overlay applier; shipped MI_Xray* materials are data
+## (extracted/json/Graphics/)
 static func set_guard_silhouette(target: Node, enabled: bool) -> void:
 	if target == null or not is_instance_valid(target):
 		return

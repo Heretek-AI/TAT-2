@@ -116,29 +116,39 @@ static func _note(reason: String) -> void:
 
 
 ## True when project_settings.json parsed and carried the expected schema.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func loaded() -> bool:
 	_ensure()
 	return _loaded
 
 
 ## Generated file this reader owns ("" when it could not be used).
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func source() -> String:
 	return PATH if loaded() else ""
 
 
 ## Extracted UE config the generated file came from ($.source), for reports.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func provenance() -> String:
 	_ensure()
 	return str(_doc.get("source", "")) if _loaded else ""
 
 
 ## Every fallback reason recorded so far (named once, capped).
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func load_diagnostics() -> Array[String]:
 	_ensure()
 	return _diagnostics.duplicate()
 
 
 ## How many fallback reads happened (exact, beyond the diagnostic cap).
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func fallback_count() -> int:
 	_ensure()
 	return _fallback_count
@@ -146,6 +156,8 @@ static func fallback_count() -> int:
 
 ## Parsed document (deep copy + the keys are validated by the callers).
 ## Tests use this to prove a value came from the file, not from a literal.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func raw() -> Dictionary:
 	_ensure()
 	return _doc.duplicate(true)
@@ -186,6 +198,7 @@ static func _string_list(section: Dictionary, key: String, qualified: String) ->
 
 ## Authored level cap (progression.maximum_level = 25, DefaultGame.ini
 ## MaximumLevel). SaveSystem.level_for_xp() caps here and keeps the XP.
+## Steam: UTATProgressionSettings::MaximumLevel@0x12C (TAT.hpp:11747)
 static func maximum_level() -> int:
 	return maxi(
 		1,
@@ -200,6 +213,7 @@ static func maximum_level() -> int:
 
 ## XP the curve charges to leave level 1 (progression.level_up_xp = 500). The
 ## per-level curve itself is CT_XPToLevel, read by SaveSystem.
+## Steam: UTATProgressionSettings::LevelUpXP@0x128 (TAT.hpp:11746)
 static func level_up_xp() -> int:
 	return maxi(
 		1,
@@ -224,6 +238,8 @@ static func level_up_xp() -> int:
 ##                    clamped to progression.maximum_time_in_game_xp (25)
 ##   "ftue_level_up" -> the three authored FTUE categories (see below)
 ## Returns 0 for an unknown kind (recorded as a diagnostic).
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func xp_award(kind: String, ctx: Dictionary = {}) -> int:
 	var prog: Dictionary = _section("progression")
 	match kind:
@@ -285,6 +301,8 @@ static func xp_award(kind: String, ctx: Dictionary = {}) -> int:
 ## The enum -> authored label join is the proven ordinal documented at
 ## DIFFICULTY_TO_AUTHORED_LABEL; an out-of-range difficulty is treated as
 ## Novice and named in the diagnostics.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func difficulty_xp_multiplier(difficulty: int) -> float:
 	var idx: int = difficulty
 	if not DIFFICULTY_TO_AUTHORED_LABEL.has(idx):
@@ -311,6 +329,8 @@ static func difficulty_xp_multiplier(difficulty: int) -> float:
 ## same proven ordinal join. The generated table is a list of
 ## `[label, value]` pairs under
 ## tat_tuning["/Script/TAT.TATLootSettings"].difficulty_to_loot_multiplier.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func difficulty_loot_multiplier(difficulty: int) -> float:
 	var idx: int = difficulty
 	if not DIFFICULTY_TO_AUTHORED_LABEL.has(idx):
@@ -341,6 +361,8 @@ static func difficulty_loot_multiplier(difficulty: int) -> float:
 	return fallback
 
 
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func coop_xp_multiplier() -> float:
 	return maxf(
 		_number(
@@ -353,6 +375,8 @@ static func coop_xp_multiplier() -> float:
 	)
 
 
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func looting_player_xp_multiplier() -> float:
 	return maxf(
 		_number(
@@ -367,6 +391,8 @@ static func looting_player_xp_multiplier() -> float:
 
 ## The three authored FTUE level-up categories (DT_PlayerExperience tags:
 ## XP.ReachExitInTime / XP.CompleteMission / XP.CompleteContracts).
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func ftue_level_up_xp_categories() -> Array[String]:
 	return _string_list(
 		_section("progression"),
@@ -377,6 +403,7 @@ static func ftue_level_up_xp_categories() -> Array[String]:
 
 ## True when the authored FTUE credit is additive to the regular award
 ## (progression.ftue_level_up_xp_is_on_top_of_regular_xp = true).
+## Steam: UTATProgressionSettings::FtueLevelUpXpIsOnTopOfRegularXp@0x178 (TAT.hpp:11762)
 static func ftue_level_up_xp_is_on_top_of_regular_xp() -> bool:
 	var v: Variant = _section("progression").get("ftue_level_up_xp_is_on_top_of_regular_xp", null)
 	if v is bool:
@@ -391,6 +418,7 @@ static func ftue_level_up_xp_is_on_top_of_regular_xp() -> bool:
 ## weight (progression.contracts_xp = 20) -- not a derived minimum (open_queue_xp
 ## is 5 and minor_loot_xp is 2 are smaller, but neither is a level-up category).
 ## The tag list is authored and read at runtime; three tags award 60 XP once.
+## Steam: UTATProgressionSettings::FtueLevelUpXpCategories@0x168 (TAT.hpp:11761)
 static func ftue_level_up_xp() -> int:
 	var per_tag: int = xp_award("contracts")
 	return per_tag * ftue_level_up_xp_categories().size()
@@ -398,6 +426,7 @@ static func ftue_level_up_xp() -> int:
 
 ## FTUE minimum Thieves' Den bankroll (project.ftue_min_thieves_den_money =
 ## 5000, DefaultGame.ini FTUEMinThievesDenMoney).
+## Steam: UTATProjectSettings::FtueMinThievesDenMoney@0xC8 (TAT.hpp:11781)
 static func ftue_min_thieves_den_money() -> int:
 	return maxi(
 		0,
@@ -433,6 +462,7 @@ static func _project_raw_bool(key: String, qualified: String) -> bool:
 ## C3-04: UTATProjectSettings.ShowTutorialMapAfterComplete (shipped
 ## "False", generated project_settings.json project.raw) — gates the
 ## main-menu PlayTutorial row after FTUE completion.
+## Steam: UTATProjectSettings::ShowTutorialMapAfterComplete@0x75 (TAT.hpp:11778)
 static func show_tutorial_map_after_complete() -> bool:
 	return _project_raw_bool(
 		"ShowTutorialMapAfterComplete",
@@ -443,6 +473,7 @@ static func show_tutorial_map_after_complete() -> bool:
 ## C3-04: UTATProjectSettings.ShowNormalPlayIfTutorialUnstarted (shipped
 ## "False", generated project_settings.json project.raw) — gates the
 ## main-menu Play row while FTUE is still Unstarted.
+## Steam: UTATProjectSettings::ShowNormalPlayIfTutorialUnstarted@0x76 (TAT.hpp:11779)
 static func show_normal_play_if_tutorial_unstarted() -> bool:
 	return _project_raw_bool(
 		"ShowNormalPlayIfTutorialUnstarted",
@@ -458,6 +489,8 @@ static func show_normal_play_if_tutorial_unstarted() -> bool:
 ## The producer labels the index -> difficulty map "unproven: index order
 ## only" (project.difficulty_index_source), so index 0/1/2 is treated as
 ## Novice/Thief/Master by ordinal only — carried here, not proven.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func endgame_seconds_for_difficulty(index: int) -> float:
 	_ensure()
 	var arr_v: Variant = _section("project").get("endgame_durations_by_difficulty", null)
@@ -477,6 +510,8 @@ static func endgame_seconds_for_difficulty(index: int) -> float:
 ## window (fail closed).
 ## Number of authored rungs in EndgameDurationsByDifficulty (3 today). Callers
 ## clamp a difficulty index against this instead of a literal.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func ladder_size() -> int:
 	_ensure()
 	var sec: Dictionary = _section("project")
@@ -486,6 +521,8 @@ static func ladder_size() -> int:
 	return FALLBACK_ENDGAME_DURATIONS.size()
 
 
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func endgame_ladder_authored() -> bool:
 	_ensure()
 	if not _loaded:
@@ -500,6 +537,7 @@ static func endgame_ladder_authored() -> bool:
 # --- scoring bonuses (data only; the payout composition is P2's) -----------
 
 
+## Steam: UTATScoringSettings::ContractCompleteBonus@0x6C (TAT.hpp:12444)
 static func contract_complete_bonus() -> int:
 	return _int(
 		_section("scoring"),
@@ -509,6 +547,7 @@ static func contract_complete_bonus() -> int:
 	)
 
 
+## Steam: UTATScoringSettings::MissionCompleteBonus@0x68 (TAT.hpp:12443)
 static func mission_complete_bonus() -> int:
 	return _int(
 		_section("scoring"),
@@ -518,6 +557,7 @@ static func mission_complete_bonus() -> int:
 	)
 
 
+## Steam: UTATScoringSettings::StashedLootValueMultiplierBonus@0x38 (TAT.hpp:12440)
 static func stashed_loot_value_multiplier_bonus() -> float:
 	return _number(
 		_section("scoring"),
@@ -527,6 +567,7 @@ static func stashed_loot_value_multiplier_bonus() -> float:
 	)
 
 
+## Steam: UTATScoringSettings::CarriedLootValueMultiplierBonus@0x3C (TAT.hpp:12441)
 static func carried_loot_value_multiplier_bonus() -> float:
 	return _number(
 		_section("scoring"),
@@ -579,6 +620,7 @@ static func _map_key(name: String) -> String:
 ## project.maps is the only authored map -> mission order; it is exposed here
 ## because the shipped OldManor list (Set, Vault, LootTheRoom) differs from the
 ## DT_Missions row order (Vault, Set, LootTheRoom) and must stay visible.
+## Steam: UTATProjectSettings::Maps@0x140 (TAT.hpp:11784)
 static func maps() -> Array[Dictionary]:
 	_ensure()
 	var out: Array[Dictionary] = []
@@ -608,6 +650,8 @@ static func maps() -> Array[Dictionary]:
 ## Authored mission ids for a map, in file order. `map_name` accepts the
 ## authored display name ("Old Manor"), the runtime id ("old_manor") or the tag
 ## ("Map.OldManor"). Unknown names return [] and are recorded as a diagnostic.
+## Port-only: port generated project-settings reader; shipped values live on
+## UTATProgressionSettings/UTATProjectSettings fields (TAT.hpp:11740ff)
 static func missions_for_map(map_name: String) -> Array[String]:
 	var want: String = _map_key(map_name)
 	for row: Dictionary in maps():
@@ -630,6 +674,7 @@ static func missions_for_map(map_name: String) -> Array[String]:
 ## The 8 authored initial unlock tags (project.initial_unlocked_content).
 ## Exposed for tests/UI copy only: runtime adoption is DEFERRED (SaveSystem
 ## still ships its curated starter lists; see the W9-P1 report).
+## Steam: UTATProjectSettings::InitialUnlockedContent@0x208 (TAT.hpp:11792)
 static func initial_unlocked_content() -> Array[String]:
 	return _string_list(
 		_section("project"),
@@ -640,6 +685,7 @@ static func initial_unlocked_content() -> Array[String]:
 
 ## The 3 authored post-FTUE unlock tags (project.post_ftue_unlocked_content).
 ## Same DEFERRED note as initial_unlocked_content().
+## Steam: UTATProjectSettings::PostFtueUnlockedContent@0x218 (TAT.hpp:11793)
 static func post_ftue_unlocked_content() -> Array[String]:
 	return _string_list(
 		_section("project"),

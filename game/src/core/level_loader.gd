@@ -56,6 +56,8 @@ const GOO_VALVE_MESHES: Array[String] = [
 ## B1 #334/#278: true for a static mesh the runtime devices own (vault leaves /
 ## wheels, goo valve bodies / cranks). Pure helper so the unit suite pins the
 ## exact authored paths without loading level data.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func is_movable_runtime_mesh(mp: String) -> bool:
 	return VAULT_LEAF_MESHES.has(mp) or GOO_VALVE_MESHES.has(mp)
 
@@ -484,6 +486,8 @@ const FOLIAGE_TOKENS: Array[String] = [
 ## Monotonic authored-intensity -> energy mapping. See the constants above.
 ## Median 15.0 -> 1.0 exactly; the curve is continuous and strictly increasing
 ## over the whole authored range (the tanh shoulder never reaches the ceiling).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func light_energy_for_intensity(raw: float) -> float:
 	if raw <= 0.0:
 		return LIGHT_ENERGY_FLOOR
@@ -621,6 +625,8 @@ const GC_STATIC_LEAF_MATCH_M: float = 0.60
 ## collision (the `off` build skips them entirely); it is a diagnostic switch,
 ## never the default, because disabling it removes every authored break
 ## overlay. The default is ON.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func gc_layers_enabled() -> bool:
 	var v: String = OS.get_environment(ENV_GC_LAYERS).to_lower()
 	return v == "" or (v != "off" and v != "0" and v != "false")
@@ -643,6 +649,8 @@ const MARKER_LOCK_KEYS: Array[String] = [
 ]
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func marker_lock_fields(mk: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for k: String in MARKER_LOCK_KEYS:
@@ -882,6 +890,8 @@ func _enter_tree() -> void:
 
 ## W7G: explicit teardown hook for probes/tests that hold a loader outside the
 ## tree (they never get `_exit_tree`). Mirrors the other `cleanup_static_caches`.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func cleanup_roughness_cache() -> void:
 	_roughness_global_cache.clear()
 
@@ -1972,6 +1982,8 @@ func _build_beam_material(info: Dictionary) -> ShaderMaterial:
 	return mat
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func get_material_for_ue(ue_mat_path: String) -> Material:
 	var low_mat: String = ue_mat_path.to_lower()
 	var info: Dictionary = _materials_db.get(ue_mat_path, _materials_db_lower.get(low_mat, {}))
@@ -2664,6 +2676,8 @@ func _note_corrupt_mesh(ue_path: String, res_path: String) -> void:
 ## W10-P2 cream census: number of materials where `_apply_ue_emissive()` would
 ## have invented a white emission (EmissiveStrength with no EmissiveColor and no
 ## emissive map) and suppressed it instead. Exposed for the cream proof.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func invented_white_count() -> int:
 	return _invented_white_count
 
@@ -2803,6 +2817,8 @@ func _slot_name_fallback(m: Mesh, mat_slots: Array, surface: int) -> String:
 ## deterministic (`res://assets/ue/Content/<Game-relative>.glb`, or the Raw/TAT
 ## mirror for engine carriers), so the authored UE mesh path can be recovered
 ## without another JSON field.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func glb_res_to_ue_path(res_path: String) -> String:
 	var rel: String = res_path
 	var prefixes: Array[String] = [
@@ -2836,6 +2852,8 @@ static var _prop_bind_warned: bool = false
 ## Returns the number of surfaces bound (0 when the prop has no authored slot
 ## list, or when no loader is live - one warning is emitted per process so a
 ## white prop is never silent).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func bind_prop_scene_materials(root: Node, glb_res_path: String) -> int:
 	if root == null or glb_res_path == "":
 		return 0
@@ -3317,6 +3335,8 @@ static func _spline_float(raw: Variant, fallback: float) -> float:
 ## Authored spline record, normalised once per batch. Keeping this in one
 ## place means the batch key, the cached mesh and the collider all use the
 ## identical parameter set.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func normalize_spline(sp: Dictionary) -> Dictionary:
 	return {
 		"p0": _spline_vec3(sp.get("p0"), Vector3.ZERO),
@@ -3333,6 +3353,8 @@ func normalize_spline(sp: Dictionary) -> Dictionary:
 
 
 ## Cubic Hermite position at t (USplineMeshComponent::BuildSplineMesh).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func spline_point(sp: Dictionary, t: float) -> Vector3:
 	var p0: Vector3 = sp["p0"]
 	var t0: Vector3 = sp["t0"]
@@ -3347,6 +3369,8 @@ func spline_point(sp: Dictionary, t: float) -> Vector3:
 
 
 ## d/dt of spline_point().
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func spline_tangent(sp: Dictionary, t: float) -> Vector3:
 	var p0: Vector3 = sp["p0"]
 	var t0: Vector3 = sp["t0"]
@@ -3361,6 +3385,8 @@ func spline_tangent(sp: Dictionary, t: float) -> Vector3:
 
 ## Local-space slice frame at t: X = tangent, Y = cross-section height,
 ## Z = cross-section width, origin shifted by the authored 2D offset.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func spline_frame(sp: Dictionary, t: float) -> Transform3D:
 	var origin: Vector3 = spline_point(sp, t)
 	var dir: Vector3 = spline_tangent(sp, t)
@@ -3395,6 +3421,8 @@ func spline_frame(sp: Dictionary, t: float) -> Transform3D:
 ## flags are not part of that array). SurfaceTool re-emits the standard
 ## attributes (position, normal, tangent, UV, UV2, colour) in a clean format,
 ## which is exactly what a loft needs.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func spline_deform_mesh(base: Mesh, sp_in: Dictionary) -> ArrayMesh:
 	if base == null:
 		return null
@@ -3497,6 +3525,8 @@ func _get_spline_mesh(
 ## Collider for a deformed spline piece. The authored collision is a swept
 ## hull, so a trimesh of the deformed surface is the closest authored answer;
 ## the static-mesh box heuristic would seal the arc the loft describes.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func spline_shape_for(mesh: Mesh) -> Dictionary:
 	var out: Dictionary = { "shape": null, "shape_offset": Vector3.ZERO }
 	if mesh == null:
@@ -3811,6 +3841,8 @@ static func _sv_fnv1a(text: String) -> int:
 ## `_sceneRequirement.ElementTag` usually holds. Unknown roots (Vault, Set,
 ## Guildhall.LootTheRoom, a bare Locks) return "" and are reported, never
 ## treated as one of the six categories.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func scene_override_category(tag: String) -> String:
 	var low: String = tag.strip_edges().to_lower()
 	if low == "":
@@ -3842,6 +3874,8 @@ static func scene_override_category(tag: String) -> String:
 ## names a loot category; Guildhall/OldManor groups are locations, and
 ## Traps/Key/Stash/HealthPickup/AmmoRefill/Throwables/EscapeRoutes/Vault carry
 ## no category from the shipped enum, so they stay unmapped ("").
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func scene_spawn_group_category(group: String) -> String:
 	var low: String = group.strip_edges().to_lower()
 	if low == "":
@@ -3862,6 +3896,8 @@ static func scene_spawn_group_category(group: String) -> String:
 ## Category of one `scene_element_spawns` record, in authored-tag precedence
 ## order: ElementTag (may resolve to "" and stay unmapped on purpose) ->
 ## SpawnGroup category -> parse-time class kind.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func scene_record_category(rec: Dictionary) -> String:
 	var tag: String = str(rec.get("element_tag", "")).strip_edges()
 	if tag != "":
@@ -3912,6 +3948,8 @@ static func _sv_override_applies(
 	return false
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func load_scene_variants() -> Array:
 	if not _scene_variants_loaded:
 		_scene_variants_loaded = true
@@ -3922,6 +3960,8 @@ static func load_scene_variants() -> Array:
 	return _scene_variants
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func select_scene_variants(
 	map_id: String,
 	seed_value: int,
@@ -3943,6 +3983,8 @@ static func select_scene_variants(
 ## `context["difficulty"]` names the same difficulty ("" means unknown and
 ## filters nothing). A non-empty `requested` list bypasses both the map
 ## filter and the trait gate: an explicit id always wins.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func select_scene_variants_from(
 	records: Array,
 	map_id: String,
@@ -4034,6 +4076,8 @@ static func select_scene_variants_from(
 ## payload) or that matches no actor is counted `unmapped`, exactly like an
 ## override. Flag matches share the `applied`/`categories` counters and report
 ## `flags_applied`/`flags_lifted` separately.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func apply_scene_variant_overrides(
 	_map_id: String,
 	seed_value: int,
@@ -4819,6 +4863,8 @@ static func _merge_actor_report(dst: Dictionary, src: Dictionary) -> void:
 ## (game/tests/probe_render_t07.gd) so the count can never drift from the build.
 ## TATShadowFade* components are authored-off shadow proxies (intensity 0.0 in
 ## the CDO); intensity <= 0 and visible=false are authored-off too.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func light_record_accepted(l: Dictionary) -> bool:
 	if "TATShadowFade" in str(l.get("type", "")):
 		return false
@@ -4830,6 +4876,8 @@ static func light_record_accepted(l: Dictionary) -> bool:
 
 
 ## Integer-metre position key for the loader's cross-sublevel light dedupe.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func light_record_key(l: Dictionary) -> String:
 	var p_v: Variant = l.get("pos", null)
 	if not (p_v is Array) or (p_v as Array).size() < 3:
@@ -5709,6 +5757,8 @@ static func _source_summary(sources: Array) -> Dictionary:
 ## is the item's source-count total (which equals the item count on real data).
 ## This keeps PERF_CENSUS.source_sublevels summing to the pre-split baseline:
 ## the two nodes together contribute exactly the item's original counts.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func split_source_counts(
 	source_counts: Dictionary,
 	total_instances: int,
@@ -6008,6 +6058,8 @@ func _culling_policy_signature(low_mp: String, mesh: Mesh) -> String:
 ## 0.000-0.014, while a deck measures 1.00 and the fascia band 1.90. Passing a
 ## mesh avoids a second GLB load; without one the geometry is loaded once and
 ## cached per path.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func roof_collision_kind(ue_path: String, mesh: Mesh = null) -> String:
 	var low: String = ue_path.to_lower()
 	if low.find(ROOF_PATH_TOKEN) < 0:
@@ -6163,6 +6215,8 @@ func _is_den_window_wall(low_mp: String) -> bool:
 ## UE moons live only as in-level BP_MoonShape_C_0..C_7 actors), so the
 ## procedural replica in mission_controller._spawn_den_window_vista stands
 ## under the F5 precedent and no hand UE path may masquerade as a value.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func den_window_gap_spec() -> Dictionary:
 	return {
 		"gap_m": DEN_WINDOW_GAP_M,
@@ -6658,6 +6712,8 @@ func _count_heuristic_shapes(ctx: Dictionary, mp: String, per_instance: int) -> 
 ## 04-42: building/curb caps are enforced here, not only printed — a
 ## partition breach under the total cap (e.g. building 31,500 + curb 100)
 ## must fail. Curb cap reads "curb_cap" (default MAX_CURB_SHAPES).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func check_collider_budget(stats: Dictionary) -> bool:
 	var dropped: int = int(stats.get("collision_dropped", 0))
 	var total: int = int(stats.get("collision_shapes", 0))
@@ -6948,6 +7004,8 @@ func _finish_draw_node(
 ## Pure index partition for the render split: positive-determinant instances
 ## keep the authored mesh, negative-determinant instances go to a mirrored
 ## batch. Static so the headless data test drives exactly this code.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func partition_mirror_indices(trs: Array) -> Dictionary:
 	var pos: Array = []
 	var neg: Array = []
@@ -8224,6 +8282,8 @@ static func _is_gate_hero_light(info: Dictionary, map_hint: String) -> bool:
 
 ## Spatial bucket for the fair allocation ("room bubble"). The same floor() grid
 ## is applied to authored and selected lights, so a bubble is stable per load.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -> Vector3i:
 	var p_v: Variant = info.get("pos", null)
 	if not (p_v is Array) or (p_v as Array).size() < 3:
@@ -8264,6 +8324,8 @@ static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -
 ## old wall-blind Euclidean spill; a caller with world geometry can pass the
 ## real query and a light that would only reach a bubble through a wall no
 ## longer counts as covering it.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
+## scene data
 func plan_light_selection(
 	ordered: Array,
 	max_lights: int,
@@ -9537,6 +9599,8 @@ func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 ##   4. no user size -> `abs = false`, and the caller uses the catalogue's
 ##      guessed base-size band (STILL_UNVERIFIED guessed size).
 ## Pure so the precedence is testable rather than pinned by reading source.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func niagara_instance_size(params: Dictionary) -> Dictionary:
 	var user_scale := Vector2.ONE
 	var abs_scale: bool = false
@@ -10280,6 +10344,8 @@ func _parse_sublevels_with_graph(
 			on_file.call(extra, false)
 
 
+## Port-only: port level builder entry over extracted .tatlevel.json rows; shipped worlds are
+## cooked, no Script loader
 func load_sublevels(
 	json_paths: Array[String],
 	parent: Node3D,
@@ -10394,6 +10460,7 @@ func _async_abort_result(acc: Dictionary) -> Dictionary:
 	return res
 
 
+## Port-only: port async level builder entry; shipped worlds are cooked, no Script loader
 func load_sublevels_async(
 	json_paths: Array,
 	parent: Node3D,
@@ -10670,6 +10737,8 @@ func _sort_lights_desc(a: Dictionary, b: Dictionary) -> bool:
 ## case owns one leaf; a bookcase owns two (its paired static-batch glass
 ## doors, Phase 2 G-2). Either array may be empty when a map authors only one
 ## half (or GC layers are disabled); containers guard with `is_instance_valid`.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func gc_visuals_for(owner: String) -> Dictionary:
 	var rec: Variant = _gc_owner_index.get(owner, null)
 	if rec is Dictionary:
@@ -10952,6 +11021,8 @@ static func _record_basis(b: Array) -> Basis:
 ## side. There is no ceiling: the authored maximum is 236.9539 (Old Manor,
 ## 24.169 m). Only non-finite/non-positive scales fall back to 1.0, and the
 ## loader counts those as clamped.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func beam_card_transform(d: Dictionary) -> Transform3D:
 	# #258: fail closed on malformed authored records (static pure, identity).
 	var pc: Variant = d.get("pos", [0, 0, 0])
@@ -11150,6 +11221,8 @@ const LANDSCAPE_MASK_ENV: String = "TAT2_LANDSCAPE_MASK"
 const LANDSCAPE_MASK_MODES: Array[String] = ["discard", "raw", "off"]
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_mode(raw: String = "") -> String:
 	var v: String = raw.strip_edges().to_lower()
 	if v == "":
@@ -11164,6 +11237,8 @@ static func landscape_mask_mode(raw: String = "") -> String:
 
 ## Shader parameters for a mode. Kept as a pure function so the probe can
 ## assert all three paths without a renderer.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_params(mode: String = "") -> Dictionary:
 	var m: String = landscape_mask_mode(mode)
 	if m == "raw":
@@ -11175,6 +11250,8 @@ static func landscape_mask_params(mode: String = "") -> Dictionary:
 
 ## The authored visibility convention: raw weight 1 = hole. Kept in one place
 ## so the probe's CPU model and the shader's `vis > 0.5` cannot drift.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_hole(vis: float) -> bool:
 	return vis > 0.5
 
@@ -11183,6 +11260,8 @@ static func landscape_mask_hole(vis: float) -> bool:
 ## the probe and by the optional `TAT2_LANDSCAPE_MASK_STATS=1` log; the load
 ## path itself only logs presence/channel so a 128-component map does not pay
 ## a per-texel scan.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_stats(img: Image, channel: int, stride: int = 8) -> Dictionary:
 	if img == null or img.is_empty() or channel < 0 or channel > 3:
 		return { "samples": 0, "holes": 0, "hole_frac": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0 }
@@ -11423,6 +11502,8 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 ## carries no visibility layer. This is the SAME layer the landscape shader
 ## samples for `discard`; the collision build must use it too, or a hole renders
 ## invisible while remaining a solid walkable plane (the courtyard slab).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_visibility_layer(lc: Dictionary) -> Dictionary:
 	for l_var: Variant in (lc.get("layers", []) as Array):
 		if not (l_var is Dictionary):

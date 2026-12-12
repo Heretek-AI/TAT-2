@@ -90,15 +90,18 @@ static var _stats: Dictionary = {}
 
 ## Fallback record for one renderer kind, or {} when the kind is unknown
 ## (fail closed: unknown kinds are reported, never silently billboarded).
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func renderer_fallback(kind: String) -> Dictionary:
 	var rec: Variant = RENDERER_FALLBACK.get(str(kind).to_lower(), null)
 	return rec as Dictionary if rec is Dictionary else {}
 
 
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func renderer_fallbacks() -> Dictionary:
 	return RENDERER_FALLBACK.duplicate()
 
 
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func ensure_loaded() -> bool:
 	if _loaded:
 		return not _by_key.is_empty()
@@ -309,12 +312,14 @@ static func ensure_loaded() -> bool:
 
 
 ## Normalised key shared with `niagara_params.gd` (case/underscore insensitive).
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func asset_key(path: String) -> String:
 	return path.get_file().to_lower().replace("_", "")
 
 
 ## Catalogue record for [param asset_path], or an empty dictionary when the
 ## system has no record (e.g. the `NE_*` standalone emitters).
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func info(asset_path: String) -> Dictionary:
 	if not ensure_loaded():
 		return {}
@@ -330,6 +335,7 @@ static func info(asset_path: String) -> Dictionary:
 ## only two rows in materials.json that carry it), so the parlor fireplace
 ## billboard keeps the authored deep-red flame instead of falling through to
 ## the atlas player's `Color 1`.
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func material_tint(asset_path: String) -> Color:
 	if not ensure_loaded():
 		return Color(0.0, 0.0, 0.0, 0.0)
@@ -350,6 +356,7 @@ static func material_tint(asset_path: String) -> Color:
 
 
 ## The catalogued fallback tint family for a system, by authored folder.
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func fallback_tint(asset_path: String) -> Color:
 	var rec: Dictionary = info(asset_path)
 	var folder: String = str(rec.get("folder", "")).to_lower()
@@ -367,6 +374,7 @@ static func fallback_tint(asset_path: String) -> Color:
 	return FALLBACK_TINTS["default"]
 
 
+## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func stats() -> Dictionary:
 	ensure_loaded()
 	return _stats

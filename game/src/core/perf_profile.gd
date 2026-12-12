@@ -75,6 +75,7 @@ const SHIPPED_SHADOW_MAX_DISTANCE: int = 80
 ##   unset).
 ## Unknown `--perf-*` flags fail too, so a typo cannot silently measure the
 ## previous configuration again.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func parse_args(args: PackedStringArray) -> Dictionary:
 	var cfg: Dictionary = {
 		"ok": true,
@@ -171,6 +172,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 ## Scans user args (after `--`) first, then engine args. Avoids parsing the
 ## same flag twice when Godot already merged user args into get_cmdline_args().
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func collect_cli_config() -> Dictionary:
 	var cfg: Dictionary = parse_args(OS.get_cmdline_user_args())
 	if bool(cfg.get("requested", false)):
@@ -181,6 +183,7 @@ static func collect_cli_config() -> Dictionary:
 ## Applies a parsed config to the live tree and prints one `PERF_CONFIG` line
 ## with the effective (not merely requested) values. No-op when the config is
 ## invalid or no perf flags were supplied.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func apply(tree: SceneTree, cfg: Dictionary, log_line: bool = true) -> void:
 	if tree == null or not bool(cfg.get("ok", false)) or not bool(cfg.get("requested", false)):
 		return
@@ -223,6 +226,7 @@ static func apply(tree: SceneTree, cfg: Dictionary, log_line: bool = true) -> vo
 ## the weather preset/sky apply, because the moon does not exist when
 ## `apply()` runs at startup. No-op without a valid requested config, so normal
 ## play is untouched.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func apply_directional_shadow(
 	moon: DirectionalLight3D,
 	cfg: Dictionary,
@@ -255,6 +259,7 @@ static func apply_directional_shadow(
 
 ## Convenience for the main menu: parse + apply in one call. Invalid flags do
 ## not apply anything; the caller decides how loud to be about `errors`.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func apply_cli(tree: SceneTree) -> Dictionary:
 	var cfg: Dictionary = collect_cli_config()
 	if bool(cfg.get("ok", false)):
@@ -262,6 +267,7 @@ static func apply_cli(tree: SceneTree) -> Dictionary:
 	return cfg
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func build_config_line(tree: SceneTree, cfg: Dictionary = {}) -> String:
 	var resolution: String = "unknown"
 	var window: String = "unknown"
@@ -333,6 +339,7 @@ static func build_config_line(tree: SceneTree, cfg: Dictionary = {}) -> String:
 ## only. The blocking git fallback runs solely under the explicit dev
 ## opt-in `TAT_ALLOW_GIT_SHA=1`; otherwise "unknown" is returned — explicit,
 ## never fabricated, and never via an inherited-PATH spawn.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func git_sha() -> String:
 	var env_sha: String = OS.get_environment("TAT_GIT_SHA").strip_edges()
 	if env_sha != "":
@@ -360,6 +367,7 @@ static func git_sha() -> String:
 	return "unknown"
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func effective_config(tree: SceneTree) -> Dictionary:
 	return {
 		"quality": QUALITY_KEYS[clampi(WeatherProfile.quality_level(), 0, QUALITY_KEYS.size() - 1)],
@@ -376,26 +384,31 @@ static func effective_config(tree: SceneTree) -> Dictionary:
 ## The lens a run will measure: explicit `--perf-fov`/`--perf-far`, else the
 ## shipped values. Shared by the matrix runner and the config line so the two
 ## cannot drift apart.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_fov(cfg: Dictionary) -> float:
 	var fov: float = float(cfg.get("fov", -1.0))
 	return DEFAULT_FOV if fov <= 0.0 else fov
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_far(cfg: Dictionary) -> float:
 	var far: float = float(cfg.get("far", -1.0))
 	return DEFAULT_FAR if far <= 0.0 else far
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_dir_shadow(cfg: Dictionary) -> int:
 	var value: int = int(cfg.get("dir_shadow", -1))
 	return SHIPPED_DIR_SHADOW if value < 0 else value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_shadow_splits(cfg: Dictionary) -> int:
 	var value: int = int(cfg.get("shadow_splits", -1))
 	return SHIPPED_SHADOW_SPLITS if value <= 0 else value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_shadow_max_distance(cfg: Dictionary) -> int:
 	var value: int = int(cfg.get("shadow_max_distance", -1))
 	return SHIPPED_SHADOW_MAX_DISTANCE if value <= 0 else value
@@ -405,6 +418,7 @@ static func resolved_shadow_max_distance(cfg: Dictionary) -> int:
 ## Returns an array of human-readable mismatches (empty == match). `camera` is
 ## optional: when supplied, the FOV/far plane actually used for the frames is
 ## checked too (the matrix runner passes the player camera).
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func config_mismatches(
 	tree: SceneTree,
 	cfg: Dictionary,

@@ -41,6 +41,8 @@ static var _cache: Dictionary = {}
 static var _stats: Dictionary = { "records": 0, "load_ms": 0, "load_error": "" }
 
 
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func ensure_loaded() -> bool:
 	if _loaded:
 		return not _materials.is_empty()
@@ -71,6 +73,8 @@ static func ensure_loaded() -> bool:
 ## returned unchanged when the material carries no usable token. The result always
 ## has `path`, `slot` and `reason`; `subuv` is present when the material is a
 ## SubUV atlas.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func resolve_sprite_texture(material_path: String, current: String) -> Dictionary:
 	var decision: Dictionary = _cache.get(material_path, {}) as Dictionary
 	if decision.is_empty():
@@ -84,6 +88,8 @@ static func resolve_sprite_texture(material_path: String, current: String) -> Di
 
 
 ## One-time parse cost and record count, for the probe's `ms=` field.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func stats() -> Dictionary:
 	return _stats
 
@@ -92,6 +98,8 @@ static func stats() -> Dictionary:
 ## `blend` is the authored `render.blend_mode`, `additive` says it is an additive
 ## family, and `slots` is the resolution order (`[{slot, path}]`, strong slots first).
 ## It never decides a bind — `resolve_sprite_texture()` owns that.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func material_tokens(material_path: String) -> Dictionary:
 	var out: Dictionary = { "blend": "", "additive": false, "slots": [] }
 	if material_path == "" or not ensure_loaded():
@@ -115,6 +123,8 @@ static func material_tokens(material_path: String) -> Dictionary:
 
 ## Drop the parsed table and every cached decision. Called by probes before they
 ## quit so a headless run holds no 2.7 MB dictionary past its last use.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func release() -> void:
 	_materials = {}
 	_cache = {}

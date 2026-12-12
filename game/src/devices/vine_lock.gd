@@ -82,6 +82,7 @@ var _built: bool = false
 var _vine_3d_root: Node3D = null
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("vine_lock")
 	_build()
@@ -89,6 +90,7 @@ func _ready() -> void:
 
 ## The vine lock is mission-owned (not a device-layer record), so it runs its
 ## own contact tick while sealed. No per-frame work when hidden/inactive.
+## Port-only: _physics_process() Godot _physics_process glue; shipped tick is a UE actor tick
 func _physics_process(delta: float) -> void:
 	if active:
 		tick(delta)
@@ -151,6 +153,7 @@ func _build() -> void:
 
 ## Lane C1: five curved thorny strands spanning the 2.56 m doorway width,
 ## glowing emerald. Sibling of _visual; hidden until activate().
+## Port-only: _build_vine_3d() Godot node/visual construction glue; shipped build is UE actor data
 func _build_vine_3d() -> void:
 	if _vine_3d_root != null:
 		return
@@ -282,6 +285,7 @@ func _player_touching(target: Node3D) -> bool:
 	return bool(geo.call("segment_intersects_aabb", p0, p1, box))
 
 
+## Port-only: _resolve_player() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

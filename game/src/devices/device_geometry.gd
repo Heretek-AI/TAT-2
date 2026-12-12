@@ -127,5 +127,6 @@ static func segment_intersects_aabb(p0: Vector3, p1: Vector3, box: AABB) -> bool
 	return true
 
 
+## Port-only: _at() port indexed-access helper; no shipped counterpart
 static func _at(values: Array, index: int) -> float:
 	return float(values[index]) if index < values.size() else 0.0

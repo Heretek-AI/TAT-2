@@ -108,6 +108,7 @@ var _last_preset_applied: String = ""
 var _open_snapshot: Dictionary = {}
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	# Sentinel: theme is the single source — log it, refuse silent drift.
 	print("TAT-2 UI settings: theme=res://src/ui/art_nouveau_theme.gd strings=", ST_SETTINGS_PATH)
@@ -127,6 +128,7 @@ func _ready() -> void:
 	switch_tab(0)
 
 
+## Port-only: _unhandled_input() Godot _unhandled_input glue; shipped input is UE Enhanced Input
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return

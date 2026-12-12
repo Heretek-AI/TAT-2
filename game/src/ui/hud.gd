@@ -739,6 +739,7 @@ class ReticleDraw extends Control:
 	## X over the zipwire reticle while hot; abstract shape, no invented text.
 	var deny_flash: float = 0.0
 
+	## Port-only: _draw() Godot Control _draw glue; shipped UI is UMG, redraw is port glue
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
 		# Center dot always visible.
@@ -840,6 +841,7 @@ class LockpickDialDraw extends Control:
 	var track_idx: int = 0
 	var track_total: int = 1
 
+	## Port-only: _draw() Godot Control _draw glue; shipped UI is UMG, redraw is port glue
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
 		var outer_r: float = minf(size.x, size.y) * 0.43
@@ -966,6 +968,7 @@ class TacticalMapDraw extends Control:
 				accept_event()
 
 
+	## Port-only: _draw() Godot Control _draw glue; shipped UI is UMG, redraw is port glue
 	func _draw() -> void:
 		_compute_bounds()
 		# Blueprint grid backdrop.

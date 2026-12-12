@@ -31,6 +31,7 @@ var _last_view_size: Vector2 = Vector2.ZERO
 ## H-H06: the fullscreen NPR/SNN quad must track a camera FOV change (zoom,
 ## FOV kick, ADS). Poll the camera rather than wait for a signal Godot 4.7
 ## does not emit on Camera3D.
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(_delta: float) -> void:
 	if _camera == null or _quad == null:
 		return
@@ -51,6 +52,7 @@ static func attach(camera: Camera3D) -> OSERenderer:
 	return renderer
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = POST_SHADER
@@ -75,6 +77,7 @@ func _build() -> void:
 		vp.size_changed.connect(_resize)
 
 
+## Port-only: _resize() port viewport-resize glue; no shipped counterpart
 func _resize() -> void:
 	if _camera == null or _quad == null or _quad.mesh == null:
 		return

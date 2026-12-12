@@ -273,10 +273,12 @@ func outfit_tag(slot: String) -> String:
 	return "Outfit.%s.%s.Default" % [_outfit_thief_id().capitalize(), _outfit_slot_name(clean)]
 
 
+## Port-only: _outfit_thief_id() port outfit-id helper over GameState data; no shipped counterpart
 func _outfit_thief_id() -> String:
 	return thief_id if OUTFIT_THIEVES.has(thief_id) else "spider"
 
 
+## Port-only: _outfit_slot_name() port outfit-id helper over GameState data; no shipped counterpart
 func _outfit_slot_name(slot: String) -> String:
 	match slot:
 		"body":
@@ -822,6 +824,7 @@ func active_escape_count() -> int:
 ## preloading level_loader.gd here would create a load cycle. Constants and
 ## loop body are byte-identical to _sv_fnv1a. Asserted to agree in
 ## test_t02_state_lifecycle.gd and test_w1d_menu_seed.gd.
+## Port-only: _run_seed_for() port seed helper (duplicated FNV-1a, doc above); no ship
 static func _run_seed_for(map_id: String, contract_order: int) -> int:
 	var mid: String = map_id
 	if mid == "":
@@ -1282,6 +1285,7 @@ func hydrate_personal_facts() -> int:
 	return added
 
 
+## Port-only: _format_fact_text() port text-format helper; no shipped counterpart
 func _format_fact_text(text: String, params: Dictionary) -> String:
 	var out: String = text
 	for key_v: Variant in params.keys():

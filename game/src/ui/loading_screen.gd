@@ -53,6 +53,7 @@ var _spinner_cell_px: float = SPINNER_CELL_AUTHORED_PX
 var _spinner_frame: float = 0.0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -65,6 +66,7 @@ func _ready() -> void:
 		_poll_for_mission_ready()
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if not visible:
 		return
@@ -83,6 +85,7 @@ func _process(delta: float) -> void:
 		_spinner_rect.rotation = fposmod(_spinner_rect.rotation + delta * 3.2, TAU)
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
 		AudioManager.end_loading_silence(true)

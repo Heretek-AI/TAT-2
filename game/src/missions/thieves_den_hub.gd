@@ -68,6 +68,7 @@ static func spawn_den_props(host: Node3D, anchor: Vector3, ue_level_data: Dictio
 	return hub
 
 
+## Port-only: _spawn_deco_pedestals() port node construction glue; shipped spawn is UE/BP data
 func _spawn_deco_pedestals(host: Node3D, anchor: Vector3, ue_level_data: Dictionary) -> void:
 	var floor_y: float = anchor.y
 	var deco_arr: Array = ue_level_data.get("deco_positions", []) as Array
@@ -106,6 +107,7 @@ func _spawn_deco_pedestals(host: Node3D, anchor: Vector3, ue_level_data: Diction
 	stats["deco_pedestals"] = deco_arr.size()
 
 
+## Port-only: _spawn_pedestal() port node construction glue; shipped spawn is UE/BP data
 func _spawn_pedestal(host: Node3D, pos: Vector3, idx: int) -> void:
 	var deco_area := Area3D.new()
 	deco_area.name = "DenDecorationPedestal" if idx == 0 else "DenDecorationPedestal_%d" % idx
@@ -128,6 +130,7 @@ func _spawn_pedestal(host: Node3D, pos: Vector3, idx: int) -> void:
 	host.add_child(deco_area)
 
 
+## Port-only: _spawn_gramophone() port node construction glue; shipped spawn is UE/BP data
 func _spawn_gramophone(host: Node3D, anchor: Vector3, ue_level_data: Dictionary) -> void:
 	# Sprint Wave-3 W2 (audit 03 P3): anchor the gramophone Area directly
 	# to the authored phonograph root (phonograph_positions[0]), independent
@@ -163,6 +166,7 @@ func _spawn_gramophone(host: Node3D, anchor: Vector3, ue_level_data: Dictionary)
 	stats["gramophone"] = 1 if authored else 0
 
 
+## Port-only: _spawn_candelabras() port node construction glue; shipped spawn is UE/BP data
 func _spawn_candelabras(host: Node3D) -> void:
 	for i: int in range(CANDELABRA_FIXTURES.size()):
 		var rec: Dictionary = CANDELABRA_FIXTURES[i] as Dictionary
@@ -189,6 +193,7 @@ func _spawn_candelabras(host: Node3D) -> void:
 	stats["candelabras"] = CANDELABRA_FIXTURES.size()
 
 
+## Port-only: _spawn_wall_light() port node construction glue; shipped spawn is UE/BP data
 func _spawn_wall_light(host: Node3D) -> void:
 	var area := Area3D.new()
 	area.name = "DenWallLightArea"

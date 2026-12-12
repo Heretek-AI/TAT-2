@@ -132,6 +132,7 @@ static func release() -> void:
 	_stats = { "records": 0, "load_ms": 0, "load_error": "" }
 
 
+## Port-only: _decide() port decision glue over authored records; no shipped counterpart
 static func _decide(material_path: String) -> Dictionary:
 	if material_path == "":
 		return { "path": "", "slot": "", "reason": "no_material" }
@@ -195,6 +196,7 @@ static func _decide(material_path: String) -> Dictionary:
 
 ## Slot order for one record: the three colour/alpha slots, then normal/orm only
 ## when none of those exists.
+## Port-only: _candidate_order() port lookup/index helper; no shipped counterpart verified
 static func _candidate_order(texs: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for slot: String in STRONG_SLOTS:
@@ -208,6 +210,7 @@ static func _candidate_order(texs: Dictionary) -> Array[String]:
 
 
 ## `8x8` for a SubUV material, or "" when it is a single-image sprite.
+## Port-only: _subuv_tag() port sprite-token decision glue over material records; no s
 static func _subuv_tag(rec: Dictionary) -> String:
 	var params_v: Variant = rec.get("params", null)
 	if not (params_v is Dictionary):
@@ -220,6 +223,7 @@ static func _subuv_tag(rec: Dictionary) -> String:
 	return "%dx%d" % [int(h), int(v)]
 
 
+## Port-only: _add_subuv() Godot node/visual construction glue; shipped build is UE actor data
 static func _add_subuv(hit: Dictionary, rec: Dictionary) -> void:
 	var tag: String = _subuv_tag(rec)
 	if tag != "":
@@ -229,6 +233,7 @@ static func _add_subuv(hit: Dictionary, rec: Dictionary) -> void:
 ## Authored atlas playback params for a bindable SubUV decision (FluidNinja
 ## instance scalars, all verified in the extract). Defaults mirror the
 ## candle instance; unknown materials keep the same neutral defaults.
+## Port-only: _add_playback() Godot node/visual construction glue; shipped build is UE actor data
 static func _add_playback(decision: Dictionary, rec: Dictionary) -> void:
 	var params_v: Variant = rec.get("params", null)
 	var params: Dictionary = params_v as Dictionary if params_v is Dictionary else {}

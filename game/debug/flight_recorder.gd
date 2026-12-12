@@ -131,6 +131,7 @@ func _process(delta: float) -> void:
 	})
 
 
+## Port-only: resolve_log_path() port glue helper; no shipped UFunction counterpart verified
 static func resolve_log_path() -> String:
 	## User-arg form wins over the env var; empty string means disabled.
 	for arg in OS.get_cmdline_user_args():
@@ -144,6 +145,7 @@ static func resolve_log_path() -> String:
 	return OS.get_environment(ENV_TELEMETRY_LOG).strip_edges()
 
 
+## Port-only: is_enabled() port glue helper; no shipped UFunction counterpart verified
 func is_enabled() -> bool:
 	return _enabled
 
@@ -153,6 +155,7 @@ func is_enabled() -> bool:
 ## capture_e2e_parity.gd `_controls_inside_viewport` exactly, except the
 ## viewport size comes from the live window instead of the hardcoded
 ## 1280x720 capture size. An empty array is the M9 pass condition.
+## Steam: mirrors capture_e2e_parity.gd _controls_inside_viewport (doc above)
 static func clipped_controls(root: Window) -> Array:
 	var out: Array = []
 	if root == null:

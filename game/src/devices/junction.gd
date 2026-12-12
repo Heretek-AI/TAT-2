@@ -70,11 +70,13 @@ func set_power_source(src: Node) -> void:
 		_apply_electrify()
 
 
+## Port-only: _on_powered_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_powered_changed(on: bool) -> void:
 	_powered_on = on
 	_apply_electrify()
 
 
+## Port-only: _apply_electrify() Godot state-application glue; no shipped UFunction co
 func _apply_electrify() -> void:
 	if _powered_on:
 		_VfxManager.request_niagara_system(

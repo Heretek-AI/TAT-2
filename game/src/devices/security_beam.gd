@@ -72,12 +72,14 @@ var _hum_pos: Vector3 = Vector3.ZERO
 var _hum_active: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_detector")
 	_build()
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	# No global_position query here: it is unreliable while leaving the tree.
 	# Stop through the cached hum handle position instead (no-op if silent).
@@ -140,6 +142,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -203,6 +206,7 @@ func _build() -> void:
 	_apply_geometry()
 
 
+## Port-only: _apply_geometry() Godot state-application glue; no shipped UFunction cou
 func _apply_geometry() -> void:
 	if _pivot == null or _shape_node == null:
 		return
@@ -273,6 +277,7 @@ func _sync_card() -> void:
 ## Exactly one visual: the authored card when adopted, else the cheap stand-in
 ## cylinder. Both follow power; only the stand-in is distance-culled with the
 ## device (the authored card is level geometry and stays visible at range).
+## Port-only: _update_visual() port per-frame update glue; no shipped counterpart verified
 func _update_visual() -> void:
 	_sync_hum_loop()
 	var dark: bool = (not alive) or (power_required and not _powered)
@@ -317,6 +322,7 @@ func set_power_source(src: Node) -> void:
 	_update_visual()
 
 
+## Port-only: _on_power_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -399,6 +405,7 @@ func _sync_hum_loop() -> void:
 			AudioManager.call("stop_cue", CUE_HUM, global_position)
 
 
+## Port-only: _fire() port trigger-fire glue; shipped dispatch is UE delegate/BP
 func _fire() -> void:
 	actions_fired += 1
 	beam_triggered.emit(self)
@@ -416,6 +423,7 @@ func _fire() -> void:
 		AudioManager.call("play_cue", CUE_TRIP, global_position)
 
 
+## Port-only: _player_in_beam() port overlap/geometry predicate; shipped tests are UE
 func _player_in_beam(target: Node3D) -> bool:
 	if _pivot == null:
 		return false
@@ -431,6 +439,7 @@ func _player_in_beam(target: Node3D) -> bool:
 	return Geometry.segment_segment_distance(origin, end, body[0], body[1]) <= beam_radius_m
 
 
+## Port-only: _resolve_player() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

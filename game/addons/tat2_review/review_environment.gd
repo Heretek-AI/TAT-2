@@ -34,6 +34,7 @@ const FALLBACK_AMBIENT: Color = Color(0.16, 0.21, 0.30)
 
 ## Builds the environment under `parent` (usually the review scene root).
 ## Returns a JSON-safe report: preset, sky/moon flags, fill count.
+## Port-only: build port glue helper; no shipped UFunction counterpart verified
 static func build(parent: Node3D, map_id: String, gameplay_fills: bool = false) -> Dictionary:
 	var out: Dictionary = {
 		"mode": "review_only",
@@ -95,6 +96,7 @@ static func build(parent: Node3D, map_id: String, gameplay_fills: bool = false) 
 ## call into mission_controller: those methods add to the live mission tree,
 ## register with LightProbe and depend on GameState.active_map_id. Review has
 ## no mission and must not mutate gameplay state.
+## Port-only: _add_guildhall_gameplay_fills() Godot node/visual construction glue; shi
 static func _add_guildhall_gameplay_fills(parent: Node3D) -> int:
 	var holder: Node3D = Node3D.new()
 	holder.name = FILLS_NODE_NAME
@@ -181,6 +183,7 @@ static func _add_guildhall_gameplay_fills(parent: Node3D) -> int:
 	return count
 
 
+## Port-only: _omni() port glue helper; no shipped UFunction counterpart verified
 static func _omni(
 	holder: Node3D,
 	node_name: String,
@@ -205,6 +208,7 @@ static func _omni(
 	return 1
 
 
+## Port-only: _apply_fallback_environment() Godot state-application glue; no shipped U
 static func _apply_fallback_environment(env: Environment) -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = FALLBACK_BG
@@ -221,6 +225,7 @@ static func _apply_fallback_environment(env: Environment) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 
 
+## Port-only: _apply_fallback_moon() Godot state-application glue; no shipped UFunctio
 static func _apply_fallback_moon(moon: DirectionalLight3D) -> void:
 	moon.rotation_degrees = Vector3(-48, 32, 0)
 	moon.light_color = Color(0.68, 0.78, 0.98)

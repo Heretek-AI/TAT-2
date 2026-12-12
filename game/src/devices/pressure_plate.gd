@@ -58,6 +58,7 @@ var _needs_exit: bool = false
 var _built: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_detector")
@@ -107,6 +108,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -125,6 +127,7 @@ func _build() -> void:
 	_apply_geometry()
 
 
+## Port-only: _apply_geometry() Godot state-application glue; no shipped UFunction cou
 func _apply_geometry() -> void:
 	if _shape_node == null:
 		return
@@ -133,6 +136,7 @@ func _apply_geometry() -> void:
 		sphere.radius = radius_m
 
 
+## Port-only: _build_meshes() Godot node/visual construction glue; shipped build is UE actor data
 func _build_meshes() -> void:
 	if _frame != null:
 		return
@@ -166,6 +170,7 @@ func _build_meshes() -> void:
 	_pad.position = Vector3(0.0, _pad_base_y, 0.0)
 
 
+## Port-only: _press_pad() port pad-animation glue; shipped motion is BP timeline/components
 func _press_pad() -> void:
 	if _pad == null:
 		return
@@ -184,6 +189,7 @@ func _press_pad() -> void:
 	tw.tween_callback(_restore_pad)
 
 
+## Port-only: _restore_pad() port pad-animation glue; shipped motion is BP timeline/components
 func _restore_pad() -> void:
 	if _pad != null and is_instance_valid(_pad):
 		_pad.position.y = _pad_base_y
@@ -230,6 +236,7 @@ func set_power_source(src: Node) -> void:
 		_powered = not power_required
 
 
+## Port-only: _on_power_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -319,6 +326,7 @@ func _fire(target: Node3D) -> void:
 		AudioManager.call("play_cue", CUE_TRIGGER, global_position)
 
 
+## Port-only: _player_on_plate() port overlap/geometry predicate; shipped tests are UE
 func _player_on_plate(target: Node3D) -> bool:
 	var body: PackedVector3Array = Geometry.body_segment(target)
 	if body.size() < 2:
@@ -326,6 +334,7 @@ func _player_on_plate(target: Node3D) -> bool:
 	return Geometry.point_segment_distance(global_position, body[0], body[1]) <= radius_m
 
 
+## Port-only: _resolve_player() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

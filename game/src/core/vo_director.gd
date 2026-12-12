@@ -890,6 +890,7 @@ func mapped_events() -> PackedStringArray:
 # =========================================================================
 
 
+## Port-only: _pick() port lookup/index helper; no shipped counterpart verified
 func _pick(cue: String, rows: Array, speaker_override: String, now_s: float) -> Dictionary:
 	if not _loaded:
 		return _refuse(cue, "index_absent", "audio_wwise.json VO index is absent")
@@ -979,6 +980,7 @@ func _pick(cue: String, rows: Array, speaker_override: String, now_s: float) -> 
 	return _last_pick.duplicate(true)
 
 
+## Port-only: _refuse() port refusal-record helper; no shipped counterpart
 func _refuse(cue: String, reason: String, detail: String) -> Dictionary:
 	_refusals += 1
 	return {
@@ -990,10 +992,12 @@ func _refuse(cue: String, reason: String, detail: String) -> Dictionary:
 	}
 
 
+## Port-only: _key() port lookup/index helper; no shipped counterpart verified
 func _key(speaker: String, verb: String, state: String) -> String:
 	return "%s\u001f%s\u001f%s" % [speaker, verb, state]
 
 
+## Port-only: _rows() port lookup/index helper; no shipped counterpart verified
 func _rows(speaker: String, verb: String, state: String) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	var by_verb: Variant = _index.get(speaker, null)
@@ -1011,6 +1015,7 @@ func _rows(speaker: String, verb: String, state: String) -> PackedStringArray:
 	return out
 
 
+## Port-only: _media_count() port media-count helper over VO index; no shipped counterpart
 func _media_count(speaker: String, verb: String, state: String, event: String) -> int:
 	var by_verb: Variant = _index.get(speaker, null)
 	if not (by_verb is Dictionary):

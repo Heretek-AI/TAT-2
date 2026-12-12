@@ -273,12 +273,14 @@ static func exposure_for_preset(preset: Dictionary, scene_ev100: float) -> float
 	return m.exposure()
 
 
+## Port-only: _num() port numeric/text coercion glue; no shipped counterpart
 static func _num(v: Variant, fallback: float) -> float:
 	if v is float or v is int:
 		return float(v)
 	return fallback
 
 
+## Port-only: _game_data() port autoload lookup glue; UE has no Godot autoloads
 static func _game_data() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if loop is SceneTree:

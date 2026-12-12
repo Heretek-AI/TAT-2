@@ -48,12 +48,14 @@ var _pending: bool = false
 var _failed: bool = false
 
 
+## Port-only: _init() Godot _init lifecycle glue; shipped construction is UE CDO/ctor
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
 	access_resolved_color = true
 	enabled = true
 
 
+## Port-only: _notification() Godot _notification lifecycle glue; no shipped counterpart
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_PREDELETE:
 		return
@@ -65,6 +67,7 @@ func _notification(what: int) -> void:
 			rd.free_rid(rid)
 
 
+## Port-only: _render_callback() port glue helper; no shipped UFunction counterpart verified
 func _render_callback(_effect_callback_type: int, render_data: RenderData) -> void:
 	if not enabled or _failed or _pending:
 		return
@@ -111,6 +114,7 @@ func _render_callback(_effect_callback_type: int, render_data: RenderData) -> vo
 		last_error = "buffer_get_data_async error %d" % int(err)
 
 
+## Port-only: _on_readback() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_readback(data: PackedByteArray) -> void:
 	_pending = false
 	readbacks += 1
@@ -236,6 +240,7 @@ func _ensure_pipeline(rd: RenderingDevice) -> bool:
 	return true
 
 
+## Port-only: _ensure_buffer() port lazy-init glue; no shipped counterpart
 func _ensure_buffer(rd: RenderingDevice, groups: int) -> void:
 	if _buffer.is_valid() and _buffer_groups == groups:
 		return
@@ -248,6 +253,7 @@ func _ensure_buffer(rd: RenderingDevice, groups: int) -> void:
 	_uniform_set = RID()
 
 
+## Port-only: _ensure_uniform_set() port lazy-init glue; no shipped counterpart
 func _ensure_uniform_set(
 	rd: RenderingDevice,
 	color: RID,

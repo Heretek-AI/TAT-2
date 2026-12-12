@@ -688,6 +688,7 @@ static func _mantle_speed_pick(
 	return no_speed if best.is_empty() else best
 
 
+## Port-only: _mantle_height_pick() port retarget/clip-load glue over imported GLBs; s
 static func _mantle_height_pick(anims: Array, height_cm: float) -> Dictionary:
 	var picked: Dictionary = {}
 	var smallest: Dictionary = {}
@@ -887,6 +888,7 @@ static func should_strip_root_translation(role: String, _clip_name: String = "")
 	return false
 
 
+## Steam: UTATAnimSetMapping (TAT.hpp:8433); clip role lookup for authored anim sets
 func _role_table() -> Dictionary:
 	if weapon == "hauntstable":
 		return HA_CLIPS
@@ -918,6 +920,7 @@ func setup(p_weapon: String, skeleton: Skeleton3D) -> bool:
 	return true
 
 
+## Port-only: _read_bone_names() port reader glue over Godot data; no shipped counterpart
 static func _read_bone_names(skeleton: Skeleton3D) -> PackedStringArray:
 	var out := PackedStringArray()
 	for i in range(skeleton.get_bone_count()):
@@ -928,6 +931,7 @@ static func _read_bone_names(skeleton: Skeleton3D) -> PackedStringArray:
 ## Rest-space helpers. Source and mesh skeletons share bone names but were
 ## exported with different rest poses and units (cm vs m), so every animated
 ## value is converted as a deviation from its own rest pose.
+## Port-only: _read_local_rests() port reader glue over Godot data; no shipped counterpart
 static func _read_local_rests(skeleton: Skeleton3D) -> Dictionary:
 	var local := {}
 	for i in range(skeleton.get_bone_count()):
@@ -935,6 +939,7 @@ static func _read_local_rests(skeleton: Skeleton3D) -> Dictionary:
 	return local
 
 
+## Port-only: _read_parents() port reader glue over Godot data; no shipped counterpart
 static func _read_parents(skeleton: Skeleton3D) -> Dictionary:
 	var parents := {}
 	for i in range(skeleton.get_bone_count()):
@@ -943,6 +948,7 @@ static func _read_parents(skeleton: Skeleton3D) -> Dictionary:
 	return parents
 
 
+## Port-only: _global_rest_fk() port glue helper; no shipped UFunction counterpart verified
 static func _global_rest_fk(
 	bone: String,
 	local: Dictionary,
@@ -959,6 +965,7 @@ static func _global_rest_fk(
 	return g
 
 
+## Port-only: _global_rests() port glue helper; no shipped UFunction counterpart verified
 static func _global_rests(local: Dictionary, parents: Dictionary) -> Dictionary:
 	var memo := {}
 	for b in local:
@@ -1074,6 +1081,7 @@ func build_player(
 	return player
 
 
+## Steam: UTATCharacterAnimationMappingAsset (TAT.hpp:8717); clip name resolution
 func _resolve_clip(role: String, table: Dictionary) -> String:
 	var explicit = table.get(role, [])
 	if explicit is Array:
@@ -1372,6 +1380,7 @@ func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
 	return clip_name
 
 
+## Port-only: _retargeted() port retarget/clip-load glue over imported GLBs; shipped r
 func _retargeted(clip_name: String, role: String) -> Animation:
 	return _retarget_general(
 		clip_name,
@@ -1396,6 +1405,7 @@ func _retargeted(clip_name: String, role: String) -> Animation:
 ## The generic similarity retarget rotates the crank axis from local +Y into
 ## local +Z because it compensates the root export difference; that is correct
 ## for cross-rig character retargets but wrong for this same-skeleton pair.
+## Port-only: _retarget_gear_clip() port retarget/clip-load glue over imported GLBs; s
 func _retarget_gear_clip(clip_name: String, loop: bool) -> Animation:
 	var key := clip_name + "|gear|" + skeleton_name
 	if _retarget_cache.has(key):
@@ -1447,6 +1457,7 @@ func _retarget_gear_clip(clip_name: String, loop: bool) -> Animation:
 	return out
 
 
+## Port-only: _retarget_general() port retarget/clip-load glue over imported GLBs; shi
 func _retarget_general(
 	clip_name: String,
 	strip_root: bool,
@@ -1562,6 +1573,7 @@ func _retarget_general(
 ## Pass 1: exact match. Pass 2: contains-match (importer renames). Else first
 ## with a loud warning naming the mismatch. Returns null when no player carries
 ## any animation.
+## Port-only: _pick_named_animation() port lookup/index helper; no shipped counterpart verified
 static func _pick_named_animation(players: Array, clip_name: String) -> Animation:
 	var fallback: Animation = null
 	var fallback_name := ""
@@ -1597,6 +1609,7 @@ static func _pick_named_animation(players: Array, clip_name: String) -> Animatio
 	return fallback
 
 
+## Port-only: _load_source() port data-load glue; authored data read via Godot resources/JSON
 static func _load_source(clip_name: String) -> Dictionary:
 	if _source_cache.has(clip_name):
 		return _source_cache[clip_name] as Dictionary

@@ -105,6 +105,7 @@ var _inside: bool = false
 var _built: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("interactables")
@@ -215,6 +216,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_sync_state()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -251,6 +253,7 @@ func _build() -> void:
 	_apply_geometry()
 
 
+## Port-only: _apply_geometry() Godot state-application glue; no shipped UFunction cou
 func _apply_geometry() -> void:
 	var box_size: Vector3 = zone_size_m
 	if blocker_body != null:
@@ -292,6 +295,7 @@ static func shard_material() -> ShaderMaterial:
 	return _shared_shard_material
 
 
+## Port-only: _build_visual() Godot node/visual construction glue; shipped build is UE actor data
 func _build_visual() -> void:
 	if mode == "blocker":
 		_build_fallback_cluster()
@@ -327,6 +331,7 @@ func _build_visual() -> void:
 		_veil.visible = active
 
 
+## Port-only: _build_fallback_cluster() Godot node/visual construction glue; shipped b
 func _build_fallback_cluster() -> void:
 	# Deterministic shard layout (seeded by the authored device id) used only
 	# when the level did not hand over the authored SM_BlockerWard cluster.
@@ -425,6 +430,7 @@ func set_power_source(src: Node) -> void:
 		_sync_state()
 
 
+## Port-only: _on_power_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -541,14 +547,17 @@ func shatter(source: Node = null) -> void:
 	ward_shattered.emit(self if source == null else source)
 
 
+## Steam: ATATWardZone::IsWardZoneActive/SetWardZoneActive (TAT.hpp:6885/6878)
 func _is_effectively_active() -> bool:
 	return active and not shattered and (not power_required or _powered)
 
 
+## Steam: ATATWardZone::SetWardZoneActive (TAT.hpp:6878)
 func _apply_active() -> void:
 	_sync_state()
 
 
+## Steam: ATATWardZone::SetWardZoneActive (TAT.hpp:6878)
 func _sync_state() -> void:
 	var eff: bool = _is_effectively_active()
 	if mode == "blocker":
@@ -618,12 +627,14 @@ func tick(delta: float) -> void:
 
 
 ## 06-112: blocker contact hit — trigger signal + OnHit cue only.
+## Port-only: _blocker_hit() port blocker-contact glue (doc above); shipped hit is BP/UE physics
 func _blocker_hit(target: Node3D) -> void:
 	ward_triggered.emit(self, target)
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ward_hit", global_position)
 
 
+## Port-only: _apply_slow() Godot state-application glue; no shipped UFunction counterpart verified
 func _apply_slow(target: Node3D) -> void:
 	applied_count += 1
 	ward_triggered.emit(self, target)
@@ -645,6 +656,7 @@ func _apply_slow(target: Node3D) -> void:
 		AudioManager.call("play_cue", "ward_end", global_position)
 
 
+## Port-only: _body_inside() port overlap/geometry predicate; shipped tests are UE physics queries
 func _body_inside(target: Node3D) -> bool:
 	var body: PackedVector3Array = Geometry.body_segment(target)
 	if body.size() < 2:
@@ -656,6 +668,7 @@ func _body_inside(target: Node3D) -> bool:
 	return Geometry.segment_intersects_aabb(p0, p1, box)
 
 
+## Port-only: _resolve_player() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

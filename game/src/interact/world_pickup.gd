@@ -62,6 +62,7 @@ var collected: bool = false
 var carryable: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	add_to_group("spawner_pickup")
@@ -108,6 +109,7 @@ func setup(p_kind: int, p_mesh_path: String) -> void:
 	carryable = (p_kind == Kind.THROWABLE)
 
 
+## Port-only: _attach_mesh() port indexed-access helper; no shipped counterpart
 func _attach_mesh(visual: Node3D) -> void:
 	var added: bool = false
 	if mesh_res_path != "" and ResourceLoader.exists(mesh_res_path):
@@ -254,6 +256,7 @@ func interact(actor: Node) -> void:
 
 ## Minimal HUD finder copied from loot_inventory._find_hud: the mission
 ## node's `hud` var first, else the "hud" group.
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 func _find_hud(actor: Node) -> Node:
 	var tree: SceneTree = null
 	if actor != null and actor.is_inside_tree():
@@ -272,6 +275,7 @@ func _find_hud(actor: Node) -> Node:
 	return tree.get_first_node_in_group("hud")
 
 
+## Port-only: _show_ammo_full_toast() port toast glue via HUD seam; no shipped counterpart
 func _show_ammo_full_toast(actor: Node) -> void:
 	var hud: Node = _find_hud(actor)
 	if hud == null or not hud.has_method("show_toast"):

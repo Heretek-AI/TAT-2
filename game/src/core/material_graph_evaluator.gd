@@ -138,6 +138,7 @@ static func apply_to_standard(mat: StandardMaterial3D, info: Dictionary) -> Dict
 	return r
 
 
+## Steam: cooked CachedExpressionData vector ops (see header); Multiply/DiffuseMultiply
 static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Array) -> void:
 	var alb: Vector4 = out["albedo_linear"] as Vector4
 	for op: String in ["multiply", "diffusemultiplya", "diffusemultiplyb", "maskediffusemultiply"]:
@@ -180,6 +181,7 @@ static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Arr
 		out["uniforms"]["specular"] = Vector3(sv.x, sv.y, sv.z)
 
 
+## Steam: cooked CachedExpressionData scalar params (see header); Roughness/specular
 static func _apply_scalar_ops(
 	out: Dictionary,
 	params: Dictionary,
@@ -219,6 +221,7 @@ static func _apply_scalar_ops(
 		out["desaturation"] = clampf(float(des), 0.0, 1.0)
 
 
+## Steam: cooked CachedExpressionData graph functions (see header); Fresnel etc.
 static func _apply_function_ops(out: Dictionary, info: Dictionary, unknown: Array) -> void:
 	var spec: Variant = info.get("graph_functions", null)
 	if not (spec is Array):
@@ -243,6 +246,7 @@ static func _apply_function_ops(out: Dictionary, info: Dictionary, unknown: Arra
 				unknown.append("function:" + fn)
 
 
+## Port-only: _note_unknown() port diagnostic-note glue; no shipped counterpart
 static func _note_unknown(info: Dictionary, classes: Array, unknown: Array) -> void:
 	var path: String = str(info.get("path", "?"))
 	for cls_v: Variant in unknown:
@@ -268,11 +272,13 @@ static func _overlay(base: Vector4, over: Vector4) -> Vector4:
 		overlay_blend(base.z, over.z), base.w)
 
 
+## Port-only: _desaturate() port colour-math helper for material composition; no shipped counterpart
 static func _desaturate(c: Color, amt: float) -> Color:
 	var lum: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
 	return Color(lerpf(c.r, lum, amt), lerpf(c.g, lum, amt), lerpf(c.b, lum, amt), c.a)
 
 
+## Port-only: _brighter() port colour-math helper for material composition; no shipped counterpart
 static func _brighter(a: Variant, b: Variant) -> Variant:
 	var a_ok: bool = a is Vector4
 	var b_ok: bool = b is Vector4
@@ -289,6 +295,7 @@ static func _brighter(a: Variant, b: Variant) -> Variant:
 	return av if al >= bl else bv
 
 
+## Port-only: _encode_albedo() port colour-math helper for material composition; no sh
 static func _encode_albedo(c: Color) -> Color:
 	if maxf(c.r, maxf(c.g, c.b)) > 1.0:
 		return c
@@ -297,10 +304,12 @@ static func _encode_albedo(c: Color) -> Color:
 	return s
 
 
+## Port-only: _norm_key() port key-normalisation glue; no shipped counterpart
 static func _norm_key(k: String) -> String:
 	return k.to_lower().replace(" ", "").replace("_", "")
 
 
+## Port-only: _norm_map() port key-normalisation glue; no shipped counterpart
 static func _norm_map(d: Variant) -> Dictionary:
 	var out_d: Dictionary = {}
 	if not (d is Dictionary):
@@ -310,6 +319,7 @@ static func _norm_map(d: Variant) -> Dictionary:
 	return out_d
 
 
+## Port-only: _lookup() port value-conversion helper; no shipped counterpart
 static func _lookup(normed: Dictionary, names: Array) -> Variant:
 	for n: String in names:
 		if normed.has(n):
@@ -317,6 +327,7 @@ static func _lookup(normed: Dictionary, names: Array) -> Variant:
 	return null
 
 
+## Port-only: _vec4() port value-conversion helper; no shipped counterpart
 static func _vec4(normed: Dictionary, names: Array) -> Variant:
 	var v: Variant = _lookup(normed, names)
 	if v is Vector4:

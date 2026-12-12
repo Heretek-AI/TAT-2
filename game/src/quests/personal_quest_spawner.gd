@@ -199,6 +199,7 @@ func on_owl_taken(p_thief_id: String = "") -> Dictionary:
 ## Release the actors of a previous pass (map switch or a new deploy) so one pin
 ## never accumulates duplicate nodes. In-tree nodes are queued; off-tree nodes
 ## (preview/tests) are freed at once, which is also what `queue_free()` requires.
+## Port-only: _release_actors() port spawner glue over expansion records; no shipped counterpart
 func _release_actors() -> void:
 	for rec: Dictionary in actors:
 		var node_v: Variant = rec.get("node", null)
@@ -269,6 +270,7 @@ static func placement_position(kind: String, pin: Vector3, floor_y: float) -> Di
 ## y then comes from `placement_position()`, so a readable/quest item keeps its
 ## authored pin y. Off-tree previews/tests keep the primary pin and the same
 ## per-kind policy. Empty means no authored candidate was usable.
+## Port-only: _resolve_anchor() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_anchor(rec: Dictionary) -> Dictionary:
 	var kind: String = str(rec.get("kind", ""))
 	var candidates: Array[Dictionary] = []
@@ -314,6 +316,7 @@ func _resolve_anchor(rec: Dictionary) -> Dictionary:
 
 ## One authored candidate from a record with an `actor`/`pos`, or {} when the
 ## record has no usable three-component `pos` (never Vector3.ZERO).
+## Port-only: _candidate() port lookup/index helper; no shipped counterpart verified
 static func _candidate(rec: Dictionary, source: String) -> Dictionary:
 	var pv: Variant = rec.get("pos", null)
 	if not (pv is Array) or (pv as Array).size() < 3:
@@ -329,6 +332,7 @@ static func _candidate(rec: Dictionary, source: String) -> Dictionary:
 	}
 
 
+## Port-only: _anchor_occupied() port spawner glue over expansion records; no shipped counterpart
 func _anchor_occupied(pos: Vector3) -> bool:
 	for e: Dictionary in actors:
 		var ep: Vector3 = e.get("pos", Vector3.ZERO)
@@ -362,6 +366,7 @@ static func floor_hit(parent: Node3D, pos: Vector3) -> Dictionary:
 	return w3d.direct_space_state.intersect_ray(q)
 
 
+## Port-only: _make_node() port node construction glue; shipped spawn is UE/BP data
 func _make_node(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 	match str(rec.get("kind", "")):
 		"readable":
@@ -381,6 +386,7 @@ func _make_node(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 ## (local y -0.00494..+0.00737). At the authored pin (28.0021) over the table
 ## top (28.000) the sheet bottom sits 2.84 mm into the table: desirable paper
 ## contact, so the pin is not moved and no vertical offset is applied.
+## Port-only: _make_note() port node construction glue; shipped spawn is UE/BP data
 func _make_note(rec: Dictionary, pos: Vector3) -> Node3D:
 	var chain: Dictionary = PersonalQuestScript.chain()
 	var note: Node = ClueItemScript.new()
@@ -403,6 +409,7 @@ func _make_note(rec: Dictionary, pos: Vector3) -> Node3D:
 ## value/objective). The authored mesh comes from the expansion record and the
 ## item is marked `is_quest_item` so its highlighting and prompt match quest
 ## loot without joining the loot economy.
+## Port-only: _make_owl() port node construction glue; shipped spawn is UE/BP data
 func _make_owl(rec: Dictionary, pos: Vector3) -> Node3D:
 	var chain: Dictionary = PersonalQuestScript.chain()
 	var owl_data: Dictionary = chain.get("owl", {}) as Dictionary
@@ -434,6 +441,7 @@ func _make_owl(rec: Dictionary, pos: Vector3) -> Node3D:
 ## the informant variant 1 when available (visual variety only, no authorship).
 ## Meshes come from GameData (spawners.json civilian_meshes), not mission state.
 ## `thief` binds the NPC's talk chain so it can never advance another thief.
+## Port-only: _make_npc() port node construction glue; shipped spawn is UE/BP data
 func _make_npc(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 	var civilians: Array[Dictionary] = civilian_variants()
 	var idx: int = 1 if str(rec.get("id", "")) == "informant" else 0
@@ -466,6 +474,7 @@ static func civilian_variants() -> Array[Dictionary]:
 ## (`readable`, `quest_item`) keep the authored pin exactly: no vertical drop
 ## and no AABB compensation. `yaw_deg` is applied to NPCs only (authored facing);
 ## props are never rotated, so the Owl's visual spin and the flat note are safe.
+## Port-only: _settle_node() port spawner glue over expansion records; no shipped counterpart
 func _settle_node(kind: String, node: Node3D, pos: Vector3, yaw_deg: float = NAN) -> void:
 	if node == null or not is_instance_valid(node):
 		return
@@ -495,6 +504,7 @@ static func mesh_bottom(node: Node3D) -> float:
 	return box.position.y
 
 
+## Port-only: _collect_mesh_boxes() port scene-walk helper; no shipped counterpart
 static func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array[AABB]) -> void:
 	for c: Node in n.get_children():
 		var tr: Transform3D = parent_tr
@@ -508,6 +518,7 @@ static func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array[AA
 
 
 ## intro -> letter. The note read is the only writer of this beat.
+## Port-only: _on_letter_read() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_letter_read(title: String, body: String) -> void:
 	var advance: Dictionary = PersonalQuestScript.record("letter", thief_id)
 	if not bool(advance.get("ok", false)):

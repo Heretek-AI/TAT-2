@@ -3,9 +3,10 @@ extends RefCounted
 ## UE BlendSpace evaluator (Depth-1 UE-ANIM): 1D/2D sample weights plus
 ## the authored per-sample RateScale product the port previously dropped.
 ##
-## Data source verdict: game/data/generated/anims_meta.json carries NO
-## BlendSpace rows (0 BS_/AimOffset entries; clips only). Every row below
-## is therefore quoted from the raw dump asset + field at authoring time:
+## Data source verdict: game/data/generated/anims_meta.json now carries
+## generated `blendspaces` rows (tools/parse_anim_meta.py). Every row
+## below was quoted from the raw dump asset + field at authoring time and
+## matches the generated payload:
 ##   BS_Ladder      SampleData[AN_Ladder_Move_Down].RateScale = 1.5
 ##                  SampleData[AN_Ladder_Move_Up].RateScale   = 1.5
 ##                  SampleData[AN_Ladder_Idle].RateScale      = 1.0
@@ -19,9 +20,9 @@ extends RefCounted
 ##                  InterpolationParam.InterpolationTime = 0.2
 ##                  bContainsRotationOffsetMeshSpaceSamples = true
 ## Census: 112 samples / 14 assets incl. AimOffset; non-1.0 = 5 rows
-## (anim_proof_census.md §5). REGEN-AT-MERGE closer: extend
-## tools/parse_anim_meta.py to emit blendspace rows into anims_meta.json,
-## then replace this table with the generated payload.
+## (anim_proof_census.md §5). Generated payload: anims_meta.json
+## `blendspaces` (tools/parse_anim_meta.py); this table is kept as the
+## audit quote cross-checked against it.
 ##
 ## Semantics (UE BlendSpace1D/2D):
 ## - 1D: two neighbouring samples by |value - sample X|; weights linear,

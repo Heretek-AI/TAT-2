@@ -749,7 +749,21 @@ public sealed class Exporter
             {
                 var pkg = _p.LoadPackage(f);
                 foreach (var e in pkg.GetExports())
+                {
+                    // Blendspace-family assets (BlendSpace, BlendSpace1D,
+                    // AimOffsetBlendSpace) are UAnimationAssets, so they used
+                    // to be queued here and counted as anims failures
+                    // ("Animation asset type 'UBlendSpace' is not supported
+                    // for conversion") — CUE4Parse's AnimationExporter/USD
+                    // cannot convert blendspaces. The tables-stage JSON dumps
+                    // (extracted/json/**) are the blendspace source of truth
+                    // (SampleData/BlendParameters/Skeleton field data), so
+                    // these are counted skips, never queued and never silent.
+                    // ExportType has no U prefix ("BlendSpace" etc.), matching
+                    // the tables dumps' Type field.
+                    if (e.ExportType.Contains("BlendSpace")) { CountSkip("anims-blendspace"); continue; }
                     if (e is UAnimationAsset anim) session.Add(new AnimationExporter(anim));
+                }
             }
             catch (Exception e) { Count("anims", false, $"{f.Path}: {e.GetType().Name}: {e.Message}"); }
         }

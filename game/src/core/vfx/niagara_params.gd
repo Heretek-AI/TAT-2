@@ -89,19 +89,19 @@ const PARAM_STATUS: Dictionary = {
 	},
 	"PrimaryColor": {
 		"use": "read-tint",
-		"reason": "NE_RespawnRitual primary (extracted/json/Art/Effects/RespawnRitual/NE_RespawnRitual.json, LinearColor); appended after the shared chain so existing single-colour systems are unchanged",
+		"reason": "NE_RespawnRitual primary (extracted/json/Art/Effects/RespawnRitual/NE_RespawnRitual.json [18].Properties.ExposedParameters.ParameterData @0, LinearColor [0.0,25.0,21.784,1.0] — default VALUE present, verified in sibling tree 2026-12-11); appended after the shared chain so existing single-colour systems are unchanged",
 	},
 	"SecondaryColor": {
 		"use": "read-tint",
-		"reason": "NE_RespawnRitual secondary (NE_RespawnRitual.json, LinearColor); read only when no earlier chain key resolves — the two-stop blend itself needs an emitter sim (STILL_UNVERIFIED)",
+		"reason": "NE_RespawnRitual secondary (NE_RespawnRitual.json [18].Properties.ExposedParameters.ParameterData @16, LinearColor [0.208,1.736,5.0,1.0] — default VALUE present); read only when no earlier chain key resolves — the two-stop blend itself needs an emitter sim (STILL_UNVERIFIED)",
 	},
 	"MaxColor": {
 		"use": "read-tint",
-		"reason": "NS_LootAura per-particle max (extracted/json/Art/Effects/LootAura/NS_LootAura.json, LinearColor [3.0,1.37,0.0,1.0]); tint endpoint — the Min/Max random band needs a particle LUT, so only the single-quad tint is honoured",
+		"reason": "NS_LootAura per-particle max (extracted/json/Art/Effects/LootAura/NS_LootAura.json [41].Properties.ExposedParameters.ParameterData @0, LinearColor [3.0,1.367,0.0,1.0] — default VALUE present, verified in sibling tree 2026-12-11); tint endpoint — the Min/Max random band needs a particle LUT, so only the single-quad tint is honoured",
 	},
 	"MinColor": {
 		"use": "read-tint",
-		"reason": "NS_LootAura per-particle min (NS_LootAura.json, LinearColor [2.0,1.57,1.06,1.0]); read only when MaxColor is absent — the band itself needs a particle LUT (STILL_UNVERIFIED)",
+		"reason": "NS_LootAura per-particle min (NS_LootAura.json [41].Properties.ExposedParameters.ParameterData @28, LinearColor [2.0,1.567,1.064,1.0] — default VALUE present); read only when MaxColor is absent — the band itself needs a particle LUT (STILL_UNVERIFIED)",
 	},
 	"Scale": {
 		"use": "read-size",
@@ -117,7 +117,7 @@ const PARAM_STATUS: Dictionary = {
 	},
 	"TimeOffset": {
 		"use": "read-note",
-		"reason": "decoded and logged; uniform 1.0 across the placed candle fleet and the single-quad billboard has no per-instance phase channel beyond its id hash, so no visual delta",
+		"reason": "decoded and logged; uniform 1.0 across the placed candle fleet and the single-quad billboard has no per-instance phase channel beyond its id hash, so no visual delta (NS_MagicMarker_Footstep default 0.0 likewise dropped here — enumerated, not applied)",
 	},
 	"Alpha": {
 		"use": "fixture",
@@ -271,11 +271,11 @@ const PARAM_STATUS: Dictionary = {
 	# silently (no row at all). Enumerated here so the drop is counted, never faked.
 	"ParticleScale": {
 		"use": "ignored-emitter",
-		"reason": "NS_SmokeBomb/NS_KnockoutGas (extracted/json, NiagaraFloat default 1.0); per-particle scale needs an emitter sim — the dynamic plume layers are port inventions and do not read it",
+		"reason": "NS_SmokeBomb/NS_KnockoutGas (extracted/json, NiagaraFloat default 1.0); per-particle scale needs an emitter sim — the dynamic plume layers are port inventions and do not read it (APPROX: identity default, so wiring it to the plume would be a no-op; left enumerated)",
 	},
 	"VelocityScale": {
 		"use": "ignored-motion",
-		"reason": "NS_SmokeBomb/NS_KnockoutGas (Vector3f default [1,1,1]); velocity band needs an emitter sim; the plume velocity layers are port inventions",
+		"reason": "NS_SmokeBomb/NS_KnockoutGas (Vector3f default [1,1,1]); velocity band needs an emitter sim; the plume velocity layers are port inventions (APPROX: identity default — wiring would be a no-op; left enumerated)",
 	},
 	"MaxGravity": {
 		"use": "ignored-motion",
@@ -295,19 +295,19 @@ const PARAM_STATUS: Dictionary = {
 	},
 	"FootStep_Lifetime": {
 		"use": "ignored-timing",
-		"reason": "NS_MagicMarker_Footstep (extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json, default 20.0); the dynamic footstep decal owns its fade in vfx_manager (hardcoded 6.0 s) — see vfx_manager §f.1 note; no billboard channel",
+		"reason": "NS_MagicMarker_Footstep (extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json [18].Properties.ExposedParameters.ParameterData @28 bytes [0,0,160,65] = 20.0 — default VALUE present); the dynamic decal threads it as spawn_footprint_decal's footstep_lifetime arg under STILL_UNVERIFIED-seconds (compiled Steps graph unread); no billboard channel",
 	},
 	"FootStep_Color": {
 		"use": "read-tint",
-		"reason": "NS_MagicMarker_Footstep (LinearColor [0.3,0.128,0.070,1.0]); appended last in the chain so placed footstep tint is honoured when present — the dynamic decal albedo stays invented until the §f.1 wire lands (STILL_UNVERIFIED)",
+		"reason": "NS_MagicMarker_Footstep ([18].Properties.ExposedParameters.ParameterData @12, LinearColor [0.300,0.128,0.070,1.0] — default VALUE present); appended last in the chain so placed footstep tint is honoured when present — the dynamic decal albedo is now this authored value (vfx_manager §f.1 wire; mask texture supplies per-texel alpha)",
 	},
 	"Fade": {
 		"use": "ignored-timing",
-		"reason": "NS_MagicMarker_Footstep (NiagaraFloat; authored default decodes to 1e16 garbage — see reap-vfx programmer notes; treated UNKNOWN, never honoured as a value)",
+		"reason": "NS_MagicMarker_Footstep ([18].Properties.ExposedParameters.ParameterData @4 bytes [202,27,14,90] decode to 1.0e16 garbage — verified in sibling tree 2026-12-11; treated UNKNOWN, never honoured as a value and never wired)",
 	},
 	"Fade Duration": {
 		"use": "ignored-timing",
-		"reason": "NS_MagicMarker_Footstep (NiagaraFloat default 0.0); fade envelope needs an emitter sim; dynamic decal fade is hardcoded (STILL_UNVERIFIED)",
+		"reason": "NS_MagicMarker_Footstep ([18].Properties.ExposedParameters.ParameterData @8 bytes [0,0,0,0] = 0.0 — default VALUE present); threaded as the decal's fade_duration arg (0.0 = no fade ramp in the port); envelope semantics STILL_UNVERIFIED (compiled graph unread)",
 	},
 	"ColorMultiplier": {
 		"use": "ignored-band",

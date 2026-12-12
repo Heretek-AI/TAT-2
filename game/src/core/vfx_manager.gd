@@ -49,7 +49,7 @@ static var _footstep_mask_tex: Texture2D = null
 ## fallback (`_get_footprint_base_material()`), never a per-decal instance.
 static var _footprint_base_mat: StandardMaterial3D = null
 ## V4: every footstep allocated a PlaneMesh + StandardMaterial3D + Tween +
-## 6.1 s timer (sprinting = dozens of live transparent quads). The mesh is
+## lifetime timer (sprinting = dozens of live transparent quads). The mesh is
 ## now one shared static; live decals are capped with oldest-first eviction
 ## (counted, never silent). Per-decal materials stay unique — the fade tween
 ## drives each decal's own albedo alpha, so sharing them would fade all.
@@ -597,15 +597,25 @@ static func prewarm_footstep_mask() -> void:
 ## alpha-blended with the depth test kept on, double-sided, zero emission and
 ## the baked authored mask. Every decal gets its own instance (alpha is tweened
 ## per decal); the shared mesh keeps one immutable copy as its fallback.
-## Port-only: per-decal StandardMaterial3D builder for the authored footstep look (contract per doc
-## above); builder is port glue
-static func _make_footprint_material() -> StandardMaterial3D:
+## Steam: extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json
+## [18].Properties.ExposedParameters.ParameterData bytes [12:28]
+## [154,153,153,62, 102,187,2,62, 226,2,144,61, 0,0,128,63] decode (LE float32)
+## to User.FootStep_Color LinearColor = [0.300, 0.128, 0.070, 1.0] — default
+## VALUE present (case A, verified in the sibling tree 2026-12-11; the same
+## bytes sit at [18].Properties.SystemCompiledData.InstanceParamStore.
+## ParameterData). Alpha: the authored a=1.0 is kept; per-texel shape comes
+## from the baked mask texture (Godot multiplies albedo alpha x texture
+## alpha). The former invented (0.68,0.74,0.80,0.55) albedo is removed.
+## Port-only: per-decal StandardMaterial3D builder glue around that look.
+static func _make_footprint_material(
+	footstep_color: Color = Color(0.300, 0.128, 0.070, 1.0),
+) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.no_depth_test = false
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.68, 0.74, 0.80, 0.55)
+	mat.albedo_color = footstep_color
 	mat.roughness = 0.85
 	mat.emission_enabled = false
 	var mask_tex: Texture2D = _get_footstep_mask_tex()
@@ -623,9 +633,32 @@ static func _get_footprint_base_material() -> StandardMaterial3D:
 	return _footprint_base_mat
 
 
+## Steam: extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json
+## [18].Properties.ExposedParameters.ParameterData — User.FootStep_Lifetime
+## NiagaraFloat @28 bytes [0,0,160,65] = 20.0 and User.Fade Duration
+## NiagaraFloat @8 bytes [0,0,0,0] = 0.0 (default VALUES present, case A,
+## verified in the sibling tree 2026-12-11; same bytes in
+## [18].Properties.SystemCompiledData.InstanceParamStore.ParameterData).
+## STILL_UNVERIFIED units/envelope: the compiled Steps emitter graph is
+## unread, so whether 20.0 is seconds (and what envelope Fade Duration
+## drives) is NOT proven. The new args default to the authored values and
+## are used as total-visible / final-fade seconds under that explicit label,
+## replacing the former invented hardcoded 6.0 s fade / 6.1 s free. Missing
+## evidence: the decompiled Steps spawn/lifetime/fade modules. User.Fade @4
+## bytes [202,27,14,90] decode to 1.0e16 garbage and stay UNKNOWN — never
+## wired. User.HasMajorLoot / User.ColorMultiplier / User.TimeOffset are
+## enumerated as dropped in niagara_params PARAM_STATUS (no channel here).
+## Zero-touch: existing 3-arg callers (thief_character.gd) keep the defaults.
 ## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
 ## Script function to mirror
-static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool) -> void:
+static func spawn_footprint_decal(
+	pos: Vector3,
+	forward: Vector3,
+	is_left: bool,
+	footstep_color: Color = Color(0.300, 0.128, 0.070, 1.0),
+	footstep_lifetime: float = 20.0,
+	fade_duration: float = 0.0,
+) -> void:
 	_prune_footprints()
 	# V4 cap: evict the oldest live decal instead of growing transparent
 	# quads without bound; evictions are counted for the ledger.
@@ -675,7 +708,7 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 	# onto the shared PlaneMesh, so the second footstep replaced the first
 	# decal's material (and its fade tween). Per-instance alpha lives on
 	# material_override; the shared mesh material is only a static fallback.
-	var mat: StandardMaterial3D = _make_footprint_material()
+	var mat: StandardMaterial3D = _make_footprint_material(footstep_color)
 	var decal: MeshInstance3D = MeshInstance3D.new()
 	decal.name = "FootprintQuad"
 	decal.mesh = quad
@@ -684,9 +717,18 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 		decal.scale = Vector3(-1.0, 1.0, 1.0)
 	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(decal)
-	var fade_tween: Tween = tree.create_tween()
-	fade_tween.tween_property(mat, "albedo_color:a", 0.0, 6.0)
-	tree.create_timer(6.1).timeout.connect(root.queue_free)
+	# STILL_UNVERIFIED units (see header): footstep_lifetime is the total
+	# visible span and fade_duration the final fade slice. The authored
+	# Fade Duration default 0.0 means no fade ramp (hard cut at free).
+	var total_lifetime: float = maxf(footstep_lifetime, 0.0)
+	if fade_duration > 0.0 and total_lifetime > 0.0:
+		var fade_len: float = minf(fade_duration, total_lifetime)
+		var fade_tween: Tween = tree.create_tween()
+		fade_tween.tween_interval(total_lifetime - fade_len)
+		fade_tween.tween_property(mat, "albedo_color:a", 0.0, fade_len)
+	# Port-only epsilon (0.1 s, no authored source): frees just after the
+	# authored lifetime so a faded decal never outlives its envelope.
+	tree.create_timer(total_lifetime + 0.1).timeout.connect(root.queue_free)
 	_footprints_live.append(weakref(root))
 
 
@@ -832,6 +874,9 @@ static func spawn_smoke_plume(
 	)
 	root.add_child(flash)
 
+	# Port-only/APPROX: invented grey-white tint. No authored vector to wire:
+	# MI_SmokeVolumetric (sibling game/data/generated/materials.json) carries
+	# "tint": null. Counts/lifetimes stay invented stand-ins (header above).
 	var tint: Color = Color(0.86, 0.88, 0.91, 1.0)
 	var ext: Vector3 = Vector3(
 		maxf(half_extents.x, 0.2),

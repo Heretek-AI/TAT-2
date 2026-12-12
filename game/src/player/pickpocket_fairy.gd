@@ -47,7 +47,7 @@ var _age_s: float = 0.0
 var _arrived: bool = false
 var _failed: bool = false
 
-# 05-42 PORT_DECISION presentation values (no UE CDO source; mesh-bounds
+# 05-42 STILL_UNVERIFIED presentation values (no UE CDO source; mesh-bounds
 # citation absent): target offset UP*1.2, arrive distance 0.35, spawn
 # offset UP*1.3, sphere r=0.09, omni 0.35 / range 3.0. Values kept as-is.
 
@@ -152,7 +152,7 @@ func _arrive() -> void:
 	# stmt24 @892 TryPickpocketKey, whose FindRandomItemOfCategory
 	# (Item.Key, params tag+stackId only -- NO chance arg) transfers the
 	# key deterministically. So: loot pockets roll the authored chances
-	# (Minor 1.0 / Major 6.0, C3-3 percent semantics still PORT_DECISION),
+	# (Minor 1.0 / Major 6.0, C3-3 percent semantics still STILL_UNVERIFIED),
 	# a failed loot roll falls through to the key try, and key pockets
 	# never roll at all. Port single-slot pocket fold: kind dispatch --
 	# _try_loot_leg declines key pockets untouched (no randf consumed),

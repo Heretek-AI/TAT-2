@@ -102,12 +102,12 @@ static var _enabled: bool = true
 static var _fail_open_warned: Dictionary = {}
 
 
-## 06-54: fail-open stays clear=true (PORT_DECISION) but warns once per reason.
+## 06-54: fail-open stays clear=true (STILL_UNVERIFIED) but warns once per reason.
 static func _warn_fail_open_once(reason: String) -> void:
 	if _fail_open_warned.has(reason):
 		return
 	_fail_open_warned[reason] = true
-	push_warning("[hearing_occlusion] fail-open verdict '%s': segment test could not run, stimulus passes unoccluded (06-54 PORT_DECISION; counted in stats fail_open)" % reason)
+	push_warning("[hearing_occlusion] fail-open verdict '%s': segment test could not run, stimulus passes unoccluded (06-54 STILL_UNVERIFIED; counted in stats fail_open)" % reason)
 
 
 ## #348: every admitted crossing charges the pass budget. The exhaustion event

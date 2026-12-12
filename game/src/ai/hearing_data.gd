@@ -107,7 +107,7 @@ const PORT_TAG_TO_STIM: Dictionary = {
 ## One port tag, two authored rows. Crouch has no authored row of its own, so it
 ## uses Walking (the quietest authored footstep) rather than silencing it here:
 ## the surface loudness multiplier still zeroes it on carpet/grass/dirt.
-## PORT_DECISION (06-42 leg): crouch -> Walking is a port decision — DT authors
+## STILL_UNVERIFIED (06-42 leg): crouch -> Walking is a port decision — DT authors
 ## no crouch row among the 54 (Footstep.Walking 400 cm / Footstep.Running
 ## 2000 cm are the only footstep rows); gait comes from emitter flags only
 ## (noise_bus resolve_gait, 06-16), never from loudness bands.

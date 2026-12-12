@@ -70,7 +70,7 @@ uniform int radial_axis = 0;
 // the caller-supplied local span (axial_axis/min/max, bright at the emitter,
 // falling to the far end cap), and the same world-space distance fade as the
 // card profile. beam_color.a is the peak alpha; emissive_multiplier scales
-// the HDR rgb exactly as in the card profile. PORT_DECISION: no authored
+// the HDR rgb exactly as in the card profile. STILL_UNVERIFIED: no authored
 // volumetric cone material exists in the dumps, so the profile shape is a
 // stand-in around the authored shaft placement and colors.
 uniform int beam_profile = 0;
@@ -140,7 +140,7 @@ void fragment() {
 		// its local X (UE bounds X -0.1..10.1 cm, scaled onto the beam direction),
 		// and the old profile held full energy to the last vertex, so a beam that
 		// ends in mid-air terminated in a hard quad edge. There is no authored
-		// axial term (PORT_DECISION): fade the outer 8 % of each end, keeping 84 %
+		// axial term (STILL_UNVERIFIED): fade the outer 8 % of each end, keeping 84 %
 		// of the span at full authored energy. Cards only (radial_axis 0): the
 		// fallback cylinders (radial_axis 1) carry their length on local Y with a
 		// mesh-dependent half-extent the shader cannot know, so they keep the

@@ -4472,7 +4472,7 @@ func set_den_lookat_card(card: Dictionary) -> void:
 ## Lane C3: Den card keycap for a raw mission hint key. "F" (prepare/ponder)
 ## is the authored interact action, so it follows the live device ([F]/[X]);
 ## "H"/"R" are hub-keyboard shortcuts with no authored pad binding
-## (PORT_DECISION #338) and keep their letter badges.
+## (STILL_UNVERIFIED #338) and keep their letter badges.
 func _den_hint_key_glyph(raw_key: String) -> String:
 	if raw_key == "F":
 		var b: String = InputGlyphs.bracket("interact")
@@ -4990,7 +4990,7 @@ func _mark_input_handled() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		# C3-02: WM-close takes the same settle-as-capture path as the pause
-		# menu's Quit To Desktop (PORT_DECISION, see _quit_to_desktop).
+		# menu's Quit To Desktop (STILL_UNVERIFIED, see _quit_to_desktop).
 		_quit_to_desktop()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_set_paused(not get_tree().paused)
@@ -6836,7 +6836,7 @@ func _pause_return_to_den() -> void:
 
 
 ## C3-02 (ADV03-01): Quit To Desktop / WM-close settle-as-capture.
-## PORT_DECISION (pending native dump): settle the live run as a capture
+## STILL_UNVERIFIED (pending native dump): settle the live run as a capture
 ## (stashed kept, carried forfeited via _settle_run_for_exit) before
 ## disconnecting and quitting, instead of a bare get_tree().quit() that
 ## banked 0 and lost the stashed haul too. UE evidence: the BP quit leg is

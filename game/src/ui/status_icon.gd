@@ -8,7 +8,7 @@ extends Control
 ## authored meshes in a small orthographic SubViewport and draws the ring
 ## procedurally. No 2D art exists in the extracted UI set for either icon (the
 ## LightDetection sheet holds only light-state cells), so the unconscious head
-## is procedural HUD chrome (PORT_DECISION, no authored mesh or atlas row):
+## is procedural HUD chrome (STILL_UNVERIFIED, no authored mesh or atlas row):
 ## an orange countdown arc over a dark disc with a crossed-eyes glyph.
 ##
 ## Headless runs skip the 3D viewport (no render target work); the icon Control,
@@ -142,7 +142,7 @@ func state() -> Dictionary:
 	}
 
 
-## KF28 unconscious head (PORT_DECISION: no authored 2D art recovered): a pale
+## KF28 unconscious head (STILL_UNVERIFIED: no authored 2D art recovered): a pale
 ## disc with crossed-out eyes. Drawn with lines only, never a font, so the
 ## headless probe and every locale render the same glyph.
 func _draw_unconscious_glyph(centre: Vector2) -> void:

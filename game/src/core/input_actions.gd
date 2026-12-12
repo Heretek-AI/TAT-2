@@ -35,7 +35,7 @@ const SCHEMA: String = "tat2.input_actions/1"
 ## AvailableBaseInputMappingContexts and ClimbTest at Items priority
 ## (extracted/json/Character/Player/BP_Player_Base.json:1588-1619), and both
 ## .uassets ship (Steam Manifest_UFSFiles_Win64.txt:13693,15068). The port
-## still binds only the Character (Default) versions — PORT_DECISION: the
+## still binds only the Character (Default) versions — STILL_UNVERIFIED: the
 ## Items-context runtime push is not resolvable from dumps, so modelling it
 ## is a recorded spec, not implemented behaviour. The two contexts remain
 ## skipped-and-counted below (146 rows); only the rationale changed.
@@ -309,7 +309,7 @@ const PORT_CONSUMERS: Dictionary = {
 const PORT_NOTES: Dictionary = {
 	"ability": "EXPANSION: the port's per-thief signature ability takes the authored thiefsign slot (X); the shipped radial menu is unimplemented",
 	"crouch_hold": "B2-26: consumer wired — GA_Traversal_CrouchHold_C (AbilitySet_Traversal) via thief_character.gd _unhandled_input; hold composes with the Ctrl toggle",
-	"dodge": "consumer: thief_character.gd (tap-vs-sprint disambiguation, PORT_DECISION); the authored row double-binds L3 with IA_Ability_RunToggle",
+	"dodge": "consumer: thief_character.gd (tap-vs-sprint disambiguation, STILL_UNVERIFIED); the authored row double-binds L3 with IA_Ability_RunToggle",
 	"look_gamepad": "authored deadzone 0.12 Axial, turn 90/52 deg/s, edge boost curve above the modifier threshold (consumer: _tick_gamepad_look, B2-23)",
 	"prevent_look_gamepad": "B2-06: authored LB chord suppresses pad look while engaged (InputContext._tick_chords; this row documents the authored IA, the pad rows are what is gated)",
 	"prevent_move_gamepad": "B2-06: authored LB chord suppresses pad move while engaged (InputContext._tick_chords)",
@@ -350,12 +350,12 @@ const PORT_DECISIONS: Array[Dictionary] = [
 			{ "id": "move_right", "kb": "D", "pad": "Gamepad_LeftX+" },
 		],
 		"consumer": "thief_character.gd:1442",
-		"note": "PORT DECISION: IA_Move is one swizzled 2D action in the IMC; the port polls four 1D actions (Input.get_vector) with the same authored keys and deadzone",
+		"note": "STILL_UNVERIFIED: IA_Move is one swizzled 2D action in the IMC; the port polls four 1D actions (Input.get_vector) with the same authored keys and deadzone",
 	},
 	{
 		"kind": "merge", "id": "sprint", "ias": ["IA_Movement_Run", "IA_Ability_RunToggle"],
 		"consumer": "thief_character.gd:877,1456",
-		"note": "PORT DECISION: sprint merges IA_Movement_Run (hold Shift) and IA_Ability_RunToggle (L3); both authored rows exist",
+		"note": "STILL_UNVERIFIED: sprint merges IA_Movement_Run (hold Shift) and IA_Ability_RunToggle (L3); both authored rows exist",
 	},
 	{
 		"kind": "merge", "id": "primary_action",
@@ -366,23 +366,23 @@ const PORT_DECISIONS: Array[Dictionary] = [
 		],
 		"trigger": "tap+hold:0.2",
 		"consumer": "thief_character.gd:949,1183,1407",
-		"note": "PORT DECISION: the port has one press action; the authored _Tap/_Hold variants share its keys (hold 0.2 s)",
+		"note": "STILL_UNVERIFIED: the port has one press action; the authored _Tap/_Hold variants share its keys (hold 0.2 s)",
 	},
 	{
 		"kind": "pick", "id": "tool_4", "ia": "IA_ToolSelect_EquipVistaraDiamond",
 		"consumer": "thief_character.gd:947,1407",
-		"note": "PORT DECISION: Four is authored on both IA_Ability06 and the Vistara action; the port ships Vistara",
+		"note": "STILL_UNVERIFIED: Four is authored on both IA_Ability06 and the Vistara action; the port ships Vistara",
 	},
 	{
 		"kind": "pick", "id": "input_chord_lb", "ia": "IA_ControllerLeftShoulder",
 		"consumer": "input_context.gd:284",
-		"note": "PORT DECISION: the authored LB chord source becomes its own action so input_context can hold it",
+		"note": "STILL_UNVERIFIED: the authored LB chord source becomes its own action so input_context can hold it",
 	},
 	{
 		"kind": "legacy", "id": "pause", "ia": "Pause",
 		"kb": ["Escape", "Pause"], "pad": ["Gamepad_Special_Right"],
 		"consumer": "hud.gd:2507",
-		"note": "PORT DECISION: Pause is a DefaultInput.ini ActionMapping, not Enhanced Input (Escape/Pause/Start; Global_Pause has no Godot key)",
+		"note": "STILL_UNVERIFIED: Pause is a DefaultInput.ini ActionMapping, not Enhanced Input (Escape/Pause/Start; Global_Pause has no Godot key)",
 	},
 ]
 

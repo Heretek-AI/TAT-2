@@ -1087,6 +1087,9 @@ func _tool_owned_at_apply(gameplay_id: String, ss: Node) -> bool:
 ## hardcoded trio; roster-validated so a stale save cannot seat an
 ## off-roster tool. Vistara (tools[3]) is NOT a seat — it stays an overlay.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATCharactersMetadata (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:8858);
+## DA_CharactersMetadata DefaultLoadout/LoadoutSlotBlocks
+## (extracted/json/Character/Player/DA_CharactersMetadata.json) — loadout seats port-side
 func _apply_save_loadout_seats() -> void:
 	var ss: Node = get_node_or_null("/root/SaveSystem")
 	if ss == null or not ss.has_method("get_loadout"):
@@ -1179,6 +1182,10 @@ func _apply_tuning() -> void:
 ## Member fallbacks are the extracted UE numbers; they apply only when the
 ## JSON files are missing or unreadable.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base _safeFallHeight/_deathFallHeight + Curve_FallingDamage
+## (extracted/json/Character/Player/Curve_FallingDamage.json); ATATCharacter HealthBlockPercentages
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4594), DownedTemporaryEffect (TAT.hpp:4580) — combat
+## tuning port-side
 func _load_combat_tuning() -> void:
 	_fall_data = _read_generated_json(FALL_DAMAGE_PATH)
 	_downed_data = _read_generated_json(DOWNED_PATH)
@@ -1356,6 +1363,8 @@ static func _norm_token(text: String) -> String:
 ## True when the authored gate allows climbing at all (CharMoveComp
 ## _allowWallClimbOnlyOnSomeSurfaces; authored true, JSON wins when present).
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _allowWallClimbOnlyOnSomeSurfaces/_wallClimbableSurfaces
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb gate port-side
 func _wall_climb_only_on_surfaces() -> bool:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	return bool(player.get("wall_climb_only_on_some_surfaces", WALL_CLIMB_ONLY_ON_SURFACES_FALLBACK))
@@ -1366,6 +1375,8 @@ func _wall_climb_only_on_surfaces() -> bool:
 ## authored fallbacks). E2E tags climb walls with the raw key ("SurfaceType12")
 ## while shipped meshes resolve by name ("Lattice"); both must pass.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _wallClimbableSurfaces
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb allow-list port-side
 func _wall_climb_allowed_norms() -> Array:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var raw_v: Variant = player.get("wall_climbable_surfaces", WALL_CLIMBABLE_SURFACES_FALLBACK)
@@ -1425,6 +1436,8 @@ func _wall_climb_evidence(hit: Dictionary) -> Array:
 ## tag, or a climbable mesh name) must be in the authored climbable set.
 ## Stone/MetalSheet/Glass/Wood walls are not climbable, whatever the wish input.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _wallClimbableSurfaces
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb-surface gate port-side
 func _wall_climb_surface_allowed(hit: Dictionary) -> bool:
 	if not _wall_climb_only_on_surfaces():
 		return true
@@ -1447,6 +1460,8 @@ func _wall_climb_surface_allowed(hit: Dictionary) -> bool:
 ## instead of silently taking the base 1.0 m/s / 0.25 s settings. Falls back
 ## to the stone default when unknown.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _wallClimbableSurfaces pairing
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb surface-name port-side
 func _wall_climb_surface_name(hit: Dictionary) -> String:
 	var resolved: String = SurfaceResolver.surface_for_hit(hit)
 	if resolved != "Stone":
@@ -1583,6 +1598,8 @@ func _build_fall_curve() -> Curve:
 ## max_health at/above the death height, and the real 3-key curve as a
 ## fraction of max_health in between.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: Curve_FallingDamage 3-key curve (extracted/json/Character/Player/Curve_FallingDamage.json)
+## via _build_fall_curve — fall damage port-side
 func fall_damage_for_drop(drop_m: float) -> float:
 	if _fall_curve == null:
 		_load_combat_tuning()
@@ -1737,6 +1754,8 @@ func _find_hud() -> Node:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: ATATCharacter DownedTemporaryEffect (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4580) —
+## downed timer port-side
 func downed_remaining() -> float:
 	if not is_downed:
 		return 0.0
@@ -2425,6 +2444,8 @@ func cycle_tool(direction: int) -> void:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATCharactersMetadata LoadoutSlotBlocks (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:8858;
+## extracted/json/Character/Player/DA_CharactersMetadata.json) — tool seat port-side
 func _slot_for_tool(tool_id: String) -> int:
 	# 05-44/45: seat = index within the current 3-seat loadout (1 Primary,
 	# 2/3 Secondary); 4 = Vistara toggle overlay. No slot 5 (Dash is a
@@ -2747,17 +2768,6 @@ func _use_disguise() -> void:
 	disguise_cooldown = DISGUISE_COOLDOWN
 
 
-## 05-49: launch no longer arms a hold — tap fires _try_spider_grapple()
-## directly from _use_equipped_primary. These seams are retained as no-ops
-## so existing callers/tests referencing _arm_wire_launch/_tick_wire_launch
-## stay valid; the hold verb now belongs to crank while hanging. The 0.2 s
-## was the IMC hold threshold for IA_Ability_Action_Primary_Hold (crank).
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _arm_wire_launch() -> void:
-	_wire_launch_arming = false
-	_wire_launch_hold_sec = 0.0
-
-
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_wire_launch(_delta: float) -> void:
 	_wire_launch_arming = false
@@ -2768,12 +2778,18 @@ func _tick_wire_launch(_delta: float) -> void:
 ## 0.5 s GA_Pickpocket_AcquireTarget RequiredHoldDuration, then deploys.
 ## Release/move/stagger before completion cancels (no deploy).
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Pickpocket_AcquireTarget RequiredHoldDuration 0.5
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/GA_Pickpocket_AcquireTarget.json) — fairy
+## hold-arm port-side
 func _arm_fairy_acquire() -> void:
 	_fairy_hold_arming = true
 	_fairy_hold_sec = 0.0
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Pickpocket_AcquireTarget RequiredHoldDuration
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/GA_Pickpocket_AcquireTarget.json) — fairy
+## hold tick port-side
 func _tick_fairy_hold(delta: float) -> void:
 	if not _fairy_hold_arming:
 		return
@@ -3550,6 +3566,9 @@ func apply_ward_slow(multiplier: float, seconds: float) -> void:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: FTATWardZoneGameplayEffect WardGameplayEffect
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4194,4196); BP_WardZone_Slow
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Slow.json) — ward expiry port-side
 func _tick_ward_slow(delta: float) -> void:
 	if _ward_slow_seconds <= 0.0:
 		return
@@ -3600,6 +3619,10 @@ func effective_speed(base_speed: float, sprinting: bool = false) -> float:
 ## _play_exertion_vo. take_damage stays HP-only for every other source: no
 ## other caller authors an electric reaction.
 ## Port-only: shock composite (no TAT.hpp shock class anchor verified)
+## Steam: GE_Melee_RangedAttack_Shock
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GE_Melee_RangedAttack_Shock.json);
+## AN_Damage_Electric_Montage + Play_Player_VO_Exertion_Brawling_Damage_Shocked (thief header
+## :233-250) — shock apply port-side
 func apply_shock(seconds: float, multiplier: float) -> void:
 	shock_seconds_remaining = maxf(shock_seconds_remaining, seconds)
 	shock_damage_mult = multiplier
@@ -3633,6 +3656,9 @@ func _play_shock_montage() -> void:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GE_Melee_RangedAttack_Shock
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GE_Melee_RangedAttack_Shock.json) —
+## shock tick port-side
 func _tick_shock(delta: float) -> void:
 	if shock_seconds_remaining <= 0.0:
 		return
@@ -3708,6 +3734,10 @@ func _begin_wire_hang() -> void:
 ## crank progress across release/re-press. Grounded crank keeps the legacy
 ## channel that restores a charge after a full hold.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Hotwire_Crank
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/Abilities/GA_Hotwire_Crank.json);
+## CT_WireCrank CrankDuration (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json)
+## — crank start port-side
 func _begin_wire_crank() -> void:
 	# P1 crank-on-wall-climb: GA_Hotwire_Crank never authorizes crank while
 	# climbing (UE crank is a grounded/channelled action); wall-climb excluded
@@ -3766,6 +3796,10 @@ func _play_wire_crank_clip() -> void:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Hotwire_Crank MinimumCrankTime/full-crank
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/Abilities/GA_Hotwire_Crank.json);
+## CT_WireCrank (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json) — crank tick
+## port-side
 func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	if not _is_cranking:
 		return
@@ -3897,6 +3931,9 @@ func _exit_wire_states() -> void:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Hotwire_Crank
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/Abilities/GA_Hotwire_Crank.json) — crank end
+## port-side
 func _end_wire_crank(keep_hang: bool = false) -> void:
 	_set_fp_tool_swing_suppressed(false)
 	if not _is_cranking:
@@ -4793,6 +4830,8 @@ static func disguise_drain_rate(
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATGameplayAbility_Lockpick (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10008); GA_Lockpick
+## (extracted/json/Gameplay/Interactables/Locks/GA_Lockpick.json) — lockpicking state port-side
 func set_lockpicking_active(active: bool) -> void:
 	is_lockpicking = active
 	# W9-P2 D1: show/clear the labelled procedural stand-in (no authored
@@ -5048,6 +5087,8 @@ func _interactable_los_clear(node3d: Node3D) -> bool:
 ## so the prompt and the action outcome can never disagree. Takedown is NOT an
 ## interact consumer: it is the documented BLACKJACK_REACH_M combat exception.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10271,10291) — reach origin port-side
 func interaction_reach_origin() -> Vector3:
 	return global_position + Vector3.UP * (body_height_m() * 0.5)
 
@@ -5057,6 +5098,8 @@ func interaction_reach_origin() -> Vector3:
 ## guard_ai's pickpocket outcome both call this, so a visible [F] PICK POCKET
 ## always lands on a reachable guard.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget/MaxInteractionRange
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10271,10273,10291) — reach predicate port-side
 func can_reach_interactable(target: Variant) -> bool:
 	var point: Vector3
 	if target is Node3D:
@@ -5150,6 +5193,8 @@ func get_look_secondary_prompt() -> String:
 ## Wave 4 H-H24: device-aware hold prompt. The keycap follows the bound
 ## `interact` action (KBM [F], pad [X]); the verb is unchanged port copy.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10292) — hold prompt port-side
 func get_hold_secondary_prompt() -> String:
 	if _find_nearest_guard(BLACKJACK_REACH_M) != null:
 		return InputGlyphs.prompt("interact", "[HOLD] TAKEDOWN")
@@ -5280,6 +5325,9 @@ func _try_interact() -> void:
 ## R10: the aimed interactable when it authors a hold-to-steal beat
 ## (DT_LootInfo TimeTakenToSteal > one frame). null keeps the tap contract.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10292); DT_LootInfo TimeTakenToSteal
+## (extracted/json/Gameplay/Loot/Data/DT_LootInfo_Quest.json family) — hold interactable port-side
 func get_hold_interactable() -> Node:
 	var n: Node = get_nearest_interactable()
 	if n == null or not n.has_method("get_interact_hold_seconds"):
@@ -5503,6 +5551,8 @@ func _apply_wire_stun_on_anchor(collider: Variant) -> Dictionary:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATParticleSimulationComponent ExplosionDelayTime/MinExplosionVelocity
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5004,5006) — slithersap projectile port-side
 func _use_slithersap() -> void:
 	if not can_act():
 		return
@@ -5547,6 +5597,11 @@ func _on_sap_armed(seq: int, aim: Vector3) -> void:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_SmokeBomb_Bomb_Tool
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_SmokeBomb_Bomb_Tool.json);
+## BP_SmokeBomb_WorldActor
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_SmokeBomb_WorldActor.json) — smoke throw
+## port-side
 func _use_smoke_bomb() -> void:
 	if not can_act():
 		return
@@ -5588,6 +5643,9 @@ func _use_smoke_bomb() -> void:
 ## held. Speed/noise are documented approximations (see thrown_bottle.gd);
 ## charges decrement and the HUD bottle count follows the charges dict.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Tool_Throwable_Distraction_Bottle3
+## (extracted/json/Gameplay/Tools/EquippedItems/ThrowableDistraction/BP_Tool_Throwable_Distraction_Bottle3.json)
+## — bottle throw port-side
 func _throw_bottle() -> void:
 	if not can_act():
 		return
@@ -6252,20 +6310,6 @@ func _deploy_fairy_now() -> void:
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _on_pickpocket_fairy_tree_exited() -> void:
 	_pickpocket_fairy_deployed = false
-
-
-## 05-39: _on_fairy_arrived retired (the follow-actor in pickpocket_fairy.gd
-## owns chase/block/steal). Kept as a silent no-op seam for direct-drive
-## probes: the invented FAIRY_FAIL_RADIUS_M emit is deleted at every site
-## (no FailRadius/Noise property in any Pickpocket CDO), so a blocked mark
-## here produces no noise and no steal.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
-	if seq != _fairy_seq:
-		return
-	if not is_instance_valid(mark) or not (mark is Node3D):
-		return
-	pickpocket_is_blocked(mark as Node3D, throw_pos) # evaluated; emit deleted (05-39)
 
 
 ## Steam: UTATCombatFunctionLibrary FindStealthTakedownTarget (TAT.hpp:9077) — nearest-target

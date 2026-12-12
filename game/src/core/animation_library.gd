@@ -492,6 +492,9 @@ static var _manifest_entries: Array = []
 static var _meta_loaded: bool = false
 static var _meta_ok: bool = false
 static var _meta_clips: Dictionary = {}
+# Authored blendspace rows from the same anims_meta.json root
+# ({asset_name: row}); soft-captured in load_meta, {} when absent.
+static var _meta_blendspaces: Dictionary = {}
 # clip_name -> {"anim": Animation, "bones": PackedStringArray}
 static var _source_cache: Dictionary = {}
 # clip_name + "|" + skeleton node name -> Animation (retargeted)
@@ -584,6 +587,11 @@ static func load_meta() -> bool:
 		push_warning("GuardAnimationLibrary: animation metadata has no clips dictionary")
 		return false
 	_meta_clips = clips as Dictionary
+	# Soft capture (REAP2-BLEND): blendspaces is additive in the same root;
+	# absent or non-dictionary leaves {} and never changes clips behavior
+	# above (load success still keys on the clips dictionary only).
+	var blendspaces = root.get("blendspaces", null)
+	_meta_blendspaces = blendspaces as Dictionary if blendspaces is Dictionary else {}
 	_meta_ok = not _meta_clips.is_empty()
 	return _meta_ok
 
@@ -604,6 +612,37 @@ static func get_clip_meta(clip_name: String) -> Dictionary:
 		return {}
 	var clip = _meta_clips.get(clip_name, null)
 	return clip as Dictionary if clip is Dictionary else {}
+
+
+## Authored blendspace row for one asset name from anims_meta.json, or {}
+## when the asset (or the whole blendspaces section) is absent. Row shape
+## (tools/parse_anim_meta.py:_blendspace_row): {name, type, skeleton,
+## blend_parameters:[{name,min,max,grid}], samples:[{clip,x,y,rate_scale}],
+## interpolation:{interpolation_time}?} — NO triangles/grid here.
+## Steam: tools/parse_anim_meta.py:324 (_blendspace_row), :375-392 (row +
+## interpolation), :603-609 (top-level "blendspaces" key)
+static func get_meta_blendspace(asset_name: String) -> Dictionary:
+	if not load_meta():
+		return {}
+	var row = _meta_blendspaces.get(asset_name, null)
+	return row as Dictionary if row is Dictionary else {}
+
+
+## Sorted authored blendspace asset names in anims_meta.json ([] on soft
+## failure, mirroring meta_clip_count's lazy-load contract).
+## Steam: tools/parse_anim_meta.py:603-609 ("blendspaces" top-level key)
+static func meta_blendspace_names() -> Array:
+	if not load_meta():
+		return []
+	var names: Array = _meta_blendspaces.keys()
+	names.sort()
+	return names
+
+
+## Authored blendspace count in anims_meta.json (0 on soft failure).
+## Steam: tools/parse_anim_meta.py:603-609 ("blendspaces" top-level key)
+static func meta_blendspace_count() -> int:
+	return _meta_blendspaces.size() if load_meta() else 0
 
 
 ## Loads the authored DAM/AnimSet mapping rows lazily (mantle/ledge gates,
@@ -664,6 +703,49 @@ static func anim_map_section(section: String) -> Dictionary:
 static func anim_map(name: String, section: String) -> Dictionary:
 	var row: Variant = anim_map_section(section).get(name, null)
 	return row as Dictionary if row is Dictionary else {}
+
+
+## Authored blendspace row for one asset name from anim_maps.json (the
+## "blendspaces" section, same lookup idiom as anim_map above), or {} when
+## absent. Row shape (tools/parse_class_assets.py:extract_blendspace):
+## blend_parameters[{display_name,min,max,grid_num,snap_to_grid}],
+## dimension_indices, interpolate_using_grid,
+## target_weight_interpolation_speed_per_sec, samples[{animation,
+## sample_value{x,y,z},rate_scale}], triangles[{sample_indices,vertices}],
+## segments[{sample_indices,vertices_uv}], grid_samples[{indices,weights}],
+## skeleton. It DROPS InterpolationTime — that comes only from anims_meta.
+## Steam: tools/parse_class_assets.py:459 (extract_blendspace), :476-534
+## (triangles/segments/grid_samples/row), :579-584,618-619 (section emit)
+static func anim_map_blendspace(asset_name: String) -> Dictionary:
+	return anim_map(asset_name, "blendspaces")
+
+
+## ONE merged blendspace row for `asset_name`, or {} when the asset is
+## absent from both generated files (counted by the caller, never
+## defaulted silently here). Merge policy (Port-only derivation over the
+## two generated rows; neither parser alone carries the full row):
+## the anim_maps row wins for triangles / segments / grid_samples /
+## dimension_indices / interpolate_using_grid /
+## target_weight_interpolation_speed_per_sec (and its samples and
+## blend_parameters); the anims_meta row fills `interpolation`
+## (interpolation_time, e.g. AimOffset 0.2, dropped by the anim_maps
+## parser) and fills `samples` only when the anim_maps row is absent.
+## A "name" key carrying `asset_name` is added to a maps-sourced row so a
+## bare row can report its asset (port glue, not an authored field).
+## Steam: row shapes tools/parse_anim_meta.py:324-392 and
+## tools/parse_class_assets.py:459-534 (see accessors above)
+static func blendspace_row(asset_name: String) -> Dictionary:
+	var maps_row: Dictionary = anim_map_blendspace(asset_name)
+	var meta_row: Dictionary = get_meta_blendspace(asset_name)
+	if maps_row.is_empty():
+		return meta_row.duplicate(true) if not meta_row.is_empty() else {}
+	var merged: Dictionary = maps_row.duplicate(true)
+	var interp = meta_row.get("interpolation", null)
+	if interp is Dictionary:
+		merged["interpolation"] = (interp as Dictionary).duplicate(true)
+	if not merged.has("name"):
+		merged["name"] = asset_name
+	return merged
 
 
 ## Authored FAnimNotifyEvent entries for a clip (name, class, time, duration,

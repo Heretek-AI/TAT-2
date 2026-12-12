@@ -254,24 +254,35 @@ one documented gap (closer: native Ak occlusion); hud:3671 anti-invention guard 
 Method: every `game/src/**/*.gd` (145 files) stem + class_name grepped across game/** (src+tests+scenes,
 excl. generated/.godot), tools/**, Makefile, build/qa.
 
-- **Zero-consumer game/src files: NONE.** All 145 have ≥1 non-self hit.
-- **Test-only consumers (2):** `game/src/core/anim/blendspace_evaluator.gd` (`BlendspaceEvaluator` —
-  test_ue_blendspace/test_anim_native_recovery only) and `game/src/ui/umg_layout_builder.gd`
-  (probe_umg_441/run_tests only). Disposition: not DELETE-eligible yet (named future consumers T08/T09
-  producers); Wave 2 wires or deletes with proof.
-- `game/probe_leak.gd`: **alive** — hits in `game/tests/test_t08_materials.gd`, `tools/check_gate_ratchet.py`,
-  `tools/gate_ratchet.json`, `build/qa/run_final_gates.sh`, `run_gates_parallel.sh` (leak-gate probe).
-- `game/debug/flight_recorder.gd`: **alive** — referenced in `game/project.godot` + `run_gates_parallel.sh`.
-- gdstyle: **`gdstyle.toml` EXISTS at repo root.** Not referenced in Makefile (grep: no gdstyle/gdformat
-  target); `lefthook.yml` present at root (contents **not verified** this wave). Format sweep = Wave 2/3 work.
-- Ratchet blocker (restated, exact files): `tools/gate_ratchet.json` measured_on stale
-  (`c9442f18`, `CYCLE_4_STATE.md:40-41`); `make gate-ratchet` = `Makefile:249-252`
-  (py_compile + content-overrides --table-only + `check_gate_ratchet.py --require-logs`) — restamp ONLY
-  from a clean serialized rerun (Wave 3).
-- Audit blocker (restated): `make audit` 51 stamp drifts need independent `APPROVED_BY` attestation
-  (BETA-09; Makefile guards `:263-321` reject empty/metachar APPROVED_BY+REASON;
-  `tools/manifest_audit.py` attestation log). **NOT fabricatable by any agent** — Wave 3 stalls here
-  until the owner attests. Env blockers unchanged: `oracle_gate` 241 UNRESIDENT, `visual_gate` odiff missing.
+Worker method note: `--no-ignore` rg sweep required (gitignore hides test consumers — first pass falsely
+listed 44 zeros; discarded). `.godot/` cache excluded.
+- **Zero-consumer game/src files: NONE (0/145).**
+- **Test-only (2), line-verified:** `core/anim/blendspace_evaluator.gd` (364L, `BlendspaceEvaluator :1` —
+  preloads `test_ue_blendspace.gd:11`, `test_anim_native_recovery.gd:25` only) and
+  `ui/umg_layout_builder.gd` (145L — `probe_umg_441.gd:18` preload + `run_tests.gd:12148` census string).
+  Near-test-only: `vfx/niagara_event_bridge.gd` (tests + producer contract only — matches T10-06 dormant).
+  Closer: wire to runtime (animation graph / HUD layout) with src consumer, or delete file+tests.
+- Explained-live: autoloads (`project.godot:13-23`: game_data/game_state/noise_bus/audio_manager/net_manager/
+  save_system/localization/input_context), main_menu via `:10` run/main_scene; all 145 compile-scanned
+  (`check_scripts_compile.gd`, `Makefile:352`) — compile-live ≠ runtime-live for the 2 above.
+- `game/probe_leak.gd`: **LIVE** — SceneTree probe (`:1,:8,:36-49`), wired `run_final_gates.sh:611-616`,
+  `run_gates_parallel.sh:199,210`, ratchet-bound `check_gate_ratchet.py:1127,1958-2111` + `gate_ratchet.json:44`.
+  (`test_t08_materials.gd:25` is a comment, not a consumer.)
+- `game/debug/flight_recorder.gd`: **LIVE** — autoload `project.godot:23`, opt-in telemetry
+  (`TAT2_TELEMETRY_LOG`), fed by `run_gates_parallel.sh:21-23,257`.
+- gdstyle: **`gdstyle.toml` EXISTS (root, 26L: max_line_length=100 :8, use_tabs :9, max_function 50 :10)** —
+  header admits ~11k warning debt, warn-only. Wired in **`lefthook.yml:56-77`** (gdstyle check +
+  fmt --check on staged .gd; missing tool warns unless LEFTHOOK_STRICT=1). Absent from Makefile and all
+  `.github/workflows/` — advisory, not a court defect; burn-down or accept is owner's call.
+- Ratchet blocker confirmed: `tools/gate_ratchet.json:364` `measured_on=c9442f18…` stale;
+  `Makefile:249-252` → `check_gate_ratchet.py --require-logs` (`:1825-1826`, binding `:2169-2201`) fails
+  closed by design. Restamp ONLY from a full green serialized run (Wave 3).
+- Audit blocker **live-reproduced by worker** (read-only manifest_audit run, exit 1): **56 FAILs / 26 distinct
+  producers** (supersedes carried "51 drifts") + 4 infra (Makefile, csproj, Exporter.cs, packages.lock.json)
+  + blender 5.3.0→5.3.1; non-refresh FAILs: `w5e-guard-state-tree.md` missing/decreased 1→0 (regen owed),
+  `parse_vfx` no longer declares `gen:vfx`. Needed stamps require `APPROVED_BY` (Makefile `:262-321` guards,
+  BETA-09 attestation `tools/audit_baseline.attestation.jsonl`). **NOT fabricatable** — owner attests after
+  regen at clean HEAD. Env: `oracle_gate` 241 UNRESIDENT, `visual_gate` odiff missing (unchanged).
 
 ---
 
@@ -288,4 +299,4 @@ excl. generated/.godot), tools/**, Makefile, build/qa.
 | T10-07 materials | SPLIT | layered-MIC emission for 78 MICs (CED.MaterialLayers, (Association,Index) keys) |
 | T10-08 weather | KEEP + PORT-MISSING | wire StealthScore MPC rate/filter; fix stale :20-22 header |
 | T10-09 court | 63 downgrades | mass relabel to STILL_UNVERIFIED with closers above (Wave 2) |
-| T10-10 dead code | 0 dead, 2 test-only | wire-or-delete blendspace_evaluator/umg_layout_builder; gdstyle sweep; ratchet/audit restamp Wave 3 |
+| T10-10 dead code | 0 dead, 2 test-only (+bridge dormant) | wire-or-delete blendspace_evaluator/umg_layout_builder; audit: 56 live FAILs need owner APPROVED_BY after regen |

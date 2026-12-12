@@ -485,11 +485,15 @@ static func config_mismatches(
 	return out
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- flag=value text extractor
 static func _value(arg: String) -> String:
 	var idx: int = arg.find("=")
 	return arg.substr(idx + 1) if idx >= 0 else ""
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- bounded-int limit parser (0..MAX_LIMIT per body)
 static func _parse_limit(cfg: Dictionary, arg: String, flag: String) -> int:
 	var text: String = _value(arg)
 	if not text.is_valid_int():
@@ -502,6 +506,8 @@ static func _parse_limit(cfg: Dictionary, arg: String, flag: String) -> int:
 	return value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- ranged-int limit parser (lo..hi per body)
 static func _parse_limit_range(cfg: Dictionary, arg: String, flag: String, lo: int, hi: int) -> int:
 	var text: String = _value(arg)
 	if not text.is_valid_int():
@@ -514,6 +520,8 @@ static func _parse_limit_range(cfg: Dictionary, arg: String, flag: String, lo: i
 	return value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- positive-float flag parser
 static func _parse_positive_float(
 	cfg: Dictionary,
 	arg: String,
@@ -532,6 +540,8 @@ static func _parse_positive_float(
 	return value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- on/off switch parser
 static func _parse_switch(cfg: Dictionary, arg: String, flag: String) -> int:
 	match _value(arg).to_lower():
 		"on", "enabled", "1", "true":
@@ -543,6 +553,8 @@ static func _parse_switch(cfg: Dictionary, arg: String, flag: String) -> int:
 			return -1
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- splits -> DirectionalLight3D shadow-mode mapper (Godot enum)
 static func _shadow_mode_for_splits(splits: int) -> int:
 	match splits:
 		2:
@@ -553,6 +565,8 @@ static func _shadow_mode_for_splits(splits: int) -> int:
 			return DirectionalLight3D.SHADOW_ORTHOGONAL
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- shadow-mode -> splits mapper (Godot enum)
 static func _splits_for_shadow_mode(mode: int) -> int:
 	match mode:
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
@@ -566,6 +580,9 @@ static func _splits_for_shadow_mode(mode: int) -> int:
 ## The mission's moon; used only to verify directional-shadow overrides after
 ## the mission is up. The stable `MissionMoon` name wins, so an authored
 ## DirectionalLight3D from the extracted level can never be mistaken for it.
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- MissionMoon lookup (stable name wins per doc above; moon itself is
+## mission_controller ANN2-A)
 static func _find_directional_light(tree: SceneTree) -> DirectionalLight3D:
 	if tree == null or tree.root == null:
 		return null
@@ -580,35 +597,46 @@ static func _find_directional_light(tree: SceneTree) -> DirectionalLight3D:
 	return null
 
 
+## Port-only: root Viewport.use_occlusion_culling reader (--perf-occlusion leg, header); reader is
+## port glue
 static func _root_occlusion(tree: SceneTree) -> bool:
 	if tree == null or tree.root == null:
 		return false
 	return tree.root.use_occlusion_culling
 
 
+## Port-only: root Viewport.mesh_lod_threshold reader (--perf-mesh-lod leg, header; -1 sentinel
+## when absent)
 static func _root_mesh_lod(tree: SceneTree) -> float:
 	if tree == null or tree.root == null:
 		return -1.0
 	return tree.root.mesh_lod_threshold
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- cfg error recorder (ok=false + message append)
 static func _fail(cfg: Dictionary, msg: String) -> void:
 	cfg["ok"] = false
 	(cfg["errors"] as Array).append(msg)
 
 
+## Port-only: root Viewport.scaling_3d_scale reader (--perf-scale leg, header; -1 sentinel when
+## absent)
 static func _root_scale(tree: SceneTree) -> float:
 	if tree == null or tree.root == null:
 		return -1.0
 	return tree.root.scaling_3d_scale
 
 
+## Port-only: root Viewport.scaling_3d_mode reader (--perf-scaling leg, header; -1 sentinel when
+## absent)
 static func _root_scaling_mode(tree: SceneTree) -> int:
 	if tree == null or tree.root == null:
 		return -1
 	return tree.root.scaling_3d_mode
 
 
+## Port-only: scaling-mode -> bilinear/fsr1/fsr2 name mapper; no shipped counterpart
 static func _scaling_name(mode: int) -> String:
 	match mode:
 		Viewport.SCALING_3D_MODE_BILINEAR:
@@ -621,6 +649,7 @@ static func _scaling_name(mode: int) -> String:
 			return "mode_" + str(mode)
 
 
+## Port-only: vsync-mode -> off/on name mapper; no shipped counterpart
 static func _vsync_name(mode: int) -> String:
 	match mode:
 		DisplayServer.VSYNC_DISABLED:

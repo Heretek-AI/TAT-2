@@ -79,6 +79,8 @@ var _rng := RandomNumberGenerator.new()
 ## #278: `configure()` runs before the device is added to the tree, so a
 ## Node.get_node() on an absolute path errors ("outside the active scene tree").
 ## Resolve the GameData autoload through the scene tree instead.
+## Port-only: GameData autoload resolver via Engine main loop (pre-tree configure per doc above);
+## no shipped counterpart
 static func _autoload(name: String) -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if loop is SceneTree:
@@ -142,6 +144,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_rng.seed = hash(device_id)
 
 
+## Port-only: metric/top/key numeric fallback reader; no shipped UFunction counterpart verified
 func _num(
 	metric: Dictionary,
 	top: Dictionary,
@@ -163,12 +166,15 @@ func _num(
 	return fallback
 
 
+## Port-only: Godot _ready group registration + _build; shipped BP_GooPipe_C is a UE actor,
+## registration is port glue
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("interactables")
 	_build()
 
 
+## Port-only: valve body+crank GLB builder at authored VALVE_OFFSET (header); builder glue is port
 func _build() -> void:
 	if _built:
 		return
@@ -183,6 +189,7 @@ func _build() -> void:
 		add_child(_valve)
 
 
+## Port-only: exists+imported GLB PackedScene loader; no shipped counterpart
 func _try_mesh(glb: String, offset: Vector3, ue_path: String = "") -> Node3D:
 	if not ResourceLoader.exists(glb):
 		return null
@@ -201,6 +208,8 @@ func _try_mesh(glb: String, offset: Vector3, ue_path: String = "") -> Node3D:
 	return inst as Node3D
 
 
+## Port-only: level_loader bound-mesh lookup by UE path (ANN2-A seam); no shipped UFunction
+## counterpart verified
 func _bound_mesh_for(ue_path: String) -> Mesh:
 	if ue_path == "" or not is_inside_tree():
 		return null
@@ -213,6 +222,7 @@ func _bound_mesh_for(ue_path: String) -> Mesh:
 	return null
 
 
+## Port-only: bound mesh/material applier onto MeshInstance3D; no shipped counterpart
 func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
@@ -295,6 +305,9 @@ func interact_hold(actor: Node) -> void:
 	interact(actor)
 
 
+## Steam: BP_GooPipe_C bIsOn toggle
+## (extracted/json/Gameplay/Interactables/GooPipe/BP_GooPipe.json); state writer is port
+## glue
 func _set_active(value: bool) -> void:
 	active = value
 	active_elapsed = 0.0
@@ -348,6 +361,8 @@ func tick(delta: float) -> void:
 		_fire_burst()
 
 
+## Steam: BP_GooPipe_C eruption cadence (PuddleEmitterTransform emitter per header #369); burst
+## driver is port glue
 func _fire_burst() -> void:
 	bursts_fired += 1
 	# #369: spawn at the authored emitter offset (local (0, 0.53, 0.60) m),
@@ -370,6 +385,7 @@ func _fire_burst() -> void:
 ## #369: cone around the authored nozzle axis (node basis * local +Z),
 ## half-angle = trace_cone_deg/2. The old cone sampled around world UP,
 ## so a rotated pipe (KF110, rotation_degrees z=90) still fired upward.
+## Steam: BP_GooPipe_C cone (trace_cone_deg per doc above #369); sampler is port glue
 func _cone_direction() -> Vector3:
 	var half_rad: float = deg_to_rad(maxf(trace_cone_deg, 0.0) * 0.5)
 	var axis: Vector3 = _nozzle_axis()
@@ -382,6 +398,8 @@ func _cone_direction() -> Vector3:
 	return dir.normalized() if dir.length_squared() > 0.000001 else axis
 
 
+## Steam: BP_GooPipe PuddleEmitterTransform CDO axis (header #369: local (0,0.53,0.60) m firing
+## +Z); axis reader is port glue
 func _nozzle_axis() -> Vector3:
 	var b: Basis = global_transform.basis if is_inside_tree() else basis
 	var axis: Vector3 = b * NOZZLE_AXIS_LOCAL
@@ -390,6 +408,8 @@ func _nozzle_axis() -> Vector3:
 	return axis.normalized()
 
 
+## Port-only: raycast floor probe with 1 m-below-origin fallback (header); no shipped floor-probe
+## UFunction verified
 func _floor_y(origin: Vector3) -> float:
 	if is_inside_tree():
 		var w3d: World3D = get_world_3d()
@@ -405,6 +425,8 @@ func _floor_y(origin: Vector3) -> float:
 	return origin.y - 1.0
 
 
+## Port-only: goo blob node spawner (mesh+velocity per body); no shipped blob-spawn UFunction
+## verified
 func _spawn_blob(origin: Vector3, velocity: Vector3, floor_y: float, spawns_puddle: bool) -> void:
 	var blob := Node3D.new()
 	blob.name = "GooBlob"
@@ -425,6 +447,8 @@ func _spawn_blob(origin: Vector3, velocity: Vector3, floor_y: float, spawns_pudd
 	_blobs.append({ "node": blob, "vel": velocity, "floor_y": floor_y, "spawns_puddle": spawns_puddle })
 
 
+## Port-only: blob flight/impact ticker (gravity 9.8 per header); no shipped blob-tick UFunction
+## verified
 func _tick_blobs(delta: float) -> void:
 	var kept: Array = []
 	for b_v: Variant in _blobs:
@@ -448,6 +472,7 @@ func _tick_blobs(delta: float) -> void:
 	_blobs = kept
 
 
+## Steam: SlipPuddle spawn (puddle_radius_m 2.0, 10 s KO per header); spawner glue is port
 func _spawn_puddle(pos: Vector3) -> void:
 	var puddle: Area3D = SlipPuddleScript.new()
 	var host: Node = get_parent()
@@ -458,6 +483,7 @@ func _spawn_puddle(pos: Vector3) -> void:
 	puddles_spawned += 1
 
 
+## Port-only: live-blob teardown; no shipped UFunction counterpart
 func _clear_blobs(keep_host: bool) -> void:
 	for b_v: Variant in _blobs:
 		if b_v is Dictionary:

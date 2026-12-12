@@ -293,6 +293,8 @@ static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	tree.create_timer(0.9).timeout.connect(root.queue_free)
 
 
+## Port-only: lazy candle-quad mesh cache (procedural Shader); no shipped candle-quad UFunction
+## verified
 static func _get_candle_quad() -> QuadMesh:
 	if _candle_quad != null:
 		return _candle_quad
@@ -525,6 +527,9 @@ static func spawn_window_godray(
 ## V5 registry: caller-owned (ttl <= 0) decor. Weakrefs pruned on every
 ## register/count so the list stays exact; capped at MAX_PERSISTENT_VFX
 ## entries (the total stays exact past the cap).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## shipped Script UFunction counterpart verified (header RE-E-08) -- caller-owned decor
+## registry (WeakRef prune + cap per doc above)
 static func _register_persistent_vfx(node: Node3D, label: String) -> void:
 	for i: int in range(_persistent_vfx.size() - 1, -1, -1):
 		var wr: Variant = _persistent_vfx[i]
@@ -626,6 +631,7 @@ static func clear_niagara_culler(culler: Node = null) -> void:
 		_niagara_culler_ref = null
 
 
+## Port-only: live-footprint WeakRef pruner; no shipped UFunction counterpart verified
 static func _prune_footprints() -> void:
 	for i: int in range(_footprints_live.size() - 1, -1, -1):
 		var wr: Variant = _footprints_live[i]
@@ -634,6 +640,8 @@ static func _prune_footprints() -> void:
 			_footprints_live.remove_at(i)
 
 
+## Steam: NS_MagicMarker_Footstep / MI_FootSteps_ThievesTrail diffuse (header: systems.json +
+## materials.json); luminance->alpha bake is port glue
 static func _get_footstep_mask_tex() -> Texture2D:
 	if _footstep_mask_tex != null:
 		return _footstep_mask_tex
@@ -703,6 +711,8 @@ static func prewarm_footstep_mask() -> void:
 ## alpha-blended with the depth test kept on, double-sided, zero emission and
 ## the baked authored mask. Every decal gets its own instance (alpha is tweened
 ## per decal); the shared mesh keeps one immutable copy as its fallback.
+## Port-only: per-decal StandardMaterial3D builder for the authored footstep look (contract per doc
+## above); builder is port glue
 static func _make_footprint_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
@@ -720,6 +730,7 @@ static func _make_footprint_material() -> StandardMaterial3D:
 
 ## Immutable material on the shared footprint PlaneMesh. Assigned once when the
 ## mesh is created and never rewritten, so live decals keep independent alpha.
+## Port-only: immutable shared PlaneMesh material cache (doc above); no shipped counterpart
 static func _get_footprint_base_material() -> StandardMaterial3D:
 	if _footprint_base_mat == null:
 		_footprint_base_mat = _make_footprint_material()
@@ -900,6 +911,8 @@ static func spawn_blue_wisp(
 	return root
 
 
+## Port-only: lazy prop-outline ShaderMaterial cache; no shipped outline-material UFunction
+## verified
 static func _get_prop_outline_material() -> ShaderMaterial:
 	if _prop_outline_mat != null:
 		return _prop_outline_mat
@@ -1071,6 +1084,8 @@ static func spawn_smoke_plume(
 	return root
 
 
+## Port-only: SMOKE_SHADER ShaderMaterial builder (procedural, header HL-1); no shipped
+## smoke-material UFunction verified
 static func _smoke_material(density: float, glow: float, tint: Color) -> ShaderMaterial:
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = SMOKE_SHADER
@@ -1080,6 +1095,7 @@ static func _smoke_material(density: float, glow: float, tint: Color) -> ShaderM
 	return mat
 
 
+## Port-only: smoke growth Curve resource (2.0 max, points per body); no shipped counterpart
 static func _smoke_growth_curve() -> CurveTexture:
 	var curve: Curve = Curve.new()
 	curve.max_value = 2.0
@@ -1091,6 +1107,7 @@ static func _smoke_growth_curve() -> CurveTexture:
 	return tex
 
 
+## Port-only: smoke alpha Gradient ramp (offsets/colours per body); no shipped counterpart
 static func _smoke_alpha_ramp(tint: Color, peak: float) -> GradientTexture1D:
 	var grad: Gradient = Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.08, 0.72, 1.0])
@@ -1105,6 +1122,8 @@ static func _smoke_alpha_ramp(tint: Color, peak: float) -> GradientTexture1D:
 	return tex
 
 
+## Port-only: GPUParticles3D smoke layer builder over _smoke_* helpers; no shipped layer-builder
+## UFunction verified
 static func _add_smoke_layer(root: Node3D, layer_name: String, amount: int, lifetime: float,
 		explosiveness: float, one_shot: bool, puff_radius: float, extents: Vector3,
 		velocity_min: float, velocity_max: float, scale_mul: float, tint: Color,
@@ -1238,6 +1257,8 @@ static func spawn_foyer_security_beam(
 
 
 ## Shared unshaded beam quad-strip used by the foyer/grapple-style beams.
+## Port-only: shared unshaded beam quad-strip builder (doc above); beam look is authored KF frames,
+## builder is port glue
 static func _add_beam_mesh(
 	root: Node3D,
 	a: Vector3,
@@ -1282,6 +1303,8 @@ static func _add_beam_mesh(
 ## grapple beam, security beam, godray shaft, foyer beams, alarm cone.
 ## Z-facing streaks (blackjack swing) and -Z spotlights keep their own
 ## convention (_aim_spot / inline with a comment) — same math, different axis.
+## Port-only: shared +Y aim helper (D9 per doc above: grapple/security/godray/foyer/alarm callers);
+## math is port glue
 static func _aim_node(node: Node3D, a: Vector3, b: Vector3) -> void:
 	var offset: Vector3 = b - a
 	if offset.length() < 0.001:
@@ -1478,6 +1501,9 @@ static func spawn_vine_lock(
 
 ## V5 shared tail: timed spawns self-free; caller-owned (ttl <= 0) decor
 ## registers in the persistent set instead of vanishing from accounting.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## shipped Script UFunction counterpart verified (header RE-E-08) -- timed self-free vs
+## persistent-register tail (doc above)
 static func _register_or_free(root: Node3D, parent: Node, ttl: float, label: String) -> void:
 	if ttl > 0.0:
 		var tree: SceneTree = parent.get_tree()
@@ -1599,6 +1625,8 @@ static func spawn_crimson_alarm(
 	return root
 
 
+## Port-only: -Z spotlight aim helper (convention per _aim_node doc above); no shipped aim
+## UFunction verified
 static func _aim_spot(spot: SpotLight3D, offset: Vector3) -> void:
 	if offset.length() < 0.001:
 		return
@@ -1691,6 +1719,8 @@ static func spawn_muzzle_flash(
 	return root
 
 
+## Port-only: UE-material resolver via level_loader (ANN2-A); shipped materials are cooked assets,
+## resolver is port glue
 static func _resolve_ue_material(ue_path: String) -> Material:
 	if _material_loader == null or not is_instance_valid(_material_loader):
 		var ll_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
@@ -1840,6 +1870,8 @@ static func spawn_electric_arc(
 
 
 ## One zigzag leg of spawn_electric_arc (shared additive material).
+## Port-only: one zigzag leg builder for spawn_electric_arc (doc above); no shipped arc-segment
+## UFunction verified
 static func _add_arc_segment(
 	root: Node3D,
 	a: Vector3,

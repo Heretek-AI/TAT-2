@@ -180,6 +180,8 @@ static var _headless_lockpick_bypass_count: int = 0
 static var _lock_excluded: Dictionary = {}
 
 
+## Port-only: exclusion tally counter; lock state itself is ATATSwingingDoor::SetLocked
+## (TAT.hpp:6233)
 func _note_lock_exclusion(reason: String, p_class: String) -> void:
 	var key: String = reason + "|" + p_class
 	var seen: int = int(_lock_excluded.get(key, 0))
@@ -422,6 +424,8 @@ func configure(entry: Dictionary, loader: Node) -> void:
 ## Sprint Wave-2 (07-07): one loud bind failure — record, count, push_error.
 ## Bind failures used to be silent early returns that left a phantom
 ## interactable grouped/counted by mission_controller.
+## Port-only: bind failure record/count/push_error; Godot spawning seam, no shipped bind-fail
+## UFunction verified
 func _fail_bind(msg: String) -> void:
 	bind_error = msg
 	bind_failure_count += 1
@@ -448,6 +452,9 @@ func is_bind_valid() -> bool:
 ## direction key if the producer emits one. No record carries such a key
 ## today (0/287 in the Wave-2 census; producer emission is tools-owned,
 ## parse_tables.py _authored_lock_fields) -> Both, i.e. ungated.
+## Port-only: producer direction-key reader defaulting to Both; AllowedOpenDirection gating has no
+## shipped open-dir UFunction verified (see ShouldVisualizeUnopenableDirection
+## TAT.hpp:6231)
 func _resolve_allowed_open_dir(entry: Dictionary) -> int:
 	for dir_key: String in ["allowed_open_direction", "allowed_direction", "door_open_direction"]:
 		if not entry.has(dir_key):
@@ -469,6 +476,8 @@ func _resolve_allowed_open_dir(entry: Dictionary) -> int:
 	return OPEN_DIR_BOTH
 
 
+## Port-only: Godot _ready build gate over _valid; leaf construction is port spawning glue (native
+## fields at TAT.hpp:6181)
 func _ready() -> void:
 	if not _valid:
 		_ready_done = true
@@ -511,6 +520,7 @@ func _ready() -> void:
 
 ## Sprint Wave-2 (07-07): count one mesh-unresolvable leaf and keep the
 ## first cause in bind_error (_ready pushes one loud note per door).
+## Port-only: unresolved-leaf counter/first-cause note; Godot build seam, no shipped counterpart
 func _note_leaf_unresolved(ue_mesh: String) -> void:
 	_leaves_unresolved += 1
 	if bind_error == "":
@@ -520,6 +530,8 @@ func _note_leaf_unresolved(ue_mesh: String) -> void:
 		]
 
 
+## Port-only: record rel_pos/rel_basis -> Transform3D decoder; authored leaf transforms ride the
+## record, no shipped leaf-transform UFunction verified
 func _leaf_transform(leaf: Dictionary) -> Transform3D:
 	var p: Array = leaf.get("rel_pos", [0.0, 0.0, 0.0])
 	var b: Array = leaf.get("rel_basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
@@ -543,6 +555,8 @@ func _leaf_transform(leaf: Dictionary) -> Transform3D:
 ## One leaf: real mesh/material from the level loader plus a BoxShape3D body
 ## parented to the pivot. A leaf whose mesh cannot be resolved is skipped
 ## (fail closed, never a placeholder box).
+## Port-only: Godot leaf mesh+AnimatableBody3D builder via level_loader (ANN2-A); shipped leaves
+## are UE StaticMesh components, no UFunction counterpart verified
 func _build_leaf(leaf: Dictionary) -> void:
 	if level_loader == null or pivot == null:
 		_note_leaf_unresolved("")
@@ -644,6 +658,8 @@ func should_disable_leaf(angle_deg: float) -> bool:
 
 ## Disables the leaf movers past OPEN_DISABLE_DEG (deferred + layer 0),
 ## re-enables on close. Frame/jamb level statics are never touched here.
+## Port-only: Godot leaf-shape disable past OPEN_DISABLE_DEG; shipped collision follows the UE
+## pivot hierarchy, no UFunction counterpart verified
 func _update_leaf_collision() -> void:
 	if pivot == null:
 		return
@@ -668,6 +684,8 @@ func _update_leaf_collision() -> void:
 					(ch2 as CollisionShape3D).set_deferred("disabled", false)
 
 
+## Port-only: Godot _process lockpick-distance + leaf-collision upkeep; no shipped per-frame door
+## tick verified
 func _process(_delta: float) -> void:
 	if is_lockpicking and check_lockpick_distance():
 		return
@@ -696,6 +714,8 @@ func check_lockpick_distance() -> bool:
 
 ## End the minigame as a failure through the HUD (which owns the dialog and the
 ## completion callback), so the cancel path is exactly one failure, never two.
+## Port-only: routes lockpick cancel through HUD owner; native context is
+## ATATSwingingDoor::MakeLockContext (TAT.hpp:6240), cancel routing is port glue
 func _cancel_lockpick() -> void:
 	var actor: Node = _lockpick_actor
 	var hud_node: Node = _find_hud()
@@ -764,6 +784,8 @@ func get_interact_prompt() -> String:
 
 ## B1 #334: true when the player holds the key this door wants. Pure (no tree)
 ## so the prompt and the outcome agree.
+## Port-only: GameState key predicate for the door's key_tag; shipped key check is tag-based, no
+## door HasKey UFunction verified
 func _actor_has_key() -> bool:
 	if GameState.has_matching_key(key_tag):
 		return true
@@ -777,6 +799,8 @@ func _actor_has_key() -> bool:
 
 ## 07-16: true when the actor holds a WRONG vault key for this door
 ## (authored IncorrectKeyTags) -- feedback only, never an unlock.
+## Port-only: wrong-vault-key feedback predicate (authored IncorrectKeyTags); no shipped
+## incorrect-key UFunction verified
 func _actor_has_incorrect_key() -> bool:
 	if incorrect_key_tags.is_empty():
 		return false
@@ -809,6 +833,8 @@ func get_interact_point() -> Vector3:
 ## Sprint Wave-2 (07-17): single eligibility predicate for the [HOLD] LOCK
 ## verb — an unpickable, key-locked or window door must never hold-lock into
 ## a pick-lock or a contradictory locked&&key_locked state.
+## Port-only: [HOLD] LOCK eligibility predicate over port door state; hold-lock verb has no shipped
+## UFunction verified
 func _can_hold_lock() -> bool:
 	return (
 		not locked and not is_open and not _tweening and not key_locked
@@ -868,6 +894,8 @@ func interact_hold(actor: Node) -> void:
 ## P1 door noise sourced self (swinging leaf): same HUD-arcs gap as the
 ## frame door. Emits use the stored player driver when one is
 ## mid-interaction (UE lockpick/door noise path).
+## Port-only: noise-emitter source selector (stored lockpick actor or self); UE lockpick/door noise
+## path per doc above, selector is port glue
 func _noise_source() -> Node:
 	if _lockpick_actor != null and is_instance_valid(_lockpick_actor):
 		return _lockpick_actor
@@ -875,16 +903,19 @@ func _noise_source() -> Node:
 
 
 ## Hold/relock path carries the actor directly (no stored driver).
+## Port-only: hold/relock audible-source selector; port glue, no shipped counterpart
 func _audible_source(actor: Node) -> Node:
 	if actor != null and is_instance_valid(actor):
 		return actor
 	return _noise_source()
 
 
+## Port-only: Godot teardown clearing lockpick actor; no shipped UFunction counterpart
 func _exit_tree() -> void:
 	_clear_actor_lockpicking()
 
 
+## Port-only: clears port lockpicking flag + actor ref; no shipped UFunction counterpart verified
 func _clear_actor_lockpicking() -> void:
 	is_lockpicking = false
 	if (_lockpick_actor != null
@@ -894,6 +925,8 @@ func _clear_actor_lockpicking() -> void:
 	_lockpick_actor = null
 
 
+## Port-only: scene-tree HUD lookup; shipped HUD is UMG behind TATPlayerController (TAT.hpp:5529
+## GetTATHUD), lookup glue is port
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null
@@ -914,6 +947,7 @@ func _find_hud() -> Node:
 ## null/non-Node3D/not-in-tree actors and sub-millimetre offsets). Front is
 ## -basis.z (TAT.hpp `_frontDirection`); authored angles: front -90 deg,
 ## back +90 deg.
+## Steam: ATATSwingingDoor::_frontDirection (TAT.hpp:6218); signed side predicate is port glue
 func _side_dot(actor: Node) -> float:
 	if actor == null or not (actor is Node3D) or not is_inside_tree():
 		return 0.0
@@ -925,6 +959,7 @@ func _side_dot(actor: Node) -> float:
 
 ## Signed along-front offset of a world position from this pivot
 ## (same convention as _side_dot; 0.0 when not in tree / degenerate).
+## Steam: ATATSwingingDoor::_frontDirection (TAT.hpp:6218); signed-offset predicate is port glue
 func _front_dot_at(p: Vector3) -> float:
 	if not is_inside_tree():
 		return 0.0
@@ -952,6 +987,8 @@ func front_side_for_position(p: Vector3) -> bool:
 ## Sprint Wave-2 (07-02): remember the approach side for the next opening
 ## swing. Unknown/lateral approaches keep the last sign (legacy default
 ## +1), so origin fixtures keep the historical +90 pin.
+## Steam: ATATSwingingDoor::_openFrontAngle/_openBackAngle (TAT.hpp:6213-6214); approach-side sign
+## memory is port glue
 func _update_open_sign(actor: Node) -> void:
 	var d: float = _side_dot(actor)
 	if absf(d) > 0.001:
@@ -962,6 +999,8 @@ func _update_open_sign(actor: Node) -> void:
 ## (closing is always allowed). Unknown/lateral side -> legacy allow;
 ## OPEN_DIR_NONE never opens. Default OPEN_DIR_BOTH (producer emits no
 ## direction key yet) leaves every live door ungated.
+## Steam: ATATSwingingDoor::ShouldVisualizeUnopenableDirection (TAT.hpp:6230); opening gate
+## predicate is port glue
 func _open_dir_allowed(actor: Node) -> bool:
 	if _allowed_open_dir == OPEN_DIR_BOTH:
 		return true
@@ -976,6 +1015,8 @@ func _open_dir_allowed(actor: Node) -> bool:
 	return not front_side
 
 
+## Steam: ATATSwingingDoor::_closedAngle/_openFrontAngle/_openBackAngle/_swingDuration
+## (TAT.hpp:6212-6216); toggle driver is port glue
 func _start_swing_toggle(actor: Node = null) -> void:
 	if pivot == null or _tweening:
 		return
@@ -1002,12 +1043,15 @@ func _start_swing_toggle(actor: Node = null) -> void:
 ## local toggle only — a peer applying a host swing must not re-emit it — and
 ## never by the lock path, which has its own stimulus (see _on_lockpick_finished,
 ## which only emits here when the unlock does not start a swing).
+## Port-only: one authored OpeningCreak stimulus per swing via NoiseBus; creak tag is authored,
+## emitter glue is port (see doc above)
 func _emit_swing_creak() -> void:
 	NoiseBus.emit_noise(global_position, OPENING_CREAK_M, _noise_source(), "door")
 
 
 ## True when this record is the SecondPivot half of a double door
 ## (producer name `%s.SecondPivot`, parse_tables swinging_doors).
+## Steam: ATATSwingingDoor::_secondaryPivot (TAT.hpp:6208); record-name predicate is port glue
 func _is_secondary_pivot() -> bool:
 	return str(door_entry.get("name", "")).ends_with("SecondPivot")
 
@@ -1016,6 +1060,7 @@ func _is_secondary_pivot() -> bool:
 ## WeakRef; a freed partner re-resolves. Lookup is tree-sibling only (the
 ## spawner parents paired records adjacently and names them by authored
 ## order), so headless leafless fixtures keep today's behaviour.
+## Steam: ATATSwingingDoor::SetSecondaryPivot (TAT.hpp:6232); sibling lookup/caching is port glue
 func _find_partner() -> Node:
 	if _is_secondary_pivot():
 		return null
@@ -1052,6 +1097,7 @@ func _find_partner() -> Node:
 ## "_secondaryAngleOffset 180.0 ... double-door second leaf swings
 ## opposite"), i.e. opposite phase about the shared swing axis, closing
 ## back to 0 together. Pure so probes can pin the sign without a tween.
+## Steam: ATATSwingingDoor::_secondaryAngleOffset (TAT.hpp:6215); opposite-phase yaw is port glue
 func _partner_yaw_for(primary_yaw: float) -> float:
 	return -primary_yaw
 
@@ -1060,6 +1106,8 @@ func _partner_yaw_for(primary_yaw: float) -> float:
 ## swing (A2-I01). Called for every primary swing path (local toggle and
 ## remote apply); the partner's _tweening guard is respected so a peer
 ## mid-swing is retargeted, never double-tweened.
+## Steam: ATATSwingingDoor::_secondaryPivot (TAT.hpp:6208) + _secondaryAngleOffset (TAT.hpp:6215);
+## partner drive is port glue
 func _drive_partner(target: float, dur: float) -> void:
 	if _is_secondary_pivot() or pivot == null:
 		return
@@ -1083,6 +1131,8 @@ func _drive_partner(target: float, dur: float) -> void:
 
 ## Starts the authored swing toward the current is_open state. Shared by local
 ## interaction and host-authoritative remote application (which never echoes).
+## Steam: ATATSwingingDoor::_swingDuration (TAT.hpp:6216) / SetClosedState (TAT.hpp:6234) /
+## OnDoorPositionChanged (TAT.hpp:6238); tween driver is port glue
 func _begin_swing() -> void:
 	_tweening = true
 	if _tween != null and _tween.is_valid():
@@ -1106,6 +1156,8 @@ func _begin_swing() -> void:
 ## Sprint Wave-2 (07-02): the transport carries strings only ("open"/"close"),
 ## so the swing SIDE cannot ride this event yet — carriage needs a
 ## net_manager/mission_controller change (Lead02, flagged; not edited here).
+## Port-only: NetManager world-event announce seam (host-authoritative carry); shipped replication
+## is UE, transport is port (net_manager annotations)
 func _announce_world_state() -> void:
 	if NetManager == null or not NetManager.is_coop:
 		return
@@ -1156,6 +1208,8 @@ func apply_remote_swing(p_open: bool, p_front_side: bool = false) -> void:
 	apply_remote_toggle(p_open, p_front_side)
 
 
+## Steam: ATATSwingingDoor::MakeLockContext (TAT.hpp:6240) / SetLocked (TAT.hpp:6233); finish
+## routing is port glue
 func _on_lockpick_finished(success: bool, actor: Node) -> void:
 	is_lockpicking = false
 	# A4-07: the actor may already be freed (WeakRef-resolved to null at the
@@ -1293,6 +1347,7 @@ static func headless_lockpick_bypass_total() -> int:
 
 ## A2-I02: the ONLY headless unlock path left. Suites opt in explicitly
 ## (never silently): the call is counted and printed exactly once per use.
+## Port-only: explicit counted headless test opt-in; never in shipped flow (see doc above)
 func _headless_test_bypass_unlock(actor: Node) -> void:
 	_headless_lockpick_bypass_count += 1
 	print("[swinging_door] A2-I02 explicit headless lockpick bypass #%d (counted test opt-in; authored pick owed)" % _headless_lockpick_bypass_count)
@@ -1302,6 +1357,8 @@ func _headless_test_bypass_unlock(actor: Node) -> void:
 		_on_lockpick_finished(true, wr.get_ref() as Node)
 
 
+## Steam: ATATSwingingDoor::OnDoorRecentlySwung (TAT.hpp:6237) / OnDoorPositionChanged
+## (TAT.hpp:6238); tween-finish tail is port glue
 func _on_swing_finished() -> void:
 	_tweening = false
 	_update_leaf_collision()

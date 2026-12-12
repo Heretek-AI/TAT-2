@@ -260,7 +260,49 @@ def _parse_renderer(export, materials):
     return rec
 
 
-def _parse_system(path, materials):
+def _net_cull_distances(ex_root):
+    """NET_* effect type -> authored cull distance in metres (or None).
+
+    Reads SystemScalabilitySettings.Settings[*].MaxDistance (UE centimetres)
+    for settings with bCullByDistance true. The FIRST such setting wins
+    (NET_MagicMarker_Footsteps authors a 500/1500/3000 ladder — recorded in
+    full as ``cull_distance_ladder_m``; the first rung is the near cull).
+    NET_Fireplace authors bCullByDistance=false everywhere -> None (no
+    distance culling authored). Never invented: absent NET dump -> absent key.
+    """
+    out = {}
+    if not ex_root.is_dir():
+        return out
+    for path in sorted(ex_root.rglob("NET_*.json")):
+        try:
+            exports = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        for e in exports:
+            if e.get("Type") != "NiagaraEffectType":
+                continue
+            name = e.get("Name") or ""
+            props = e.get("Properties") or {}
+            settings = (props.get("SystemScalabilitySettings") or {}).get(
+                "Settings"
+            ) or []
+            ladder_cm = [
+                float(s["MaxDistance"])
+                for s in settings
+                if isinstance(s, dict)
+                and s.get("bCullByDistance")
+                and isinstance(s.get("MaxDistance"), (int, float))
+            ]
+            out[name] = {
+                "cull_distance_m": (ladder_cm[0] / 100.0) if ladder_cm else None,
+                "cull_distance_ladder_m": [v / 100.0 for v in ladder_cm],
+                "update_frequency": props.get("UpdateFrequency"),
+                "cull_reaction": props.get("CullReaction"),
+            }
+    return out
+
+
+def _parse_system(path, materials, net_cull=None):
     exports = _dedupe(json.loads(path.read_text()))
     by_type = {}
     for e in exports:
@@ -462,6 +504,21 @@ def _parse_system(path, materials):
             "sprite renderer(s) only, no mesh/ribbon, no skeletal/vector-field deps"
         )
 
+    # NET_* effect type (authored Properties.EffectType) -> cull distance.
+    # Absent key stays absent (95/122 systems carry no EffectType); a NET
+    # with bCullByDistance=false everywhere yields null (no culling authored).
+    effect_path = _ref_path(props.get("EffectType"))
+    net_name = effect_path.split("/")[-1].split(".")[0] if effect_path else None
+    net_rec = (net_cull or {}).get(net_name) if net_name else None
+    # HDR light magnitude: first light renderer's authored ColorAdd verbatim
+    # (40000 flat for NS_KnockoutGas/NS_Stamina_Bomb/NS_AVAlarm; null authored
+    # for NE_Lightning_Projectile). Runtime surfaces it; no mapping invented.
+    light_color_add = None
+    for r in renderers:
+        if r.get("type") == "light":
+            light_color_add = r.get("color_add")
+            break
+
     rel = str(path.relative_to(ROOT))
     folder = str(path.parent.relative_to(EX_ROOT))
     return {
@@ -506,6 +563,12 @@ def _parse_system(path, materials):
         "complexity": complexity,
         "complexity_reasons": reasons,
         "empty_shell": empty_shell,
+        "effect_type": net_name,
+        "cull_distance_m": net_rec["cull_distance_m"] if net_rec else None,
+        "cull_distance_ladder_m": (
+            net_rec["cull_distance_ladder_m"] if net_rec else []
+        ),
+        "light_color_add": light_color_add,
     }
 
 
@@ -532,11 +595,13 @@ def _run(OUT_DIR: Path) -> int:
     if not files:
         raise SystemExit("no NS_*.json/NE_*.json found under %s" % EX_ROOT)
 
+    net_cull = _net_cull_distances(EX_ROOT)
+
     systems = []
     dropped_system_files = []
     for path in files:
         try:
-            rec = _parse_system(path, materials)
+            rec = _parse_system(path, materials, net_cull)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             # FX-PARSE: fail closed -- counted in the emitted census below,
             # never silently dropped. A broken dump must surface as a

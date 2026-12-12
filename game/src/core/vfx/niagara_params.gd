@@ -75,6 +75,34 @@ const PARAM_STATUS: Dictionary = {
 		"use": "read-tint",
 		"reason": "tint-chain entry (storm flash; weather-preset component, not a level placement asset)",
 	},
+	"BeamColor": {
+		"use": "read-tint",
+		"reason": "tint-chain entry (no PARAM_STATUS row before REAP-VFX; chain-only drift fixed)",
+	},
+	"Tint": {
+		"use": "read-tint",
+		"reason": "tint-chain entry (no PARAM_STATUS row before REAP-VFX; chain-only drift fixed)",
+	},
+	"Color": {
+		"use": "read-tint",
+		"reason": "tint-chain entry (no PARAM_STATUS row before REAP-VFX; chain-only drift fixed)",
+	},
+	"PrimaryColor": {
+		"use": "read-tint",
+		"reason": "NE_RespawnRitual primary (extracted/json/Art/Effects/RespawnRitual/NE_RespawnRitual.json, LinearColor); appended after the shared chain so existing single-colour systems are unchanged",
+	},
+	"SecondaryColor": {
+		"use": "read-tint",
+		"reason": "NE_RespawnRitual secondary (NE_RespawnRitual.json, LinearColor); read only when no earlier chain key resolves — the two-stop blend itself needs an emitter sim (STILL_UNVERIFIED)",
+	},
+	"MaxColor": {
+		"use": "read-tint",
+		"reason": "NS_LootAura per-particle max (extracted/json/Art/Effects/LootAura/NS_LootAura.json, LinearColor [3.0,1.37,0.0,1.0]); tint endpoint — the Min/Max random band needs a particle LUT, so only the single-quad tint is honoured",
+	},
+	"MinColor": {
+		"use": "read-tint",
+		"reason": "NS_LootAura per-particle min (NS_LootAura.json, LinearColor [2.0,1.57,1.06,1.0]); read only when MaxColor is absent — the band itself needs a particle LUT (STILL_UNVERIFIED)",
+	},
 	"Scale": {
 		"use": "read-size",
 		"reason": "UE-centimetre user pair; absolute per-instance billboard size with the placement scale",
@@ -239,6 +267,96 @@ const PARAM_STATUS: Dictionary = {
 		"use": "ignored-seed",
 		"reason": "per-particle hue variation needs a particle random stream; the fleet tint is the authored base colour",
 	},
+	# REAP-VFX §f.2/§f.3: authored params sampled in §a that previously dropped
+	# silently (no row at all). Enumerated here so the drop is counted, never faked.
+	"ParticleScale": {
+		"use": "ignored-emitter",
+		"reason": "NS_SmokeBomb/NS_KnockoutGas (extracted/json, NiagaraFloat default 1.0); per-particle scale needs an emitter sim — the dynamic plume layers are port inventions and do not read it",
+	},
+	"VelocityScale": {
+		"use": "ignored-motion",
+		"reason": "NS_SmokeBomb/NS_KnockoutGas (Vector3f default [1,1,1]); velocity band needs an emitter sim; the plume velocity layers are port inventions",
+	},
+	"MaxGravity": {
+		"use": "ignored-motion",
+		"reason": "NS_LootAura (Vector3f [0,0,5]); gravity band needs a particle sim; static billboard has no velocity state",
+	},
+	"MinGravity": {
+		"use": "ignored-motion",
+		"reason": "NS_LootAura (Vector3f [0,0,1]); gravity band needs a particle sim; static billboard has no velocity state",
+	},
+	"ScaleSpriteSize": {
+		"use": "ignored-band",
+		"reason": "NS_LootAura (NiagaraFloat default 1.0); per-particle sprite-size scale needs a particle LUT; the single quad carries the placement scale (read-size would need a loader change — STILL_UNVERIFIED as centimetres)",
+	},
+	"PuddleHealth": {
+		"use": "ignored-band",
+		"reason": "NS_GooSplash_Explosion (NiagaraFloat); health value, not PuddleColor — misnomer risk noted in reap-vfx-re.md §a.3; no billboard channel",
+	},
+	"FootStep_Lifetime": {
+		"use": "ignored-timing",
+		"reason": "NS_MagicMarker_Footstep (extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json, default 20.0); the dynamic footstep decal owns its fade in vfx_manager (hardcoded 6.0 s) — see vfx_manager §f.1 note; no billboard channel",
+	},
+	"FootStep_Color": {
+		"use": "read-tint",
+		"reason": "NS_MagicMarker_Footstep (LinearColor [0.3,0.128,0.070,1.0]); appended last in the chain so placed footstep tint is honoured when present — the dynamic decal albedo stays invented until the §f.1 wire lands (STILL_UNVERIFIED)",
+	},
+	"Fade": {
+		"use": "ignored-timing",
+		"reason": "NS_MagicMarker_Footstep (NiagaraFloat; authored default decodes to 1e16 garbage — see reap-vfx programmer notes; treated UNKNOWN, never honoured as a value)",
+	},
+	"Fade Duration": {
+		"use": "ignored-timing",
+		"reason": "NS_MagicMarker_Footstep (NiagaraFloat default 0.0); fade envelope needs an emitter sim; dynamic decal fade is hardcoded (STILL_UNVERIFIED)",
+	},
+	"ColorMultiplier": {
+		"use": "ignored-band",
+		"reason": "NS_MagicMarker_Footstep (NiagaraFloat default 1.0); tint multiplier has no billboard channel beyond the single tint — enumerated, not applied",
+	},
+	"HasMajorLoot": {
+		"use": "ignored-band",
+		"reason": "NS_MagicMarker_Footstep (NiagaraBool); loot-state gate needs gameplay context; no billboard channel",
+	},
+	"IsLeft": {
+		"use": "ignored-band",
+		"reason": "NS_MagicMarker_Footstep (NiagaraBool); honoured by the dynamic decal spawner (lateral/mirror in vfx_manager), not by the placed billboard path",
+	},
+	"X_Bounds": {
+		"use": "ignored-band",
+		"reason": "NE_RespawnRitual (NiagaraFloat default 0.0); spawn bounds need an emitter sim; no billboard channel",
+	},
+	"Y_Bounds": {
+		"use": "ignored-band",
+		"reason": "NE_RespawnRitual (NiagaraFloat default 0.0); spawn bounds need an emitter sim; no billboard channel",
+	},
+	"AlphaMultiply": {
+		"use": "ignored-band",
+		"reason": "NS_Firefly_Target (extracted/json/Gameplay/Tools/PrimaryTools/Firefly/NS_Firefly_Target.json); global alpha multiplier has no billboard channel — enumerated, not applied (STILL_UNVERIFIED as a multiplier)",
+	},
+	"FadeLength": {
+		"use": "ignored-timing",
+		"reason": "NS_Firefly_Target (NiagaraFloat); distance fade needs an emitter sim; billboard is always on when its placement is active",
+	},
+	"DistanceOffset": {
+		"use": "ignored-motion",
+		"reason": "NS_Firefly_Target; spawn offset needs a particle sim; static billboard sits at the authored placement",
+	},
+	"MaxDistance": {
+		"use": "ignored-motion",
+		"reason": "NS_Firefly_Target; travel band needs a particle sim; static billboard has no velocity state",
+	},
+	"MinDistance": {
+		"use": "ignored-motion",
+		"reason": "NS_Firefly_Target; travel band needs a particle sim; static billboard has no velocity state",
+	},
+	"SmallParticleRadius": {
+		"use": "ignored-band",
+		"reason": "NS_Firefly_Target (NiagaraFloat); per-particle radius needs a particle LUT; the single quad carries the placement scale",
+	},
+	"SmallParticleSpawnRate": {
+		"use": "ignored-emitter",
+		"reason": "NS_Firefly_Target; emission count needs a particle simulation; one quad per placement",
+	},
 }
 ## R1 (#279): rows the producer skips before they ever become keys, by
 ## typedef. Reasons mirror `tools/parse_niagara_overrides.py`
@@ -254,10 +372,16 @@ const SKIPPED_REF_STATUS: Dictionary = {
 	"Texture": "texture-object reference: needs the authored texture object, not a ParameterData scalar",
 	"Object": "object reference (sim component / spline object): needs actor context, not a ParameterData scalar",
 }
-## Read-status key set the billboard tint path consumes, in priority order.
-## Mirrors `level_loader._niagara_param_colour`; kept here so the status table
-## and the consumer cannot drift apart without the R1 test noticing.
-const TINT_CHAIN: Array[String] = ["Color1", "EffectColor", "ParticleColor", "EmberColor", "PuddleColor", "Color2", "GlintColor", "LightningColor", "BeamColor", "Tint", "Color"]
+## Read-status key set the billboard tint path consumes, in PORT priority
+## order. Mirrors `level_loader._niagara_param_colour`; kept here so the status
+## table and the consumer cannot drift apart without the R1 test noticing.
+## STILL_UNVERIFIED: shipped order is per-system registration order (r2wave
+## 166 B param-appenders, docs/loop/cycle5/r2wave/agent_035.md:65); this single
+## global 11-key priority is a port invention and must not be described as
+## authored order. REAP-VFX appended the §a-sampled colour endpoints
+## (Primary/SecondaryColor, Max/MinColor, FootStep_Color) AFTER the shared
+## prefix so existing single-colour systems resolve identically.
+const TINT_CHAIN: Array[String] = ["Color1", "EffectColor", "ParticleColor", "EmberColor", "PuddleColor", "Color2", "GlintColor", "LightningColor", "BeamColor", "Tint", "Color", "PrimaryColor", "SecondaryColor", "MaxColor", "MinColor", "FootStep_Color"]
 const OVERRIDES_SCHEMA := "tat2.niagara_overrides/1"
 const DEV_MODE_ENV := "TAT2_NIAGARA_DEV"
 const DEV_JSON_ENV := "TAT2_EXTRACTED_JSON"
@@ -307,6 +431,9 @@ static var _file_stats: Dictionary = {}
 static var _overrides: Dictionary = {}
 static var _overrides_loaded: bool = false
 static var _overrides_ok: bool = false
+## REAP-VFX §f.9: resolve() placements with several same-asset comps and no
+## actor match (legacy first-params-wins). Counted, never silent.
+static var _multi_comp_collisions: int = 0
 
 
 ## True only in explicit development mode. Raw extraction is never probed
@@ -499,9 +626,12 @@ static func prepare(sources: Array) -> Dictionary:
 
 
 ## Resolve one placement record to its authored activation flag and parameters.
-## Returns {"matched": bool, "auto": Variant (bool or null), "params": Dictionary}.
+## Returns {"matched", "auto", "params", "actor_matched", "multi_comp_collision?"}.
 ## `matched` is false when the placement's Blueprint has no own component for the
 ## asset (inherited components on a parent BP are not chased: see the report).
+## Per-actor preference (§f.9): rec.source_actor / the `::actor` suffix of
+## rec.source selects that actor's own component params when the payload
+## carries them; otherwise legacy first-params-wins with a counted collision.
 ## Port-only: port decoder for authored NiagaraComponent override byte buffers; no shipped Script
 ## counterpart
 static func resolve(handle: Dictionary, rec: Dictionary) -> Dictionary:
@@ -515,13 +645,29 @@ static func resolve(handle: Dictionary, rec: Dictionary) -> Dictionary:
 	if file == "" or not files.has(file):
 		return out
 	var want: String = asset_key(str(rec.get("asset", "")))
+	# REAP-VFX §f.9: prefer the component whose export Name is this placement's
+	# authored actor (rec.source_actor, e.g. BP_CandelabraFloorA_C_2 — the same
+	# identity the tatlevel producer emits). The generated payload carries
+	# `actor` per comp; only when no actor match exists do we fall back to the
+	# legacy first-params-wins, and that collision is counted instead of silent.
+	var want_actor: String = str(rec.get("source_actor", ""))
+	var src_actor: String = ""
+	var sep2: int = src.find("::")
+	if sep2 >= 0:
+		src_actor = src.substr(sep2 + 2)
+	if want_actor == "" and src_actor != "":
+		want_actor = src_actor
+	var chosen: Dictionary = {}
 	var first_params: Dictionary = {}
 	var auto: Variant = null
+	var asset_matches: int = 0
+	var actor_matches: int = 0
 	for c_v: Variant in files[file] as Array:
 		var c: Dictionary = c_v as Dictionary
 		if asset_key(str(c.get("asset", ""))) != want:
 			continue
 		out["matched"] = true
+		asset_matches += 1
 		if c.get("auto") is bool:
 			if not bool(c["auto"]):
 				auto = false
@@ -530,8 +676,19 @@ static func resolve(handle: Dictionary, rec: Dictionary) -> Dictionary:
 		var p: Dictionary = c.get("params", {}) as Dictionary
 		if first_params.is_empty() and not p.is_empty():
 			first_params = p
-	out["auto"] = auto
-	out["params"] = first_params
+		if want_actor != "" and str(c.get("actor", "")) == want_actor:
+			actor_matches += 1
+			if chosen.is_empty() and not p.is_empty():
+				chosen = p
+	if not chosen.is_empty():
+		out["params"] = chosen
+		out["actor_matched"] = true
+	else:
+		out["params"] = first_params
+		out["actor_matched"] = false
+	if asset_matches > 1 and not bool(out.get("actor_matched", false)):
+		out["multi_comp_collision"] = true
+		_multi_comp_collisions += 1
 	return out
 
 
@@ -573,10 +730,18 @@ static func decode_override(props: Dictionary) -> Dictionary:
 	return out
 
 
+## Steam: r2wave agent_035.md:65 (166 B param-appenders: (name, type-word,
+## offset, size) descriptors) — shipped typing is by typedef word: LinearColor
+## / Color decode as a colour; Vector4f / Vector4 decode as a colour ONLY
+## when the name heuristic says so (fallback-only, reap-vfx-re.md §b.2).
+## Quat never decodes as a colour.
 ## Port-only: _decode_value() port Niagara-override decode glue; cooked values read, d
 static func _decode_value(name: String, tn: String, raw: PackedByteArray) -> Variant:
 	match tn:
-		"Vector4f", "Vector4", "LinearColor", "Color":
+		"LinearColor", "Color":
+			var cc := _floats(raw, 4)
+			return Color(cc[0], cc[1], cc[2], cc[3])
+		"Vector4f", "Vector4":
 			var c := _floats(raw, 4)
 			if _is_colour_name(name):
 				return Color(c[0], c[1], c[2], c[3])
@@ -606,6 +771,9 @@ static func _floats(raw: PackedByteArray, n: int) -> Array:
 	return out
 
 
+## Fallback-only name heuristic for untyped Vector4f/Vector4 rows (LinearColor
+## / Color rows never reach it). Can mislabel; the skipped payload row
+## ColorCurve.Color (NiagaraDataInterfaceColorCurve) is the standing example.
 ## Port-only: _is_colour_name() port accessor/predicate glue; no shipped counterpart
 static func _is_colour_name(name: String) -> bool:
 	var n: String = name.to_lower()
@@ -708,4 +876,5 @@ static func cache_stats() -> Dictionary:
 		"generated_files": gen_files,
 		"generated_components": gen_comps,
 		"generated_decoded": gen_decoded,
+		"multi_comp_collisions": _multi_comp_collisions,
 	}

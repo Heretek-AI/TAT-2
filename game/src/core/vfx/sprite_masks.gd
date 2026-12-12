@@ -15,13 +15,13 @@ extends RefCounted
 ## widen the band to bind them: an opaque 2048 px atlas sampled as a billboard reads
 ## as a box.
 ##
-## H-H02 / producer scope: the 23 opaque rows are a producer defect, not a shader
-## one. `tools/parse_vfx.py::_resolve_sprite_texture()` prefers albedo/emissive and
-## never the authored opacity slot, so a packed page lands where a mask belongs.
-## Binding them needs the producer to prefer opacity and to slice SubUV atlases
-## (see `sprite_tokens.gd` for the runtime stopgap that already re-resolves the
-## authored slot). That producer change is tracked with the Wave 4 producer work;
-## this table only ever accepts textures whose measured alpha really is a mask.
+## Producer scope (updated REAP-VFX): `tools/parse_vfx.py` now prefers the
+## authored opacity slot first (TEX_PREFERENCE), so new opaque rows are no
+## longer a producer-preference defect. They remain unbindable here for a
+## different reason: most are opaque albedo/atlas pages (no alpha mask to
+## sample), and `acceptable()` only ever accepts textures whose measured
+## alpha really is a mask. SubUV atlas slicing stays `sprite_tokens.gd` +
+## `level_niagara.gdshader` territory.
 
 ## Luminance-coded SubUV density atlases (FluidNinja family): alpha is
 ## opaque; the flame shape is luminance on near-black. Accepted for SubUV

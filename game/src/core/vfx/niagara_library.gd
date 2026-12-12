@@ -8,7 +8,9 @@ extends RefCounted
 ##
 ## It owns three answers per system:
 ##   * which authored sprite texture to sample — `sprite_tokens.gd` re-resolves the
-##     material's authored slot (opacity first, the producer preferred albedo) and
+##     material's authored slot (opacity first, matching the producer's current
+##     TEX_PREFERENCE in tools/parse_vfx.py; the runtime re-resolve is now belt-and-
+##     braces, kept because the measured-mask gate still owns the bind decision) and
 ##     the measured soft mask in `sprite_masks.gd` decides whether it binds,
 ##   * which authored colour the renderer material carries (`materials.json`
 ##     vectors / tint), and
@@ -117,6 +119,7 @@ static func ensure_loaded() -> bool:
 	if not (systems_v is Array):
 		return false
 	var sprites_usable: int = 0
+	var empty_shell_count: int = 0
 	var token_fixed: int = 0
 	var token_kept: int = 0
 	var token_none: int = 0
@@ -200,9 +203,10 @@ static func ensure_loaded() -> bool:
 			if tex != "":
 				textured += 1
 				textures[tex] = true
-			# The producer's pick prefers albedo and never opacity, so re-resolve the
-			# authored slot from the material record; the catalogue token is kept when
-			# the material carries nothing better.
+			# The producer now prefers opacity first (TEX_PREFERENCE in
+			# tools/parse_vfx.py), so this re-resolve is belt-and-braces: the
+			# measured-mask gate in sprite_masks.gd still owns the bind
+			# decision, and the catalogue token is kept when nothing binds.
 			var token: Dictionary = SpriteTokens.resolve_sprite_texture(mat, tex)
 			var token_path: String = str(token.get("path", ""))
 			var token_slot: String = str(token.get("slot", ""))
@@ -283,9 +287,29 @@ static func ensure_loaded() -> bool:
 				var kind_s: String = str(kind_v)
 				if kind_s != "" and not renderer_kinds.has(kind_s):
 					renderer_kinds.append(kind_s)
+		# Producer `empty_shell` (tools/parse_vfx.py: empty_shell = not enabled
+		# and not renderers): an authored shell renders NOTHING. Carry it verbatim
+		# so the loader can skip the procedural blob for shells (4 systems:
+		# NS_WardZone_Shards, NS_AntiStealth_TripwireEffect, NS_CarryingMajorLoot,
+		# NS_VrilWire_Launch — all 0 enabled emitters / 0 renderers in
+		# extracted/json). Dropping this flag was the §a.16 fabrication.
+		# Steam: extracted/json/Art/Effects/WardZones/NS_WardZone_Shards.json (3 emitters, 0
+		# enabled, 0 renderers)
+		var is_empty_shell: bool = bool(s.get("empty_shell", false))
+		if is_empty_shell:
+			empty_shell_count += 1
+		# NET cull distance (metres, producer `cull_distance_m`): authored
+		# SystemScalabilitySettings MaxDistance for this system's NET_* effect
+		# type, -1 when the system carries no NET or the NET disables distance
+		# culling. The culler uses it when positive; -1 keeps the global default.
+		var cull_dist: float = float(s.get("cull_distance_m", -1.0))
+		var light_add_v: Variant = s.get("light_color_add", null)
 		_by_key[key] = {
 			"name": str(s.get("name", "")),
 			"class": str(s.get("complexity", "")),
+			"empty_shell": is_empty_shell,
+			"cull_distance_m": cull_dist,
+			"light_color_add": light_add_v,
 			"sprite_path": sprite_path,
 			"subuv": system_subuv,
 			"subuv_params": system_subuv_params,
@@ -301,6 +325,7 @@ static func ensure_loaded() -> bool:
 		}
 	_stats = {
 		"systems": _by_key.size(),
+		"empty_shells": empty_shell_count,
 		"sprites_usable": sprites_usable,
 		"textures_referenced": textures.size(),
 		"textures_resolved": resolved_textures.size(),
@@ -317,8 +342,23 @@ static func asset_key(path: String) -> String:
 	return path.get_file().to_lower().replace("_", "")
 
 
+## True when [param asset_path] is an authored empty shell (producer
+## `empty_shell`: no enabled emitters and no renderers). Shells render nothing:
+## the loader must skip them instead of drawing the procedural falloff blob.
+## Unknown systems are NOT shells (false) — absence of catalogue data must not
+## silently drop a real system.
+## Steam: extracted/json/Art/Effects/WardZones/NS_WardZone_Shards.json; tools/parse_vfx.py
+## empty_shell census (4 systems)
+static func is_empty_shell(asset_path: String) -> bool:
+	var rec: Dictionary = info(asset_path)
+	return bool(rec.get("empty_shell", false))
+
+
 ## Catalogue record for [param asset_path], or an empty dictionary when the
-## system has no record (e.g. the `NE_*` standalone emitters).
+## system has no record. Records carry `empty_shell` (authored shell flag),
+## `renderer_kinds`, `mesh_renderers`, `ribbon_renderers`, `sprite_path` and
+## the per-system NET cull distance (`cull_distance_m`, -1 = authored none /
+## shipped default).
 ## Port-only: port consumer of the generated vfx catalogue; no shipped Script counterpart
 static func info(asset_path: String) -> Dictionary:
 	if not ensure_loaded():
@@ -353,6 +393,20 @@ static func material_tint(asset_path: String) -> Color:
 		if c.a > 0.0:
 			return c
 	return Color(0.0, 0.0, 0.0, 0.0)
+
+
+## Authored HDR `ColorAdd` magnitude of the system's first light renderer
+## (producer `light_color_add`), or null when the authored value is null /
+## absent (e.g. NE_Lightning_Projectile authors None). The runtime light path
+## has no Godot HDR equivalent for 40000, so this surfaces the authored value
+## to probes instead of inventing a mapping; the loader's budgeted-light
+## energy stays a labelled stand-in.
+## Steam: extracted/json/Art/Effects/KnockoutGas/NS_KnockoutGas.json LightRenderer ColorAdd
+## {40000,40000,40000}; tools/parse_vfx.py:259
+static func light_color_add(asset_path: String) -> Variant:
+	var rec: Dictionary = info(asset_path)
+	var v: Variant = rec.get("light_color_add", null)
+	return v
 
 
 ## The catalogued fallback tint family for a system, by authored folder.

@@ -80,6 +80,18 @@ fail-pre/pass-post regression tests.
 | T08 (W1) | REWRITE×3, PORT-MISSING×6 | BlendspaceEvaluator test-only; 38 DAM assets zero-consumer (proof in team08.md) |
 | T09 (W1) | REWRITE×3, PORT-MISSING×5 | ping hardcode vs 19 contexts; 0 VideoStreamPlayer; 225 UMG layouts/probe-only |
 
+## Wave-2 integration (2026-12-12, `dump2` HEAD `38da83d3`)
+
+Merged: turret AutoSuccess/POV (`d23abbb0`), T10 labels 77→10 (`79750711`),
+T03 HearingLaw2+seam+donut (`7883b0d1`), T05 N1 relative-weight roll
+(`0f406047`), T04 FTUE FName-ABI script + ranking curve (`fa0a3729`,
+`38da83d3`). Compile syntax: `687 checked, broken: 0` (not correctness).
+Pending leads: T01 (auditor running), T02 (recovered in w2-t02, auditor),
+T06 vault (auditor running), T07 loader (fail-pre probe 4 FAILs quoted;
+GroundA→DirtC + spawn/lockdown/sky/boundaries consumption in progress),
+T08 producers, T09 (2 auditors running). HearingLaw2 run pending
+(serialized) → multiplier value → scaled model replaces seam sentinel.
+
 ## Wave-2 queue (draft order, pending full dossiers)
 
 1. T01-03 mantle gates + T08-03/04 DAM producers (same data dependency).

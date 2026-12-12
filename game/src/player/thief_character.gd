@@ -5862,7 +5862,7 @@ func _authored_dash_cooldown() -> float:
 	return DASH_COOLDOWN
 
 
-<## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 ## Steam: GA_Dash_C (extracted/json/Gameplay/Defensive/Dash/GA_Dash.json:
 ##   ActivationRequiresMoveInput, blocked [Condition.Negative,
 ##   Status.Carrying, Status.AbilitiesDisabled], no cost, cooldown

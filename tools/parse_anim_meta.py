@@ -7,7 +7,17 @@ no UE notify or montage-section data: CUE4Parse writes those into the raw
 `extracted/json/**/AN_*.json` and `AM_*.json` package dumps. This producer
 reads every `AnimSequence` / `AnimMontage` export under `extracted/json/` and
 writes `game/data/generated/anims_meta.json`, keyed by the manifest clip
-basename (`animation` in `anims_manifest.json`).
+basename (`animation` in `anims_manifest.json`). It also emits the
+blendspace-family assets (`BlendSpace` / `BlendSpace1D` /
+`AimOffsetBlendSpace` exports, found by `Type` not filename) under the
+additive top-level `blendspaces` key (schema `tat2.anims_meta/1` is
+unchanged; `clips` consumers ignore the extra key): per asset the authored
+skeleton, blend parameters (DisplayName/min/max, `grid` = GridNum or null
+when the dump authors none) and samples in dump order (clip short name,
+SampleValue X/Y, RateScale), plus `{"interpolation_time": ...}` only when
+the dump authors an InterpolationTime (AimOffset). Blendspaces have no USD
+export (see Exporter.cs `anims-blendspace` counted skips); these JSON rows
+are their extraction.
 
 Everything emitted here is authored data from the dump:
   - `SequenceLength` (the montage/sequence play length);
@@ -47,6 +57,7 @@ OUT = ROOT / "game" / "data" / "generated" / "anims_meta.json"
 
 SCHEMA = "tat2.anims_meta/1"
 ANIM_TYPES = ("AnimSequence", "AnimMontage")
+BLENDSPACE_TYPES = ("BlendSpace", "BlendSpace1D", "AimOffsetBlendSpace")
 TIME_EPS = 1e-4
 
 OBJECT_NAME_RE = re.compile(r"^([^']+)'(.+)'$")
@@ -304,9 +315,87 @@ def _notify_payload_missing(notify: dict) -> bool:
     return bool(notify.get("class")) and not (notify.get("payload") or {})
 
 
+def _num(value, default=None):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return round(float(value), 6)
+
+
+def _blendspace_row(kind: str, props: dict, name: str, path: Path, warnings: list):
+    """One blendspace-family asset row from its authored dump Properties.
+
+    Sample order is dump order (authored triangulation indices refer to it).
+    `grid` is null when the dump authors no GridNum (consistent shape);
+    `interpolation` is emitted only when an InterpolationTime is authored.
+    """
+    params = []
+    for key in ("BlendParameters", "BlendParameters[1]"):
+        param = props.get(key)
+        if not isinstance(param, dict):
+            continue
+        params.append(
+            {
+                "name": param.get("DisplayName")
+                if isinstance(param.get("DisplayName"), str)
+                else "",
+                "min": _num(param.get("min")),
+                "max": _num(param.get("max")),
+                "grid": param.get("GridNum")
+                if isinstance(param.get("GridNum"), int)
+                and not isinstance(param.get("GridNum"), bool)
+                else None,
+            }
+        )
+    samples = []
+    raw = props.get("SampleData") or []
+    if isinstance(raw, list):
+        for index, sample in enumerate(raw):
+            if not isinstance(sample, dict):
+                warnings.append(
+                    "%s: blendspace %r sample[%d] is not an object; skipped"
+                    % (path.relative_to(ROOT), name, index)
+                )
+                continue
+            clip_ref = sample.get("Animation") or {}
+            clip = (
+                _object_short_name(clip_ref["ObjectName"])
+                if isinstance(clip_ref.get("ObjectName"), str)
+                else ""
+            )
+            value = sample.get("SampleValue") or {}
+            rate = _num(sample.get("RateScale"), 1.0)
+            samples.append(
+                {
+                    "clip": clip,
+                    "x": _num(value.get("X"), 0.0),
+                    "y": _num(value.get("Y"), 0.0),
+                    "rate_scale": rate if rate is not None else 1.0,
+                }
+            )
+    row = {
+        "name": name,
+        "type": kind,
+        "skeleton": _ref_object_name(props.get("Skeleton") or {}),
+        "blend_parameters": params,
+        "samples": samples,
+    }
+    for key in ("InterpolationParam", "InterpolationParam[1]"):
+        interp = props.get(key)
+        if (
+            isinstance(interp, dict)
+            and _num(interp.get("InterpolationTime")) is not None
+        ):
+            row["interpolation"] = {
+                "interpolation_time": _num(interp.get("InterpolationTime"))
+            }
+            break
+    return row
+
+
 def _scan_dumps():
     """Every animation export plus the notify objects exported beside it."""
     clips = {}
+    blendspaces = {}
     notify_objects = 0
     warnings = []
     for path in sorted(EX_JSON.rglob("*.json")):
@@ -332,6 +421,31 @@ def _scan_dumps():
             if not isinstance(export, dict):
                 continue
             kind = export.get("Type")
+            if kind in BLENDSPACE_TYPES:
+                bs_name = export.get("Name")
+                bs_props = export.get("Properties")
+                if not isinstance(bs_name, str) or bs_name == "":
+                    warnings.append(
+                        "%s: blendspace export has no name; skipped"
+                        % path.relative_to(ROOT)
+                    )
+                    continue
+                if bs_name in blendspaces:
+                    warnings.append(
+                        "%s: duplicate blendspace name %r; first dump kept"
+                        % (path.relative_to(ROOT), bs_name)
+                    )
+                    continue
+                if not isinstance(bs_props, dict):
+                    warnings.append(
+                        "%s: blendspace %r has no Properties; skipped"
+                        % (path.relative_to(ROOT), bs_name)
+                    )
+                    continue
+                blendspaces[bs_name] = _blendspace_row(
+                    kind, bs_props, bs_name, path, warnings
+                )
+                continue
             if kind not in ANIM_TYPES:
                 continue
             name = export.get("Name")
@@ -385,7 +499,7 @@ def _scan_dumps():
                 "slots": _slots(props) if kind == "AnimMontage" else [],
                 "source_file": str(path.relative_to(ROOT)),
             }
-    return clips, notify_objects, warnings
+    return clips, blendspaces, notify_objects, warnings
 
 
 def _manifest_names():
@@ -402,7 +516,9 @@ def _manifest_names():
     return names
 
 
-def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> dict:
+def _stats(
+    clips: dict, notify_objects: int, manifest_names, warnings: list, blendspaces=None
+) -> dict:
     class_counts = Counter()
     montage_class_counts = Counter()
     name_only = 0
@@ -447,6 +563,10 @@ def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> 
         "notify_payload_missing": payload_missing,
         "montage_sections": sections,
         "montage_slots": dict(sorted(slots.items())),
+        "blendspaces": len(blendspaces or {}),
+        "blendspace_samples": sum(
+            len(row.get("samples") or []) for row in (blendspaces or {}).values()
+        ),
     }
     if manifest_names is not None:
         manifest_set = set(manifest_names)
@@ -465,7 +585,7 @@ def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> 
 def _run(OUT: Path) -> int:
     if not EX_JSON.is_dir():
         raise SystemExit("missing extracted JSON dumps at %s" % EX_JSON)
-    clips, notify_objects, warnings = _scan_dumps()
+    clips, blendspaces, notify_objects, warnings = _scan_dumps()
     if not clips:
         raise SystemExit("no AnimSequence/AnimMontage exports found under %s" % EX_JSON)
     manifest_names = _manifest_names()
@@ -478,13 +598,14 @@ def _run(OUT: Path) -> int:
             "parse_anim_meta: REFUSING to run without anims_manifest.json "
             "(missing/malformed; run `make anims` first) (A1-L5-23)"
         )
-    stats = _stats(clips, notify_objects, manifest_names, warnings)
+    stats = _stats(clips, notify_objects, manifest_names, warnings, blendspaces)
 
     data = {
         "schema": SCHEMA,
         "stats": stats,
         "warnings": sorted(set(warnings)),
         "clips": {name: clips[name] for name in sorted(clips)},
+        "blendspaces": {name: blendspaces[name] for name in sorted(blendspaces)},
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -497,6 +618,10 @@ def _run(OUT: Path) -> int:
     print(
         "notifies: %d (%d name-only) across %d clips"
         % (stats["notifies"], stats["name_only_notifies"], stats["clips_with_notifies"])
+    )
+    print(
+        "blendspaces: %d (%d samples)"
+        % (stats["blendspaces"], stats["blendspace_samples"])
     )
     print(
         "montage sections: %d; slots: %s"

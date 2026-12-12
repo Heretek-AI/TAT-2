@@ -85,17 +85,22 @@ static var _gait_default_warned: bool = false
 static var _unknown_surface_warned: Dictionary = {}
 
 
+## Port-only: resets port event_id and warn-once latches; shipped
+## ResetGlobalStimIDForInstigator is per-instigator (TAT.hpp:8127)
 static func reset_event_counter() -> void:
 	_event_counter = 0
 	_gait_default_warned = false
 	_unknown_surface_warned.clear()
 
 
+## Port-only: port bus monotonic event_id counter (records + tests)
+## (no shipped counterpart)
 static func next_event_id() -> int:
 	_event_counter += 1
 	return _event_counter
 
 
+## Port-only: seven-token membership check for emit_noise; no shipped helper
 static func is_known_surface(surface: String) -> bool:
 	return SURFACES.has(surface.to_lower().strip_edges())
 
@@ -104,6 +109,8 @@ static func is_known_surface(surface: String) -> bool:
 ## name, or a name SurfaceResolver's rules classify (incl. the no-DA-row
 ## physmats Roofing/ShallowWater/Slime/ClimbablePipe, 06-58). Case-insensitive;
 ## accepts a bare token, an authored name, or a path/name text.
+## Steam: TATHearingStimLoudnessModifiers /Game/AI/Data/DA_LoudnessModifiers
+## (extracted/json/AI/Data/DA_LoudnessModifiers.json)
 static func _is_recognised_surface(surface: String) -> bool:
 	if surface.strip_edges() == "":
 		return false
@@ -115,6 +122,8 @@ static func _is_recognised_surface(surface: String) -> bool:
 
 
 ## 06-50: warn once per distinct unknown surface string; multiplier stays 1.0.
+## Steam: TATHearingStimLoudnessModifiers /Game/AI/Data/DA_LoudnessModifiers
+## (extracted/json/AI/Data/DA_LoudnessModifiers.json)
 static func _warn_unknown_surface_once(surface: String) -> void:
 	if _unknown_surface_warned.has(surface):
 		return
@@ -127,6 +136,8 @@ static func _warn_unknown_surface_once(surface: String) -> void:
 ## flag set — or no source at all — defaults to "walk" (06-16). Loudness NEVER
 ## infers gait: the pre-fix bands (>=6 run, <=2 crouch) were invented and are
 ## removed. `loudness_meters` is kept for signature compatibility only.
+## Port-only: emitter gait flags select the authored footstep stim;
+## shipped gait never comes from loudness bands
 func resolve_gait(source: Node, loudness_meters: float) -> String:
 	if source != null:
 		if _typed_flag(source, "is_sprinting"):
@@ -142,6 +153,7 @@ func resolve_gait(source: Node, loudness_meters: float) -> String:
 	return "walk"
 
 
+## Port-only: duck-typed emitter flag read for resolve_gait; no shipped helper
 static func _typed_flag(obj: Object, prop: String) -> bool:
 	if obj == null:
 		return false
@@ -152,6 +164,8 @@ static func _typed_flag(obj: Object, prop: String) -> bool:
 ## Builds the rich record without emitting it (tests and AI reuse). The bus keeps
 ## no state about the stimulus beyond the monotonic `event_id`, so two listeners
 ## receiving the same record agree on which event they are reacting to.
+## Port-only: builds the rich NoiseBus record (event_id, emitted_ms, stim);
+## shipped sense consumes FTATAINoiseEvent (TAT.hpp:271)
 func build_record(
 	origin: Vector3,
 	loudness_meters: float,
@@ -195,6 +209,8 @@ func build_record(
 	}
 
 
+## Steam: UFunction ReportNoiseEventWithLoudness stub @0x144f46ad0
+## -> native @0x144f38f20 (docs/loop/cycle5/N1_NATIVE.md:42-44)
 func emit_noise(
 	origin: Vector3,
 	loudness_meters: float,

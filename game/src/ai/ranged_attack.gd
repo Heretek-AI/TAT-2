@@ -67,6 +67,8 @@ static var vfx_requests: Array = []
 
 ## Authored damage for a hit at `dist_m`, evaluated on the curve's linear
 ## segment and clamped to its authored keys (RCCE_Constant).
+## Steam: CT_Melee_RangedAttackDamage Damage curve linear keys
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/CT_Melee_RangedAttackDamage.json)
 static func damage_at_m(dist_m: float) -> float:
 	var d: float = clampf(dist_m, CURVE_NEAR_M, CURVE_FAR_M)
 	if CURVE_FAR_M <= CURVE_NEAR_M:
@@ -78,17 +80,23 @@ static func damage_at_m(dist_m: float) -> float:
 ## Hard firing range: the curve's own extent. A guard outside it has no authored
 ## damage value above the floor, and DT_ReactionEvents' ranged role is what keeps
 ## it at the EQS band instead.
+## Steam: CT_Melee_RangedAttackDamage far key 2000 cm extent
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/CT_Melee_RangedAttackDamage.json)
 static func fire_range_m() -> float:
 	return CURVE_FAR_M
 
 
 ## Authored EQS firing band (metres).
+## Steam: EQS_FindRangedAttackLocation Distance test 200..1000 cm
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_FindRangedAttackLocation.json)
 static func ideal_band_m() -> Vector2:
 	return Vector2(EQS_MIN_RANGE_M, EQS_MAX_RANGE_M)
 
 
 ## True when the guard should reposition instead of firing: too close (the EQS
 ## minimum) or beyond the curve.
+## Steam: EQS_FindRangedAttackLocation firing band minimum
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_FindRangedAttackLocation.json)
 static func needs_reposition(dist_m: float) -> bool:
 	if dist_m < EQS_MIN_RANGE_M:
 		return true
@@ -96,6 +104,8 @@ static func needs_reposition(dist_m: float) -> bool:
 
 
 ## Can the guard fire at all this frame?
+## Steam: GA_MeleeRangedAttack_C::CanDamageActor/HasLineOfSightTo
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GA_MeleeRangedAttack.json)
 static func can_fire(dist_m: float, cooldown_left_s: float, has_los: bool) -> bool:
 	if not has_los:
 		return false
@@ -107,6 +117,9 @@ static func can_fire(dist_m: float, cooldown_left_s: float, has_los: bool) -> bo
 
 
 ## Accuracy stack count after a shot lands (authored limit 3).
+## Steam: GE_Melee_RangedAttack_AccuracyStack StackLimitCount 3
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/
+## GE_Melee_RangedAttack_AccuracyStack.json)
 static func stacks_after_shot(stacks: int) -> int:
 	return clampi(stacks + 1, 0, ACCURACY_LIMIT)
 
@@ -114,6 +127,9 @@ static func stacks_after_shot(stacks: int) -> int:
 ## Stacks that survive `seconds_since_last_shot` (authored 10 s window, so the
 ## whole stack group expires together: AggregateBySource with one source = the
 ## guard itself, refreshed by every shot).
+## Steam: GE_Melee_RangedAttack_AccuracyStack 10 s AggregateBySource
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/
+## GE_Melee_RangedAttack_AccuracyStack.json)
 static func stacks_after_age(stacks: int, seconds_since_last_shot: float) -> int:
 	return 0 if seconds_since_last_shot > ACCURACY_WINDOW_S else clampi(stacks, 0, ACCURACY_LIMIT)
 
@@ -121,6 +137,7 @@ static func stacks_after_age(stacks: int, seconds_since_last_shot: float) -> int
 ## False: the per-stack randomization vector map is authored but empty in the
 ## dump, so the port applies no aim jitter. Kept as a function so the switch is
 ## one edit when a producer recovers the values.
+## Port-only: reports false; authored randomization map is empty in dump
 static func accuracy_randomization_available() -> bool:
 	return false
 
@@ -128,6 +145,8 @@ static func accuracy_randomization_available() -> bool:
 ## Deliver a hit to a victim node. `victim` only needs `take_damage(amount,
 ## source)`; `apply_shock` is optional and reported through the returned
 ## dictionary so the caller (and its test) can see whether the debuff landed.
+## Steam: GA_MeleeRangedAttack_C::CauseDamageAt DamageAmount wiring
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GA_MeleeRangedAttack.json)
 static func deliver(victim: Node, dist_m: float, source_tag: String = "guard_ranged") -> Dictionary:
 	var out: Dictionary = {
 		"damage": damage_at_m(dist_m),
@@ -157,6 +176,7 @@ static func deliver(victim: Node, dist_m: float, source_tag: String = "guard_ran
 	return out
 
 
+## Port-only: port VFX-request recorder for guard lightning systems
 static func _record_vfx() -> void:
 	last_vfx_request = VFX_GUARD_SYSTEM
 	if vfx_requests.size() >= 64:

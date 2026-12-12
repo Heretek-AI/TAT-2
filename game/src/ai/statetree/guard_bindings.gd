@@ -188,12 +188,14 @@ var stationary_s: float = 0.0
 var _slot_cache: Dictionary = {}
 
 
+## Port-only: stores guard + payload trees for shadow observation.
 func setup(p_guard: Node, p_trees: Dictionary) -> void:
 	guard = p_guard
 	trees = p_trees
 	_slot_cache.clear()
 
 
+## Port-only: shadow-mode safety contract (false; read-only observation).
 func mutates() -> bool:
 	return false
 
@@ -203,6 +205,7 @@ func mutates() -> bool:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: guard task/condition declaration table lookup; port-authored.
 func declaration(kind: String, name: String) -> Dictionary:
 	var table: Dictionary = GUARD_TASK_DECL if kind == "task" else GUARD_COND_DECL
 	var row: Dictionary = table.get(name, {})
@@ -236,6 +239,7 @@ func targeting_score(da_name: String, facts: Dictionary) -> Dictionary:
 ## Narrow a class-level declaration to one authored INSTANCE. Everything not
 ## explicitly reachable is excluded, so the coverage table cannot claim a class
 ## is covered because one of its instances happens to be.
+## Port-only: narrows class declarations to reachable authored instances.
 func covers(
 	kind: String,
 	name: String,
@@ -295,6 +299,7 @@ func covers(
 
 ## Take a read-only snapshot of the guard. Called once per shadow tick before
 ## `interpreter.tick`, so a task/condition always sees the same frame.
+## Port-only: read-only guard snapshot for one shadow tick; port-authored.
 func observe(delta: float) -> void:
 	observed = {}
 	if guard == null or not is_instance_valid(guard):
@@ -376,6 +381,7 @@ func observe(delta: float) -> void:
 	}
 
 
+## Port-only: port alertness-int to state-name table; port helper.
 static func _alertness_name(value: int) -> String:
 	match value:
 		0:
@@ -401,6 +407,7 @@ static func _alertness_name(value: int) -> String:
 ## Which `StateParameterData` slots the tree's nodes bind on `state_index`. The
 ## slot index comes from the payload (`source_index`), never from a guess; for
 ## ST_Patrol state 3 the 13 bindings all name slot 3.
+## Port-only: StateParameterData slot indices bound by a state; port-authored.
 func _state_parameter_slots(tree_name: String, state_index: int) -> Array:
 	var cache_key: String = "%s|%d" % [tree_name, state_index]
 	if _slot_cache.has(cache_key):
@@ -428,6 +435,7 @@ func _state_parameter_slots(tree_name: String, state_index: int) -> Array:
 ## fields are exactly the six `AUTHORED_RECORD_PATHS`; `SmartObjectComponent`
 ## stays UNKNOWN (no smart-object system), and the four `Setup Patrol` outputs
 ## are not supplied because the payload carries them as `RefAccessIndex` slots.
+## Steam: ST_Patrol (extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json)
 func state_bags(tree_name: String, state_index: int) -> Dictionary:
 	if observed.is_empty():
 		return {}
@@ -467,6 +475,7 @@ func state_bags(tree_name: String, state_index: int) -> Dictionary:
 	return { "StateParameterData": by_slot }
 
 
+## Port-only: wraps a patrol-record value as authored/fallback bag leaf.
 func _bag_leaf(value: Variant, authored: bool) -> Dictionary:
 	if not authored:
 		return { "value": VALUE_UNKNOWN, "source": SOURCE_PORT_FALLBACK }
@@ -478,6 +487,7 @@ func _bag_leaf(value: Variant, authored: bool) -> Dictionary:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: guard condition evaluation over resolved authored operands.
 func condition_state(node: Dictionary, ctx: Dictionary) -> int:
 	if guard == null or not is_instance_valid(guard):
 		return COND_UNKNOWN
@@ -537,6 +547,7 @@ func condition_state(node: Dictionary, ctx: Dictionary) -> int:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: guard task instantiation gated by covers(); port-authored.
 func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 	var name: String = str(node.get("name", ""))
 	var tree_name: String = str(ctx.get("tree", ""))
@@ -567,6 +578,7 @@ func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 	return instance
 
 
+## Port-only: guard task tick observing FSM progress; port-authored.
 func task_tick(instance: Dictionary, delta: float) -> int:
 	if instance.has("duration_s"):
 		return super.task_tick(instance, delta)
@@ -611,6 +623,7 @@ func task_tick(instance: Dictionary, delta: float) -> int:
 ## `Set Alertness`: compare the AUTHORED `EAlertnessLevel` with the FSM's current
 ## alertness. The state-name inference survives only as the fallback for a node
 ## whose level is missing (none in the payload: 20/20 carry it).
+## Steam: FTATStateTreeTaskSetAlertness AlertnessLevel (TAT.hpp:3509)
 func _tick_set_alertness(instance: Dictionary) -> int:
 	var node: Dictionary = instance.get("node", {})
 	var level: Dictionary = resolve(node, "AlertnessLevel", {})
@@ -628,6 +641,7 @@ func _tick_set_alertness(instance: Dictionary) -> int:
 	return SUCCEEDED if current == "Neutral" else RUNNING
 
 
+## Port-only: FSM yaw-error helper (UE->Godot yaw conversion); port-authored.
 func _yaw_error() -> float:
 	if guard == null or not is_instance_valid(guard):
 		return 0.0
@@ -641,6 +655,7 @@ func _yaw_error() -> float:
 	return absf(angle_difference(guard_yaw, target))
 
 
+## Port-only: guard task release hook (no-op); port binding surface.
 func task_exit(_instance: Dictionary) -> void:
 	pass
 
@@ -656,6 +671,7 @@ func task_exit(_instance: Dictionary) -> void:
 ## unreachable -- not a data gap in the payload. Returning FALSE (not UNKNOWN)
 ## keeps that meaning precise. This method is what the one live tag goes
 ## through; suite 110 drives the same gates with synthetic events.
+## Port-only: authored OnEvent gate tag vs live event match; port-authored.
 func event_matches(transition: Dictionary, event: Dictionary) -> int:
 	if str(transition.get("required_event", "")) == str(event.get("tag", "")):
 		events_matched += 1
@@ -664,5 +680,6 @@ func event_matches(transition: Dictionary, event: Dictionary) -> int:
 	return COND_FALSE
 
 
+## Port-only: post-tick hook (no-op in guard binding); port-authored.
 func after_tick(_interpreter: RefCounted) -> void:
 	pass

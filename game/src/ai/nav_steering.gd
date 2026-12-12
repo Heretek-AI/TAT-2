@@ -63,47 +63,58 @@ var _empty_paths: int = 0
 var _blocked_frames: int = 0
 
 
+## Port-only: binds the steered body and resets port steering state.
 func setup(body: Node3D) -> void:
 	_body = body
 	_state = STATE_UNKNOWN
 
 
+## Port-only: accessor for port steering state (ready/no_map).
 func state() -> String:
 	return _state
 
 
+## Port-only: port counter accessor for no-navigation frames.
 func degraded_frames() -> int:
 	return _degraded_frames
 
 
+## Port-only: port counter accessor for navigated frames.
 func ready_frames() -> int:
 	return _ready_frames
 
 
+## Port-only: port counter accessor for generated-path target sets.
 func repath_count() -> int:
 	return _repaths
 
 
+## Port-only: port counter accessor for degenerate generated paths.
 func empty_path_count() -> int:
 	return _empty_paths
 
 
+## Port-only: port counter accessor for blocked straight-line holds.
 func blocked_frames() -> int:
 	return _blocked_frames
 
 
+## Port-only: process-wide port counter accessor for blocked holds.
 static func blocked_frames_total() -> int:
 	return _blocked_frames_total
 
 
+## Port-only: process-wide port counter accessor for degraded frames.
 static func degraded_frames_total() -> int:
 	return _degraded_frames_total
 
 
+## Port-only: process-wide port counter accessor for navigated frames.
 static func ready_frames_total() -> int:
 	return _ready_frames_total
 
 
+## Port-only: resets port steering diagnostic counters.
 static func reset_stats() -> void:
 	_degraded_warned = false
 	_degraded_frames_total = 0
@@ -112,6 +123,7 @@ static func reset_stats() -> void:
 
 
 ## Navigation map of this body's world, or an invalid RID.
+## Port-only: Godot World3D navigation-map RID accessor for generated map.
 func _nav_map() -> RID:
 	if _body == null or not _body.is_inside_tree() or _body.get_world_3d() == null:
 		return RID()
@@ -126,6 +138,7 @@ func _nav_map() -> RID:
 ## baked). Godot's default map syncs with zero regions, so iteration id alone is
 ## not evidence of a usable map. Queries before the first sync log an engine
 ## error, so those are skipped too.
+## Port-only: Godot NavigationServer3D sync/region probe over generated map.
 func map_ready() -> bool:
 	var map: RID = _nav_map()
 	if not map.is_valid():
@@ -135,6 +148,7 @@ func map_ready() -> bool:
 	return NavigationServer3D.map_get_regions(map).size() > 0
 
 
+## Port-only: lazy Godot NavigationAgent3D creation for generated paths.
 func _ensure_agent() -> bool:
 	if _agent != null and is_instance_valid(_agent):
 		return true
@@ -156,6 +170,9 @@ func _ensure_agent() -> bool:
 ## Unit direction (XZ) the body should move this frame to make progress toward
 ## `target`, plus the distance left. Falls back to straight-line when there is no
 ## navigation data; callers keep their own speed and their own `move_and_slide`.
+## Port-only: Godot NavigationAgent3D path consumer over generated region
+## with straight-line degradation; shipped UTATPathFollowingComponent
+## (TAT.hpp:11365) is not consumed.
 func step_towards(target: Vector3) -> Vector3:
 	if _body == null:
 		return Vector3.ZERO
@@ -188,6 +205,7 @@ func step_towards(target: Vector3) -> Vector3:
 	return _straight(target)
 
 
+## Port-only: XZ straight-line direction helper for degraded steering.
 func _straight(target: Vector3) -> Vector3:
 	var dir: Vector3 = target - _body.global_position
 	dir.y = 0.0
@@ -201,6 +219,8 @@ func _straight(target: Vector3) -> Vector3:
 ## on the world mask; fails open (false) when there is no physics space, when
 ## the body is off-tree, or for nearer-than-reach targets. Never invents a
 ## path: callers hold when this is true.
+## Port-only: Issue #89 chest-height world-mask ray hold for degraded
+## straight-line steering; no shipped counterpart.
 func straight_blocked(target: Vector3) -> bool:
 	if _body == null or not _body.is_inside_tree():
 		return false
@@ -222,6 +242,7 @@ func straight_blocked(target: Vector3) -> bool:
 	return not hit.is_empty()
 
 
+## Port-only: port degraded-state counter and once-per-process warning.
 func _note_degraded() -> void:
 	_state = STATE_NO_MAP
 	_degraded_frames += 1
@@ -236,6 +257,7 @@ func _note_degraded() -> void:
 ## (wall / closed door / blocking volume) instead of aiming through it. The
 ## state stays `no_map`: the map is still absent, the intent just stopped
 ## pressing into the wall.
+## Port-only: port counter for degraded frames held on a blocked line.
 func _note_blocked() -> void:
 	_blocked_frames += 1
 	_blocked_frames_total += 1
@@ -243,6 +265,7 @@ func _note_blocked() -> void:
 
 ## Planar distance left to the current target, straight-line. Used by arrival
 ## gates that must not depend on path completion.
+## Port-only: planar XZ distance helper for arrival gates.
 func distance_to(target: Vector3) -> float:
 	var flat: Vector3 = target - _body.global_position
 	flat.y = 0.0

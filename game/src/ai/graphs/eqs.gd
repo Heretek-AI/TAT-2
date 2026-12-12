@@ -80,6 +80,8 @@ var unknown_query_count: int = 0
 
 
 ## Builds from the generated `env_queries` map (path -> query definition).
+## Steam: EnvQuery assets EQS_* (11 shipped) loaded from generated env_queries
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func setup(env_queries: Dictionary) -> void:
 	_queries.clear()
 	for rel in env_queries.keys():
@@ -89,6 +91,8 @@ func setup(env_queries: Dictionary) -> void:
 			_queries[qname] = query
 
 
+## Port-only: port-local unresolved/unverified/unknown-query diagnostic
+## counters; shipped EQS_* assets author queries/tests only.
 func reset_counters() -> void:
 	unresolved_count = 0
 	unverified_count = 0
@@ -100,6 +104,8 @@ func reset_counters() -> void:
 ##   unverified, option}` -- `scores[i]` is -1.0 for filtered-out
 ## candidates; `unresolved`/`unverified` name every element that was not
 ## dump-proven (with its closer), oldest first.
+## Steam: EnvQuery option/test evaluation over EQS_* shipped queries
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func evaluate(query_name: String, world: Dictionary) -> Dictionary:
 	var result := {
 		"status": STATUS_UNKNOWN_QUERY,
@@ -145,6 +151,8 @@ func evaluate(query_name: String, world: Dictionary) -> Dictionary:
 	return result
 
 
+## Steam: EQS_* EnvQuery Options[] first winning option selection
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func _first_winning_option(
 	query: Dictionary, world: Dictionary, candidates: Array, reasons: Array
 ) -> Dictionary:
@@ -157,6 +165,8 @@ func _first_winning_option(
 	return {}
 
 
+## Steam: EQS_* EnvQueryOption generator + tests in authored order
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func _evaluate_option(
 	option: Dictionary, world: Dictionary, candidates: Array, reasons: Array
 ) -> Dictionary:
@@ -183,6 +193,8 @@ func _evaluate_option(
 	return { "best_index": best_index, "best_score": best_score, "scores": scores }
 
 
+## Steam: EQS_* EnvQueryGenerator_* classes (fixture-ok vs unresolved)
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func _classify_generator(generator: Dictionary, reasons: Array) -> void:
 	if generator.is_empty():
 		return
@@ -216,6 +228,8 @@ func _classify_generator(generator: Dictionary, reasons: Array) -> void:
 			)
 
 
+## Steam: EQS_* EnvQueryTest_* dispatch in authored test order
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func _run_test(
 	test: Dictionary,
 	world: Dictionary,
@@ -261,6 +275,8 @@ func _run_test(
 			)
 
 
+## Steam: EnvQueryTest_Distance FloatValueMin/Max filter+score
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_FindNavigableLocationNearQuerier.json)
 func _test_distance(
 	params: Dictionary,
 	context: Dictionary,
@@ -303,6 +319,8 @@ func _test_distance(
 		)
 
 
+## Steam: EnvQueryTest_Pathfinding/TATEnvQueryTest_AIDependentPathfinding
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_FindInitialInvestigationLocation.json)
 func _test_pathfinding(
 	params: Dictionary,
 	world: Dictionary,
@@ -345,6 +363,8 @@ func _test_pathfinding(
 		)
 
 
+## Steam: EnvQueryTest_Trace BoolValue match filter
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_FindRangedAttackLocation.json)
 func _test_trace(
 	params: Dictionary,
 	world: Dictionary,
@@ -388,6 +408,8 @@ func _test_trace(
 			alive[i] = false
 
 
+## Steam: EnvQueryTest_Project on-nav filter (OffNavLinkSearchPosition)
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_OffNavLinkSearchPosition.json)
 func _test_project(
 	world: Dictionary,
 	candidates: Array,
@@ -412,6 +434,8 @@ func _test_project(
 ## Applies an authored scoring equation to `values` for surviving
 ## candidates. UNRESOLVED (counted, no weight invented) unless the dump
 ## authors both an equation and a span (or a ReferenceValue).
+## Steam: EQS_* ScoringEquation/ScoringFactor/span score tests
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 func _add_numeric_score(
 	params: Dictionary,
 	values: Array[float],
@@ -455,6 +479,8 @@ func _add_numeric_score(
 			scores[i] += _apply_equation(equation, norm) * factor
 
 
+## Steam: EQS_* EEnvTestScoreEquation Linear/InverseLinear/Square/SquareRoot
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 static func _apply_equation(equation: String, norm: float) -> float:
 	match equation:
 		"EEnvTestScoreEquation::Linear":
@@ -471,6 +497,8 @@ static func _apply_equation(equation: String, norm: float) -> float:
 			return norm
 
 
+## Steam: EQS_* EnvQueryTest TestPurpose (absent = UE Filter default)
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 static func _purpose_of(params: Dictionary) -> String:
 	var authored: String = str(params.get("TestPurpose", ""))
 	if authored == "":
@@ -478,6 +506,8 @@ static func _purpose_of(params: Dictionary) -> String:
 	return authored.split("::")[-1]
 
 
+## Steam: EQS_* EnvQueryTest FilterType/FloatValueMin/FloatValueMax bounds
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 static func _filter_type_of(
 	params: Dictionary, has_min: bool, has_max: bool
 ) -> String:
@@ -491,6 +521,8 @@ static func _filter_type_of(
 	return "Maximum"
 
 
+## Steam: EQS_* FilterType Minimum/Maximum/Range bound test
+## (extracted/json/AI/EQS/EnvironmentQuery/)
 static func _in_filter(value: float, filter_type: String, lo: float, hi: float) -> bool:
 	match filter_type:
 		"Minimum":
@@ -501,6 +533,11 @@ static func _in_filter(value: float, filter_type: String, lo: float, hi: float) 
 			return value >= lo and value <= hi
 
 
+## Steam: EQS_* EnvQueryTest_Distance context DistanceTo anchors
+## TargetActor/TargetLocation/ReactionTarget contexts
+## (extracted/json/AI/EQS/EnvironmentQuery/EQS_FindRangedAttackLocation.json,
+## EQS_FindInitialInvestigationLocation.json,
+## Reactions/EQS_ReactionEvaluator_Default.json)
 func _anchor_for(context_class: String, world: Dictionary) -> Variant:
 	if context_class.contains("TargetLocation"):
 		return world.get("target_location", null)
@@ -513,6 +550,8 @@ func _anchor_for(context_class: String, world: Dictionary) -> Variant:
 	return world.get("querier", null)
 
 
+## Port-only: port-local unresolved/unverified reason dedup plumbing for
+## EQS evaluation results; shipped EQS_* assets carry no reason strings.
 static func _add_reason(reasons: Array, kind: String, text: String) -> void:
 	for existing in reasons:
 		if existing is Array and str(existing[0]) == kind and str(existing[1]) == text:
@@ -520,6 +559,7 @@ static func _add_reason(reasons: Array, kind: String, text: String) -> void:
 	reasons.append([kind, text])
 
 
+## Port-only: port-local reason-text extraction for EQS evaluation results.
 static func _texts_of(reasons: Array, kind: String) -> Array:
 	var out: Array = []
 	for entry in reasons:

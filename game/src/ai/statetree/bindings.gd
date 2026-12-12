@@ -93,21 +93,25 @@ var resolve_unknown: int = 0
 var resolve_ref_access: int = 0
 
 
+## Port-only: port RUN_* status-int to name table; no shipped counterpart.
 func status_name(value: int) -> String:
 	return str(STATUS_NAMES.get(value, "?"))
 
 
+## Port-only: port COND_* tri-state int to name table; no shipped counterpart.
 func cond_name(value: int) -> String:
 	return str(COND_NAMES.get(value, "?"))
 
 
 ## True when this binding can change the world. Shadow mode asserts false.
+## Port-only: shadow-mode safety contract hook (must stay false); port-authored.
 func mutates() -> bool:
 	return false
 
 
 ## Declaration used by the coverage table:
 ## { "status": STATUS_*, "parameter_blind": bool, "note": String }
+## Port-only: coverage declaration surface (status/parameter_blind/note).
 func declaration(kind: String, name: String) -> Dictionary:
 	if kind == "task" and TASK_DECL.has(name):
 		var row: Dictionary = TASK_DECL[name]
@@ -149,6 +153,7 @@ func declaration(kind: String, name: String) -> Dictionary:
 ## `bound` targets match `parameters` case-insensitively when there is no exact
 ## key (`Duration` vs `duration` on `Delay Task`) -- the only such pair in the
 ## payload; every other bound key without a parameter is a context slot.
+## Port-only: port value resolution (bound > literal, payload /2 nodes).
 func resolve(node: Dictionary, target: String, ctx: Dictionary) -> Dictionary:
 	var out: Dictionary = {
 		"target": target,
@@ -207,6 +212,7 @@ func resolve(node: Dictionary, target: String, ctx: Dictionary) -> Dictionary:
 ## `{"value": <Variant>, "source": SOURCE_*}`. The owning frame is the deepest
 ## active state with `state == source_state_index` in the reading node's tree
 ## (the state parameter bag belongs to that state, not to the caller).
+## Port-only: port per-frame bag lookup by source_array/state/path.
 static func bag_value(node: Dictionary, binding: Dictionary, ctx: Dictionary) -> Dictionary:
 	var source_array: String = str(binding.get("source_array", ""))
 	var source_state_raw: Variant = binding.get("source_state_index", null)
@@ -250,6 +256,7 @@ static func bag_value(node: Dictionary, binding: Dictionary, ctx: Dictionary) ->
 
 ## Per-frame parameter bags. `{source_array: {source_index: {path...: leaf}}}`,
 ## built by the interpreter on state entry from `state_bags()`. Base: empty.
+## Port-only: base per-frame parameter-bag hook (empty); subclass-fed.
 func state_bags(_tree_name: String, _state_index: int) -> Dictionary:
 	return {}
 
@@ -258,6 +265,7 @@ func state_bags(_tree_name: String, _state_index: int) -> Dictionary:
 ## table for the per-instance `param_source` column; it never claims a value.
 ##   ref-access | inherited | bound-unknown | bound-authored-record |
 ##   literal  | context | none
+## Port-only: port param_source classifier for the coverage table.
 static func param_source(node: Dictionary) -> String:
 	if not (node.get("ref_access", []) as Array).is_empty():
 		return "ref-access"
@@ -289,6 +297,7 @@ static func param_source(node: Dictionary) -> String:
 
 ## True when a binding path is one of the authored runtime records the port
 ## actually reads (`AUTHORED_RECORD_PATHS`, exact match).
+## Port-only: matches port AUTHORED_RECORD_PATHS (FPatrolPoint fields).
 static func is_authored_record_path(path: Variant) -> bool:
 	if not (path is Array):
 		return false
@@ -299,6 +308,7 @@ static func is_authored_record_path(path: Variant) -> bool:
 	return false
 
 
+## Port-only: case-insensitive dictionary key lookup helper; port-authored.
 static func _match_key(table: Dictionary, target: String) -> String:
 	if table.has(target):
 		return target
@@ -309,6 +319,7 @@ static func _match_key(table: Dictionary, target: String) -> String:
 	return ""
 
 
+## Port-only: detects payload RefAccessIndex output slots; port helper.
 static func _is_ref_access(value: Variant) -> bool:
 	return value is Dictionary and (value as Dictionary).has("RefAccessIndex")
 
@@ -323,6 +334,7 @@ static func _is_ref_access(value: Variant) -> bool:
 ##           `bound`, `tree`, `state`);
 ##   ctx:    {tree, state, transition, tick, time, frames, interpreter}.
 ## Return COND_TRUE / COND_FALSE / COND_UNKNOWN.
+## Port-only: base binding returns COND_UNKNOWN for every condition.
 func condition_state(_node: Dictionary, _ctx: Dictionary) -> int:
 	return COND_UNKNOWN
 
@@ -330,6 +342,7 @@ func condition_state(_node: Dictionary, _ctx: Dictionary) -> int:
 ## Per-instance coverage predicate for the coverage table. `node` is the
 ## normalised node (empty for a legacy caller); a binding that drives only some
 ## instances (e.g. `Delay Task` on a bound duration) narrows it here.
+## Port-only: base per-instance coverage predicate over declaration().
 func covers(
 	_kind: String,
 	name: String,
@@ -347,6 +360,7 @@ func covers(
 ## The base drives `Delay Task` from the AUTHORED duration (literal or bound).
 ## The guard subclass delegates here for literal durations and observes the
 ## FSM's authored WaitSeconds for the bound patrol case.
+## Port-only: base Delay Task driver over resolved Duration; port surface.
 func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 	var name: String = str(node.get("name", ""))
 	if str(declaration("task", name).get("status", STATUS_UNSUPPORTED)) == STATUS_UNSUPPORTED:
@@ -375,6 +389,7 @@ func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 
 ## Advance one task instance. Return RUNNING / RUNNING_LATENT / SUCCEEDED /
 ## FAILED / UNSET.
+## Port-only: base Delay Task countdown tick; port binding surface.
 func task_tick(instance: Dictionary, delta: float) -> int:
 	if instance.has("duration_s"):
 		instance["remaining_s"] = maxf(0.0, float(instance.get("remaining_s", 0.0)) - delta)
@@ -383,6 +398,7 @@ func task_tick(instance: Dictionary, delta: float) -> int:
 
 
 ## Release a task instance (called on state exit). Must not fail.
+## Port-only: base task release hook (no-op); port binding surface.
 func task_exit(_instance: Dictionary) -> void:
 	pass
 
@@ -390,11 +406,13 @@ func task_exit(_instance: Dictionary) -> void:
 ## Does an event satisfy a transition's `RequiredEvent`? Return COND_TRUE,
 ## COND_FALSE or COND_UNKNOWN (e.g. the event tag matches but its payload is not
 ## carried by the payload, so the transition's conditions cannot be evaluated).
+## Port-only: base event gate, always COND_FALSE (no event bus); port hook.
 func event_matches(_transition: Dictionary, _event: Dictionary) -> int:
 	return COND_FALSE
 
 
 ## Called once after the interpreter finishes a tick. Shadow bindings flush
 ## per-tick observations here.
+## Port-only: post-tick flush hook for shadow bindings; port-authored.
 func after_tick(_interpreter: RefCounted) -> void:
 	pass

@@ -71,6 +71,7 @@ GDB_TRAVEL_WORLD_AT="${GDB_TRAVEL_WORLD_AT:-}"
 GDB_TW_PKG="${GDB_TW_PKG:-/Game/Maps/FTUE/FTUE_P}"
 GDB_TW_ASSET="${GDB_TW_ASSET:-FTUE_P}"
 GDB_FNAME_TRAVEL_AT="${GDB_FNAME_TRAVEL_AT:-}"
+READ_FNAME_OBJ_AT="${READ_FNAME_OBJ_AT:-}"
 GDB_UFN_NAME="${GDB_UFN_NAME:-GetFtueState}"
 LIST_UFN_AT="${LIST_UFN_AT:-}"
 LIST_UFN_SUBSTR="${LIST_UFN_SUBSTR:-}"
@@ -727,6 +728,23 @@ print(r[0]['addr'] if r else '')" 2>/dev/null)
         "$EXE_PID" "$mgr" "$tu" "$cu" "$GDB_TW_PKG" "$GDB_TW_ASSET" 0 \
         >"$OUT/gdbtravelworld.log" 2>&1 || true
       say "gdb-travel-world rc=$? $(grep -E 'fnames|parms built|travel_world_done|error' "$OUT/gdbtravelworld.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 READ_FNAME_OBJ_AT: dump a live object's first 64 bytes (layout study).
+  if [[ -n "$READ_FNAME_OBJ_AT" && -z "${fired_rfo:-}" && $now -ge $READ_FNAME_OBJ_AT ]]; then
+    fired_rfo=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "GetFtueState" >"$OUT/rfo_ufn.json" 2>"$OUT/rfo_ufn.log" || true
+    ufn=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/rfo_ufn.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    if [[ -n "$ufn" ]]; then
+      timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+        "$EXE_PID" --read-fname-obj "$ufn" >"$OUT/rfo_dump.json" 2>"$OUT/rfo_dump.log" || true
+      say "rfo rc=$? ufn=$ufn"
     fi
   fi
   # dump2 GDB_FNAME_TRAVEL_AT: construct FNames via FUN_141137140, then travel.

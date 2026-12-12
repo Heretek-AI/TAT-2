@@ -312,6 +312,12 @@ def main():
         help="locate the TSoftObjectPtr<UWorld> map path inside live BP_MapNode objects",
     )
     ap.add_argument(
+        "--read-fname-obj",
+        default="",
+        metavar="HEXADDR",
+        help="dump an FName-bearing object's first 64 bytes (descriptor layout study)",
+    )
+    ap.add_argument(
         "--find-fname",
         default="",
         metavar="STRING",
@@ -757,6 +763,18 @@ def main():
                     break
             rows.append({"obj": hex(o), "map": found, "samples": samples})
         print(json.dumps({"mode": "MAPNODE-MAP", "rows": rows[:20]}, indent=1))
+        return 0
+
+    if args.read_fname_obj:
+        addr = int(args.read_fname_obj, 16)
+        try:
+            data = rd.read(addr, 64)
+            dmps = [{"off": hex(i), "u32": struct.unpack_from("<I", data, i)[0],
+                     "ascii": "".join(chr(c) if 32 <= c < 127 else "." for c in data[i:i+16])}
+                    for i in range(0, 64, 4)]
+        except OSError as e:
+            dmps = [{"error": str(e)}]
+        print(json.dumps({"mode": "FNAME-OBJ", "addr": hex(addr), "dwords": dmps}, indent=1))
         return 0
 
     if args.find_fname:

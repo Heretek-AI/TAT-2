@@ -32,11 +32,12 @@ def call_pe(self_, func, parms):
     gdb.parse_and_eval('((void (*)(void*,void*,void*))%d)((void*)%d,(void*)%d,(void*)%d)'
                        % (${PE}, self_, func, parms))
 def make_name(s, wide=True):
+    # FUN_141137140(out, in): in = {TCHAR* @0, wide byte @0xC}; returns FName
+    # written into BOTH out[0] and *in; read the result from out.
     out = alloc(16); write(out, bytes(16))
     desc = alloc(16); write(desc, bytes(16))
     if wide:
         buf = (s + chr(0)).encode('utf-16-le')
-        nchars = len(s)
         bufaddr = alloc(len(buf) + 8)
         write(bufaddr, buf)
         # Q1: wide loop sets uStack_c._0_3_ flag byte0 = ((chars&0xff80)!=0),
@@ -62,10 +63,11 @@ def make_name(s, wide=True):
     gdb.parse_and_eval('((unsigned int* (*)(unsigned int*, void*))%d)((unsigned int*)%d, (void*)%d)'
                        % (${CTOR}, desc, out))
     idx, num = struct.unpack_from('<II', inf.read_memory(out, 8))
+    print('fname_ctor %r -> %d/%d' % (s, idx, num))
     return idx, num
 
-pidx, pnum = make_name(${PKG@Q}, wide=True)
-aidx, anum = make_name(${ASSET@Q}, wide=True)
+pidx, pnum = make_name(${PKG@Q}, wide=False)
+aidx, anum = make_name(${ASSET@Q}, wide=False)
 print('fnames pkg=%d/%d asset=%d/%d' % (pidx, pnum, aidx, anum))
 
 p = alloc(96); write(p, bytes(96))

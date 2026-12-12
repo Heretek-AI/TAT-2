@@ -12616,6 +12616,12 @@ func _initialize() -> void:
 			"Stash confirm-show must not mark opened (standalone re-verified green)",
 			"res://tests/test_stash_confirm_opened.gd",
 			"SUMMARY: fails=0 checks=13",
+		],
+		[
+			"298",
+			"RE-3 loot slot math pins (CDO chances, ETATLootType costs, cap 12)",
+			"res://tests/test_re3_loot_slot_math.gd",
+			"RE3_SUMMARY: fails=0",
 		]
 	]:
 		var w2_out: Array = []

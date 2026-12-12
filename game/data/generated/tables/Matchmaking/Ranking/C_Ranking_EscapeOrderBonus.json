@@ -5,27 +5,50 @@
   ],
   "key_count": 4,
   "name": "C_Ranking_EscapeOrderBonus",
-  "provenance": {
-    "interp": "STILL_UNVERIFIED (tags/tangents unprobed; evaluator legacy lerp applies)",
-    "source": "docs/loop/dump2/static_gaps.json (TatDump keys only)",
-    "synthesised_from_probe": true
-  },
   "rows": {
     "Value": {
       "Keys": [
         {
+          "ArriveTangent": 0.0,
+          "ArriveTangentWeight": 0.0,
+          "InterpMode": "RCIM_Linear",
+          "LeaveTangent": 0.0,
+          "LeaveTangentWeight": 0.0,
+          "TangentMode": "RCTM_Auto",
+          "TangentWeightMode": "RCTWM_WeightedNone",
           "Time": 0.0,
           "Value": 100.0
         },
         {
+          "ArriveTangent": 0.0,
+          "ArriveTangentWeight": 0.0,
+          "InterpMode": "RCIM_Linear",
+          "LeaveTangent": 0.0,
+          "LeaveTangentWeight": 0.0,
+          "TangentMode": "RCTM_Auto",
+          "TangentWeightMode": "RCTWM_WeightedNone",
           "Time": 1.0,
           "Value": 50.0
         },
         {
+          "ArriveTangent": 0.0,
+          "ArriveTangentWeight": 0.0,
+          "InterpMode": "RCIM_Linear",
+          "LeaveTangent": 0.0,
+          "LeaveTangentWeight": 0.0,
+          "TangentMode": "RCTM_Auto",
+          "TangentWeightMode": "RCTWM_WeightedNone",
           "Time": 2.0,
           "Value": 25.0
         },
         {
+          "ArriveTangent": 0.0,
+          "ArriveTangentWeight": 0.0,
+          "InterpMode": "RCIM_Linear",
+          "LeaveTangent": 0.0,
+          "LeaveTangentWeight": 0.0,
+          "TangentMode": "RCTM_Auto",
+          "TangentWeightMode": "RCTWM_WeightedNone",
           "Time": 3.0,
           "Value": 15.0
         }

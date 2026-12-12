@@ -424,7 +424,7 @@ def write_outputs(extracted: Path, out_dir: Path, quiet: bool) -> tuple[int, int
             payload["provenance"] = {
                 "synthesised_from_probe": True,
                 "source": "docs/loop/dump2/static_gaps.json (TatDump keys only)",
-                "interp": "STILL_UNVERIFIED (tags/tangents unprobed; evaluator legacy lerp applies)",
+                "interp": "verified: RCIM_Linear, all tangents 0.0 (extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json)",
             }
         target.write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"

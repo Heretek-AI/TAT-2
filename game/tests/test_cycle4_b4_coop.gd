@@ -47,7 +47,7 @@ func _run() -> void:
 	_check(ss != null, "B4-1 SaveSystem autoload present", "B4-1 SaveSystem autoload missing")
 	if ss != null:
 		var funds0: int = int(ss.call("get_currency"))
-		var probe: Dictionary = {"match_id": "b4-dedupe-probe", "money_taken": 37, "score": 37}
+		var probe: Dictionary = {"match_id": "b4-dedupe-probe-%d" % int(Time.get_unix_time_from_system() * 1000.0), "money_taken": 37, "score": 37}
 		var first: Dictionary = ss.call("bank_payout", probe) as Dictionary
 		var second: Dictionary = ss.call("bank_payout", probe) as Dictionary
 		var funds1: int = int(ss.call("get_currency"))

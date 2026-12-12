@@ -38,7 +38,7 @@ func _wait(n: int) -> void:
 
 func _finish() -> void:
 	if fails == 0:
-		print("NUI PASS checks=", checks)
+		print("NUI PASS checks=", checks, " fails=0")
 	else:
 		print("NUI FAIL checks=", checks, " fails=", fails)
 	quit(0 if fails == 0 else 1)

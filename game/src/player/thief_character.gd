@@ -4979,6 +4979,18 @@ func _trigger_thief_ability() -> void:
 				_try_spider_grapple()
 
 
+## Authored zipwire anchor trace. A11/CT_WireLength: the trace must not
+## outrun the cable the tool can actually reach — the authored CT_WireLength
+## rank datum (1000->1600 cm over ranks 0..2; rank-0 datum 10.0 m, stored
+## in _wire_length_m) caps the anchor search, while DA_StandardToolSettings'
+## Hotwire Range 2000 cm (20 m, stored in _wire_range_m) is the tool's max.
+## Traces use min(_wire_range_m, _wire_length_m) so the validate path never
+## exceeds the authored cable length. Fallbacks keep the equal-value
+## guarantee when a row is missing (both default to the authored constants).
+func _zipwire_trace_length_m() -> float:
+	return minf(_wire_range_m, _wire_length_m)
+
+
 func validate_zipwire_target() -> Dictionary:
 	if cam == null or not is_inside_tree():
 		return { "valid": false, "pos": Vector3.ZERO, "reason": "no_camera" }
@@ -4988,7 +5000,7 @@ func validate_zipwire_target() -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	var from: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z
-	var to: Vector3 = from + fwd * _wire_range_m
+	var to: Vector3 = from + fwd * _zipwire_trace_length_m()
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		from,
 		to,

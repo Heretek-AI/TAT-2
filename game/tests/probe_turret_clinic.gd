@@ -267,6 +267,8 @@ func _run() -> void:
 	gtrig.queue_free()
 
 	print("TURRET_CLINIC_SUMMARY: fails=%d passed=%d" % [_fails, _checks - _fails])
+	if _fails == 0:
+		print("PASS turret clinic fails=0")
 	await process_frame
 	var am: Node = root.get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("cleanup_on_exit"):

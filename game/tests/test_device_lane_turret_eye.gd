@@ -32,6 +32,8 @@ func _check(cond: bool, name: String) -> void:
 
 func _finish() -> void:
 	print("DEVICE_LANE_TEST passed=%d failed=%d" % [_passed, _failed])
+	if _failed == 0:
+		print("PASS device lane fails=0")
 	quit(1 if _failed > 0 else 0)
 
 

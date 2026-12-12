@@ -46,6 +46,8 @@ func _initialize() -> void:
 
 func _finish() -> void:
 	print("PLATES_GOO_TEST passed=%d failed=%d" % [_passed, _failed])
+	if _failed == 0:
+		print("PASS plates/goo fails=0")
 	quit(1 if _failed > 0 else 0)
 
 

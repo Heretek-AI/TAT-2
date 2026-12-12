@@ -39,6 +39,8 @@ func _init() -> void:
 
 func _finish() -> void:
 	print("EYES_BEAMS_STATES passed=%d failed=%d" % [_passed, _failed])
+	if _failed == 0:
+		print("PASS eyes/beams fails=0")
 	quit(1 if _failed > 0 else 0)
 
 

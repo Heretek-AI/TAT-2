@@ -123,5 +123,5 @@ func _run() -> void:
 		hud.call("_finish_lockpick", false)
 
 	var ok: bool = fails == 0
-	print("HEADLESS_BYPASS ", "PASS" if ok else "FAIL", " checks=%d" % checks)
+	print("HEADLESS_BYPASS ", "PASS" if ok else "FAIL", " checks=%d fails=%d" % [checks, fails])
 	quit(0 if ok else 1)

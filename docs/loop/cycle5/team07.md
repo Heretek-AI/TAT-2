@@ -1,473 +1,459 @@
-# T07 — Levels, Nav, Collision (Wave 1 dossier, READ-ONLY)
+# T07 — Levels, Nav, Collision (depth-2 lane-worker dossier)
 
-HEAD `970f1cccd9f3ceb5c230cd5d9426f17a896f9e02` · branch state as found
-(working tree dirty from other lanes; this lane edited nothing else).
-Scope: `game/src/core/level_loader.gd` (11,326 lines, 224 funcs),
-`game/src/ai/nav_runtime.gd:834`, `nav_steering.gd:249`,
-`game/src/core/collision/authored_collision.gd:987`,
-`core/foyer_dressing.gd:329`, `missions/safe_room_dressing.gd:211`.
-Data read: 107 `game/data/generated/levels/**/*.tatlevel.json`,
-`game/data/generated/nav/{manifest.json,*.nav.bin,*.pairs.json}`,
-`/tmp/opencode/dump2/nav/{old_manor.edges,tlinks90,doorlinks}.json`,
-`extracted/json/**` samples. **Nothing run** (no Godot/Ghidra/game/
-drive.sh): every runtime-behaviour claim below is static evidence or
-marked `not verified`.
+HEAD `b5ee979cd2c032415acc325460e581850bba0496` · 2026-12-11 · read-only: no
+Godot/Ghidra/game/`drive.sh` run (`not verified` where unrun). Merged from 10
+depth-2 lane workers (T07-01…T07-10); each lane below is worker evidence
+verbatim-condensed with file:line anchors. Corrections to
+`docs/loop/dump2/unparsed86.md` / program briefs marked **[CORR]**.
 
----
+Sources: `docs/loop/cycle5/CYCLE_5_PROGRAM.md`,
+`docs/loop/dump2/unparsed86.md`, `docs/loop/dump2/SUMMARY.md`,
+`/tmp/opencode/dump2/nav/` sidecars, `game/src/core/level_loader.gd`
+(11,326 lines), `game/src/core/nav_runtime.gd`, `tools/parse_tables.py`,
+`tools/parse_collision.py`, `tools/parse_spawners.py`.
 
-## T07-01 — level_loader census → **REWRITE** (core KEEP, drop-list below)
+## Counts table
 
-### Subsystems (224 funcs, by line cluster)
-
-| Lines | Subsystem | Anchor funcs |
+| Lane asset | Shipped / generated | Runtime consumer in `game/src` |
 |---|---|---|
-| 1–483 | consts/state: texture budget, landscape tex, beam/vault tables, tier counters | `is_movable_runtime_mesh:59` |
-| 484–2276 | materials/PBR: DB load, albedo/normal/ORM, roughness bake, wet ground, emissive/CPD, glass, beam cards | `get_material_for_ue:1963`, `_apply_ue_pbr_params:1136` |
-| 2277–3537 | mesh resolve, mirror split/bake, spline lofts, override materials, den-window/moonshape fixes | `_ue_mesh_to_res:2277`, `_bake_mirrored_mesh:3145`, `spline_deform_mesh:3385` |
-| 3542–4496 | scene-variant selection/apply, safe-room links, collider budget ctx | `select_scene_variants_from:3913`, `apply_scene_variant_overrides:4004` |
-| 4582–5279 | **the parse**: meshes, lights, actors (2 classes), markers, decals/rect/volumes/sky/fog/post/niagara/splines, swinging doors, patrols | `_parse_sublevel_file:4582` |
-| 5375–7487 | draw items: chunking/culling, merge cells, roofs/occluders, den-window split, collider emission | `_build_draw_items:7471`, `_add_collider:6121` |
-| 7488–8387 | landscapes, curbs, light planning/budget | `_build_landscapes_sync:7488`, `plan_light_selection:7968` |
-| 8388–9166 | finalize census, decals, rect lights, fog volumes | `_finalize:8388`, `_build_decals:8873` |
-| 9167–9931 | extras store, Niagara spawn/culler, GI fills, streaming prescan | `_spawn_level_niagara:9244`, `_prescan_merged_sublevels:9845` |
-| 9931–10281 | sync/async sublevel load | `load_sublevels:9931`, `load_sublevels_async:10045` |
-| 10321–11326 | GC destruction layers, light build, landscape weighted material/build | `_build_gc_layers:10335`, `_landscape_weighted_material:10888`, `_build_one_landscape:11133` |
+| `.tatlevel.json` levels | 107 files, 34 top-level keys, 139,838 meshes / 12,941 actors / 4,516 markers (non-empty census §01) | core arrays consumed; `spawn_elements` + diagnostics dropped (§01) |
+| Nav (TAT2NAV1) | old_manor 9,059p/64 links · guildhall 14,709p/80 · ftue 5,576p/4 | runtime loads + live door synthesis; TLinks/doorlink sidecars unconsumed (§02) |
+| Dump2 nav sidecars (OldManor only) | tlinks90 1,487 · doorlinks 225 links / 178 doors / 54 with_polys · edges 1,709 | 0 `game/` consumers; servo only (§02) |
+| Skeleton / collision | Skeleton 32/29 dumped; `SKEL_*` 28 + `SK_KnockoutBomb_Skeleton` 1; `mesh_collision.json` 1,992 meshes / 8,601 elems / 219 skeletal | bones via `.glb` (2,065 extracted); per-bone `body_setups` discarded (§03) |
+| Vault doors | nav-frame fix `286a09ad`: 178 doors, 54 with polys, vaults 1/7/5 polys | 0/64 baked links near vaults; `vault_door` never nav-registered (§04) |
+| Scene variants | `TATSceneAsset` 51 (SC 17 + S 34), 215 `Variants` refs; `SS_*` 8 sets / 52 refs | producer emits `scene_links` (SC-only); runtime reads `variants` only (§05) |
+| SpawnData | `TATSpawnDataAsset` 4 (3 globbed + `DA_ClueSpawner_Gym`); generated GH 90 / OM 83 groups, LSR 86+77 | producer landed (R-16); runtime reads buckets only (§06) |
+| Landscape layers | 11 `*LayerInfo*.json` (texture-free by design); authority `M_Landscape` | hardcoded `LANDSCAPE_LAYER_TEX` sole source; GroundA wrong (§07) |
+| Foyer / safe-room | POI 9,899 meshes / 730 actors; safe-room authored wall/sconce in PeripheryA | generated bulk consumed; code dressing STILL_UNVERIFIED/PORT_APPROX (§08) |
+| MapBuildDataRegistry | 2 dumps (MainMenu + Launcher), no cubemap field | NOT-CONSUMED-PROVEN; cubemap via weather, IBL default-off (§09) |
+| Foliage / grass | FoliageType×40 (37 mesh refs, Density 2–500); `LGT_GrassBaseA`×1 (densities 1000/500/300) | FISC instances baked (3,403 `sf2`); grass blades 0 generated (§10) |
 
-### Generated feature census (107 files, summed)
-
-`meshes 139,838 · actors 12,941 (477 classes) · markers 4,516 (75
-classes) · niagara 3,695 · spawn_elements 3,389 · lights 2,142 ·
-decals 675 · gc 375+gc_leaves 168 · volumes 288 · swinging_doors 287 ·
-patrol_paths 210 · landscapes 210 · level_instances 190 ·
-streaming_levels 67 · landscape_splines 33 · rect_lights 31 ·
-map_boundaries 13 · post_process 3 · sky_lights 2 · fog_volumes 2 ·
-sky_atmospheres 2`.
-
-Consumed by loader: meshes, landscapes, gc/gc_leaves, lights (deduped
-integer-metre key, `:4970`), markers (if/elif chain `:5056`), decals,
-rect_lights, volumes, niagara, landscape_splines, swinging_doors,
-patrol_paths, streaming/level_instances (bookkeeping only, `:4601`).
-`sky_lights`/`fog_volumes`/`post_process`: only `[0]` stored
-(`_store_level_extras:9167`); sky/fog are log-only in
-`mission_controller:1715` (WeatherProfile single-writer), post `[0]`
-applied.
-
-### Dropped on load (the 01 answer)
-
-1. **`actors[]` — 12,941 records, loader reads 2 classes.**
-   The actors loop (`:5006`) consumes only `BP_TestDecoArea_Interactable_C`
-   (`deco_positions`) and `TATSafeRoom*` links (plus a name prescan
-   `:4677`). 409 actor-only classes / 9,056 records never enter the
-   loader: breakables 659+223+74, pressure plates 581, moonshapes 508
-   (intentionally hidden `:4739`), audio rooms 393, clue spawners
-   364+208(+192 test, +168 guildhall), light beams 330, acoustic
-   portals 287, hedges 285, turrets 390, magic alarms 137, goo pipes
-   135, puddles 127, wall lights 256, glyph indicators 92, perf
-   cameras 71. **Most are recovered off-loader** by
-   `tools/parse_devices.py` → `devices_runtime.json`
-   ("2,095 loaded-map devices", `device_layer.gd:4-6`), spawned by
-   `mission_controller._spawn_devices:6243` — so the drop is a loader
-   architectural hole, not (for device families) a runtime hole.
-   Not recovered anywhere found: clue-spawner actors, audio-room
-   components, hedge actors as actors (their meshes ride `meshes[]`).
-2. **`spawn_elements[]` — 3,389 records, never read** (loader says so:
-   `:3720` "does NOT read the producer's `spawn_elements` array"; its
-   own `scene_element_spawns` is rebuilt from markers for
-   civilian/guard/loot/door only, `:4533`). Quest/civilian element
-   records exist only in the producer array.
-3. **Markers falling through the chain: 321 of 4,516** (592 raw
-   minus 271 in `LOOT_CONTAINER_CLASSES:5214`, which *is* handled):
-   `BP_AIPatrolPath_C` 249 (recovered via `patrol_paths[]`, 210),
-   `BP_ClimbDownPoint_*` 35 (**no consumer found**), minor-loot-place
-   13, `BP_LootActor_*` singles 9, `BP_UtilityBoxA` 1,
-   `BP_MapActor_MajorLoot_FTUE` 1, `BP_ThievesDenLootDecoMgr` 1,
-   `Guildhall_Loot_C` 2, airship guards 4 (intentionally excluded
-   skybox dressing, `:5127`).
-4. **Top-level keys never referenced in level_loader.gd** (grep):
-   `sky_atmospheres` (2, dev map only), `map_boundaries` (13 FTUE
-   `TATWorldMapBoundary` — city-map labels dead), `content_overrides`
-   (10 files, producer provenance dict), `guard_spawn_meta`,
-   `spawner_require_meta`, `gc_stats`, `bp_mesh_*` (5),
-   `door_leaves_excluded`, `markers_origin_fixed`,
-   `swinging_doors_unresolved` (0 records). Producer diagnostics —
-   acceptable, but `map_boundaries` is shipped gameplay/UI data.
-5. **Intentional mesh drops (counted, keep)**: moonshapes `:4739`,
-   fog/volumetric/sky spheres 16 `:4751`, `SM_WardBox` 8 `:4763`,
-   `/Game/Test/SM_Shape_*` 171 `:4775`, movable vault/goo instances
-   hidden for device ownership `:4817`.
-
-**Closer (W2):** loader must either consume `actors[]` generically
-(device/clue/audio families) or the dossier split must be codified —
-`parse_devices` is the de-facto actors consumer; clue/audio/hedge
-actors need a named consumer or a proven-delete. `map_boundaries`
-needs the city-map consumer (T09-08 overlap). `BP_ClimbDownPoint`
-needs a mantle/climb consumer check (T01 overlap).
+Verdicts: 01 PORT-MISSING · 02 PORT-MISSING · 03 KEEP + latent PORT-MISSING ·
+04 PORT-MISSING · 05 PORT-MISSING · 06 PORT-MISSING · 07 REWRITE ·
+08 KEEP-SPLIT · 09 NOT-CONSUMED-PROVEN (+ cubemap default-off) ·
+10 SPLIT (foliage KEEP-via-FISC / grass PORT-MISSING).
 
 ---
 
-## T07-02 — nav_runtime/steering vs TAT2NAV1 + sidecars → **PORT-MISSING**
+## T07-01 — `level_loader` census: every generated `.tatlevel.json` feature consumed? — **PORT-MISSING**
 
-### Bin format: reader ≡ writer ≡ dump2 reader (verified field-level)
+Producer `tools/parse_tables.py:2326` `extract_levels()`; payload keys
+`:4459-4499` (`source, meshes, gc, gc_leaves, gc_stats, lights, markers,
+map_boundaries, actors, spawn_elements, patrol_paths, landscapes, rect_lights,
+sky_lights, fog_volumes, post_process, sky_atmospheres, decals, niagara,
+volumes, landscape_splines, swinging_doors, …, streaming_levels,
+level_instances`), written `:4636-4638`. On disk: **107** `.tatlevel.json`,
+top-level union 34 keys (32 in all 107, often empty; `content_overrides`/
+`spawner_require_meta` in 5).
 
-Writer `tools/parse_nav.py:569-591`: magic `TAT2NAV1`, ver u32,
-nverts/npolys/nlinks u32, verts i32×3 cm, polys `u8 n + u16×n`,
-areas `u8×npolys`, links `a i32×3, b i32×3, radius u16, height u16,
-bidir u8, flags u8, records u16`. Reader `nav_runtime._read_bin:697`
-matches exactly (incl. trailing-byte and area-0 fail-closed checks);
-dump2 `live_actors.py:137` same layout. Counts on disk:
-old_manor 17,643v/9,059p/64 links, guildhall 30,918/14,709/80,
-ftue 11,711/5,576/4 (manifest == bin headers, re-read here).
+Non-empty census (files/items): `meshes` 70/139,838 · `actors` 98/12,941 ·
+`lights` 33/2,142 · `markers` 27/4,516 · `niagara` 29/3,695 · `spawn_elements`
+22/3,389 · `landscapes` 3/210 · `decals` 17/675 · `volumes` 12/288 ·
+`swinging_doors` 10/287 · `patrol_paths` 5/210 · `gc` 19/375 · `gc_leaves`
+7/168 · `level_instances` 9/190 · `streaming_levels` 6/67 · `rect_lights`
+7/31 · `map_boundaries` 4/13 · `post_process` 3/3 · `landscape_splines` 3/33 ·
+`sky_lights` 2/2 · `fog_volumes` 2/2 · `sky_atmospheres` 2/2. Sampled verbatim:
+landscape `'weightmap_scale_bias': [0.015625, 0.015625, 0.007812, 0.007812],
+'layers': [{'layer': 'GroundA', 'tex': 0, 'channel': 0}, ...]`; spawn element
+`{'kind': 'door', 'name': 'BP_Manor_Porch_Door_8x8_C_0', 'class':
+'BP_Civic_Doorway_6x8_C', 'spawn_type': 'percent', 'spawn_chance_percent': 50.0}`;
+lockdown actor `'lockdown_binds': [{'target': "BP_SecurityTurret_C_0'", ...}]`.
 
-### What the runtime drops
+Consumed (verified): `meshes` (`level_loader.gd:4683`, count `:4594`),
+`markers` (`:5056`, guard fields `spawn_bucket/spawn_layers/spawn_type/
+spawn_group:5149-5152`), `actors` (`:4677,4950,5006`), `lights` (`:4970`),
+`niagara` (`:4662,5259`), `landscapes` (`:4607` → builders `:7488,9994`), `gc`
+(`:4615`), `gc_leaves` (`:4621`), `level_instances` (`:4601`), `streaming_levels`
+(`:4603`), verbatim pass-through `decals/rect_lights/volumes/sky_lights/
+fog_volumes/post_process/landscape_splines` (`:5241-5266`), `swinging_doors`
+(`:5269`), `patrol_paths` (`:5276`); `map_boundaries` at
+`ui/map_boundaries.gd:87`; `content_rule` `level_loader.gd:4514`,
+`content_parity_class` `parity_governance.gd:194` (tracked table `:33`, not
+tatlevel copy).
 
-- **Link `radius`/`height`/`flags`/`records`: read, discarded**
-  (`_read_bin:770` stores them; `setup:211` uses only `a`,`b`,
-  `bidirectional`). Agent radius/height come from manifest
-  `nav_data_config` instead (`:189`), link radius = fixed 1.0 m
-  (`MAP_LINK_RADIUS_M:42`). NavigationLink3D has no per-link
-  radius/height in Godot — acceptable, but unrecorded.
-- **Per-poly area ids: validated then discarded** (`:751` rejects 0
-  only). All polys land on navigation layer 1. Shipped areas are
-  material: guildhall Bushes=144 polys, Obstacle=7; old_manor
-  Door-area=185 (id 4 there, 3=Door in code comment `:31` is stale
-  vs manifest). Guards pay no bush/door-area cost distinction.
-- **TLinks/doorlinks/edges sidecars: zero game consumers**
-  (`grep tlinks90|doorlinks|edges.json game/src` = 0). Schemas:
-  `tat2.dump2.nav_edges/1` links=1,709 poly-pairs;
-  `nav_tlinks/1` links=1,487 (file params border_cm=25, max_dz=120 —
-  the "~90 cm" name in SUMMARY.md:68 does not match the params
-  recorded in the file; count 1,487 does); `nav_doorlinks/1`
-  links=225 (see T07-04). All three index `.nav.bin` poly order and
-  are built for dump2 `live_actors.py` A* (18,538→20,852 graph edges
-  per REPORT §3), **not** baked into the bin (64 links only).
-  parse_nav welds verts by exact cm only (`parse_nav.py` docstring
-  rule 1) → dump2 measured **765 disconnected components**.
-  Whether Godot `cell 0.01 / edge_margin 0.05` (`:201`) bridges
-  cross-tile seams at runtime is `not verified` (no Godot run here) —
-  this is the single biggest open nav question for W2.
-- **Door links are synthesized, not authored**: `register_swinging_doors:283`
-  builds ±2.2 m links per swinging-door group, gated at 70°,
-  snap-fail >2.5 m, plus baked-link adoption (≤2.5 m, |dot|≥0.90,
-  window-class excluded, `:414`; measured 4 guildhall bindings).
-  Coherent, but it is a port invention layered over the authored
-  off-mesh set — shipped `GA_NavLink_*` behaviours/EQS cited in
-  `nav_steering:4` have no consumer (`not verified` beyond grep).
-- **nav_steering** (`:159`): lazy NavigationAgent3D, no avoidance,
-  repath deadband 0.35 m; degraded mode = straight-line with
-  chest-ray hold (`straight_blocked:204`, mask 1). Honest logging,
-  keep.
+**Dropped by loader** (quoted-key grep =0 in `level_loader.gd`): top-level
+`spawn_elements` (22/3,389 — `_note_scene_element:4533-4554` reads `markers`
+fields, never `spawn_elements[]` records), `sky_atmospheres` (2/2),
+diagnostics in all 107 (`gc_stats`, `guard_spawn_meta`), `bp_mesh_visible`
+(49 nonzero), `bp_mesh_unresolved` (5), `bp_mesh_dev_skipped` (6),
+`bp_mesh_unresolved_samples` (5/40), `door_leaves_excluded` (8),
+`markers_origin_fixed` (14), `spawner_require_meta` (5), tatlevel
+`content_overrides` copy (5), `swinging_doors_unresolved` (0 — no loss).
+Item-field drops inside consumed arrays: `actors[].lockdown_binds` (478;
+producer `parse_tables.py:3606`) — loader branches only
+`BP_TestDecoArea_Interactable_C` (`:4678,5019`) + `TATSafeRoom` (`:5042`) of
+**477 distinct actor classes / 12,941 records** (409 classes absent from
+`markers`); `level_instance` (meshes 34,435 / actors 504 / gc 39 / lights 48 /
+markers 36; used by `tools/parse_devices.py:746,2484`, not loader);
+`basis_repaired` (24+8+5+4); `landscapes[].weightmap_scale_bias` (210, loader
+reads scale_bias form `:10890-10939`); `fog_volumes[].density/height_falloff/
+inscattering/directional_inscattering` (2 each; builder `:6416` reads
+`params/vectors:6427-6428`); `sky_lights[].source_type`/`.cubemap` (2);
+`gc[].owner_class` (375/168); `patrol_paths[].loop_type` (210).
 
-**Closer:** bake TLinks (+area→layer/cost) into `.nav.bin` v2 or a
-runtime-consumed sidecar; prove/disprove cross-tile connectivity in
-Godot (component census probe). KEEP reader; PORT-MISSING the graph
-augmentation + areas.
+**Dropped-feature list:** `spawn_elements`, `sky_atmospheres`,
+`actors[].lockdown_binds`, 409 actor classes, diagnostic meta keys.
+**Closer:** wire `spawn_elements` into scene-element spawns (or prove exact
+duplication vs `markers` by census test); `sky_atmospheres` builder or delete
+key (`parse_tables.py:4476`); route `lockdown_binds`; strip-or-audit meta keys.
 
----
+## T07-02 — `nav_runtime`/steering vs TAT2NAV1 + TLinks + doorlinks — **PORT-MISSING**
 
-## T07-03 — authored_collision vs Skeleton → **KEEP** (static complete)
+Runtime core **KEEP**: `nav_runtime.gd:34-37,129-234` loads `manifest.json`
+(`schema=tat2.nav/1`) + `<map>.nav.bin` (`TAT2NAV1` v1, `:705-714`); builds
+`NavigationRegion3D` (`:205-209`) + baked links `NavigationLink3D` (`:211-230`),
+door links synthesized live per swinging-door actor
+(`register_swinging_doors:283-408`, snap ≤2.5m `:370`, open >70° `:516`).
+Consumers `mission_controller.gd:45,1533-1537,6097-6128`; steering
+`guard_ai.gd:46,1976`, `civilian_npc.gd:53,595,607`. Frame verts
+`(x,y,-z)*0.01` (`:729`), `_nav_to_world:796-799`.
 
-Producer is `tools/parse_collision.py` (`BODY_TYPES =
-("BodySetup","SkeletalBodySetup")` `:175` — brief's
-"authored_collision.gd BODY_TYPES" is this tuple's consumer side:
-`authored_collision.gd:54` KIND_BOX/SPHERE/CAPSULE/CONVEX).
-`mesh_collision.json`: **1,992 meshes / 8,601 elements**
-(box 2,334, convex 5,922, sphyl 295, sphere 50, tapered_capsule 0),
-`skeletal_body_setups=219` elements included, 334 no-simple packages
-(293 complex-as-simple / 41 no_collision per producer docstring;
-file count re-read: 334), 40 multi-body packages concatenated.
+Generated (measured headers): old_manor 17,643v/9,059p/**64 links** (60 bidir/
+4 one-way), guildhall 30,918v/14,709p/**80** (78/2), ftue 11,711v/5,576p/**4**
+(`manifest.json:59-62,139-142,219-222`). `*.pairs.json` audit-only (216/221/11
+records → 113/123/8 pairs; fields `a,b,radius,height,flags,dir,copies,link`) —
+never read by runtime.
 
-Skeleton JSON (29 files, `unparsed86.md:58` CONSUMED-GENERIC):
-bones ride `.glb` skins (2,065 glb) — sufficient for animation and
-for the capsule-driven character controllers; no level-placement
-path consumes Skeleton JSON. The one real loss: the 219
-SkeletalBodySetup elements are flattened per PhysicsAsset package
-(`parse_collision.py:87` "one per bone", concatenated), so
-`authored_collision.resolve(ue_path)` — keyed by placed StaticMesh
-path — can never look them up per-bone. For level static collision
-this is complete: every placed mesh resolves to authored elements,
-`complex_default` render-trimesh, explicit no_collision, or
-`/Game/Test/`-only heuristic fallback (`authored_collision.gd:388`,
-10 guildhall paths per `:70` census). NavCollision area data is
-0/1,977 packages (cooked blobs only) — nav areas correctly come
-from Recast tiles, not mesh_collision.
+Dump2 sidecars (OldManor only, `/tmp/opencode/dump2/nav/`):
+`old_manor.tlinks90.json` links=**1,487** (tiles 1469, polys 9059,
+pairs_checked 8856; **[CORR]** `nav_tlinks.py:172` writes constant
+`BORDER_CM=25.0`, not `args.border_cm` — "90cm" param not verified);
+`old_manor.doorlinks.json` links=**225**, doors=178, **with_polys=54** (fields
+`class,door[nx,ny,nz],polys`); `old_manor.edges.json` links=**1,709**
+(=1487∪225, overlap 3). **[CORR]** REPORT/SUMMARY "doorlinks 284 /
+with_polys=63 / merged 1,765" (`REPORT.md:261,268`) is pre-RE-2-frame-fix stale
+(`test_re2_nav_wedges.py`: buggy frame read 63; honest current 54).
 
-**Verdict KEEP.** W2 note only: record skeletal-element
-unreachability in the header so nobody re-litigates it; character
-capsules are T01's, not Skeleton JSON's.
+Consumer gap: grep `tlinks|doorlinks|nav_edges|edges.json` over `game/` =
+**zero consumers**; sole consumer dump2 servo `live_actors.py:410-413,1101-1107`
+(`--nav-edges` → A* adjacency; `SUMMARY.md:125`). `tools/parse_nav.py` emits
+**no cross-tile links** (`nav_tlinks.py:4-9` "never dumped"); runtime inherits
+shared-edge fragmentation (worker recompute old_manor: 9,269 undirected /
+18,538 directed ✓ / **765 components** / largest 1,302; +edges1709 → 735 /
+1,329; REPORT 733/20,852 not reproduced — counting differs, **not verified**).
+No guildhall/ftue sidecars exist. Fallback `nav_steering.gd:159-188`: no map →
+straight-line `:191-196` + chest-ray blocked-hold ZERO `:204-222`.
 
----
+**Closer:** bake reconstruction into producer — extend `tools/parse_nav.py` to
+emit TLinks + door-cut links into TAT2NAV1 v2 (or `*.links.json` sidecar loaded
+in `nav_runtime.setup`), regenerate all 3 maps, fix `nav_tlinks.py:172` param
+write, probe asserting component count ≤735 / guard-route reachability.
 
-## T07-04 — vault island + door-link frame (`286a09ad`) → **PORT-MISSING**
+## T07-03 — `authored_collision` BODY_TYPES vs Skeleton JSON unread — **KEEP** (Skeleton generic) / latent PORT-MISSING
 
-Commit `286a09ad` fixed `nav_doorlinks.py`: UE `(x,y,z)·100` →
-Recast `(x,z,−y)` at load (`nav_doorlinks.py:13,79`). Pre-fix
-115/178 doors compared in the wrong frame; vaults matched 0 polys.
+Producer (`tools/parse_collision.py`): `BODY_TYPES=("BodySetup",
+"SkeletalBodySetup")` `:175`; scans `extracted/json/**/*.json` (`:722,775`),
+emits `meshes{}` from `Properties.AggGeom` (`BoxElems/SphereElems/SphylElems/
+ConvexElems/TaperedCapsuleElems:176-189`). `BoneName→bone_name` preserved via
+`BODY_EXTRA_KEYS:256` → `_body_json:581-599`; elements flattened `:632-637`.
+Source counts: `BodySetup` 3292 exports (2935 with AggGeom),
+`SkeletalBodySetup` 219/219 with AggGeom+BoneName. Generated
+`mesh_collision.json` (`tat2.mesh_collision/1`): meshes=1992, elements=8601
+(box2334/sphere50/sphyl295/convex5922), body_setups=2935,
+skeletal_body_setups=219 (e.g. `PHYS_Base`: pelvis/spine_01/hand_r/thigh_l, 20
+bodies). Regeneration **not verified**.
 
-**Post-fix on-disk proof** (`old_manor.doorlinks.json`, re-read):
-doors=178, **with_polys=54, links=225** — SUMMARY/REPORT's "284 /
-with_polys=63" figures are pre-fix stale. All 3 vaults resolve:
-`BP_VaultDoor_Sliding_C` at `[8294,2350,-1000]`→1 poly,
-`[-5500,950,700]`→7, `[-9680,450,-4200]`→5 (each duplicated by the
-`_StartsOpen` twin at identical pos).
+Skeleton JSON: census `unparsed86.md:58` 32/29 CONSUMED-GENERIC. On disk:
+`SKEL_*.json`=28 + `SK_KnockoutBomb_Skeleton.json`=29 ✓. `Properties` keys
+`BoneTree, AssetUserData` (+Sockets/VirtualBoneGuid/SlotGroups/BlendProfiles);
+BoneTree lengths: `SKEL_Default`=438, Dyn Body/Head=171, `SKEL_Base`=167,
+Guard Dyn=100, gear 1–33. Dump stripped: all 1207 BoneTree entries carry only
+`{TranslationRetargetingMode}` — no names/parents/rests; `ReferenceSkeleton`
+=0. Parsing cannot reconstruct hierarchy. Sockets present (17 exports, e.g.
+`SKEL_Base: weapon_r_1pSocket→weapon_r_1p`) but non-collision.
 
-**Remaining gap, proven not closed:**
-1. doorlinks are a dump2 A\* sidecar (poly-pairs within 400 cm
-   radius, ≤900 cm apart, door-state-blind). They are **not baked
-   into `.nav.bin`** (old_manor still 64 links) and **not consumed
-   by `nav_runtime.gd`** (grep = 0). Merging them unconditionally
-   would path guards through *closed* vault doors.
-2. Port vault doors are `device_layer` `vault_door.gd` devices, not
-   `swinging_doors`-group pivots, so `register_swinging_doors:283`
-   never creates a vault link; baked-link adoption (`:414`) needs a
-   baked off-mesh link within 2.5 m + parallel — no evidence any
-   vault link qualifies (`not verified`).
-3. Live proof stands: vault door `path_polys=0` "interior island
-   not connected to pawn's exterior island" (D2E51–54, REPORT §3);
-   commit msg itself: "vaultA island unreachable without door-open
-   state. No links fabricated."
+Consumer grep: `tools/parse_*.py` Skeleton hits = `TargetSkeleton` refs only
+(`parse_anim_meta.py:267,272`, `parse_ai_graphs.py:240`). `game/src` Skeleton
+(52 hits) all Godot `Skeleton3D` from `.glb` — `animation_library.gd:573-594`
+rests/parents, `thief_character.gd:6483,6731,6885` `find_bone`. Zero
+ReferenceSkeleton/BoneTree consumption (comments `thief_character.gd:7364,7488`).
+`authored_collision.gd:62,570-589` loads only elements/profile;
+`bone_name|body_setups` in `authored_collision.gd`+`level_loader.gd`=0;
+`PHYS_|ragdoll` in `game/src`=0 (comment `authored_collision.gd:539`).
 
-**Closer:** door-state-aware vault nav link in `nav_runtime`
-(bind to `vault_door` open state like `_bind_baked_links`), fed by
-the corrected doorlink positions; regression = A\* exterior→vault
-interior succeeds iff door open. This is the same gap T05-07 owns
-from the device side — one closer, two dossiers.
+**Skeleton→collision: nothing dropped** (no AggGeom/transforms in JSON).
+Latent gap: 219 per-bone entries retained by producer, discarded by
+`resolve()` (`authored_collision.gd:344-515` builds one mesh-local shape set
+per `ue_path`, no bone attach). No placed `PHYS_*` resolved today.
+**Closer:** (a) prove unused (resolve-paths ∩ `PHYS_*`=∅ census + pinning test)
+or (b) retain `body_setups[]` slices via `BoneAttachment3D`, fail-pre/pass-post
+on `PHYS_Base`. No BoneTree parser needed either way.
 
----
+## T07-04 — Vault island + door-link frame conversion — **PORT-MISSING**
 
-## T07-05 — scene variants SC_* → **REWRITE** (selection)
+`286a09ad` msg: `nav_doorlinks.py` UE `(x,y,z)*100` → Recast `(x,z,-y)`;
+pre-fix 115/178 doors `0 polys`; post-fix `178 doors, 54 with polys, all 3
+vaults resolve (1/7/5)`; `+30→32B` offmesh stride; residual “vaultA island
+unreachable without door-open state”. Fix live offline:
+`tools/re/offline_dump/dump2/nav_doorlinks.py:19-23,82-83` (`pos*100 →
+(x,z*100,-y*100)`). `/tmp/opencode/dump2/nav/doorlinks.json` absent;
+`old_manor.doorlinks.json` present: `doors:178, links:225, doors_with_polys:54`,
+params `radius_cm:400, max_dz_cm:250, max_link_cm:900`. Vault samples (nav cm):
+`BP_VaultDoor_Sliding_C [8294,2350,-1000] polys=1`, `[-5500,950,700] polys=7`,
+`[-9680,450,-4200] polys=5` (+`_StartsOpen_C` dup rows), matching marker
+`OldManor_Gameplay.tatlevel.json [82.9351,10.0,23.5]`×100→`(x,z,-y)`.
+`SUMMARY.md:89` vault `path_polys=0 (interior island)`; `:68-70` door links 284.
 
-Contrary to the brief's "unread": `parse_tables.collect_scene_links:4922`
-(R-15) parses `SC_*.Variants` and `SS_*.Scenes`+`SelectionPhases`
-into `scene_variants.json` `scene_links` — on disk: **17 scenes,
-8 sets, 48 variant refs; 43 distinct SV ids referenced, all 43
-present in the 222-variant list; 177 SVs referenced by no SC**
-(building sublevel variants selected per-source instead).
-`write_scene_variants:4972` emits the SV configs (overrides,
-traits, flags) — that half is consumed.
+Generated nav: old_manor `9059 polys/64 links`; `old_manor.pairs.json links=64
+bidir=60 one_way=4 records=216`. Direct `.nav.bin` scan: **0/64 baked links
+within 600cm of any vault point** — island persists in shipped asset. Game
+frame conversion already correct (`nav_runtime.gd:729,796-799`; level `pos`
+Godot metres via producer `level_loader.gd:9117-9118`).
 
-**The consumer ignores the graph.** `load_scene_variants:3882`
-reads only `.get("variants")` (the code comment at `:5034` of
-parse_tables admits it: "level_loader.gd reads only .get(variants)").
-Selection is reinvented: strip suffix (`_open/_closed/_quest/_on/…`),
-group, FNV(seed|group) pick, map_id substring match
-(`select_scene_variants_from:3913`). Consequences:
-- `SS_OldManor_Quest` phase (exactly 1 of QuestOnly trait) and
-  `SS_TVTDefault_Shops` phase (5–7 Open scenes) ship in
-  `scene_links` and are executed nowhere.
-- Vault SCs (`SC_Guildhall_Vault` 5 quest variants,
-  `SC_OldManor_Vault` 3) happen to group correctly by suffix-strip,
-  but membership is never checked — a variant from another scene
-  with the same stripped group name and matching map substring can
-  be selected.
-- `scene_links` payload is currently dead weight shipped to the
-  game (additive, unread).
+Consumer grep: `nav_runtime.gd:283,295-296` `register_swinging_doors()`
+(group `swinging_doors` only, requires `open_angle_deg()`; endpoint snap
+`:362-391`, `DOOR_SIDE_M=2.2`, `DOOR_SNAP_LIMIT_M=2.5`). `swinging_door.gd:471`
+joins group; `vault_door.gd:181-182` joins only `devices`/`interactables`,
+exposes `is_open:75`/`open_fraction():420`/`_aperture_center():368` — **never
+called** by nav (`mission_controller.gd:1537` calls only
+`register_swinging_doors()`). Zero `game/` consumers of doorlinks/tlinks/edges.
+Probes cover swinging doors, no vault hits. Tests **not run — not verified**.
 
-**Closer:** either consume `scene_links` (SC membership = eligible
-set per source; SS phases = selection constraint) or DELETE the
-`scene_links` block from the producer payload. Picking per-source
-heuristic today is deterministic and tested — REWRITE, not delete
-behaviour. (Group-strip heuristic kept as fallback for the 177
-non-SC building variants, explicitly labelled.)
+**Closer:** extend `nav_runtime` to register vault doors (snap/toggle on
+`is_open`/`open_fraction`, ±2.2m normal from aperture); regression fail-pre
+(no vault link) → pass-post; rerun `test_re2_nav_wedges.py` + `probe_nav_doors`.
 
----
+## T07-05 — Scene variants `SC_*` Variants field — **PORT-MISSING** (producer partial, runtime absent) **[CORR stale brief]**
 
-## T07-06 — spawn data → **PORT-MISSING** (producer done, consumer absent)
+`unparsed86.md:79` claim (“SC_* Variants unread”) now **stale for SC/SS, still
+true for non-SC `S_*` and for runtime**. Counts: `SC_*.json`=17 (Templates=4:
+`SC_POI_Example_NPC/VaultA/VaultB/VaultC`); `SS_*.json`=8 (Templates=2);
+Type scan `TATSceneAsset`=51 (`SC_`=17 + `S_`=34), only PropKey `Variants`
+(51/51); `TATSceneSetAsset`=8 (`Scenes` 8/8, `SelectionPhases` 2/8).
+Verbatim: `SC_Apartment_Balcony_1A`: `SV_Apartment_Balcony_1A_Open/_Closed/_Quest`;
+`SC_Guildhall_Vault`=5 (`SV_Quest_Archival_On/.../LootTheRoom_On`);
+`SC_POI_Example_NPC`=6. `SC_` total=48 refs (43 distinct), `S_*` total=167 refs
+(e.g. `S_Guildhall_Security_Basement_CeremonialVault→SV_...A/A_Easy/B…`,
+`S_Weather→SV_Weather_Dry/Wet`, `S_OldManor_Security_*`×10→8 refs each).
+`SS_*` sampled: `SS_Guildhall_Security:22 Scenes`, `SS_OldManor_Security:10`,
+`SS_TVTDefault_Shops:9` + `SelectionPhases=[{RequiredTrait:
+MapVariation.SceneTrait.Open, SceneCount{min:5,max:7}}]`;
+`SS_OldManor_Quest:1` + QuestOnly 1/1; total SS refs=52.
 
-Brief says "unread per unparsed86" — stale. `parse_spawners.collect_spawn_data:534`
-(R-16) emits `spawn_data` into `gameplay/spawners.json`: 
-`DA_FTUE_SpawnData` 5 groups, `DA_Guildhall_SpawnData` **90**,
-`DA_OldManor_SpawnData` **83**; scene_sets (SS_Guildhall{,_Quest,
-_Security} etc.) and verbatim `layer_scene_requirements`
-(`RequireVariant` per layer, e.g. Guildhall `PathBlockersA`).
-Nonzero groups per map: 75 (both). Headliners: Throwables
-Guildhall 75–100 / OldManor 125–150, HealthPickup 4–5,
-per-room MajorLoot groups 1–3 each, KeyHolder 1.
+Producer NOW reads SC/SS: `parse_tables.py:4921-4969 collect_scene_links` —
+`rglob("SC_*.json")` (`:4943`) → `Variants` short names (`:4952`);
+`rglob("SS_*.json")` (`:4956`) → `Scenes` (`:4965`) +
+`selection_phases: props.get("SelectionPhases") or []` (`:4966`).
+`write_scene_variants:4972-5037` sweeps `SV_*.json` (`:4981`, 222 files) then
+adds `"scene_links"` (`:5032`); comment admits gap (`:5030-5031`
+“level_loader.gd reads only .get("variants")”). Generated
+`scene_variants.json` keys `[count,variants,scene_links]`, count=222,
+`scenes`=17, `scene_sets`=8; all 210 distinct Variant refs exist (0 missing).
+Regeneration **not verified**.
 
-**No runtime consumer.** `game_data.gd:1594` loads
-`buckets`/`civilian_meshes` from the same file; `spawn_data` is
-read by nothing in `game/src` (grep: only comments in
-`guard_placement.gd:24` / `mission_controller:5195` citing the
-counts to justify *not* using them for guards — correct for guards:
-all 116 guildhall guard markers are Always/ungrouped, BC-72).
-Item groups, however, are unenforced: `_spawn_pickups:6600` spawns
-**every** throwable/ammo/health marker round-robin by mesh
-(`count % meshes.size()`), i.e. all 529 throwable placements
-campaign-wide per map load, no min/max selection, no Modifiers,
-no LayerSceneRequirements. `DA_SpawnBucket_*` (Bottles/Ammo/Health/
-Civilians via parse_spawners; guard buckets via hand table
-`guard_roster.gd:49`) *are* consumed — buckets ≠ spawn-data groups.
+Consumer: grep `scene_links|SelectionPhases|SC_|SS_` `game/src`=0.
+`level_loader.gd:3882-3889 load_scene_variants()` reads only
+`get("variants",[])` (`:3888`); selection `:3929-3944` filters then derives
+groups by stripping suffixes `_open/_closed/_quest/_damaged/_locked/_on/_off`
+from SV id — authored membership ignored. `mission_controller.gd:1225-1251`/
+`game_state.gd:83-85,340-350,765` consume only selected SV ids. Producer test
+`test_parse_producer_re.py:286-332 test_r15_scene_links_emitted` (run: not verified).
 
-**Closer:** ITEM-group selection in `mission_controller`
-(stage: read `spawn_data` by map, seeded pick min..max per group
-tag via marker `spawn_group` fields the loader already carries for
-guards `:5147` but not for items). Until then haul/economy counts
-diverge from shipped by construction.
+**Dropped:** `S_*` by producer (34/34 assets, 167 refs; glob `SC_*` only) +
+`SelectionPhases` at runtime (emitted, unused).
+**Closer:** glob all 51 `TATSceneAsset` dumps + `S_`-fixture assertion; wire
+`scene_links`/`SelectionPhases` membership selection, retire suffix heuristic.
 
----
+## T07-06 — Spawn data `DA_OldManor/Guildhall_SpawnData` — **PORT-MISSING** (producer landed, runtime absent) **[CORR stale row]**
 
-## T07-07 — landscape layers → **REWRITE** (visual KEEP, provenance)
+`unparsed86.md:82` (“DA_Guildhall_SpawnData unread”) **stale**: producer now
+reads SpawnData (R-16, `aee166a0`). Files: `DA_*_SpawnData.json`=**3**
+(FTUE/Guildhall/OldManor under `Maps/`); `Type=="TATSpawnDataAsset"` scan=**4**
+(4th: `DA_ClueSpawner_Gym`, 38 groups all 0/0, name lacks `_SpawnData`).
+Each: 1 export, `Properties=['SpawnGroups','SceneSets']`
+(+`LayerSceneRequirements` GH/OM). Verbatim:
+`{"SpawnGroupTag":{"TagName":"MapVariation.SpawnGroup.MinorLoot"},
+"SpawnCount":{"min":0,"max":0},"Modifiers":[]}`; GH Throwables `{75,100}`,
+OM `{125,150}`; GH LSR `{"Layer":"PathBlockersA", Requirement:{
+Type::RequireVariant, Variant:SV_PathBlockersA}}`. Counts: FTUE groups=5/
+sets=2/LSR=0/nonzero=1; GH 90/3/**86**/75; OM 83/3/**77**/75; `Modifiers`
+non-empty=**0** everywhere. `DA_SpawnBucket_*` different assets (22 files,
+generated sources=22).
 
-`LANDSCAPE_LAYER_TEX:71` hardcodes 5 layers (GroundA170 allocations
-campaign-wide, GrassA 136, CobbleA 29, CobbleB 6, RockTileA 3 —
-re-counted across 210 landscapes); lookup `:10966`, Puddle/GroundWet
-special-cased to shader params with no albedo slot. All 5 hardcoded
-texture files exist on disk (re-checked). Two further hardcodes
-hide beside the dict: startscreen GroundA→RoadBricks (`:10970`)
-and Guildhall fallback RoadBricks (`:10999` area).
+Producer: `parse_spawners.py:498-500` `"spawn_data": collect_spawn_data(EX)`;
+`:534-544` rglobs `DA_*_SpawnData.json`; `:560-571` emits
+`{tag,min,max,modifiers}`, scene_sets, verbatim LSR. Generated
+`spawners.json` `spawn_data` keys FTUE/GH/OM groups 5/90/83, sets 2/3/3, LSR
+0/86/77; buckets=8. Rerun **not verified**. Test `test_r16_spawn_data_emitted`
+(`test_parse_producer_re.py:335-374`, FTUE fixture; pass not verified).
 
-LayerInfo JSON (11 distinct files; 14 paths incl. City/Urban
-duplicates): `LayerName + PhysMaterial + debug color` only
-(e.g. GroundA→`Dirt`, CobbleA→`Stone`, GrassA→`Grass`,
-Puddle→`Puddle{,Hardness 1.0}`, GroundWet→`GroundWet`).
-**No texture path is authored in LayerInfo**, so the dict cannot be
-derived from LayerInfo alone — albedo binding lives in the
-landscape master material graph. What LayerInfo *does* author and
-the port ignores: per-layer `PhysMaterial`, which should stamp the
-landscape surface for `surface_resolver` (audio/sight loudness per
-layer; today the loader's landscape collision carries no physmat —
-`authored_collision.phys_material_for_mesh` joins mesh materials,
-not landscape allocations). Producer already strips `_LayerInfo`
-suffix to layer names (`parse_tables:3762`) — PhysMaterial is
-dropped there.
+Consumer: `game/src` `SpawnData` comments only (`guard_placement.gd:24`,
+`mission_controller.gd:5195`); `layer_scene_requirements|scene_sets`=**0**;
+`"spawn_data"` never read. `game_data.gd:1594-1596` reads `civilian_meshes`
+only; `mission_controller.gd:6557` reads `buckets` only. Guards proven NOT
+SpawnData-driven (`guard_placement.gd:20-29`, `mission_controller.gd:5191-5204`:
+116 GH markers `SpawnType=Always, SpawnGroup=None`); `level_loader.gd:3812-3826`
+`scene_spawn_group_category()` maps per-marker tag→major/minor/quest only;
+`SpawnCount min/max` never enforced.
 
-**Closer:** producer emits `layer → {phys_material}` (from
-LayerInfo) + keep texture dict but label the two override hacks
-STILL_UNVERIFIED with named closers (master-material graph read);
-loader stamps physmat on landscape collision. Visual binding
-itself KEEP.
+**Dropped:** item-count enforcement for 75+75 nonzero groups; LSR (86+77) +
+`scene_sets` unread in gd (tatlevel encoding of LSR **not verified**);
+`DA_ClueSpawner_Gym` glob-missed (inert, undocumented).
+**Closer:** `GameData.get_spawn_data(map)` + item-spawn selection on
+`{min,max}` (e.g. GH Throwables 75–100 regression); glob-or-exclude Gym asset;
+update `unparsed86.md:82` after consumer lands.
 
----
+## T07-07 — Landscape layers hardcoded — **REWRITE**
 
-## T07-08 — foyer/safe-room dressing → **REWRITE**
+Def `level_loader.gd:71-77` **[CORR]** (program `:70` = comment `:68-70`, use
+**:10966** not `:10753**; grep count=2 incl. def): `"CobbleA"→T_RoadBricksA_D.png,
+"GroundA"→T_GroundDirtA_D.png, "GrassA"→T_GrassA_DA.png,
+"RockTileA"→T_RockTile_D.png, "CobbleB"→T_GroundCobbleA_D.png` (5 keys).
+`extracted/json/**/*LayerInfo*.json`=11 (7 base + City/GroundA, City/Puddle,
+Urban/CobbleA, Urban/GroundA). All 11 sampled: **no texture field** — only
+`LayerName`, `PhysMaterial` (`Stone|Grass|Dirt|GroundWet|Puddle`),
+`LayerUsageDebugColor.Hex`, `Puddle.Hardness=1.0`. Distinct LayerNames =
+{CobbleA,CobbleB,GrassA,GroundA,GroundWet,Puddle,RockTileA}: all 5 hardcoded
+keys match a LayerName; Puddle/GroundWet handled separately (`:10941,10951`).
 
-**foyer_dressing.gd (329 lines) — KEEP behaviour, REWRITE sourcing.**
-Repairs only what loader export genuinely lacks, all verified
-against `Building_Guildhall_POI.tatlevel.json`: emitter bulbs get
-authored `MI_LightBeam` (`:115`, DB-bound with flattened fallback
-counted); cyan junction node — POI record is `hidden_in_game`
-proxy, port spawns visible stand-in at authored pos
-(`NODE_POS:46`) with PORT_APPROX scale (`:52`, meta-tagged `:201`);
-plaque text — authored strings `"Basement\nStairs"`/`"WC"`
-(times/pos re-checked vs `BP_SignPlate3D_C_0` pos
-[28.9186,30.6669,−58.6951] ≈ const [28.92,30.67,−58.70] ✓);
-floor plate — **0 authored placements** in POI (re-grepped:
-SM_FloorPlate 0 in POI meshes; vitrine 20 / sofa 32 / signs 13 all
-ride normal loader meshes), placement+scale PORT_APPROX (`:55`).
-Live-wired: `mission_controller:1114` (`_build_foyer_dressing`).
-Debt: plaque/bulb/node transforms are hardcoded copies of tatlevel
-rows (drift risk) — source them from the generated records.
-Labels are honest (`PORT_APPROX` in meta, header `:20`); no
-PORT_DECISION claim. Owner-rule status: floor-plate placement +
-node size are *unproven shipped behaviour* — should read
-STILL_UNVERIFIED, named closer = KF27 frame measure (already cited).
+Textures live in `M_Landscape.json` `ReferencedTextures`: `T_CobbleA_D,
+T_CobbleStoneA_D, T_GroundCobbleA_D, T_GroundDirtC_D, T_GrassA_DA, T_RockTile_D,
+T_RoadBricksA_D` (+_N/_ORM/_H). MF_* dumps stubs (381B, `StateId` only); CED
+`TextureValues=[]` → no layer→texture binding in dump.
+Compare: **MATCH** GrassA/RockTileA/CobbleB; **DIVERGE** GroundA→
+`T_GroundDirtA_D` **absent** from shipped material (count 0; sole dirt ref
+`T_GroundDirtC_D`); **AMBIGUOUS** CobbleA→`T_RoadBricksA_D` (also
+`T_CobbleA_D`/`T_CobbleStoneA_D` Legacy refs) — unprovable from JSON. All 8
+candidate PNGs exist under `game/assets/ue/Raw/...`; loader hardcodes
+startscreen/Guildhall fallback `T_RoadBricksA_D` (`:10970,10988`).
 
-**safe_room_dressing.gd (211 lines) — DELETE-or-prove.**
-Header admits composition **STILL_UNVERIFIED** (`:26`): 0 authored
-`BP_EscapePoint` and 0 `BP_ToggleableLanternA` instances exist in
-the room (`Guildhall_PeripheryA` re-checked here: escape actors 0,
-posters 51 ✓; nearest escape marker is in vault/basement). The node
-fabricates a KF14 composition (portal outline from
-`escape_gate.make_portal_visual`, inert SummonBox trigger explicitly
-kept out of `escape_points` so the 14-gate census holds `:64`,
-lantern, Spider flyer) from authored *parts* at authored *offsets
-from other rows*. Every prop is real; their co-location in this
-room is not shipped evidence. Live-wired
-(`mission_controller:1045`). Per owner rule this is exactly a
-downgrade-to-gap case: either KF14 frame-diff proves the
-composition (probe_p1_safe exists) or the node goes. It must not
-ship as-is labelled merely by a header comment.
+Consumer grep: `parse_tables.py:3762-3764` derives layer *names* only from
+`WeightmapLayerAllocations[].LayerInfo.ObjectName` → `.tatlevel.json`
+`layers[].{layer,tex,channel}`; no texture emitted. Grep `LayerInfo` in
+`tools/`=2 hits only. `materials.json`: `M_Landscape`×0, all D-textures×0 →
+hardcode sole source (shader `tat_landscape.gdshader:1-7` consumes loader-bound
+`layer_tex_N`). `build/qa/check_landscape.py:24` diagnostic only.
+**[CORR]** CONSUMED-UNVERIFIED disposition correct for wrong reason: JSON is
+texture-free by class design; authority is M_Landscape.
 
----
+**Closer:** `landscape_layers.json` from M_Landscape ReferencedTextures/CED
+(MF graph reconstruction); `level_loader.gd:71` reads it; regression asserting
+GroundA=`T_GroundDirtC_D` fail-pre/pass-post.
 
-## T07-09 — cubemaps/lighting vs MapBuildDataRegistry → **DELETE** (registry lane)
+## T07-08 — Foyer/safe-room dressing — **KEEP-SPLIT** (generated bulk consumed; code dressing honestly labelled)
 
-`unparsed86.md:30` NOT-CONSUMED-PROVEN **verified**: class census =
-2 BuiltData packages (`Launcher_BuiltData`,
-`MainMenu/MainMenu_BuiltData`); content is baked
-`LevelLightingQuality=Preview` volumetric-lightmap indirection
-textures + `LightMapTexture2D` children for menu/launcher maps
-only. `grep MapBuildData game/src tools/*.py` (parsers) = 0 consumers
-anywhere. Mission maps author dynamic lighting; there is nothing
-here a Godot runtime could consume 1:1 (baked editor data for two
-non-mission maps).
+Generated foyer consumed: `Building_Guildhall_POI.tatlevel.json` meshes=9,899,
+actors=730, markers=295, lights=181. Sampled: `SM_Museum_DisplayCase_2x2_Tall_01..05`
+×20, `SM_GuardEnforcer_Salute` ×6, `SM_SofaFancyA` ×18 (foyer pair
+`[25.4664,28,-44.0657]`), `SM_StoolA` ×1 `[26.2797,28,-44.6557]`,
+`SM_InteriorSign_WealthyA/CommonC` ×1/×6, `BP_SignPlate3D_C` ×16 (no text field
+in record). Foyer-box sample 207 meshes. Cyan node `SM_Sphere2Count` exact
+`[28.8973,30.4025,-58.002]` `hidden_in_game=true, MI_EmissiveShape` + authored
+light `82A7FF`; `SM_LightBeam_Bulb` ×134 in `Guildhall_Gameplay` (0 POI) — the
+134-detector set `foyer_dressing.gd:133-134` repairs; `SM_FloorPlate` ×0 POI
+(×53 PeripheryA) confirms header `:16-17,53`.
 
-The live cubemap path is a *different* authored asset and is
-healthy: SkyLight `Cubemap` ref parsed by `parse_tables:3963` /
-`parse_weather` → `parse_cubemap.py` → `ibl/cubemaps.json`
-(3 cubes: `cubemap_ground_floor_01`, `daylight`,
-`t_fake_specular1`; 18 faces, 0 rejected — re-read) →
-`cubemap_loader.gd` CPU irradiance behind `TAT2_IBL` (default off,
-`weather_profile:1384`). Level `sky_lights[]` (2 records,
-dev maps) → loader `[0]` → log-only in mission_controller:1715.
+Code-authored foyer repair (`foyer_dressing.gd`, 329 lines, 0×PORT_DECISION):
+`_repair_emitter_bulbs:115`, `_repair_cyan_node:144` (GAP-foyer_dressing-2:145),
+`_add_plaque_text:206` (hardcoded `PLAQUE_TEXT:60-63`, font PORT_APPROX `:21`),
+`_add_floor_plate:241` (PORT_APPROX `:269`, pos `[27.9,27.94,-50.8]:55` KF27-only).
+Cyan scale PORT_APPROX `:49-52`. POI JSON has `Text3DComponent` refs for
+`_C_0/_C_5` but sampled window no string — text provenance header-only.
 
-**Verdict: DELETE registry from the port backlog** (proof above);
-KEEP cubemap/IBL path as-is. Named closer if ever reopened:
-evidence a mission map ships BuiltData — census says none do.
+Safe room generated: `BP_TATSafeRoom_DEPRECATED_C_0` in `Guildhall_P`
+`[-9.9203,24.8418,79.0072]`, `safe_room_player_start=TATSafeRoomPlayerStart_0`
+idx6; start marker `[-15.109,26.1198,82.7748]`; wall/sconce authored in
+`Guildhall_PeripheryA` (12,486 meshes): `SM_WallLightB [-13.3649,28.3694,78.842]`,
+`SM_PosterGraham [-12.75,26.3,78.8]`, `GB_Floor_6x6 [-18.4057,23.9509,85.4417]`
+(floor top 24.4509 = anchor `safe_room_dressing.gd:90`).
+Code dressing (`safe_room_dressing.gd`, 211 lines, 0×PORT_DECISION,
+STILL_UNVERIFIED `:26`): portal outline + inert trigger (`:132-159`, out of
+`escape_points`), `SafeRoomLanternStation:162`, `SafeRoomSpiderFlyer:169`.
+Census: 14 unique `BP_EscapePoint` (Gameplay×10 + Guildhall_P×4, PeripheryA×0,
+nearest `[44.4686,28.0349,-53.5376]`); PeripheryA lanterns ×4 all `z≤-39.85` —
+portal/lantern/flyer are KF14 code placements on authored wall.
+`mission_controller.gd:1034-1036` records downgrade STILL_UNVERIFIED (2026-12-11) ✓.
 
----
+Unlabelled code lights: `_add_guildhall_foyer_fills` (`mission_controller.gd:1065`),
+`_add_guildhall_saferoom_fill:1015` at `[-14.6,28,82.6]` — no label on either.
+Legacy slab separate: `level_loader.gd:10741 _build_guildhall_saferoom_floor`
+pos `[126,18.52,-10.43]:10733` (Area6, NOT Area7 room); header `MISSING-UPSTREAM:
+10714` but node `EXPANSION (04-41):10747` — reclassify candidate.
+Den: 0 SafeRoom/Foyer hits in 6 files; den path `thieves_den_hub.gd` (T04-08).
+Consumer: preloads `mission_controller.gd:26,46`; calls `:541-543,1393→1114`
+(env `TAT2_P1_FOYER_DRESSING:1093`); slab `level_loader.gd:9996,10151`; probes
+`probe_p1_beams.gd:31,663`, `probe_p1_safe.gd:112`, `probe_safe_dressing.gd:115`.
+**Closer:** frame-diff KF14/KF27 pins (`safe_room_dressing.gd:29`); probes exist
+but **not run — not verified**.
 
-## T07-10 — foliage → **PORT-MISSING** (grass) / DELETE (type defs)
+## T07-09 — Cubemap lighting vs MapBuildDataRegistry — **NOT-CONSUMED-PROVEN** (registry) / cubemap consumed-via-weather default-off
 
-Two different populations; conflating them produces a wrong verdict:
+Dumps: exactly 2 `*BuiltData.json` — `MainMenu_BuiltData.json` (9 exports:
+1×Registry, 6×LightMapTexture2D, 2×ShadowMapTexture2D),
+`Launcher_BuiltData.json` (1×Registry). No OldManor/Guildhall BuiltData.
+Registry export keys `[Type,Name,Flags,Class,Package,Properties,
+MeshBuildData,LevelPrecomputedVolumetricLightmapBuildData]`; `Properties` sole
+key `LevelLightingQuality` = `Quality_Production`/`Quality_Preview`. **No
+Cubemap/SkyLight field in registry.** `MeshBuildData` (MainMenu only): 2 GUIDs,
+`LightMap` textures `HQ_Lightmap0_6/LQ_Lightmap_0_6/SkyOcclusion0_6` (+`_11`),
+`PF_DXT5|PF_DXT1`, `LMF_Streamed`; VL data Bounds `Min{-4517.49,-7993.85,-2762.72}`
+dims 16×32×16 (Launcher 16×16×16).
 
-1. **Placed `SM_sf2_*` meshes — ALREADY PORTED (not a gap).**
-   3,403 placements / 15 distinct meshes in tatlevels (birch
-   smallA 810, birch_03 800, spruce_02 646, …) ride the normal
-   mesh batch + foliage shading gate (`_is_authored_foliage:1452`,
-   `FOLIAGE_TOKENS:475`, clutter culling `:651`). `grep grass|foliage
-   game/src` = these gates + surface tokens only.
-2. **Landscape grass scattering — PORT-MISSING, with shipped proof.**
-   `LGT_GrassBaseA` (1 LandscapeGrassType: SM_Grass, density
-   1000/500, cull 90–100 m, jitter/rotation authored) is referenced
-   36× in raw `Guildhall_Landscape.json` GrassTypes and GrassA
-   layer is allocated in 136 landscapes. `parse_tables` landscape
-   handler (`:3744ff`) emits heightmap/weightmaps/layers only —
-   GrassTypes dropped; no `.tatlevel.json` carries a foliage key
-   (re-grepped Guildhall_Landscape). No grass instancing exists in
-   `game/src`. This fails the DELETE test in the opposite direction:
-   shipped-absence proof is impossible (it ships); absence is
-   port-side. **PORT-MISSING.** Caveat for W2: whether GrassA
-   weight is non-trivial on mission-map weightmaps is
-   `not verified` (needs weightmap channel census — 74 mission
-   weightmaps exist) — if ~0 everywhere, downgrade to proven-delete
-   with that census as proof.
-3. **FoliageType assets (×40) — DELETE as a lane.** Type definitions
-   (mesh+density+ZOffset) whose instances, where shipped as placed
-   actors, already arrive as population (1) meshes;
-   `FoliageInstancedStaticMeshComponent` is handled generically in
-   parse_tables (`:1143,1303,3006`). No separate consumer needed;
-   raw Guildhall_Landscape carries only 2 FoliageType refs
-   (tree/leaf at `:23589`).
+Consumer grep registry terms over `game/src`+`tools` = **0**. Hits only docs
+(`CYCLE_5_PROGRAM.md:67`, `unparsed86.md:30`, `gen_static_gaps.py:178,271`,
+`static_gaps.json:1042-1048`) ✓ NOT-CONSUMED-PROVEN upheld.
 
----
+Cubemap actual path (weather): `parse_weather.py:5-10` reads
+`BP_WeatherPreset_*` → `weather/<preset>.json`; `:378` SkyLightComponent;
+`:463-465` emits `intensity/light_color/cubemap`. Generated: `gloomy.json`
+`sky.cubemap=/Game/MaterialLibrary/Utility/Cubemap_GroundFloor_01`,
+`intensity=2.0`; 16 presets non-null (GroundFloor_01×8, T_FakeSpecular1×7,
+daylight×1). `parse_cubemap.py:3-12,46,219-231` → `ibl/cubemaps.json`
+(`tat2.cubemaps/1`): counts cubemaps=3, faces=18, rejected=0.
+Consumer: `cubemap_loader.gd:38,84-94,108-153`; `weather_profile.gd:6,727-751,
+1394,1399-1401` sets ambient **only `if available`**. Gating
+`cubemap_loader.gd:69-81` mode from `TAT2_IBL`, unset→`off`; `:118-119`
+off→`{available:false, reason:"TAT2_IBL=off"}`; `weather_profile.gd:1383-1385`
+default byte-for-byte today. Runtime effect **not verified**.
+`level_loader.gd` has no cubemap reference (record-only `:5250-5252,9171-9172,
+8676`; `mission_controller.gd:1715-1721` “recorded only”); per-level
+`sky_lights[].cubemap` (`SLS_SpecifiedCubemap`) is **not** the live ambient path.
 
-## Counts snapshot
+**Gaps:** baked lightmaps/VL bricks (menu/launcher only) no consumer (Godot has
+none found); gameplay-map BuiltData existence **not verified**; IBL default-off
+pending visual proof (`cubemap_loader.gd:70-71` DEFERRED wave3-visual).
+**Closer:** keep registry dumps as bake-quality evidence (delete the *claim*,
+not dumps); verify `TAT2_IBL=ambient` vs captured ambient; optionally promote
+per-level `sky_lights[].cubemap` via `ambient_for_ue_path`.
 
-| Item | N |
-|---|---|
-| level_loader funcs / lines | 224 / 11,326 |
-| tatlevel files / meshes / actors / markers | 107 / 139,838 / 12,941 / 4,516 |
-| loader-unhandled markers (true) | 321 (249 patrolpath-recovered, 35 climbdown lost) |
-| nav bins polys/verts/links | OM 9,059/17,643/64 · GH 14,709/30,918/80 · FTUE 5,576/11,711/4 |
-| sidecar links (dump2, unconsumed) | edges 1,709 · tlinks 1,487 · doorlinks 225 (54/178 doors) |
-| mesh_collision meshes/elements/skeletal | 1,992 / 8,601 / 219 |
-| scene_links scenes/sets/refs · variants | 17 / 8 / 48 · 222 (43 SC-referenced) |
-| spawn_data groups FTUE/GH/OM | 5 / 90 / 83 (75 nonzero GH+OM) |
-| landscape physmat-authored layers | 11 LayerInfo files, 0 consumed |
-| sf2 placements · GrassA landscapes | 3,403 · 136 |
+## T07-10 — Foliage/grass — **SPLIT**: FISC instances PORTED / metadata redundant / grass PORT-MISSING
 
-## Top divergences (for W2 ordering)
+FoliageType: 40 files (11 `Stylized_forest_2 SM_sf2_*` + 29 `Art/Environment`).
+Sample `SM_sf2_birch_02_FoliageType.json`: `Mesh=StaticMesh'SM_sf2_birch_smallA'`,
+`Density=5.0`, `ScaleX{0.8,1.5}`, `AlignToNormal=false`, `BodyInstance{QueryAndPhysics,
+BlockAll,+Interact/AOE/Ping:ECR_Block}`; `SM_CityFlowerB` Density=500.0. Census:
+Density 2.0–500.0, 11/40 `BodyInstance`, 40/40 `ScaleCurve.EditorCurveData={}`,
+37 unique Mesh refs.
 
-1. **Nav graph fragmentation + areas** (T07-02/04): exact-weld bin,
-   765 dump2 components, areas/radius/height discarded, vault
-   island unlinked in-runtime. Biggest gameplay risk; Godot
-   connectivity `not verified`.
-2. **Item spawn-group counts unenforced** (T07-06): port spawns
-   every marker; shipped selects 75–100 throwables etc. Haul
-   economy divergence.
-3. **Scene-variant selection ignores SC/SS graph** (T07-05).
-4. **Loader drops `actors[]`/`spawn_elements[]`** (T07-01): rescued
-   for devices by a side producer, holes remain (clues, audio,
-   climbdown, map boundaries).
-5. **Safe-room dressing fabricates co-location** (T07-08): prove
-   KF14 or delete.
+Grass: sole `LGT_GrassBaseA.json`: `GrassVarieties=3`, all
+`GrassMesh=SM_Grass:/Game/Art/Environment/Nature/Grass/SM_Grass.2`,
+`GrassDensity.Default=1000/500/300`, `bUseGrid=true`,
+`PlacementJitter=0.3/0.5/0.5`, `EndCullDistance=9000/10000/8000`,
+`ScaleX=1–2/1–2/1–2.5`, no BodyInstance. **Shipped-live** (refutes dead):
+`LandscapeComponent.GrassTypes=[LGT_GrassBaseA]` OldManor_P 128/128,
+Guildhall_Landscape 18/18, MainMenu 64/64; UE generates at runtime from
+`GrassA` layer, never baked (`SM_Grass` in `Maps/`=0).
+
+Placement already baked for foliage: `FoliageInstancedStaticMeshComponent`
+(OldManor_P 34 comps, 34/34 `PerInstanceSMData`, 3,721 instances);
+`parse_tables.py:3006-3011,3036ff` consumes `FISC/HISC/ISMC+PerInstanceSMData`
+→ `.tatlevel.json meshes[]`; generated OldManor_P 3,815 meshes / 2,810 `sf2`
+instances; across 107 tatlevels 3,403 `sf2` instances, `SM_Grass`=**0**.
+
+Consumer grep: `game/src` `FoliageType|GrassType|LGT_Grass`=0 (material tokens
+`surface_resolver.gd:45,154`, `audio_manager.gd:405` only); `tools/parse_*.py`
+same =0 (exceptions `audit_allowlists.json:8`, `parse_materials.py:740` comment).
+`SM_Grass.glb` exported but instantiated nowhere. Foliage gate current:
+`level_loader.gd:469-478 FOLIAGE_TOKENS` + `:1452-1463 _is_authored_foliage()`
+(shading gate only); `:653 CLUTTER_TOKENS` contains `"sm_grass"` with zero
+generated instances.
+
+**Gaps:** (1) grass blades/density/cull/jitter dropped (texture ported
+`level_loader.gd:75`, surfaces via layer token; in-engine **not verified**);
+(2) `Density/ScaleCurve/DensityFalloff` unread — redundant iff FISC complete;
+Guildhall source FISC 664 instances vs generated 1 `sf2` **not reconciled**;
+(3) tree collision (`BlockAll` vs `mesh_collision.json SM_sf2_*` + clutter
+exclusions `:653,690`) string-only, runtime **not verified**.
+**Closer:** FoliageType reclassify CONSUMED-VIA-FISC (prove Guildhall count +
+tree collision Wave-2); LGT producer baking `SM_Grass` MultiMesh from
+`GrassTypes`+weightmap at 1000/500/300, cull 8–10k; visual_gate diff = criterion.

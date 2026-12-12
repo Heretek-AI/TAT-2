@@ -1,7 +1,9 @@
 # TEAM 10 DOSSIER — Audio, VFX, Materials, Weather, GAS, Data Pipeline, Dead-Code Court (Wave 1, READ-ONLY)
 
-HEAD `970f1cccd9f3ceb5c230cd5d9426f17a896f9e02` · 2026-12-11 · Method: read-only greps + python JSON reads only.
-No Godot/Ghidra/game/`drive.sh`/`make normalize` run by this team — anything needing them is **not verified**.
+HEAD `b5ee979cd2c032415acc325460e581850bba0496` (workers read `f6860a14`; `git diff f6860a14..HEAD -- game/src tools Makefile`
+= only `drive.sh` + `gdb_fname_travel.sh` additions from another lane — every lane file:line holds) · 2026-12-11 ·
+Method: read-only greps + python JSON reads only. No Godot/Ghidra/game/`drive.sh`/`make normalize` run by this team —
+anything needing them is **not verified**.
 Standing docs read: `docs/loop/cycle5/CYCLE_5_PROGRAM.md`, `docs/loop/CYCLE_4_STATE.md`,
 `docs/loop/dump2/unparsed86.md` + `static_gaps.json`, `Makefile` NORMALIZERS `:142-150` + extract stages `:85-108`.
 
@@ -13,27 +15,27 @@ CONSUMED-GENERIC:8, NOT-CONSUMED-PROVEN:24}. Steam Audio prefix = 1560 manifest 
 
 ---
 
-## T10-01 GAS runtime — verdict: KEEP runtime + producers; PORT-MISSING (set application, MMC body)
+## T10-01 GAS runtime — verdict: PORT-MISSING (KEEP core evaluator; do not rewrite/delete)
 
 - Runtime `game/src/core/gas/`: `ability_system.gd` 181L, `attribute_set.gd` 99L, `gameplay_effect.gd` 62L,
-  `gameplay_tags.gd` 70L. Header (`ability_system.gd:2-22`): Depth-1 UE-GAS subset, dash vertical slice only
-  (GA_Dash cooldown GE 10.0 s, cost absent). Consumer wired: `thief_character.gd:5461-5466` loads
-  `res://data/generated/gameplay/gas.json` into `AbilitySystem.load_gas_data`, float fallback when absent.
-- Two producers, agreeing counts: `tools/parse_gas.py` (NORMALIZERS, `Makefile:150`) → `gas.json`
-  (census: abilities=181, effects=180, ability_sets_scanned=39, **effect_sets_scanned=11**, tags_distinct=425,
-  duration policies HasDuration 50 / Infinite 75 / None 55, ga_with_cooldown 9, ga_with_cost 4);
-  `tools/parse_tables.py:5403-5417` → `abilities_runtime.json` (ga=181, ge=180) consumed by
-  `game_data.gd:21,181-208` (`ABILITIES_RUNTIME_PATH`, `_load_abilities_runtime`). Test: `game/tests/test_ue_gas.gd:91,134`.
-- OSEGameplayEffectSet ×11 NEEDS-PRODUCER is **resolved at producer level**: dumps verified on disk
-  (`extracted/json/Gameplay/Abilities/Effects/EffectSet_*.json` ×9 + `Tools/LargeCarryLoot/` +
-  `Interactables/Breakables/Effects/EffectSet_ElectricalDevice.json`, each single export Type=OSEGameplayEffectSet
-  with `EffectEntries[].Effect`); `parse_gas.py:447-542` emits `effect_sets` (11) and `ability_sets` (39).
-  But no runtime applies sets at spawn/equip: `AbilitySystem` holds only `_abilities/_effects` dicts
-  (`ability_system.gd:44-45`); `load_gas_data` ignores `effect_sets/ability_sets`.
-- Fail-closed remainder: `gas.json fail_closed = ["MMC_StaggerDuration_C: no-tag base magnitude absent… closer:
-  TATMMC_SwitchOnTargetTagPresence native body"]`; `gameplay_effect.gd:50` returns null for that branch.
-- **Closer (Wave 2):** wire grant-application of `ability_sets`/`effect_sets` in the ASC + Ghidra the
-  `TATMMC_SwitchOnTargetTagPresence` body; decide single-producer convergence (parse_gas vs parse_tables runtime).
+  `gameplay_tags.gd` 70L (+ `tools/parse_gas.py` 630L). Header `ability_system.gd:2-22`: generic Depth-1
+  evaluator (`try_activate :141-162`, `apply_effect :89-115`) but **dash-only prod wiring**:
+  `thief_character.gd:5459-5467` loads `gas.json`, `:5539` discards try_activate result, `:5489-5496` float
+  `dash_cooldown` is the live driver; duration comes from abilities_runtime (`:5470-5482`).
+- Two producers, same corpus (GA∩=181/181, GE∩=180/180): `parse_gas.py:241-542` (NORMALIZERS `Makefile:150`) →
+  `gas.json` (abilities 181, effects 180, ability_sets 39/114 rows, **effect_sets 11/28 rows**, tags 425,
+  policies 50/75/55, unresolved_template_effects 41); `parse_tables.py:5403-5417` → `abilities_runtime.json`
+  consumed by `game_data.gd:21,153,181-209`. fractions: GA cooldown 9/181, cost 4/181; GE with_modifiers 45.
+- OSEGameplayEffectSet ×11 NEEDS-PRODUCER is **stale**: 11 dumps on disk verified 1:1 with emitted sets
+  (`parse_gas.py:447-491`). Stale ledger: `tools/parser_ignored_params.json:3147-3148` falsely claims unread.
+- Consumption gaps (all verified): `load_gas_data :44-50` loads only abilities/effects/tags/bases —
+  **ability_sets/effect_sets silently dropped**; **attribute_bases broken in prod**: runtime expects
+  `payload["attribute_bases"]` but gas.json has none (attributes=65 rows carried on modifiers) →
+  AttributeSet stays `setup({})` → every prod `attribute_value()` = counted-unknown 0.0 (fixture-only in
+  `test_ue_gas.gd:131`). `resolve_mmc_duration` never called by `apply_effect` → stagger duration unapplied;
+  `gas.json fail_closed` names closer `TATMMC_SwitchOnTargetTagPresence` (value_without_tag=null, tag branch 0.7).
+- **Closer:** consume sets (grant-by-set) + emit attribute_bases from CT_PlayerStats/StartingStats sets;
+  Ghidra the MMC body; converge the two producers.
 
 ## T10-02 save_system offsets — verdict: REWRITE (port-shaped schema; UE field axes missing)
 
@@ -58,57 +60,62 @@ Port (`game/src/core/save_system.gd`, 2434L) divergences, all file:line-verified
   `SelectedCharacter` (per-deploy `thief_id` instead), authoritative `Level`/`CurrentLevelXP` (derived from
   cumulative XP, `_sync_level_from_xp:1170`), `SeenUnlockableContent[]`, `CharacterProgression[]`
   (MatchCount `:742`, loot stacks, badges `:751`) — port keeps flattened scalars.
-- Carry-over edges from audit2 not re-verified this wave (audit at `4acab3c2`): B1-02 `{}`-root write-back,
-  B1-03 forward-version silent downgrade, B1-04 dead legacy-loadout branches, B1-07 no fsync, B1-09 no
-  corrupt-save recovery UI. **Closer:** field-equivalence table above is the spec; Wave 2 decides
-  UE-import compatibility vs documented port-shaped schema, per-field.
+- Worker offset table (TAT.hpp base +0xE0): SelectedCharacter +0xE0 ABSENT (grep selected_character=0);
+  Level +0xEC derived-not-authoritative (`_sync_level_from_xp :1177`); CurrentLevelXP +0xF0 ABSENT;
+  Money +0xF4 counterpart but seeded 5000 + unbounded add_currency; SeenUnlockable +0x138 ABSENT;
+  CharacterProgression +0x148 flattened (one loadout vs UE gear/ability/outfit triple; match_count/badges=0);
+  SelectedDifficulty +0x158 ABSENT (per-run only); FtueState +0x160 State ✓ Version ABSENT. Port-only
+  inventions flagged: payout outbox ledger (`:518-520`), personal_quest, player_name.
+- B1 edges re-verified LIVE at HEAD by worker: B1-01 FIXED (caller mission_controller:7068); B1-02 `{}`-root
+  write-back (`:1349,:1399,:1431`); B1-03 forward-version downgrade (upward-only stamps, `:689-692` drops);
+  B1-04 root `loadout` ingress dead (`:720` special-case misses it); B1-07 no fsync (`:1544` flush only);
+  B1-08 purchase_item blind true (`:2270`); B1-09 load_failed zero connects, backup API orphaned (`:282,:293`).
+  **Closer:** per-field Wave-2 decisions in worker block (dump fresh-save bytes for defaults, Ghidra
+  SetContractState/XP paths); B1-07 fsync eligibility needs Godot FileAccess API check first.
 
 ## T10-03 producer wiring + Exporter roots — verdict: REWRITE pipeline wiring (roots fix is the lever)
 
-- `tools/parse_*.py` = 33 files. NORMALIZERS (`Makefile:142-150`) = 35 entries (32 parse_* +
-  `extract_audio`, `convert_wwise`, `convert_videos`). **Standalone-only parse producer:
-  `parse_niagara_events.py`** (414L) — header `:28-34` "REGEN-AT-MERGE … NOT in Makefile NORMALIZERS";
-  `tools/manifest_audit.py:449-462` records the deferral. All other parse_* are wired.
-- dump2 extractors (`tools/re/offline_dump/dump2/`, all standalone, outputs to `/tmp/opencode/dump2/static_extract/`
-  — tmpfs, not durable):
-  - `extract_ai_graphs.py` (185L): BehaviorTree/BlackboardData/EnvQuery/AnimBlueprint → `ai_graphs.json`.
-    Successor `tools/parse_ai_graphs.py` (591L) is now wired (NORMALIZERS).
-  - `extract_class_assets.py` (173L): TARGETS list (`:28-61`) = 33 remaining NEEDS-PRODUCER classes
-    (BlendSpaces, DAM sets, OSE ability/effect sets, camera configs, escalation, tutorial, UI colors…) →
-    `class_assets.json`. **These 33 have no wired producer at HEAD** (except the GAS sets, covered by
-    `parse_gas.py` — verify per-class in Wave 2 before duplicating).
-  - `live_actors.py` (2064L), `nav_doorlinks.py`, `nav_tlinks.py`, `test_re2_nav_wedges.py`: live-run
-    tooling, correctly outside `make normalize`.
-- Exporter roots fix spec (DO NOT edit parsers): `tools/tat-extract/Exporter.cs:184-250`.
-  Deny-by-default roots array `:217-241`; documented skips `:208-216`
-  (`Camera/ :209`, `ClothSimulation/ :210`, `Matchmaking/ :213`, Editor/Graphics/Movies/Test/VFX).
-  The 2 REAL-CONTENT-UNEXTRACTED gaps are exactly under skipped roots:
-  `/Game/ClothSimulation/BP_PhysicalCloth` (static_gaps evidence: TatDump OK exports=7, SKM_TarpA,
-  TickInterval 0.04; placements already in generated MainMenu level) and
-  `/Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus` (curve (0,100)(1,50)(2,25)(3,15)).
-  CONSUMED-VIA-OTHER-PATH ×9 also sit in skipped roots (Camera VelocityFOV BP, SK_TarpA/B/C skeletons,
-  SKM_TarpA/B/C, VFX SM_thick/SM_thin).
-  **Patch spec:** add `"TAT/Content/Camera/"`, `"TAT/Content/ClothSimulation/"`,
-  `"TAT/Content/Matchmaking/Ranking/"` (prefix match, `Exporter.cs:243`) to `roots[]` and flip the
-  `:209-213` comments; then re-run the tables stage only (`Makefile:85`, second-agent serialized).
-  Optional: `VFX/` top-level (9 pkgs) — SM_thick/thin already mesh-consumed, defer.
+- `tools/parse_*.py` = 33 files; 36 candidates with `extract_audio/convert_wwise/convert_videos`.
+  NORMALIZERS (`Makefile:142-150`) = 35 entries, all files exist. **Standalone-only:
+  `parse_niagara_events.py`** (414L) — header `:28-34` "REGEN-AT-MERGE … NOT in NORMALIZERS";
+  `tools/manifest_audit.py:447-465` sole `regen_at_merge` producer. Output exists but stale-by-design.
+- 37 NEEDS-PRODUCER disposition (`unparsed86.md:5,97`): **6 wired** — BehaviorTree/BlackboardData/EnvQuery/
+  AnimBlueprint via `parse_ai_graphs` (NORMALIZERS; ⚠ EnvQuery census says 13, extractor pins 11 — 2-pkg
+  discrepancy open), OSEGameplayAbilitySet+EffectSet via `parse_gas` (`:422/:459`). **31 remain dump2-only**
+  (BlendSpaces ×2, DAM sets, camera configs ×5, escalation/alertness, tutorial ×7, UI colors, ping/radial,
+  utility-AI…): substring scan of all 35 NORMALIZERS files = 0 mentions.
+- dump2 extractors (`tools/re/offline_dump/dump2/`, outputs tmpfs `/tmp/opencode/dump2/static_extract/` —
+  not durable): `extract_class_assets.py` (173L, TARGETS `:33-67` = the 33 classes above; verified 33/33
+  classes, 135 pkgs, `missing:[]`), `extract_ai_graphs.py` (185L, BT/BB/EQS/ABP → 1/1/11/50),
+  `live_actors.py` (2064L), `nav_tlinks.py`, `nav_doorlinks.py`, `test_re2_nav_wedges.py` (live tooling,
+  correctly unwired).
+- Exporter roots fix spec (DO NOT edit parsers): `tools/tat-extract/Exporter.cs:184-250`, skips `:208-216`,
+  roots `:217-241`. The 2 REAL-CONTENT-UNEXTRACTED gaps sit under skipped roots: `ClothSimulation/ :210`
+  (BP_PhysicalCloth, TatDump OK exports=7, placements in generated MainMenu level, no cloth consumer) and
+  `Matchmaking/ :213` (C_Ranking_EscapeOrderBonus (0,100)(1,50)(2,25)(3,15); consumer-ready via
+  `parse_curves.py:120`). CONSUMED-VIA-OTHER-PATH ×9 also skipped (Camera VelocityFOV — static_gaps cites
+  stale thief `:2617`, live `:3154-3155`; SK/SKM_Tarp ×6; VFX SM_thick/thin ×2, arrive as .glb).
+  **Patch spec:** after `"TAT/Content/Destructibles/"` (`:233`) insert
+  `"TAT/Content/Camera/"`, `"TAT/Content/ClothSimulation/"`, `"TAT/Content/Matchmaking/"` (+ flip `:209/:210/:213`
+  comments; do NOT add blanket `VFX/`). +9 queued pkgs; then rebuild extractor + tables stage (`Makefile:85`,
+  second-agent serialized): census 107→98, non-test 45→36. Note: `Exporter.cs` is audit INFRASTRUCTURE
+  (`manifest_audit.py:473`) — refresh needs APPROVED_BY (T10-10). Roots fix closes extraction, not consumers.
 
 ## T10-04 audio vs Wwise — verdict: KEEP (producers wired); PORT-MISSING (AkAcousticTexture payloads)
 
-- Consumers: `audio_wwise.gd` 1683L (`DEFAULT_PATH res://data/generated/audio_wwise.json :44`),
-  `audio_manager.gd` 3640L (loads wwise when present `:738`, VoDirector `:789`), `audio_control.gd` 1111L
-  (`audio_control.json`, switch/state/RTPC plane, header counts 14 switch groups/84 values, 16 RTPCs).
-  All degrade fail-open with documented reason when JSON absent (`load_data()` false paths).
-- Producers all wired: `parse_wwise`, `parse_audio_control`, `extract_audio`, `convert_wwise` (NORMALIZERS).
-  `audio_wwise.json counts`: events_total=3544, events_play=3228, vo_events=645, buses=130 (91 audio/39 aux),
-  attenuations=23, bank_packaged_files=8593, objects_unique=18355. Steam manifest Audio=1560 files vs
-  `extracted/json/Audio` = 1559 JSON on disk (find count) — parity within the InitBank/settings delta
-  (exact delta not verified).
-- Gap stands: AkAcousticTexture ×8 CONSUMED-UNVERIFIED (`unparsed86.md:11` — refs consumed at
-  `parse_wwise.py:~1101` transmission-loss rows, `AT_*` curve payloads never glob-read).
-  Curve interpolation in `audio_control.gd` header: exp/log/SCurve evaluated linearly + counted (labelled
-  approximation). **Closer:** one producer sweep of `extracted/audio-meta/Audio/Textures/AT_*.json` into
-  `audio_wwise.json`; curve-shape fidelity stays STILL_UNVERIFIED until a Wwise-accurate evaluator lands.
+- Consumers all KEEP with intact degraded-no-json contracts: `audio_wwise.gd` 1683L (`:44` path, false-paths
+  `:219-239`, neutral getters), `audio_control.gd` 1111L (`:117-131`; exp/log/SCurve segments linearized +
+  counted in `curve_report()` — disclosed), `audio_manager.gd` 3640L (`_ready :558-573` order wwise→control→VO;
+  synth fallbacks deleted — silence, never tones). Runtime behaviour static-read only (**not verified** live).
+- Producers all wired (`Makefile:142-150`, manifest `:259-271,:399-405`). Counts verified vs arrays:
+  events 3544, vo 645/7 speakers, buses 130, attenuations 23, bank_files 8593. Steam reconciliation exact:
+  manifest 1560 = 1559 .uasset + 1 .ubulk; `extracted/json/Audio` 1559 (0 missing 1:1); 5018 ogg clips,
+  `audio_library {clips:5018, failed:0}`, `audio_events` 6 plugin-media unresolved (honest).
+- Only gap: AkAcousticTexture ×8 CONSUMED-UNVERIFIED confirmed (`parse_wwise.py` now `:1115` name-only;
+  `acoustic_texture` emitted = AT_Glass ×3 all-zero absorption; generated `Absorption` occurrences = 0;
+  Brick/Wood/Warehouse referenced only via SurfaceReflectorSeTComponents — T09 spatial slice, separate).
+  **Closer:** TEXTURES_DIR sweep in parse_wwise (dedupe by ShortId) + `absorption_for()` lookup in
+  audio_wwise.gd. Surface-table impact nil today (non-zero curves matter only via reflector path).
 
 ## T10-05 VO court — verdict: KEEP event index; PORT-MISSING (identity/conditions/conversations)
 
@@ -119,16 +126,24 @@ Per unread class (dumps sampled this wave):
 
 | Class | n | Verdict | Evidence |
 |---|---|---|---|
-| OSEVoiceOverLine | 88 | SUFFICIENT for playback | `Identities[].Value.Lines[].AudioEvent` refs: 2282 refs, 630 unique, **all 630 ⊆ 645-event index** (python set check). Lost: `VoiceIdentity.Enemy.Guard.*`→speaker binding (events carry Enforcer1/Hauntstable1 tokens; director refuses cross-speaker borrowing, correct-but-lossy) |
-| OSEVoiceOverBucket | 2 | PORT-MISSING | `Entries[].Conditions + VoiceItem` (VOC/VOL refs) — condition gating not in event names |
-| OSEVoiceOverConversation | 3 | PORT-MISSING | `Participants[].AcceptedTags (VoiceIdentity…)` + `ConversationRoots` node graphs — turn-taking/sequencing unrepresentable via events |
-| OSEConditionalVoiceLineDataAsset (VOLC) | 8 | PORT-MISSING | `_voiceLineTag/_defaultVoiceVerbTag/_linesWithConditions[].{TagDictionary,weights}` e.g. Fleeing inside/outside — replaced today by vo_director cue mapping |
-| OSEGameplayTagVOLineDataAsset | 1 | NOT-CONSUMED-PROVEN stands | sampled `DA_GameplayTagVOLines.json` export carries empty Properties — nothing to recover (first-export sample; not verified deeper) |
-| OSEVoiceOverTriggers | 1 | PORT-MISSING (minor) | `VO_Player.DamageTriggers` = 2 rows: DamageContext.Fall/Combat → VOL_Player_DamagedByFall/Combat, with Priority/Interrupting/TimeInQueue — wireable to vo_pick_event in Wave 2 |
+Coverage: director maps **584/645 (90.5%)** (pinned `test_vo_director.gd:341-350`); unmapped 61 =
+NonSpoken 59 + Silent/Empty 1 + InsultFairy 1. Hauntstable1 gaps are authored (KnockedOut etc., header `:43-46`).
 
-`vo_director.gd:16` PORT_DECISION (cue→triple mapping) is **not legit** under the owner rule (see T10-09):
-shipped triggers exist in the DAs above. **Closer:** a `parse_vo.py` producer emitting identities/conditions/
-conversations/VOLC tables from the dumps; Ghidra the native VO component for evaluation order.
+| Class | n | Verdict | Evidence |
+|---|---|---|---|
+| OSEVoiceOverLine | 88 (89 files) | SUFFICIENT inventory / PORT-MISSING pooling | 2282 refs, 630 unique, **all ⊆ 645**; 15 index events referenced by no VOL (Player/Fairy/TalkingLoot). Lost: identity→speaker many-to-one (Hooded01+Enforcer2→Enforcer1 tokens; disjoint Door case `:116/117 vs 131/132` irreproducible); severity/VOL pooling — 26/61 triples fed by >1 VOL (TakingDamage merges EmotePain+Choked+KnockedOut VOLs). 25/88 VOLs carry no audio (19 no identities + 6 empty Lines) |
+| OSEVoiceOverBucket | 2 | PORT-MISSING (impact ≈ nil) | `VOB_Enemy_InvestigateLight`=[VOC,VOL both silent], `VOB_TestBucket`=[VOL populated]; all `Conditions:[]` — only convo-vs-line choice lost. Entry via DT_Audio_VoiceStateInfo UsesBucket rows |
+| OSEVoiceOverConversation | 3 | PORT-MISSING | Linear node chains, Participants ANY-query, SpeakerIndex, FixedDuration 2.0. Alerted: Node1 response silent; InvestigateLight: fully silent shipped; NeutralChatter: only audible convo — port plays single round-robin bark, no pairing/sequencing. Melee/Ranged identities exist only here + VoiceIdentityInfo DT |
+| OSEConditionalVoiceLineDataAsset (VOLC) | 8 | PORT-MISSING (audible loss in 2) | 19 condition entries (weather/status/wealth/broken-object tags; IdleAlone weights 94/2/2/2). Resolves via **DT_Audio_VoiceStateInfo (76 rows, 29/30 tags)** — zero consumers; `Greet.ObservedInPrivateArea` dangling. Fleeing/Greet/civilian branches silent shipped; BrokenObject semantics replicated at caller, not data. Wiring: AIC_GuardBase `_voiceLineDataMap` ×7, AIC_Civilian ×2 |
+| OSEGameplayTagVOLineDataAsset | 1 | PORT-MISSING/UNPROVEN | `DA_GameplayTagVOLines` empty in **every copy** (291 B, no Properties); only ref BP_NPC_Base. Authoritative equivalent = VoiceStateInfo |
+| OSEVoiceOverTriggers | 1 | SUFFICIENT (by shipped emptiness) | VO_Player 2 DamageTriggers → both VOLs 5 identities, empty Lines; 0 `Play_VO_Player_Damaged*` in 645. Port omission audibly identical; pin invariant in test |
+
+Cross-cutting loss: `DT_VoiceOverPriority` (18 rows, 101–504) + VoiceStateInfo per-row
+Interrupting 60/16, Cooldown 18–30s in 73/76 + `AkComponent_Voice` maps (detection→tag, priority 0–5,
+PitchRTPC random [−250…250]) — all zero consumers; port substitutes invented priority 10–55/cooldown/`PRIORITY_HOLD_S`.
+`vo_director.gd:16` PORT_DECISION is **not legit** (T10-09). **Single highest-value closer:** generated
+VoiceStateInfo/VoiceOverPriority consumer feeding vo_director (closes VOLC, priorities, interrupting,
+cooldowns, convo/bucket entry points in one table) + severity/VOL-aware `_build_vo_index`.
 
 ## T10-06 Niagara (6 files) — verdict: KEEP 5; bridge WIRE-only; NET/NPC PORT-MISSING
 
@@ -142,34 +157,36 @@ Producer ground truth: `parse_vfx.py:531` sweeps `NS_*.json` (120 on disk) + `NE
 | `vfx/niagara_library.gd` | 409 | `level_loader.gd`, probes/tests | KEEP (3 PORT_DECISION fallbacks → T10-09) |
 | `vfx/niagara_params.gd` | 688 | `level_loader`, clue/loot/noise_alarm/power_source | KEEP |
 | `vfx/sprite_masks.gd` / `sprite_tokens.gd` | 184/227 | niagara_library + level_loader | KEEP |
-| `vfx/niagara_event_bridge.gd` | 364 | **self + tests only** (`test_ue_niagara_bridge`, `test_cycle4_a5_effects`); no `game/src` instantiator found | PORT-MISSING wiring (loader must create/bind it; fallback table duplicates producer rows — drift risk while `parse_niagara_events` stays REGEN-AT-MERGE) |
+| `vfx/niagara_event_bridge.gd` | 364 | **PRODUCER-CONSUMED, RUNTIME-DORMANT**: reads `niagara_events.json` (21 rows, but `systems_total=120` stale vs 122) else FALLBACK_TABLE; **zero live instantiations** — devices call `VfxManager.set_niagara_system_active` directly | instantiate in level_loader OR delete bridge+fallback (pick one seam) |
 
-NET ×13 / NPC ×8 status: **CONSUMED-UNVERIFIED stands.** Sampled: `NET_LootBagValue`
-{UpdateFrequency:CullReaction:DeactivateResume, SystemScalabilitySettings MaxDistance 500, bCullByDistance}
-— cull/scalability semantics have no gd consumer and no producer emission; `NPC_Wind_Controls`
-{Parameters[WindVector], DefaultInstance ParameterStorage SortedParameterOffsets} — collection defaults
-(Wind/Weather/Rain/PlayerStealth/PlayerData) referenced from NS dumps but never decoded into generated data.
-`niagara_events.json` (producer) = 21 rows/9 bound signals, `dropped_uncited=0` — healthy when regenerated.
-**Closer:** extend `parse_vfx` (or new `parse_niagara_collections.py`) to emit NET scalability + NPC defaults;
-instantiate the bridge in level_loader boot.
+NET ×13 / NPC ×8: **re-disposition CONSUMED-UNVERIFIED → NOT-CONSUMED-PROVEN (fields) / NEEDS-PRODUCER.**
+Decoded all 13 NET: UpdateFrequency Continuous/Low/Medium, MaxDistance 500–20000 cm, `NET_Fireplace
+bCullByDistance=false`, caps 0–10. Port culler uses one uniform 60 m (`level_niagara_culler.gd:21`) for all —
+live divergence. NPC ×8 decode cleanly (WindVector (20,200,10); Rain SpawnRate 1000; WeatherColor 17 params;
+StealthScore=0 ×2 with SourceMaterialCollection=MPC_PlayerStealth) but: 0 `NPC.`-prefixed names in
+systems.json exposed params, 0 hits in overrides, `EVENT_GATED_SYSTEMS` = NS names only; weather-named
+values in `parse_weather.py:395,595` come from BP_WeatherPreset CDOs (different asset — double-sourcing risk).
+27 NS dumps embed EffectType refs; producer never emits them. **Closer:** extend parse_vfx (decoder already
+handles NPC ParameterStorage) to emit `effect_type` + `npc_collections`; per-system MaxDistance into culler.
 
-## T10-07 materials court — verdict: KEEP bake (proven-sufficient for params); ML topology UNVERIFIED
+## T10-07 materials court — verdict: SPLIT (MF proven-sufficient; 78 layered MICs reconstruct-needed)
 
-- `tools/parse_materials.py:405 MATERIAL_TYPES=(Material,MaterialInstanceConstant,MaterialInstance)`
-  excludes MaterialFunction ×115, MaterialFunctionInstance ×40, ML-instance ×249, blend instances ×8.
-- Bake path verified at source: `_extract_cached_defaults (~:794-920)` reads `CachedExpressionData`
-  RuntimeEntries groups 0/1/3/8 + `FunctionInfos` → `graph_functions` (Leaf 8-1, `:889-905`);
-  textures group 3 (`:1506`, `:1553-1560`). Output `materials.json` = 1632 entries.
-- Runtime consumer exists: `material_graph_evaluator.gd` (317L; header `:7` "0 MaterialExpression tokens
-  in 12,545 files" — cooked dumps carry no graph topology to reconstruct), consumed at
-  `level_loader.gd:15` preload + `:2036 apply_to_standard`.
-- Layer instances (sampled `MLl_ManorMarble`: Parent + Scalar/Vector/Texture params) reach the port only
-  baked into consumer MICs (e.g. `MI_ManorMarble` present in materials.json with 11 keys).
-  **Verdict split:** MaterialFunction ×115 NOT-CONSUMED-PROVEN *correct* (no graph data exists in dumps —
-  reconstruct impossible from this corpus); ML/MFI ×249/×40 remain CONSUMED-UNVERIFIED because
-  Parent-chain/blend-order equivalence of the bake is asserted, not audited.
-  **Closer (Wave 2):** bake-equivalence audit — sample N ML instances, diff params vs every consuming MIC's
-  CachedExpressionData; promote to proven-sufficient or list the missing subset.
+- Exclusion verified: `parse_materials.py:405` (unparsed86's `:357` stale) `MATERIAL_TYPES` selection
+  `:1353-1363`; `_extract_cached_defaults :790-905` reads CED groups 0/1/3/8 + FunctionInfos→graph_functions
+  (`:897-904`) on Material/MIC exports only. materials.json = 1632 entries, 1342 with graph_functions,
+  **0 with any layer key**.
+- Census claim TRUE: `material_graph_census.md:10-11` — live `grep -rl MaterialExpression extracted/json`
+  = 0 files / 12545. MF ×115 dumps carry `Properties=['StateId']` only (sampled
+  MF_WorldAlignedTexture_WithRotation; base ML_/MLB_ likewise) → **MF NOT-CONSUMED-PROVEN correct,
+  reconstruction impossible from this corpus** (nothing to reconstruct). Evaluator
+  `material_graph_evaluator.gd` (317L; level_loader `:15,:2036`) counts/stubs functions (`:207-239`), never evaluates.
+- Layer subset is lossy (worker samples): single-layer `MI_ManorMarble` bakes fully (proven);
+  `MI_OldBricksA` (2 layers+1 blend) and `MI_CivicBrickA` (5 layers+4 blends) lose upper-layer
+  Diffuse/masks — root cause dict-by-bare-name (`:713-728`,`:849-888`), Association/Index ignored,
+  `CED.MaterialLayers` never read (comment `:1553` only). Census: 78 multi-layer/blend MICs of 153 layered.
+- **Closer:** for the 78, emit `layers:[{instance,params,vectors,texs,blend_after}]` keyed by
+  (Association,Index); regression pins MI_CivicBrickA (≥2 layer tex sets + blend mask), MI_OldBricksA
+  (dirt layer), MI_ManorMarble byte-unchanged. Then MFI/MLl → CONSUMED-PROVEN; MF row closes permanently.
 
 ## T10-08 weather / exposure / renderer / xray — verdict: KEEP stack; PORT-MISSING (StealthScore MPC)
 
@@ -180,21 +197,22 @@ menus; exposure model ← weather_profile; controller gates on `TAT2_AEM` (`want
 ose_renderer ← `thief_character.gd:1921 attach()`; xray ← guard_ai:2935, clue/loot/world_pickup,
 mission_controller silhouettes (7320-7363).
 
-- **MPC gap (real):** `MPC_PlayerStealth.json` = MaterialParameterCollection {StealthScore default 0.0};
-  `DA_PlayerGlobalMaterialParameters.json` Parameters[0] = MPC_PlayerStealth/StealthScore,
-  Filters Increase/DecreaseRate 5.0/5.0, Source {} (enum `Source_StealthDetectionScore`, `TAT.hpp:2088`;
-  struct `:2041-2045`). Grep `StealthScore|MPC_PlayerStealth|PlayerGlobalMaterial` over game/src = **0 hits**
-  (only `extract_class_assets.py:59` TARGETS + DT_Disguise `StealthScoreRange` rows in generated tables).
-  → CONSUMED-UNVERIFIED (MPC ×8, unparsed86:37) upgrades to **PORT-MISSING**: shipped stealth-score global
-  never drives any port visual; port stealthball/light_probe computes its own score unconnected.
-- **INVENTED_IN_PORT `weather_visuals.gd:306` disposition: RESOLVED in code, header stale.**
-  `_branch_sky_color/_has_sky_gradient (:331-336)`: curve-gradient presets keep absolute colours
-  (no Overall multiply — the C2-04-5 defect), flat presets keep the multiply (BP stmts 72-75).
-  But header `:20-22` still claims Godot "applies overall_color unconditionally" — contradicting the code.
-  Wave 2: fix header; M_Sky-internal Overall use remains TERMINAL STILL_UNVERIFIED (04-50).
-- Exposure honesty: `auto_exposure` authored AEM_Basic chain (Min −10/Max +1 EV100, SpeedUp 0.2/SpeedDown 2.0,
-  V3 curve) with single `AEM_CALIBRATION=0.008984375` pinned to the 1.15 night anchor; meter path is
-  GPU-only — headless claim explicitly disclaimed in controller header. **not verified** on GPU this wave.
+- **MPC gap (real, PORT-MISSING — downgrade CONSUMED-UNVERIFIED):** `MPC_PlayerStealth` {StealthScore 0.0};
+  `DA_PlayerGlobalMaterialParameters.Parameters[0]` = MPC/StealthScore, Source{} (consistent with field-less
+  `Source_StealthDetectionScore TAT.hpp:2088` — inference, not raw JSON fact), Filters Smooth 5.0/5.0
+  (`:2071`). Grep game/src StealthScore/PlayerGlobalMaterial = **0 hits** (raw hits: MPC_Painterly comments —
+  different MPC). 28 extracted JSONs reference the MPC (loot-shimmer MIs, anti-stealth, NPC collections) —
+  a real shipped global shader param. Port instead: `light_probe.gd:202` → `GameState.player_light_visibility`
+  (`game_state.gd:196,428`) → guards/HUD stealthball; no Smooth tick, no global write, no material consumer.
+- **INVENTED_IN_PORT `weather_visuals.gd:306`: RESOLVED-raw (code), header stale (docs only).**
+  `_has_sky_gradient :316` + `_branch_sky_color :335`: curve presets ship absolute (no Overall multiply —
+  C2-04-5 fix landed; all callers `:353,:356,:377,:380,:665` route through it); flat presets multiply
+  (BP stmts 72-75). Header `:11,:20-22` still says "unconditionally" — contradicts code. Doc-only closer.
+  M_Sky-internal Overall remains TERMINAL STILL_UNVERIFIED (04-50).
+- Exposure: AEM_Basic chain authored (Min −10/Max +1, 0.2/2.0, V3 curve); `aem mode()` unset→meter;
+  controller meter-gated (`mission_controller:530`, `main_menu:544`); meter GPU path **not verified**
+  (CPU mirror only). ose_renderer consumed (thief `:1921`); xray consumed (guard:2935,3313; clue/loot/
+  world_pickup; mission silhouettes 7320-7363) — no closers needed there.
 
 ## T10-09 PORT_DECISION COURT — live census 77 hits / 27 files (Cycle-4's 105/28 is stale)
 
@@ -208,7 +226,7 @@ Classification per hit (D=downgrade→STILL_UNVERIFIED+closer, M=mechanism/non-c
 | File (hits) | Lines → class (closer) |
 |---|---|
 | `core/input_actions.gd` (9) | D:38 Items-context push (BP_Player_Base bytecode), :312 dodge tap-vs-sprint (IMC runtime). M:12,249,290,343(const decl),690,730,767(loops). Sub-entries in PORT_DECISIONS table `:343` (IA_Move split, sprint/primary merges, tool_4/LB picks, legacy Pause — "PORT DECISION:" notes, not grep hits) all DOWNGRADE individually (closer: IMC_Character runtime semantics) |
-| `ai/guard_ai.gd` (8) | N-candidate:149 dash/dodge tags (proof cited: 0 DT rows C2-06-19 — needs full-DT absence proof to confirm). M:237 (historical downgrade note, already STILL). D:398 shout breaker, :492+:3083 eye glow, :2344 astral, :3203 alert fan, :3394 key-dup (closers: guard dumps/KF026-052, astral ability dump) |
+| `ai/guard_ai.gd` (8) | D:149 dash/dodge invented tags (0 DT rows proves table absence only; closer ND hearing path). M:237 (historical downgrade note, exemplary). D:398 shout breaker, :492+:3083 eye glow, :2344 astral, :3203 alert fan, :3394 key-dup (closers: guard dumps/KF026-052, astral ability decompile) |
 | `core/weather_visuals.gd` (7) | D ×7: :21 overall approx (M_Sky graph), :24/:342 x0.55, :29/:366 x0.6, :39 tone fallback, :70 cloud tint (closers: M_Sky/M_Moon graphs, DXIL evidence, KF captures) |
 | `core/level_loader.gd` (6) | D ×6: :9207/:9328 SpriteSize, :9214 size band, :9375/:9624 light energy/range, :9501 mesh tint (closers: NS renderer dumps, material-graph bake) |
 | `core/weather_profile.gd` (5) | D:186 Den fog targets (KF captures), :1291/:1324 fog formulas, :1322 anisotropy fallback (ExponentialHeightFog.cpp). M:358 (delegation to single owner) |
@@ -218,10 +236,15 @@ Classification per hit (D=downgrade→STILL_UNVERIFIED+closer, M=mechanism/non-c
 | `core/vfx/niagara_library.gd` (3) | D ×3:24 size stand-in, :51 mesh tint, :59 light (NS renderer/material dumps) |
 | `core/tat_beam.gdshader` (2) | D ×2:73 cone profile, :143 axial fade (authored beam material dump) |
 | 2-hit files (×7 files) | D: `stealth/noise_bus.gd:40,47` (native hearing body); `player/slithersap_projectile.gd:27,78` (BP/GE); `player/pickpocket_fairy.gd:50,155` (CDO/cue dumps); `ai/hearing_occlusion.gd:105,110` (Ak occlusion native); `ai/civilian_npc.gd:627,713` (astral BP/GE); `ui/status_icon.gd:11,145` (LightDetection sheet/UI dumps); `devices/vine_lock.gd:41,63` (Kismet bytecode) |
-| 1-hit files (×11) | D: `vfx/niagara_params.gd:88`, `core/vo_director.gd:16` (T10-05 DAs), `core/net_manager.gd:24`, `core/audio_manager.gd:2040` (#282 timing), `ai/hearing_data.gd:110`, `ai/reaction_roles.gd:77`, `ui/map_clues_overlay.gd:11`, `ui/main_menu.gd:892`. M: `core/input_context.gd:80` (table-name ref), `ui/mission_prep_ui.gd:179` (engine-minimum floor, platform constraint) |
+| 1-hit files (×10) | D: `vfx/niagara_params.gd:88`, `core/vo_director.gd:16` (T10-05 DAs), `core/net_manager.gd:24`, `core/audio_manager.gd:2040` (#282 timing), `ai/hearing_data.gd:110`, `ai/reaction_roles.gd:77`, `ui/map_clues_overlay.gd:11`, `ui/main_menu.gd:892`, `ui/mission_prep_ui.gd:179` (1280×720 floor; closer BPUI size dump). M: `core/input_context.gd:80` (table-name ref) |
 
-**Court totals (77 raw): LEGIT-EXPANSION 0 · LEGIT-NEVER-IMPLEMENTED 0 proven (1 candidate: guard_ai:149) ·
-DOWNGRADE 63 · MECHANISM/NON-CLAIM 13.** Substantive claims = 64 (63 D + 1 candidate).
+**Court totals (77 raw): LEGIT-EXPANSION 0 · LEGIT-NEVER-IMPLEMENTED 0 proven · DOWNGRADE 67 live lines ·
+MECHANISM/NON-CLAIM 10** (input_actions ×7 table mechanics, input_context:80, guard_ai:237 historical note,
+hud:2531 negation) **+ 6 space-variant table entries** (`"PORT DECISION:"` in PORT_DECISIONS rows) all
+downgrade-label. Worker correction: guard_ai:149 also downgrades (0 DT rows proves table absence, not
+shipped-behaviour absence — DT_ rows ≠ native hearing path). Census notes: CYCLE_5_PROGRAM's ~105/28,
+STILL 46/22, INV 8 all stale vs live 77/27, 73/23, 5/4 (STEAM_INVENTORY exact); cited
+`docs/loop/CYCLE_4_STATE.md` no longer in tree at HEAD.
 INVENTED_IN_PORT ×5 raw / 4 sites: weather_visuals:306 RESOLVED-in-code (T10-08); thief_character:856 dash
 0.2 s/8.0 m/s labelled STILL_UNVERIFIED stand-in (closer: GA_Dash ubergraph dump); hearing_occlusion:28,38
 one documented gap (closer: native Ak occlusion); hud:3671 anti-invention guard comment (not live code).
@@ -262,7 +285,7 @@ excl. generated/.godot), tools/**, Makefile, build/qa.
 | T10-04 audio | KEEP + PORT-MISSING | AT_* acoustic-texture sweep |
 | T10-05 VO | PORT-MISSING | parse_vo producer (identities/buckets/conversations/VOLC/VO_Player) |
 | T10-06 Niagara | Portable | instantiate event bridge in loader; NET/NPC collections producer |
-| T10-07 materials | KEEP bake | ML bake-equivalence audit sample |
+| T10-07 materials | SPLIT | layered-MIC emission for 78 MICs (CED.MaterialLayers, (Association,Index) keys) |
 | T10-08 weather | KEEP + PORT-MISSING | wire StealthScore MPC rate/filter; fix stale :20-22 header |
 | T10-09 court | 63 downgrades | mass relabel to STILL_UNVERIFIED with closers above (Wave 2) |
 | T10-10 dead code | 0 dead, 2 test-only | wire-or-delete blendspace_evaluator/umg_layout_builder; gdstyle sweep; ratchet/audit restamp Wave 3 |

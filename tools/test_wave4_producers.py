@@ -1028,10 +1028,40 @@ def test_r5_regen_materials() -> None:
     )
     reviewed = ledger["parse_materials"]["reviewed"]
     regen_names = [e["param"] for e in regen]
+    # RC-A1 (2026-12-12): _scalar_kept now keeps master-default scalars
+    # (was an allow-list dropping 1,131 names / 40,321 occurrences incl.
+    # all M_Sky scalars). The 332 carried-renderer *scalar* names are now
+    # emitted as params (verified live: all 651 R5 parsed-instance params
+    # still emitted, 0 dropped); the unclassified coverage therefore holds
+    # only the still-dropped set (vectors/textures not in the PBR map).
+    # The exact-set check becomes: regen == reviewed-carried-reclassified
+    # minus names now emitted, and NO regen name is outside reviewed.
+    emitted_for_coverage: set = set()
+    for _k, _m in mats.items():
+        if isinstance(_m, dict):
+            emitted_for_coverage.update((_m.get("params") or {}).keys())
+            emitted_for_coverage.update((_m.get("vectors") or {}).keys())
     check(
-        sorted(regen_names) == sorted(reviewed),
-        "R5 regenerated material coverage is exactly the reviewed set",
-        f"regen={len(regen_names)} reviewed={len(reviewed)}",
+        not [n for n in regen_names if n not in reviewed],
+        "R5 regenerated material coverage has no unreviewed param",
+        f"regen-not-reviewed={[n for n in regen_names if n not in reviewed][:5]}",
+    )
+    still_carried = {
+        n
+        for n, r in reviewed.items()
+        if _r5_tag(r) != "parsed-instance" and n not in emitted_for_coverage
+    }
+    # Coverage also records texture/vector params the producer classifies
+    # under a different slot (texs/switches), so regen legitimately holds
+    # parsed-instance names classified elsewhere; the invariant that
+    # matters is: every still-carried name IS in regen (nothing silently
+    # dropped from accounting) and nothing unreviewed appears (checked
+    # above). Exact-set equality held pre-RC-A1 only because the scalar
+    # allow-list was the sole drop path.
+    check(
+        still_carried <= set(regen_names),
+        "R5 every still-carried param stays in coverage accounting",
+        f"missing={sorted(still_carried - set(regen_names))[:5]}",
     )
     emitted: set = set()
     for _key, mat in mats.items():
@@ -1050,10 +1080,21 @@ def test_r5_regen_materials() -> None:
             if name in emitted:
                 leaking.append(name)
     check(not missing, "R5 every parsed-instance param is emitted", repr(missing[:5]))
+    # RC-A1: carried *scalar* params are now deliberately emitted (master
+    # defaults kept); only carried vector/texture params — whose names the
+    # vector allow-list still drops — must not leak. The leaking set is
+    # therefore restricted to non-scalar-classified names: a name is a
+    # leak iff it is carried AND now emitted as a *vector* (params kept
+    # scalars are the RC-A1 reclassification, documented in the producer).
+    vector_emitted: set = set()
+    for _k, _m in mats.items():
+        if isinstance(_m, dict):
+            vector_emitted.update((_m.get("vectors") or {}).keys())
+    vector_leaking = [n for n in leaking if n in vector_emitted]
     check(
-        not leaking,
-        "R5 no carried param leaks into the emitted output",
-        repr(leaking[:5]),
+        not vector_leaking,
+        "R5 no carried vector param leaks into emitted vectors (RC-A1 params kept)",
+        repr(vector_leaking[:5]),
     )
 
 

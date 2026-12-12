@@ -10,8 +10,10 @@ extends RefCounted
 ##   Bias (EV)           0.0                (Base_Skybox)
 ##   BiasCurve           Curve_Exposure_Compensation_Float_V3
 ##                        (Base_Skybox; 8 keys, -0.5 EV at -12.1 to -4.0 EV)
-## Source: `tools/parse_weather.py` -> `postprocess.*`; citations in
-## `build/qa/w9/re-b1-exposure.md` §1-§2. Nothing here is invented: absent
+## Source: `tools/parse_weather.py` -> `postprocess.*` (RC-H: the former
+## former QA citation was a dangling path — QA was
+## quarantined 2026-12-12; the authored values above are the evidence).
+## Nothing here is invented: absent
 ## fields fall back to the documented authored values with one warning.
 ##
 ## What the model does (UE AEM_Basic, the part Godot cannot do itself):

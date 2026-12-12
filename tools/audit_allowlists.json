@@ -111,10 +111,6 @@
     "TAT/Content/MaterialLibrary/Environment/Wood/StoreFront/T_StorefrontTrimB_ORM.ubulk"
   ],
   "disk_missing": [
-    "TAT/Content/Camera/BP_CameraModifier_VelocityFOV.uasset",
-    "TAT/Content/ClothSimulation/BP_PhysicalCloth.uasset",
-    "TAT/Content/Graphics/Performance/BP_PerfTest_Camera.uasset",
-    "TAT/Content/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.uasset",
     "TAT/Content/Movies/IntroCinematic/IntroCinematicMediaPlayer.uasset",
     "TAT/Content/Movies/IntroCinematic/IntroCinematicMediaPlayer_Video.uasset",
     "TAT/Content/Movies/IntroCinematic/IntroCutscene_animatic_v2.uasset",
@@ -152,10 +148,6 @@
     "TAT/Content/Test/LevelKits/Graybox/BP_LineMesh_GB_Wall_Int_6m.uasset"
   ],
   "disk_missing_kinds": {
-    "TAT/Content/Camera/BP_CameraModifier_VelocityFOV.uasset": "gameplay_asset",
-    "TAT/Content/ClothSimulation/BP_PhysicalCloth.uasset": "cloth_simulation",
-    "TAT/Content/Graphics/Performance/BP_PerfTest_Camera.uasset": "perf_harness",
-    "TAT/Content/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.uasset": "gameplay_asset",
     "TAT/Content/Movies/IntroCinematic/IntroCinematicMediaPlayer.uasset": "movie_wrapper",
     "TAT/Content/Movies/IntroCinematic/IntroCinematicMediaPlayer_Video.uasset": "movie_wrapper",
     "TAT/Content/Movies/IntroCinematic/IntroCutscene_animatic_v2.uasset": "movie_wrapper",

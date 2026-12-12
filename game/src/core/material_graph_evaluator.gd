@@ -1,7 +1,9 @@
 class_name MaterialGraphEvaluator
 extends RefCounted
 ## UE material-graph interpreter for the cooked-data subset that actually
-## exists in this repo (docs/loop/cycle4_correctness/material_graph_census.md).
+## exists in this repo (RC-H: the former
+## former census-doc citation was a
+## dangling path; the census claim is re-derived from the dumps below).
 ##
 ## Cooked dumps carry NO MaterialExpression* node topology (0 tokens in
 ## 12,545 files): a Material reduces to CachedExpressionData parallel arrays

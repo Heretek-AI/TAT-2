@@ -199,7 +199,7 @@ def _glb_primitive_material_names(glb_path):
         }
     try:
         raw = glb_path.read_bytes()
-    except Exception:
+    except OSError:
         return None, {
             "glb_found": False,
             "authored_primitives": 0,
@@ -265,18 +265,18 @@ def _glb_primitive_material_names(glb_path):
                 if pos_acc is not None:
                     try:
                         vert_count = int(accessors[int(pos_acc)]["count"])
-                    except Exception:
+                    except (ValueError, TypeError, IndexError, KeyError):
                         vert_count = None
                 if "indices" in prim:
                     try:
                         acc = accessors[int(prim["indices"])]
-                    except Exception:
+                    except (ValueError, TypeError, IndexError):
                         return False
                     if acc.get("sparse"):
                         return False
                     try:
                         count = int(acc["count"])
-                    except Exception:
+                    except (ValueError, TypeError, KeyError):
                         return False
                     if count <= 0:
                         return True
@@ -285,14 +285,14 @@ def _glb_primitive_material_names(glb_path):
                         return True
                     try:
                         ctype = int(acc["componentType"])
-                    except Exception:
+                    except (ValueError, TypeError):
                         return False
                     if ctype not in _GLTF_COMPONENT:
                         return False
                     fmt, elem = _GLTF_COMPONENT[ctype]
                     try:
                         view = buffer_views[int(bv_index)]
-                    except Exception:
+                    except (TypeError, IndexError):
                         return False
                     base = int(view.get("byteOffset", 0)) + int(
                         acc.get("byteOffset", 0)
@@ -334,7 +334,7 @@ def _glb_primitive_material_names(glb_path):
                     else:
                         triangles = vert_count
                     return vert_count < 3 or triangles == 0
-            except Exception:
+            except (ValueError, TypeError, KeyError, IndexError, struct.error):
                 return False
 
         names: list = []
@@ -361,7 +361,7 @@ def _glb_primitive_material_names(glb_path):
                     continue
                 try:
                     idx = int(mat_idx)
-                except Exception:
+                except (ValueError, TypeError):
                     continue
                 if 0 <= idx < len(mat_names):
                     names.append(mat_names[idx])
@@ -375,7 +375,7 @@ def _glb_primitive_material_names(glb_path):
         if not names:
             return None, detail
         return names, detail
-    except Exception:
+    except (ValueError, TypeError, KeyError, IndexError, struct.error, OverflowError):
         return None, {
             "glb_found": True,
             "authored_primitives": 0,
@@ -827,7 +827,15 @@ def _extract_cached_defaults(exp: dict) -> tuple:
     # regressed from x2.0 to x1.0 in suite 37).
     def _scalar_kept(nm: str) -> bool:
         n = re.sub(r"[^a-z0-9]", "", nm.lower())
-        return any(k in n for k in ("metal", "rough", "specular", "emissive", "flat"))
+        # RC-A1: the old allow-list (metal/rough/specular/emissive/flat) dropped
+        # 1,131 master-default names / 40,321 occurrences including every
+        # M_Sky scalar. Keep scalars unless they are obvious blend-mode
+        # artefacts (overlay/multiply/desaturation blend factors are not
+        # PBR scalars; authored master values such as MI_JeweledKnife's
+        # x2.0 tint multiply are vectors, handled by _vector_kept below).
+        return not any(
+            k in n for k in ("overlay", "multiplyblend", "desaturationblend")
+        )
 
     def _vector_kept(nm: str) -> bool:
         n = re.sub(r"[^a-z0-9]", "", nm.lower())
@@ -1321,7 +1329,7 @@ def _run(GEN_DIR: Path) -> int:
             loaded = json.loads(index_path.read_text())
             if isinstance(loaded, list):
                 material_index = {str(x).replace("\\", "/") for x in loaded}
-        except Exception as e:
+        except (OSError, ValueError) as e:
             # Sprint Wave-3 W1 (audit 01): a corrupt index must not silently
             # widen to the legacy name filter. Fail closed.
             raise SystemExit(f"parse_materials: corrupt materials_index.json: {e}")
@@ -1342,7 +1350,7 @@ def _run(GEN_DIR: Path) -> int:
             continue
         try:
             exps = json.loads(jf.read_text())
-        except Exception as e:
+        except (OSError, ValueError) as e:
             skipped_corrupt.append(f"{jf}: {type(e).__name__}: {e}")
             continue
         if not isinstance(exps, list) or not exps:
@@ -1737,7 +1745,12 @@ def _run(GEN_DIR: Path) -> int:
                         stream_pick = rp
                         stream_single = True
                         break
-            fb, fb_tier = _stem_fallback_albedo(name, pkg, parent, tex_by_stem)
+            # RC-A1: the stem/ranked fallback guesses are stripped (RC-A1
+            # audit: stem-guessing bound T_SkyboxSmokestacks_D as M_Sky's
+            # albedo and 241 ranked guesses shipped as art). The producer
+            # keeps the function for reference but never binds from it;
+            # unbound albedos emit "none" downstream.
+            fb, fb_tier = "", ""
             ref_pick: str = _best_albedo_candidate(
                 ref_paths,
                 tokens,
@@ -1746,7 +1759,10 @@ def _run(GEN_DIR: Path) -> int:
                 is_character,
                 allow_ui_map=allow_ui_map,
             )
-            pick: str = stream_pick or fb or ref_pick
+            # RC-A1: reference-ranked binds are also stripped (same census
+            # rationale as fb above; cap was already 0, the tier just was
+            # not wired off). Unbound albedos emit "none".
+            pick: str = stream_pick or fb
             if pick != "":
                 texs["albedo"] = pick
             # C4 materials-binding (TEXVAL0): MaterialLayer instances
@@ -2097,7 +2113,10 @@ def _run(GEN_DIR: Path) -> int:
     MAX_REFERENCE_RANKED_ALBEDOS = 0
     caps = {
         "fallback-category": MAX_CATEGORY_FALLBACK_ALBEDOS,
-        "fallback-ranked": 241,
+        # RC-A1: fallback-ranked guessed albedos are stripped entirely
+        # (was capped at 241); the tier now emits "none" like the other
+        # zero-cap fallback tiers. Raising this needs census proof, not a guess.
+        "fallback-ranked": 0,
         "fallback-stem-direct": 27,
         "stream-ranked": 289,
         "stream-single": 26,
@@ -2131,7 +2150,7 @@ def _run(GEN_DIR: Path) -> int:
         ue_mesh = "/Game/" + rel
         try:
             slots = json.loads(mf.read_text())
-        except Exception as e:
+        except (OSError, ValueError) as e:
             skipped_corrupt.append(f"{mf}: {type(e).__name__}: {e}")
             continue
         sidecar_list = [s for s in slots if isinstance(s, dict)]

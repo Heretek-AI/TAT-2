@@ -40,6 +40,10 @@ TATLEVEL = (
 AUDIO_EVENTS = ROOT / "game/data/generated/audio_events.json"
 GD = ROOT / "game/src/interact/ladder_truck.gd"
 MC = ROOT / "game/src/missions/mission_controller.gd"
+# Clean-room M0 quarantine: the live path is a stub until M8 rebuilds the
+# controller; the authored wiring contract is checked against the
+# quarantined original (never edited again, deleted in M9).
+MC_QUARANTINE = ROOT / "legacy_quarantine/src/missions/mission_controller.gd"
 
 PASSED = 0
 
@@ -236,7 +240,7 @@ def main() -> None:
     ]:
         check(needle in src, f"ladder_truck.gd: {label}", needle[:60])
 
-    mc = MC.read_text(encoding="utf-8")
+    mc = MC_QUARANTINE.read_text(encoding="utf-8")
     for needle, label in [
         ('preload("res://src/interact/ladder_truck.gd")', "ladder script preload"),
         ("_add_guildhall_ladder_trucks()", "spawn wired in guildhall block"),

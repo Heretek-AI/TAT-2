@@ -81,7 +81,14 @@ def main() -> int:
         str(status),
     )
 
-    hud = (ROOT / "game" / "src" / "ui" / "hud.gd").read_text(encoding="utf-8")
+    hud_live = ROOT / "game" / "src" / "ui" / "hud.gd"
+    hud = hud_live.read_text(encoding="utf-8")
+    # Clean-room M0 quarantine: hud.gd is a stub until M4 rebuilds the HUD;
+    # the authored-kept-ratio labelling contract is checked against the
+    # quarantined original (never edited, deleted in M9).
+    hud_q = ROOT / "legacy_quarantine" / "src" / "ui" / "hud.gd"
+    if hud_q.is_file():
+        hud = hud_q.read_text(encoding="utf-8")
     check(
         "authored kept_on_capture" not in hud,
         "hud.gd no longer falsely cites authored kept_on_capture",

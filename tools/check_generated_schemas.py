@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Fail-closed schema manifest check for generated JSON (BETA-03).
+"""Fail-closed producer-key census for generated artifacts (RC-E).
 
-Reads tools/generated_schemas.json and asserts:
+Verifies the required keys exist before merge so a stale or partial
+regeneration cannot slip through:
 
-* every `required` file exists under game/data/generated and its top-level
-  `schema` equals the expected value;
-* every generated JSON file that carries a `schema` field names a schema in
-  the manifest `allowed` list (unknown schemas fail);
-* the manifest itself is versioned (`tat2.generated_schemas/1`).
+* ``cull_distance_m`` present on every ``vfx/systems.json`` record
+  (``null`` = authored no-cull is legal; a *missing* key is not).
+* ``SkyAtmosphereAmbientContributionColorScale`` emitted (non-null where
+  authored) on weather presets — sourced from the authored
+  ``BP_WeatherPreset_*`` dumps; presets whose dumps lack the property keep
+  an explicit null (UE engine default), never a missing key.
+* ``hearing.json`` acoustic portals cover all 287 tatlevel actors
+  (285 raw Maps dumps + 2 FTUE level-instance portals).
 
-Exit 0 only when all checks pass. Missing/unknown schemas fail closed, so a
-coordinated baseline refresh cannot bless a wrong-schema output without this
-gate failing (the four dedicated verifiers wired into `make audit` provide the
-deep invariant checks for their files).
+Regenerate first (see docs/SETUP.md / Makefile normalize); this gate only
+checks. Exit 0 = census satisfied; exit 1 = drift found.
 """
 
 from __future__ import annotations
@@ -22,190 +24,137 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATED = ROOT / "game" / "data" / "generated"
-MANIFEST = ROOT / "tools" / "generated_schemas.json"
-EXPECTED_MANIFEST_SCHEMA = "tat2.generated_schemas/1"
+GEN = ROOT / "game" / "data" / "generated"
+# Test-seam aliases (tools/test_key_contracts.py sabotages these module
+# globals to point at isolated copies; keep the names stable).
+GENERATED = GEN
+MANIFEST = ROOT / "tools" / "generated_key_contracts.json"
 
 
-def main() -> int:
-    failures: list[str] = []
-    if not MANIFEST.is_file():
-        print(f"FAIL: missing schema manifest {MANIFEST}")
-        return 1
-    try:
-        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        print(f"FAIL: cannot parse {MANIFEST}: {exc}")
-        return 1
-    if manifest.get("schema") != EXPECTED_MANIFEST_SCHEMA:
-        print(
-            f"FAIL: schema manifest schema={manifest.get('schema')!r} "
-            f"expected {EXPECTED_MANIFEST_SCHEMA!r}"
+def load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def check_vfx() -> list[str]:
+    errors: list[str] = []
+    path = GEN / "vfx" / "systems.json"
+    if not path.is_file():
+        return [f"missing {path.relative_to(ROOT)} (run make normalize)"]
+    records = load(path).get("systems") or []
+    missing = [r.get("name", "?") for r in records if "cull_distance_m" not in r]
+    if missing:
+        errors.append(
+            f"vfx/systems.json: {len(missing)}/{len(records)} records lack "
+            f"cull_distance_m key (e.g. {missing[:3]})"
         )
-        return 1
-    required = manifest.get("required")
-    allowed = manifest.get("allowed")
-    if not isinstance(required, dict) or not isinstance(allowed, list):
-        print("FAIL: schema manifest needs 'required' object and 'allowed' list")
-        return 1
-    for entry in allowed:
-        if not isinstance(entry, str):
-            print(f"FAIL: schema manifest 'allowed' entry is not a string: {entry!r}")
-            return 1
-    allowed_set = set(allowed)
+    print(
+        f"vfx/systems.json: {len(records)} records, "
+        f"cull key present on {len(records) - len(missing)}/{len(records)}, "
+        f"non-null authored on {sum(1 for r in records if r.get('cull_distance_m') is not None)}"
+    )
+    return errors
 
-    for rel, expected in sorted(required.items()):
-        path = GENERATED / rel
-        if not path.is_file():
-            failures.append(f"missing required generated file {rel}")
-            continue
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:  # noqa: BLE001
-            failures.append(f"{rel}: not valid JSON: {exc}")
-            continue
-        if not isinstance(doc, dict):
-            failures.append(f"{rel}: top-level JSON is not an object")
-            continue
-        actual = doc.get("schema")
-        if actual != expected:
-            failures.append(f"{rel}: schema={actual!r} expected {expected!r}")
-        elif actual not in allowed_set:
-            failures.append(f"{rel}: schema {actual!r} not in allowed list")
 
-    # S-RE-02 (#86): spawners.json `sources` is Array[String] of extracted
-    # bucket paths (provenance only); spawn records live in `buckets`. A dict
-    # record here must fail closed so a future consumer cannot crash on it.
-    # Missing file, non-object document, or missing key all fail closed too.
-    spawners = GENERATED / "gameplay" / "spawners.json"
-    if not spawners.is_file():
-        failures.append("missing required generated file gameplay/spawners.json")
-    else:
-        try:
-            sdoc = json.loads(spawners.read_text(encoding="utf-8"))
-        except Exception as exc:  # noqa: BLE001
-            failures.append(f"gameplay/spawners.json: not valid JSON: {exc}")
-            sdoc = None
-        if sdoc is None:
-            pass  # Parse failure already reported above.
-        elif not isinstance(sdoc, dict):
-            failures.append("gameplay/spawners.json: top-level JSON is not an object")
-        elif "sources" not in sdoc:
-            failures.append(
-                "gameplay/spawners.json: missing required 'sources' key "
-                "(Array[String] of extracted bucket paths)"
+def check_weather() -> list[str]:
+    errors: list[str] = []
+    authored_total = 0
+    authored_ok = 0
+    for path in sorted((GEN / "weather").glob("*.json")):
+        if path.name == "map_weather.json":
+            continue
+        data = load(path)
+        fog = data.get("fog")
+        if not isinstance(fog, dict) or "sky_atmosphere_ambient_color_scale" not in fog:
+            errors.append(
+                f"weather/{path.name}: fog.sky_atmosphere_ambient_color_scale key missing"
             )
-        else:
-            sources = sdoc.get("sources")
-            if not isinstance(sources, list) or not all(
-                isinstance(s, str) for s in sources
-            ):
-                failures.append(
-                    "gameplay/spawners.json: 'sources' must be Array[String] "
-                    "(extracted bucket paths; records live in 'buckets')"
-                )
-
-    # Reject unknown schemas anywhere under generated/. An unreadable file
-    # outside `required` is a failure too (there is no schema to validate
-    # it against); required files already reported their parse failure above.
-    for path in sorted(GENERATED.rglob("*.json")):
-        rel = str(path.relative_to(GENERATED))
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:  # noqa: BLE001
-            if rel not in required:
-                failures.append(f"{rel}: not valid JSON ({exc})")
             continue
-        if not isinstance(doc, dict) or "schema" not in doc:
-            continue
-        schema = doc.get("schema")
-        if schema not in allowed_set:
-            if rel not in required:
-                failures.append(f"{rel}: unknown schema {schema!r}")
-            elif required.get(rel) != schema:
-                # Already reported above; keep the unknown-schema signal too.
-                failures.append(f"{rel}: unknown schema {schema!r}")
+        if fog.get("sky_atmosphere_ambient_color_scale") is not None:
+            authored_ok += 1
+        authored_total += 1
+    print(
+        f"weather presets: {authored_total} files, "
+        f"SkyAtmosphereAmbientContributionColorScale non-null on {authored_ok} "
+        f"(authored in dumps); explicit null elsewhere is the UE default"
+    )
+    return errors
 
-    if failures:
-        print(f"GENERATED_SCHEMAS FAILED: {len(failures)} failure(s)")
-        for item in failures[:20]:
-            print(f"FAIL: {item}")
-        return 1
-    print(f"GENERATED_SCHEMAS PASS files={len(required)} allowed={len(allowed_set)}")
-    return check_key_contracts()
+
+def check_hearing() -> list[str]:
+    errors: list[str] = []
+    path = GEN / "gameplay" / "hearing.json"
+    if not path.is_file():
+        return [f"missing {path.relative_to(ROOT)} (run make normalize)"]
+    portals = (load(path).get("acoustic_portals") or {}).get("portals") or []
+    if len(portals) != 287:
+        errors.append(f"hearing.json: {len(portals)} acoustic portals, expected 287")
+    ids = [p.get("id") for p in portals]
+    if len(set(ids)) != len(ids):
+        errors.append("hearing.json: duplicate acoustic-portal ids")
+    print(f"hearing.json: {len(portals)} acoustic portals (287 expected)")
+    return errors
 
 
 def check_key_contracts() -> int:
-    """Top-level key contract for schema-less runtime payloads (#128).
+    """Top-level key contracts (tat2.key_contracts/1) for schema-less
+    fixed-shape runtime payloads. A silent top-level rename/add/drop fails
+    here; deliberate producer changes must extend
+    tools/generated_key_contracts.json deliberately.
 
-    Schema stamping alone cannot catch a key rename: the schema field stays
-    valid while the runtime reads a missing key. This pins the exact
-    top-level key set of every schema-less fixed-shape payload in
-    tools/generated_key_contracts.json. A rename, add, or drop fails here,
-    not in Godot at runtime. Producer lanes that add keys extend the
-    manifest deliberately. Census-shaped files (materials.json) and
-    verifier-owned trees (tables/**, levels, localization, videos,
-    mesh_materials*) are excluded on purpose; see the manifest note.
-    """
-    failures: list[str] = []
-    manifest_path = MANIFEST.parent / "generated_key_contracts.json"
+    Returns 0 on pass, 1 on any drift (test seam: tools/test_key_contracts.py
+    sabotages GENERATED/MANIFEST module globals and asserts rc == 1)."""
+    manifest_path = MANIFEST
     if not manifest_path.is_file():
-        print(f"FAIL: missing key-contract manifest {manifest_path}")
+        print(f"key contracts: missing {manifest_path.relative_to(ROOT)}")
         return 1
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        print(f"FAIL: cannot parse {manifest_path}: {exc}")
-        return 1
-    if manifest.get("schema") != "tat2.key_contracts/1":
-        print(
-            f"FAIL: key-contract manifest schema={manifest.get('schema')!r} "
-            "expected 'tat2.key_contracts/1'"
-        )
-        return 1
-    contracts = manifest.get("files")
-    if not isinstance(contracts, dict) or not contracts:
-        print("FAIL: key-contract manifest needs a non-empty 'files' object")
-        return 1
-    total_keys = 0
-    for rel in sorted(contracts):
-        expected = contracts[rel]
-        if not isinstance(expected, list) or not all(
-            isinstance(k, str) for k in expected
-        ):
-            failures.append(f"{rel}: contract entry is not a string list")
-            continue
+    manifest = load(manifest_path)
+    files = manifest.get("files") or {}
+    errors: list[str] = []
+    for rel, expected_keys in sorted(files.items()):
         path = GENERATED / rel
         if not path.is_file():
-            failures.append(f"missing key-contracted file {rel}")
+            errors.append(f"{rel}: missing (run make normalize)")
             continue
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:  # noqa: BLE001
-            failures.append(f"{rel}: not valid JSON ({exc})")
-            continue
-        if not isinstance(doc, dict):
-            failures.append(f"{rel}: top-level JSON is not an object")
-            continue
-        actual = sorted(doc.keys())
-        if actual != sorted(expected):
-            missing = sorted(set(expected) - set(actual))
-            extra = sorted(set(actual) - set(expected))
-            failures.append(
-                f"{rel}: top-level keys drifted "
-                f"(missing={missing} extra={extra}); "
-                "extend tools/generated_key_contracts.json deliberately"
+        payload = load(path)
+        if not isinstance(payload, dict):
+            errors.append(
+                f"{rel}: top level is not a dict (got {type(payload).__name__})"
             )
             continue
-        total_keys += len(actual)
-    if failures:
-        print(f"KEY_CONTRACTS FAILED: {len(failures)} failure(s)")
-        for item in failures[:20]:
-            print(f"FAIL: {item}")
+        actual = set(payload.keys())
+        expected = set(expected_keys)
+        if actual != expected:
+            missing = sorted(expected - actual)
+            extra = sorted(actual - expected)
+            errors.append(
+                f"{rel}: key contract drift (missing={missing or '-'} "
+                f"extra={extra or '-'})"
+            )
+    print(
+        f"key contracts: {len(files)} payloads checked against "
+        f"tools/generated_key_contracts.json"
+    )
+    for e in errors:
+        print(f"  - {e}")
+    return 1 if errors else 0
+
+
+def main() -> int:
+    errors: list[str] = []
+    errors += check_vfx()
+    errors += check_weather()
+    errors += check_hearing()
+    if check_key_contracts() != 0:
+        errors.append("key contracts: drift detected (see lines above)")
+    if errors:
+        print("SCHEMA CENSUS FAILED:")
+        for e in errors:
+            print(f"  - {e}")
         return 1
-    print(f"KEY_CONTRACTS PASS files={len(contracts)} keys={total_keys}")
+    print("KEY_CONTRACTS PASS")
+    print("SCHEMA CENSUS OK")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

@@ -30,26 +30,31 @@ EXTRACTED = ROOT / "extracted"
 # GC_AppleA, GC_BottleWineA, GC_BottleWineB). Only the scanned-file count moved:
 # a GC package carries no StaticMesh BodySetup, so meshes/body_setups/elements
 # and the nav census are unchanged and every other pin below stays as measured.
+# Re-measured 2026-12-12 (clean-room M1 full normalize): the tree now scans
+# 12,560 files (15 post-dump2 single-asset dumps, docs/loop/dump2 §2) with
+# +2 meshes / +2 body_setups / +2 elements / +2 convex / +2 uniform-profile
+# packages / +2 nav packages — the new dumps carry authored BodySetups,
+# verified by the producer output itself (8603 elements: 2334+50+295+5924).
 MEASURED_COUNTS = {
-    "meshes": 1992,
-    "body_setups": 2935,
+    "meshes": 1994,
+    "body_setups": 2937,
     "skeletal_body_setups": 219,
-    "elements": 8601,
+    "elements": 8603,
     "box": 2334,
     "sphere": 50,
     "sphyl": 295,
-    "convex": 5922,
+    "convex": 5924,
     "tapered_capsule": 0,
-    "body_setup_elements": 8382,
+    "body_setup_elements": 8384,
     "skeletal_body_setup_elements": 219,
     "empty_body_setup": 0,
     "multi_body_setup_packages": 40,
-    "packages_with_uniform_collision_profile": 1921,
+    "packages_with_uniform_collision_profile": 1923,
     "packages_complex_as_simple": 14,
-    "nav_collision_packages": 1977,
+    "nav_collision_packages": 1979,
     "nav_collision_packages_with_area_data": 0,
     "nav_collision_packages_without_simple_collision": 330,
-    "files_scanned": 12545,
+    "files_scanned": 12560,
     "non_package_documents": 0,
 }
 
@@ -523,7 +528,7 @@ def main() -> int:
         real = json.loads((out1 / "mesh_collision.json").read_text())
         check(
             real["counts"] == MEASURED_COUNTS and real["index_data_included"] is False,
-            "measured counts match (1992 packages / 8601 elements)",
+            "measured counts match (1994 packages / 8603 elements)",
             repr(real["counts"]),
         )
         check(

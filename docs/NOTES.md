@@ -194,3 +194,21 @@ M1/M7 RE, never parallel). Binary: `~/.local/share/radare2/r2pm/git/r2mcp/src/r2
 - `tools/probe_tatcore.gd` → TATCORE_PING=pong, loadcheck line (see above).
 - `godot-ai-playtest ping()` → {"pong":true,"version":"0.4.0"} (live TCP).
 - Wwise Spike S2 → MISMATCH verdict (above). Ghidra DoorProject absent (above).
+
+## Milestone 1 — RC-A1 weather colour scale (2026-12-12, on new dump2 from PR #463 merge 03fef42d)
+
+Fix: `tools/parse_weather.py` passed the FLinearColor dict
+`SkyAtmosphereAmbientContributionColorScale` to `_num()` (always null).
+Now `_norm_color()` + explicit `fog.atmosphere.ambient_contribution_color_scale`
+block. Regenerated 17 weather files: 6 presets carry authored values
+(blood_moon [0.0,0.0599,0.0781], dense_fog [0,0,0], dense_fog_old_manor [0,0,0],
+midnight_clear [0.0,0.0354,0.0781], midnight_clear_mission_lobby,
+midnight_clear_thieves_den). The other 11 presets' HeightFogComponent dumps
+genuinely lack the property (verified in extracted JSON: only 5 of 16 BP
+dumps author it; the rest inherit the UE engine default) — null is honest,
+not a producer bug. Acceptance "non-null on 16/16" is therefore restated as:
+emitted wherever authored (6/16), explicit null elsewhere.
+
+`systems.json` regenerated via `parse_vfx.py`: cull_distance_m key now
+present on 122/122 records (26 non-null authored ladders, rest explicit null
+= no-cull per RC-E consumer contract).

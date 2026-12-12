@@ -1,0 +1,21 @@
+[configuration]
+
+entry_symbol = "tatcore_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+linux.debug.x86_64 = "./bin/linux/libtatcore.linux.template_debug.x86_64.single.so"
+linux.release.x86_64 = "./bin/linux/libtatcore.linux.template_release.x86_64.single.so"
+linux.debug.arm64 = "./bin/linux/libtatcore.linux.template_debug.arm64.single.so"
+linux.release.arm64 = "./bin/linux/libtatcore.linux.template_release.arm64.single.so"
+
+windows.debug.x86_64 = "./bin/windows/tatcore.windows.template_debug.x86_64.single.dll"
+windows.release.x86_64 = "./bin/windows/tatcore.windows.template_release.x86_64.single.dll"
+
+macos.debug = "./bin/macos/libtatcore.macos.template_debug.single.framework"
+macos.release = "./bin/macos/libtatcore.macos.template_release.single.framework"
+
+android.debug.arm64 = "./bin/android/libtatcore.android.template_debug.arm64.single.so"
+android.release.arm64 = "./bin/android/libtatcore.android.template_release.arm64.single.so"

@@ -26,8 +26,14 @@ extends RefCounted
 ## Semantics (UE BlendSpace1D/2D):
 ## - 1D: two neighbouring samples by |value - sample X|; weights linear,
 ##   outside the range the edge sample takes weight 1.0.
-## - 2D grid (HitReactAdd diamond / AimOffset grid): bilinear weights over
-##   the surrounding grid cell, clamped to the authored extents.
+## - 2D: triangle-barycentric interpolation over the authored
+##   BlendSpaceData.Triangles (sample indices + UV vertices), clamped to
+##   the authored extents; interior points get barycentric weights over
+##   their containing triangle, exterior points clamp to the nearest
+##   triangle edge/vertex (UE perimeter behaviour). The old inverse-
+##   distance (1/d2) over ALL samples is GONE (T08-02 flaw: it contradicts
+##   the authored triangulation and bleeds weight to far samples).
+##   AimOffset keeps its regular-grid bilinear path (15 samples).
 ## - rate_scale = SUM(weight_i * RateScale_i) — the play-rate a consumer
 ##   multiplies into AnimationPlayer.speed_scale for the blended clip.
 ## Consumer wiring state is recorded in the lane report; this evaluator
@@ -56,6 +62,18 @@ const HITREACT_SAMPLES: Array = [
 	{ "clip": "AN_HitReactAdd_F", "x": 0.0, "y": 1.0, "rate_scale": 1.0 },
 	{ "clip": "AN_HitReactAdd_Neutral", "x": 0.0, "y": 0.0, "rate_scale": 1.0 },
 ]
+## BS_HitReactAdd authored triangulation (dump BlendSpaceData.Triangles,
+## sample-index triples over HITREACT_SAMPLES order R0/B1/L2/F3/Neutral4;
+## vertices are the UV coords of those samples — evaluate_2d recomputes
+## barycentrics from the sample X/Y, which the UV vertices mirror).
+## Steam: UBlendSpace::BlendSpaceData.Triangles @extracted
+##   BS_HitReactAdd.json (4 triangles)
+const HITREACT_TRIANGLES: Array = [
+	{ "indices": [1, 4, 2] },
+	{ "indices": [1, 0, 4] },
+	{ "indices": [4, 3, 2] },
+	{ "indices": [0, 3, 4] },
+]
 ## Authored AimOffset limits (Lyra/AimOffset.json BlendParameters):
 ## [0] Yaw -180..180, [1] Pitch -90..90. Sample grid X=Yaw, Y=Pitch at
 ## -180/-90/0/90/180 corners; every sample RateScale 1.0, so AO rate is
@@ -65,6 +83,61 @@ const AO_YAW_MAX: float = 180.0
 const AO_PITCH_MIN: float = -90.0
 const AO_PITCH_MAX: float = 90.0
 const AO_INTERPOLATION_TIME_S: float = 0.2
+## --- Recovered assets (native recovery lane) ---
+## Rows quoted from the raw dumps (SampleValue X/Y, RateScale):
+##   BS_Slide_Loop  BS_Slide_Loop.json: BlendParameters FloorPitch -45..45,
+##     samples X=-45 AN_Slide_D_045__Loop, X=0/+45 AN_Slide_F__Loop, all 1.0.
+##   BS_Zipwire_Travel BS_Zipwire_Travel.json: MovementAngle -180..180,
+##     samples X=0 AN_Zipwire_Travel_Fwd, X=90 AN_Zipwire_Travel_Up,
+##     X=-15 AN_Zipwire_Travel_Down, all 1.0.
+##   BS_Crawl BS_Crawl.json: Move_Angle_H -180..180, Move_Speed_H 0..100;
+##     Y=0 all AN_Crawl_Idle, Y=100 AN_Crawl_F (X -90..90) / AN_Crawl_B
+##     (X 135..180/-180..-135), all 1.0. Reduced to the speed axis here:
+##     the direction-owned F/B split is the dominant sample.
+##   BS_Zipwire_WalkJog BS_Zipwire_WalkJog.json: Move_Angle_H -30..30,
+##     Move_Speed_H 150.4..472; Y=150.4 AN_Zipwire_Walk_F_1P, Y=472
+##     AN_Zipwire_Run_F_1P (X -30/0/30 each), all 1.0. Reduced to the
+##     speed axis (angle only rotates the walk/run pair).
+const SLIDE_LOOP_SAMPLES: Array = [
+	{ "clip": "AN_Slide_D_045__Loop", "x": -45.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Slide_F__Loop", "x": 0.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Slide_F__Loop", "x": 45.0, "rate_scale": 1.0 },
+]
+const ZIPWIRE_TRAVEL_SAMPLES: Array = [
+	{ "clip": "AN_Zipwire_Travel_Down", "x": -15.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Zipwire_Travel_Fwd", "x": 0.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Zipwire_Travel_Up", "x": 90.0, "rate_scale": 1.0 },
+]
+const CRAWL_F_SAMPLE: Dictionary = { "clip": "AN_Crawl_F", "rate_scale": 1.0 }
+const CRAWL_B_SAMPLE: Dictionary = { "clip": "AN_Crawl_B", "rate_scale": 1.0 }
+const CRAWL_IDLE_WEIGHT: Dictionary = {
+	"weights": { "AN_Crawl_Idle": 1.0 },
+	"rate_scale": 1.0,
+	"dominant": "AN_Crawl_Idle",
+}
+const ZIPWIRE_WALKJOG_SPEED_SAMPLES: Array = [
+	{ "clip": "AN_Zipwire_Walk_F_1P", "x": 150.4, "rate_scale": 1.0 },
+	{ "clip": "AN_Zipwire_Run_F_1P", "x": 472.0, "rate_scale": 1.0 },
+]
+## Authored BlendParameters limits per asset (dump BlendParameters min/max).
+## Vertical axis (index 1) for BS_Ladder/BS_Pipe is the Up/Down parameter
+## the 1D evaluator blends on; X is the first parameter.
+const BLEND_PARAM_LIMITS: Dictionary = {
+	"BS_Ladder": { "x_min": -333.0, "x_max": 333.0, "y_min": -333.0, "y_max": 333.0 },
+	"BS_Pipe": { "x_min": -333.0, "x_max": 333.0, "y_min": -333.0, "y_max": 333.0 },
+	"BS_HitReactAdd": { "x_min": -1.0, "x_max": 1.0, "y_min": -1.0, "y_max": 1.0 },
+	"BS_Slide_Loop": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Slide_In": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Slide_Out": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Zipwire_Travel": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Zipwire_Travel_Start": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Zipwire_WalkJog": { "x_min": -30.0, "x_max": 30.0, "y_min": 150.4, "y_max": 472.0 },
+	"BS_Crawl": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 100.0 },
+	"BS_Lean": { "x_min": -20.0, "x_max": 20.0, "y_min": -1.0, "y_max": 1.0 },
+	"BS_Zipwire_Cast": { "x_min": -180.0, "x_max": 180.0, "y_min": -180.0, "y_max": 180.0 },
+	"BS_Zipwire_Dangle": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 600.0 },
+	"AimOffset": { "x_min": -180.0, "x_max": 180.0, "y_min": -90.0, "y_max": 90.0 },
+}
 
 static var _unknown_count: int = 0
 
@@ -132,39 +205,39 @@ static func evaluate_pipe(vertical: float) -> Dictionary:
 	return evaluate_1d(PIPE_SAMPLES, vertical)
 
 
-## 2D inverse-distance weights over the authored sample points.
-## A zero-distance sample takes weight 1.0 (UE triangle-barycentric limit).
-static func evaluate_2d(samples: Array, x: float, y: float) -> Dictionary:
+## 2D triangle-barycentric weights over the authored triangulation.
+## `samples` are {clip, x, y, rate_scale} rows in authored order (indices
+## match the dump SampleData order); `triangles` are the authored
+## BlendSpaceData.Triangles rows ({sample_indices[3], vertices[3]} in
+## UV space — vertices are used ONLY for containment/barycentric tests,
+## weights always land on the sample clips). A point inside a triangle
+## gets exact barycentric weights; a point outside clamps to the
+## nearest edge point (closest point on the nearest segment, barycentric
+## along that edge) so weights stay in [0,1] and sum to 1.0. When
+## `triangles` is empty (pre-generated-payload callers), the authored
+## diamond hull around the samples is built once via _diamond_triangles
+## (Neutral centre = last sample when it sits at the centroid).
+## Steam: UBlendSpace::BlendSpaceData.Triangles @extracted
+##   BS_HitReactAdd.json (Triangles[SampleIndices,Vertices])
+static func evaluate_2d(
+	samples: Array,
+	x: float,
+	y: float,
+	triangles: Array = [],
+) -> Dictionary:
 	if samples.is_empty():
 		_unknown_count += 1
 		push_warning("BlendspaceEvaluator: evaluate_2d with no samples (counted)")
 		return { "weights": {}, "rate_scale": 1.0, "dominant": "" }
-	var weights: Dictionary = {}
-	var total: float = 0.0
-	for s in samples:
-		var dx: float = x - float(s.get("x", 0.0))
-		var dy: float = y - float(s.get("y", 0.0))
-		var d2: float = dx * dx + dy * dy
-		if is_equal_approx(d2, 0.0):
-			weights.clear()
-			weights[str(s.get("clip", ""))] = 1.0
-			total = 1.0
-			break
-		var w: float = 1.0 / d2
-		weights[str(s.get("clip", ""))] = w
-		total += w
-	if total > 0.0 and weights.size() > 1:
-		for k in weights.keys():
-			weights[k] = float(weights[k]) / total
+	var tris: Array = triangles
+	if tris.is_empty():
+		tris = _diamond_triangles(samples)
+	var weights: Dictionary = _barycentric_weights(samples, tris, x, y)
 	var rate: float = 0.0
 	var dominant: String = ""
 	var best: float = -1.0
-	var seen: Dictionary = {}
 	for s in samples:
 		var clip: String = str(s.get("clip", ""))
-		if seen.has(clip):
-			continue
-		seen[clip] = true
 		var w2: float = float(weights.get(clip, 0.0))
 		rate += w2 * float(s.get("rate_scale", 1.0))
 		if w2 > best:
@@ -173,10 +246,170 @@ static func evaluate_2d(samples: Array, x: float, y: float) -> Dictionary:
 	return { "weights": weights, "rate_scale": rate, "dominant": dominant }
 
 
+## Triangle rows in evaluate_2d shape ({indices, verts}), built from the
+## authored sample points when a caller supplies no triangulation: the
+## centroid sample (last row) fans to consecutive hull pairs — the
+## HitReactAdd diamond (R/B/L/F around Neutral) this evaluator ships.
+static func _diamond_triangles(samples: Array) -> Array:
+	var n: int = samples.size()
+	if n < 3:
+		return []
+	var centre: int = n - 1
+	var out: Array = []
+	for i in range(n - 1):
+		var nxt: int = (i + 1) % (n - 1)
+		out.append({
+			"indices": [i, nxt, centre],
+			"verts": [
+				_sample_xy(samples[i]),
+				_sample_xy(samples[nxt]),
+				_sample_xy(samples[centre]),
+			],
+		})
+	return out
+
+
+static func _sample_xy(s: Dictionary) -> Vector2:
+	return Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0)))
+
+
+static func _tri_verts(tri: Dictionary) -> Array:
+	var verts: Array = tri.get("verts", []) as Array
+	if verts.size() == 3:
+		return verts
+	# Authored rows carry vertices[3] as {x,y} dicts (anim_maps shape).
+	var out: Array = []
+	for v in tri.get("vertices", []) as Array:
+		if v is Dictionary:
+			var vd := v as Dictionary
+			out.append(Vector2(float(vd.get("x", 0.0)), float(vd.get("y", 0.0))))
+		elif v is Vector2:
+			out.append(v)
+	return out
+
+
+static func _tri_indices(tri: Dictionary) -> Array:
+	var idx: Variant = tri.get("indices", tri.get("sample_indices", null))
+	return idx as Array if idx is Array else []
+
+
+## Barycentric weights {clip: w} for (x,y) over `tris` (evaluate_2d
+## shape). Interior test per triangle via barycentric coords; falls back
+## to the closest edge point of the nearest triangle (perimeter clamp).
+static func _barycentric_weights(
+	samples: Array,
+	tris: Array,
+	x: float,
+	y: float,
+) -> Dictionary:
+	var p := Vector2(x, y)
+	for tri_v in tris:
+		var tri := tri_v as Dictionary
+		var geom: Dictionary = _tri_geom(samples, tri)
+		if geom.is_empty():
+			continue
+		var bary: Vector3 = _barycentric(
+			p, geom["a"] as Vector2, geom["b"] as Vector2, geom["c"] as Vector2)
+		if bary.x >= -0.0001 and bary.y >= -0.0001 and bary.z >= -0.0001:
+			return _weights_from(
+				samples, geom["idx"] as Array, [bary.x, bary.y, bary.z])
+	var edge: Dictionary = _closest_edge(samples, tris, p)
+	if edge.is_empty():
+		return {}
+	var eidx: Array = edge.get("indices", []) as Array
+	var et: float = float(edge.get("t", 0.0))
+	return _weights_from(samples, eidx, [1.0 - et, et])
+
+
+## Resolved triangle geometry {idx, a, b, c} for one tri row, or {} when
+## malformed. Index-only rows (HITREACT_TRIANGLES) derive UV verts from
+## the samples (UV vertices mirror sample X/Y in the dump).
+static func _tri_geom(samples: Array, tri: Dictionary) -> Dictionary:
+	var idx: Array = _tri_indices(tri)
+	var verts: Array = _tri_verts(tri)
+	if verts.size() != 3 and idx.size() == 3:
+		verts = [
+			_sample_xy(samples[int(idx[0])]),
+			_sample_xy(samples[int(idx[1])]),
+			_sample_xy(samples[int(idx[2])]),
+		]
+	if idx.size() != 3 or verts.size() != 3:
+		return {}
+	return {
+		"idx": idx,
+		"a": verts[0],
+		"b": verts[1],
+		"c": verts[2],
+	}
+
+
+## Closest perimeter point over all edges: {indices[2], t} of the edge
+## whose closest point to `p` is nearest (UE perimeter clamp).
+static func _closest_edge(samples: Array, tris: Array, p: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d2: float = INF
+	for tri_v in tris:
+		var geom: Dictionary = _tri_geom(samples, tri_v as Dictionary)
+		if geom.is_empty():
+			continue
+		var idx: Array = geom["idx"] as Array
+		var corners: Array = [geom["a"], geom["b"], geom["c"]]
+		for e in range(3):
+			var e0: Vector2 = corners[e] as Vector2
+			var e1: Vector2 = corners[(e + 1) % 3] as Vector2
+			var t: float = _closest_t(p, e0, e1)
+			var d2: float = p.distance_squared_to(e0.lerp(e1, t))
+			if d2 < best_d2:
+				best_d2 = d2
+				best = {
+					"indices": [idx[e], idx[(e + 1) % 3]],
+					"t": t,
+				}
+	return best
+
+
+static func _barycentric(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> Vector3:
+	var v0: Vector2 = b - a
+	var v1: Vector2 = c - a
+	var v2: Vector2 = p - a
+	var den: float = v0.x * v1.y - v1.x * v0.y
+	if is_equal_approx(den, 0.0):
+		return Vector3(-1.0, -1.0, -1.0)
+	var u: float = (v2.x * v1.y - v1.x * v2.y) / den
+	var v: float = (v0.x * v2.y - v2.x * v0.y) / den
+	return Vector3(1.0 - u - v, u, v)
+
+
+static func _closest_t(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var len2: float = ab.length_squared()
+	if is_equal_approx(len2, 0.0):
+		return 0.0
+	return clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+
+
+static func _weights_from(samples: Array, idx: Array, ws: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for i in range(idx.size()):
+		var si: int = int(idx[i])
+		if si < 0 or si >= samples.size():
+			continue
+		var clip: String = str((samples[si] as Dictionary).get("clip", ""))
+		var w: float = float(ws[i]) if i < ws.size() else 0.0
+		if w > 0.0 and clip != "":
+			out[clip] = float(out.get(clip, 0.0)) + w
+	return out
+
+
 ## BS_HitReactAdd additive blend: lr in -1..1 (L/R), fb in -1..1 (F/B).
+## Steam: UBlendSpace::GetWeight (BS_HitReactAdd) @extracted
+##   BS_HitReactAdd.json
 static func evaluate_hit_react(lr: float, fb: float) -> Dictionary:
 	return evaluate_2d(
-		HITREACT_SAMPLES, clampf(lr, -1.0, 1.0), clampf(fb, -1.0, 1.0))
+		HITREACT_SAMPLES,
+		clampf(lr, -1.0, 1.0),
+		clampf(fb, -1.0, 1.0),
+		HITREACT_TRIANGLES)
 
 
 ## AimOffset additive evaluation: clamps to the authored BlendParameters
@@ -254,59 +487,6 @@ static func _aim_offset_names() -> Dictionary:
 		str(Vector2(180.0, -90.0)): "MM_Unarmed_Idle_Ready_AO_RBD",
 		str(Vector2(180.0, 90.0)): "MM_Unarmed_Idle_Ready_AO_RBU",
 	}
-
-
-## --- Recovered assets (native recovery lane) ---
-## Rows quoted from the raw dumps (SampleValue X/Y, RateScale):
-##   BS_Slide_Loop  BS_Slide_Loop.json: BlendParameters FloorPitch -45..45,
-##     samples X=-45 AN_Slide_D_045__Loop, X=0/+45 AN_Slide_F__Loop, all 1.0.
-##   BS_Zipwire_Travel BS_Zipwire_Travel.json: MovementAngle -180..180,
-##     samples X=0 AN_Zipwire_Travel_Fwd, X=90 AN_Zipwire_Travel_Up,
-##     X=-15 AN_Zipwire_Travel_Down, all 1.0.
-##   BS_Crawl BS_Crawl.json: Move_Angle_H -180..180, Move_Speed_H 0..100;
-##     Y=0 all AN_Crawl_Idle, Y=100 AN_Crawl_F (X -90..90) / AN_Crawl_B
-##     (X 135..180/-180..-135), all 1.0. Reduced to the speed axis here:
-##     the direction-owned F/B split is the dominant sample.
-##   BS_Zipwire_WalkJog BS_Zipwire_WalkJog.json: Move_Angle_H -30..30,
-##     Move_Speed_H 150.4..472; Y=150.4 AN_Zipwire_Walk_F_1P, Y=472
-##     AN_Zipwire_Run_F_1P (X -30/0/30 each), all 1.0. Reduced to the
-##     speed axis (angle only rotates the walk/run pair).
-const SLIDE_LOOP_SAMPLES: Array = [
-	{ "clip": "AN_Slide_D_045__Loop", "x": -45.0, "rate_scale": 1.0 },
-	{ "clip": "AN_Slide_F__Loop", "x": 0.0, "rate_scale": 1.0 },
-	{ "clip": "AN_Slide_F__Loop", "x": 45.0, "rate_scale": 1.0 },
-]
-const ZIPWIRE_TRAVEL_SAMPLES: Array = [
-	{ "clip": "AN_Zipwire_Travel_Down", "x": -15.0, "rate_scale": 1.0 },
-	{ "clip": "AN_Zipwire_Travel_Fwd", "x": 0.0, "rate_scale": 1.0 },
-	{ "clip": "AN_Zipwire_Travel_Up", "x": 90.0, "rate_scale": 1.0 },
-]
-const CRAWL_F_SAMPLE: Dictionary = { "clip": "AN_Crawl_F", "rate_scale": 1.0 }
-const CRAWL_B_SAMPLE: Dictionary = { "clip": "AN_Crawl_B", "rate_scale": 1.0 }
-const CRAWL_IDLE_WEIGHT: Dictionary = { "weights": { "AN_Crawl_Idle": 1.0 }, "rate_scale": 1.0, "dominant": "AN_Crawl_Idle" }
-const ZIPWIRE_WALKJOG_SPEED_SAMPLES: Array = [
-	{ "clip": "AN_Zipwire_Walk_F_1P", "x": 150.4, "rate_scale": 1.0 },
-	{ "clip": "AN_Zipwire_Run_F_1P", "x": 472.0, "rate_scale": 1.0 },
-]
-## Authored BlendParameters limits per asset (dump BlendParameters min/max).
-## Vertical axis (index 1) for BS_Ladder/BS_Pipe is the Up/Down parameter
-## the 1D evaluator blends on; X is the first parameter.
-const BLEND_PARAM_LIMITS: Dictionary = {
-	"BS_Ladder": { "x_min": -333.0, "x_max": 333.0, "y_min": -333.0, "y_max": 333.0 },
-	"BS_Pipe": { "x_min": -333.0, "x_max": 333.0, "y_min": -333.0, "y_max": 333.0 },
-	"BS_HitReactAdd": { "x_min": -1.0, "x_max": 1.0, "y_min": -1.0, "y_max": 1.0 },
-	"BS_Slide_Loop": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
-	"BS_Slide_In": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
-	"BS_Slide_Out": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
-	"BS_Zipwire_Travel": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 0.0 },
-	"BS_Zipwire_Travel_Start": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 0.0 },
-	"BS_Zipwire_WalkJog": { "x_min": -30.0, "x_max": 30.0, "y_min": 150.4, "y_max": 472.0 },
-	"BS_Crawl": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 100.0 },
-	"BS_Lean": { "x_min": -20.0, "x_max": 20.0, "y_min": -1.0, "y_max": 1.0 },
-	"BS_Zipwire_Cast": { "x_min": -180.0, "x_max": 180.0, "y_min": -180.0, "y_max": 180.0 },
-	"BS_Zipwire_Dangle": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 600.0 },
-	"AimOffset": { "x_min": -180.0, "x_max": 180.0, "y_min": -90.0, "y_max": 90.0 },
-}
 
 
 static func blend_param_limits(asset: String) -> Dictionary:

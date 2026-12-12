@@ -21,6 +21,8 @@ extends RefCounted
 const MANIFEST_PATH := "res://data/generated/anims_manifest.json"
 const META_PATH := "res://data/generated/anims_meta.json"
 const META_SCHEMA := "tat2.anims_meta/1"
+const ANIM_MAPS_PATH := "res://data/generated/anim_maps.json"
+const ANIM_MAPS_SCHEMA := "tat2.anim_maps/1"
 const ANIM_BASE := "res://assets/ue/Anims/"
 # Explicit clip names per weapon set, in priority order. Regex patterns in
 # ROLE_PATTERNS are the fallback when an explicit name is absent.
@@ -350,6 +352,11 @@ static var _meta_clips: Dictionary = {}
 static var _source_cache: Dictionary = {}
 # clip_name + "|" + skeleton node name -> Animation (retargeted)
 static var _retarget_cache: Dictionary = {}
+# Authored DAM/AnimSet mapping rows from anim_maps.json (producer
+# tools/parse_class_assets.py): {section: {asset_name: row}}.
+static var _maps_loaded: bool = false
+static var _maps_ok: bool = false
+static var _maps: Dictionary = {}
 
 var weapon: String = "club"
 var skeleton_name: String = "Skeleton3D"
@@ -445,6 +452,58 @@ static func get_clip_meta(clip_name: String) -> Dictionary:
 	return clip as Dictionary if clip is Dictionary else {}
 
 
+## Loads the authored DAM/AnimSet mapping rows lazily (mantle/ledge gates,
+## interact montages, character tag bindings, anim-set triggers, synced
+## sets/data, blendspace samples). Soft failure like load_meta: a missing
+## or stale-schema file leaves the accessors empty so hand tables and
+## procedural fallbacks keep working. Producer:
+## tools/parse_class_assets.py -> res://data/generated/anim_maps.json.
+static func load_anim_maps() -> bool:
+	if _maps_loaded:
+		return _maps_ok
+	_maps_loaded = true
+	_maps_ok = false
+	if not FileAccess.file_exists(ANIM_MAPS_PATH):
+		push_warning("GuardAnimationLibrary: animation maps missing: " + ANIM_MAPS_PATH)
+		return false
+	var f := FileAccess.open(ANIM_MAPS_PATH, FileAccess.READ)
+	if f == null:
+		push_warning("GuardAnimationLibrary: cannot open animation maps")
+		return false
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		push_warning("GuardAnimationLibrary: animation maps JSON is not a dictionary")
+		return false
+	var root := parsed as Dictionary
+	if str(root.get("schema", "")) != ANIM_MAPS_SCHEMA:
+		push_warning(
+			"GuardAnimationLibrary: animation maps schema mismatch: "
+			+ str(root.get("schema", "")))
+		return false
+	_maps = root
+	_maps_ok = true
+	return _maps_ok
+
+
+static func anim_maps_loaded() -> bool:
+	return load_anim_maps()
+
+
+## Whole payload section ({asset: row}) for `section`, or {} when absent.
+static func anim_map_section(section: String) -> Dictionary:
+	if not load_anim_maps():
+		return {}
+	var sec: Variant = _maps.get(section, null)
+	return sec as Dictionary if sec is Dictionary else {}
+
+
+## One authored mapping row by asset name (e.g. "DAM_Mantle_PlayerBase_Move_Jog").
+static func anim_map(name: String, section: String) -> Dictionary:
+	var row: Variant = anim_map_section(section).get(name, null)
+	return row as Dictionary if row is Dictionary else {}
+
+
 ## Authored FAnimNotifyEvent entries for a clip (name, class, time, duration,
 ## payload), in the order the dumps list them. Empty when no metadata.
 static func get_notifies(clip_name: String) -> Array:
@@ -492,6 +551,7 @@ static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -
 ## Absent field == UE default (false / 1.0 / 0.0); unknown clip is refused
 ## (-1.0 length, "" kind) so callers keep their procedural fallback.
 
+
 static func clip_kind(clip_name: String) -> String:
 	return str(get_clip_meta(clip_name).get("kind", ""))
 
@@ -523,6 +583,254 @@ static func clip_length_meta(clip_name: String) -> float:
 	if meta.is_empty():
 		return -1.0
 	return float(meta.get("length", -1.0))
+
+
+## --- DAM mapping resolvers over anim_maps.json ---
+## Steam: UOSEMantleAnimSet @extracted Mantle/DAM_Mantle_*.json
+##   (RequiredMode/RequiredSpeed/Animations[Height,Montage]; OSE module,
+##    absent from TAT.hpp)
+## Steam: UOSELedgeAnimSet @extracted Ledge/DAM_LedgeGrab_*.json
+##   (RequiredMode/Animations[HeightOffset,HeightRange,AutoEject,...])
+## Steam: UInteractMontageMappingAsset @extracted Interact/DAM_*.json
+##   (_instantInteractMontages/_fallbackInstantInteractMontage/_hold...)
+## Steam: UTATCharacterAnimationMappingAsset @0x0 (TAT.hpp:8717;
+##   extracted CharacterAnimations/DAM_CharacterAnimationMapping_*.json)
+## Steam: UTATAnimSetMapping @0x0 (TAT.hpp:8433;
+##   extracted AnimSets/DA_AnimSetMapping_*.json)
+## Steam: UTATAnimSetTagTriggerSet @0x0 (TAT.hpp:8447;
+##   extracted AnimSets/Triggers/DA_AnimSetTriggers_Player.json)
+## Steam: USyncedAnimationCharacterMontagesAsset + UOSESynced...DataAsset
+##   @extracted SyncedAnimation/DAM_SyncedAnimation_*.json +
+##   SyncedAnimationData/DA_SyncedAnimationData_*.json
+## All resolvers are pure lookups over the generated rows: no montage is
+## invented, widths (heights/ranges) compare in centimetres exactly as
+## authored, and an empty result means "no authored row" (caller keeps
+## its fallback). Mode strings are the enum tails the producer emits
+## (Falling/Scrambling/Crouching/MovingOnGround/WallClimb; Ledge/
+## MovingOnGround/Scrambling/WallClimb).
+
+
+## Every authored mantle set whose RequiredMode matches, in asset order.
+## Steam: UOSEMantleAnimSet::RequiredMode (see header above)
+static func mantle_sets_for_mode(mode: String) -> Array:
+	var out: Array = []
+	for name in anim_map_section("mantle").keys():
+		var row: Dictionary = anim_map(str(name), "mantle")
+		if str(row.get("required_mode", "")) == mode:
+			out.append(row)
+	return out
+
+
+## Authored mantle montage for (mode, speed, height), or {} when no set
+## matches. RequiredSpeed gates MovingOnGround: Jog authors 350 cm/s,
+## Run authors 550 cm/s, Walk authors none. Speed resolution (STILL_
+## UNVERIFIED boundary, needs native dump): an exact RequiredSpeed
+## match wins; otherwise the greatest authored RequiredSpeed <= the
+## query speed wins, else the no-speed set. The height pick is the
+## authored row with the greatest Height <= the query height, else the
+## smallest authored height (the shipped rows are discrete bands; the
+## <= rule is the resolver's documented convention, not a native fact).
+## Returns the CAMERA-agnostic row dict {asset, required_mode,
+## required_speed_cm_s, height_cm, montage} so thief_character maps
+## montage -> its FP role itself (HANDOFF below).
+## Steam: UOSEMantleAnimSet::RequiredSpeed (Jog 350.0 / Run 550.0 census)
+static func _mantle_speed_pick(
+	candidates: Array, speed_cm_s: float
+) -> Dictionary:
+	var best: Dictionary = {}
+	var best_speed: float = -1.0
+	var no_speed: Dictionary = {}
+	for c in candidates:
+		var cd := c as Dictionary
+		var rs2: Variant = cd.get("speed", null)
+		if rs2 == null:
+			no_speed = cd
+			continue
+		var sp: float = float(rs2)
+		var exact: bool = is_equal_approx(sp, speed_cm_s)
+		if (exact or sp < speed_cm_s) and sp > best_speed:
+			best = cd
+			best_speed = sp
+	return no_speed if best.is_empty() else best
+
+
+static func _mantle_height_pick(anims: Array, height_cm: float) -> Dictionary:
+	var picked: Dictionary = {}
+	var smallest: Dictionary = {}
+	for a in anims:
+		if not (a is Dictionary):
+			continue
+		var ad := a as Dictionary
+		var h: float = float(ad.get("height_cm", 0.0))
+		if smallest.is_empty() or h < float(smallest.get("height_cm", 0.0)):
+			smallest = ad
+		if h <= height_cm and (
+			picked.is_empty() or h > float(picked.get("height_cm", 0.0))
+		):
+			picked = ad
+	return picked if not picked.is_empty() else smallest
+
+
+static func mantle_montage(
+	mode: String,
+	speed_cm_s: float,
+	height_cm: float,
+) -> Dictionary:
+	var candidates: Array = []
+	for name in anim_map_section("mantle").keys():
+		var row: Dictionary = anim_map(str(name), "mantle")
+		if str(row.get("required_mode", "")) != mode:
+			continue
+		var rs: Variant = row.get("required_speed_cm_s", null)
+		candidates.append({ "asset": str(name), "row": row, "speed": rs })
+	if candidates.is_empty():
+		return {}
+	var best: Dictionary = _mantle_speed_pick(candidates, speed_cm_s)
+	if best.is_empty():
+		return {}
+	var brow: Dictionary = best.get("row", {}) as Dictionary
+	var picked: Dictionary = _mantle_height_pick(
+		brow.get("animations", []) as Array, height_cm)
+	if picked.is_empty():
+		return {}
+	return {
+		"asset": str(best.get("asset", "")),
+		"required_mode": mode,
+		"required_speed_cm_s": brow.get("required_speed_cm_s", null),
+		"height_cm": float(picked.get("height_cm", 0.0)),
+		"montage": str(picked.get("montage", "")),
+	}
+
+
+## Authored ledge row whose HeightRange contains `height_cm` for `mode`,
+## or {} when no authored band covers it. Range inclusion is authored
+## [min, max] on both ends (the OnGround 100 cm seam belongs to both the
+## 20-100 and 100-160 rows; first match in authored order wins).
+## Steam: UOSELedgeAnimSet::Animations.HeightRange (Mount 125-200 auto-eject)
+static func ledge_animation(mode: String, height_cm: float) -> Dictionary:
+	for name in anim_map_section("ledge").keys():
+		var row: Dictionary = anim_map(str(name), "ledge")
+		if str(row.get("required_mode", "")) != mode:
+			continue
+		for a in row.get("animations", []) as Array:
+			if not (a is Dictionary):
+				continue
+			var ad := a as Dictionary
+			var hr: Dictionary = ad.get("height_range_cm", {}) as Dictionary
+			var lo: float = float(hr.get("min", 0.0))
+			var hi: float = float(hr.get("max", 0.0))
+			if height_cm >= lo and height_cm <= hi:
+				return {
+					"asset": str(name),
+					"required_mode": mode,
+					"height_offset_cm": float(ad.get("height_offset_cm", 0.0)),
+					"height_range_cm": hr,
+					"auto_eject": bool(ad.get("auto_eject", false)),
+					"root_target_offset_cm": ad.get("root_target_offset_cm", {}),
+					"montage": str(ad.get("montage", "")),
+				}
+	return {}
+
+
+## Authored instant-interact montage for a tag on one character asset,
+## falling back to the authored _fallbackInstantInteractMontage (Player/
+## Civilian only; Guards author none). "" when neither exists. The
+## shipped Instance./Instant. spelling split is data, not normalized.
+## Steam: UInteractMontageMappingAsset::_instantInteractMontages
+static func interact_instant_montage(asset: String, tag: String) -> String:
+	var row: Dictionary = anim_map(asset, "interact")
+	var instant: Dictionary = row.get("instant", {}) as Dictionary
+	var hit: Variant = instant.get(tag, null)
+	if hit is String and str(hit) != "":
+		return str(hit)
+	var fb: Variant = row.get("fallback_instant", null)
+	return str(fb) if fb is String else ""
+
+
+## Authored hold-interact montage record {montage, asset_path, sub_path}
+## for a tag on one character asset, or {} when unauthored.
+## Steam: UInteractMontageMappingAsset::_holdInteractMontages
+static func interact_hold_montage(asset: String, tag: String) -> Dictionary:
+	var row: Dictionary = anim_map(asset, "interact")
+	var hold: Dictionary = row.get("hold", {}) as Dictionary
+	var hit: Variant = hold.get(tag, null)
+	return hit as Dictionary if hit is Dictionary else {}
+
+
+## Authored character tag -> montage binding, or "" when unauthored.
+## Steam: UTATCharacterAnimationMappingAsset::AnimationTagToMontage (TAT.hpp:8717)
+static func character_montage(asset: String, tag: String) -> String:
+	var row: Dictionary = anim_map(asset, "character_bindings")
+	var hit: Variant = row.get(tag, null)
+	return str(hit) if hit is String else ""
+
+
+## Authored AnimSet for a character mapping asset: the by-tag anim set
+## when `tag` is authored, else DefaultAnimSet. "" when unknown asset.
+## The GuardClubLantern Disguise -> Club cross-row is preserved data.
+## Steam: UTATAnimSetMapping::AnimSetsByTag (TAT.hpp:8433)
+static func anim_set_for(asset: String, tag: String = "") -> String:
+	var row: Dictionary = anim_map(asset, "anim_sets")
+	if row.is_empty():
+		return ""
+	if tag != "":
+		var by_tag: Dictionary = row.get("by_tag", {}) as Dictionary
+		var hit: Variant = by_tag.get(tag, null)
+		if hit is String and str(hit) != "":
+			return str(hit)
+	var dflt: Variant = row.get("default_anim_set", null)
+	return str(dflt) if dflt is String else ""
+
+
+## Highest-priority authored trigger whose RequiredTag is held.
+## Returns {anim_set_tag, priority, required_tag} or {}.
+## Steam: UTATAnimSetTagTriggerSet::AnimSetTriggers (Priority 5, TAT.hpp:8447)
+static func anim_set_trigger(held_tags: Array) -> Dictionary:
+	var best: Dictionary = {}
+	var best_pri: float = -1.0
+	for name in anim_map_section("anim_set_triggers").keys():
+		var sec_row: Variant = anim_map_section("anim_set_triggers").get(name, null)
+		var rows: Array = sec_row as Array if sec_row is Array else []
+		for t in rows:
+			if not (t is Dictionary):
+				continue
+			var td := t as Dictionary
+			var req: String = str(td.get("required_tag", ""))
+			if req == "" or not held_tags.has(req):
+				continue
+			var pri: float = float(td.get("priority", 0.0))
+			if pri > best_pri:
+				best_pri = pri
+				best = {
+					"anim_set_tag": str(td.get("anim_set_tag", "")),
+					"priority": pri,
+					"required_tag": req,
+				}
+	return best
+
+
+## Authored synced montage sets for one character asset: list of
+## {animation_type_tag, source_montages, target_montages}. [] when the
+## asset authors none.
+## Steam: USyncedAnimationCharacterMontagesAsset::CharacterMontageSets
+static func synced_sets(asset: String) -> Array:
+	var row: Variant = anim_map_section("synced").get(asset, null)
+	return row as Array if row is Array else []
+
+
+## Authored synced alignment/constraint row by animation-type tag
+## (e.g. "Ability.Synced.AnimationType.HelpUp"), or {} when unauthored.
+## bEnabled is emitted only where the dump authors it (Directional
+## Front/Left/Right false); absent means the shipped default.
+## Steam: UOSESyncedAnimationDataAsset::SyncedAnimationData.Alignment
+static func synced_data_for_tag(tag: String) -> Dictionary:
+	for name in anim_map_section("synced_data").keys():
+		var row: Dictionary = anim_map(str(name), "synced_data")
+		if str(row.get("animation_type_tag", "")) == tag:
+			var out := row.duplicate()
+			out["asset"] = str(name)
+			return out
+	return {}
 
 
 ## Root-translation strip rule (proven consumers only): guard in-place

@@ -146,3 +146,39 @@
 **Tally:** KEEP 4 (01, 05, 09, 10) · REWRITE 4 (03, 04, 06, 08) · PORT-MISSING 2 (02, 07) · DELETE 0.
 
 **Cross-lane notes.** (a) Two illegitimate `PORT_DECISION` labels found in player scope, both downgrade-to-`STILL_UNVERIFIED` under the owner rule: slithersap settle-despawn 2.0s (`slithersap_projectile.gd:27-29`) and pickpocket presentation values (`pickpocket_fairy.gd:50-52`), plus mislabelled `:155` (should cite N1). (b) Recurring gap family: upgrade-rank tracking absent (wire length rank 0, crank rank 0) — single Wave-2 investment unblocks T01-04 and parts of T01-01. (c) Recurring producer gap: DAM tables (T01-03) and ProceduralCamera DAs (T01-02) are extracted but never emitted to `game/data/generated/` — production-side wiring, not parser work. (d) All binary closers `not verified` this wave (read-only; r2/Ghidra queued).
+
+## Wave-2 landing (2026-12-11, branch `cycle5-w2-t01`)
+
+- **T01-03 REWRITE landed.** `mantle_role_for` (pure static) encodes all 7
+  `DAM_Mantle_*` sets verbatim (Falling 100/150/200; Scrambling 150–300;
+  Crouching 50–300 with H100→`vault`; Walk 50–300; Jog ≥350 / Run ≥550
+  capped 200; WallClimb 100), rejects above set max, nearest Height point.
+  Mode-blind ladder in `try_auto_mantle` deleted; `""` → reject before any
+  state mutation. `ledge_role_for` encodes the 4 `DAM_LedgeGrab_*` bands
+  (Mount 125–200→`climb_to_mantle`; OnGround 20–100/100–160/160–220;
+  Scramble 20–200 `climb_idle`; WallClimb 150–200 `climb_wall`);
+  `_try_ledge_grab` defers AutoEject/mantle roles to `try_auto_mantle`.
+  Height-nearest and RequiredSpeed-minimum semantics honestly
+  `STILL_UNVERIFIED`; native body addrs not claimed (no fabricated `0x`).
+- **T01-04 REWRITE landed.** `_zipwire_trace_length_m()` returns the
+  `CT_WireLength` curve value alone (`GetHotwireRange`); invented
+  `min(DA Range, curve)` deleted. `wire_length_rank` var (pinned 0,
+  `STILL_UNVERIFIED` — no upgrade tracking) feeds the curve;
+  `arrival_threshold_m` data-bound into `_wire_arrival_threshold_m` and
+  consumed at the arrival check.
+- **T01-08 partial landed.** Smoke `FAILSAFE_LIFETIME_S` 25.0 → **10.0**
+  (`BP_TATProjectile.InitialLifeSpan`); cloud `SMOKE_TTL_S` stays 25.0
+  (`BP_SmokeBomb_WorldActor`). Slithersap throw/settle items remain open.
+- **T01-02 partial landed.** Producer (`tools/parse_gameplay.py`) emits
+  `velocity_fov_min_cm_s=350.0` from `BP_CameraModifier_VelocityFOV` CDO;
+  consumer binds `_velocity_fov_min_cm_s` (other FOVBoostSettings fields
+  are native defaults, labelled as such — CDO dump serializes min only).
+- **Verification (fresh probe, not trusted suites):** auditor probe 15/15
+  post-fix (`PROBE_CYCLE5_T01_SUMMARY: fails=0 checks=15`, pre-fix RED via
+  absent-helper fault under src-stash); VelocityFOV leg +4 checks green
+  (20/20, identity vs old formula). gdstyle: 377 warnings on touched files
+  (HEAD 374-class warn debt, no errors; `fmt --check` fails identically on
+  pristine HEAD — pre-existing). Compile syntax: probe run is the
+  syntax proof (`tools/check_scripts_compile.gd` not run — flock).
+  Expected fallout for test lane: `test_m2_player.gd:581` 25.0 pin and
+  `probe_mantle_clips` airborne 2.5 m/3.5 m cases now reject by design.

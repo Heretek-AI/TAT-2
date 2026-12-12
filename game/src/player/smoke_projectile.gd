@@ -5,7 +5,9 @@ extends RigidBody3D
 ##   Bounciness   = 0.064
 ##   Friction     = 1.0
 ##   DestroySeconds = 0.5 s (delay after impact before cloud detonation)
-##   BP_SmokeBomb_WorldActor.InitialLifeSpan = 25.0 s
+##   BP_SmokeBomb_WorldActor.InitialLifeSpan = 25.0 s (smoke cloud TTL)
+## Steam: ABP_TATProjectile InitialLifeSpan (extracted/json/Core/BP_TATProjectile.json) — BP parent
+## default, native addr not claimed.
 
 const VfxManager = preload("res://src/core/vfx_manager.gd")
 const INITIAL_SPEED_M_S: float = 30.0
@@ -13,10 +15,13 @@ const BOUNCINESS: float = 0.064
 const FRICTION: float = 1.0
 const DETONATE_DELAY_S: float = 0.5
 const SMOKE_TTL_S: float = 25.0
-# BP_SmokeBomb_WorldActor.InitialLifeSpan = 25.0 s. A bomb that never impacts
-# lives the full authored lifespan, then despawns silently (thrown_bottle
-# precedent) — it must never detonate a cloud + noise mid-air.
-const FAILSAFE_LIFETIME_S: float = 25.0
+# BP_TATProjectile InitialLifeSpan = 10.0 s (extracted/json/Core/BP_TATProjectile.json),
+# inherited by this projectile: a bomb that never impacts lives 10.0 s, then
+# despawns silently (thrown_bottle precedent) — it must never detonate a
+# cloud + noise mid-air. SMOKE_TTL_S above stays 25.0: that is the smoke
+# cloud's own lifespan (BP_SmokeBomb_WorldActor InitialLifeSpan 25), a
+# different actor than the projectile.
+const FAILSAFE_LIFETIME_S: float = 10.0
 const SMOKE_MESH_PATH: String = "res://assets/ue/Content/Art/Gameplay/Gear/SmokeBomb/SM_Bomb_Smoke.glb"
 const SMOKE_TEX_D: String = "res://assets/ue/Raw/Art/Gameplay/Gear/SmokeBomb/T_SmokeBomb_D.png"
 const SMOKE_TEX_N: String = "res://assets/ue/Raw/Art/Gameplay/Gear/SmokeBomb/T_SmokeBomb_N.png"
@@ -197,7 +202,7 @@ func test_on_body_entered(body: Node) -> void:
 	_on_body_entered(body)
 
 
-## Test seam: fire the 25 s failsafe (silent despawn when never impacted).
+## Test seam: fire the 10 s failsafe (silent despawn when never impacted).
 func test_on_failsafe_timeout() -> void:
 	_on_failsafe_timeout()
 

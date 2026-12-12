@@ -354,7 +354,6 @@ var _capsule_half_height_m: float = CAPSULE_HALF_HEIGHT_M
 var _capsule_radius_m: float = CAPSULE_RADIUS_M
 var _stand_head_m: float = STAND_HEAD_HEIGHT
 var _crouch_head_h: float = CROUCH_HEAD_HEIGHT
-
 var max_health: float = 300.0
 var health: float = 300.0
 var max_stamina: float = 260.0
@@ -483,10 +482,33 @@ var _mantle_max_angle_deg: float = MANTLE_MAX_ANGLE_DEG
 var _allow_mantle_from_crouch: bool = true
 var _ledge_climb_max_m: float = 2.5 # _ledgeSettings.ClimbHeight.max 250cm fallback
 var _wall_climb_accel_m_s2: float = WALL_CLIMB_ACCEL
-var _wire_range_m: float = WIRE_RANGE
+var _wire_range_m: float = WIRE_RANGE # DA datum; not read by GetHotwireRange
 var _wire_pull_speed_m_s: float = WIRE_PULL_SPEED
 var _wire_max_charges: float = float(GRAPPLE_MAX_CHARGES)
 var _wire_length_m: float = 10.0 # CT_WireLength rank-0 datum (1000cm) fallback
+## T01-04: CT_WireLength is keyed on the Upgrade.Wire.Length rank
+## (0->1000 cm, 2->1600 cm). The port has no upgrade-rank tracking, so the
+## rank is STILL_UNVERIFIED and pinned at authored rank 0; ranks 1-2
+## (13.0/16.0 m on the linear curve) are unreachable until upgrade
+## tracking lands. Closer: upgrade-rank source dump (Upgrade.Wire.Length).
+var wire_length_rank: int = 0
+## Authored HotwireArrivalThreshold binding (player_tools.json
+## zipwire.arrival_threshold_m, 100 cm); fallback GRAPPLE_ARRIVE_DIST.
+var _wire_arrival_threshold_m: float = 1.0
+## T01-02 VelocityFOV: FOVBoostSettings.VelocityMin bound from the generated
+## character_movement.json row (producer emits BP_CameraModifier_VelocityFOV
+## CDO VelocityMin 350.0). The remaining FOVBoostSettings fields are native
+## struct defaults, NOT serialized in the CDO dump — they stay as the
+## consts below (amount 5.0 deg, VelocityMax 700, Ramp 1.5, InterpSpeed 10.0),
+## proven by the port hardcode history + static_gaps formula, honestly
+## labelled; only VelocityMin is data-bound.
+var _velocity_fov_min_cm_s: float = 350.0
+
+const VELOCITY_FOV_AMT_DEG: float = 5.0 # native FOVBoostSettings default (not in CDO dump)
+const VELOCITY_FOV_MAX_CM_S: float = 700.0 # native default (not in CDO dump)
+const VELOCITY_FOV_RAMP: float = 1.5 # native default (not in CDO dump)
+const VELOCITY_FOV_INTERP_SPEED: float = 10.0 # native default (not in CDO dump)
+
 var _wire_data: Dictionary = {}
 ## C4 ledge-grab hang (B3-15): authored _ledgeSettings.ClimbHeight.max band.
 var is_ledge_grabbing: bool = false
@@ -512,12 +534,14 @@ var _sprint_toggle_mode_storage: bool = false
 ## setting (authored default true) must not stomp an explicit choice on
 ## every physics tick (apply_saved_settings runs per-frame).
 var _sprint_mode_explicit: bool = false
+
 var sprint_toggle_mode: bool:
 	get:
 		return _sprint_toggle_mode_storage
 	set(value):
 		_sprint_toggle_mode_storage = value
 		_sprint_mode_explicit = true
+
 var reduced_camera_bounce: bool = false
 var base_fov: float = CAMERA_FOV
 ## Authored gamepad look (IA_LookGamepad): 0.12 axial deadzone / 0.98 upper,
@@ -546,7 +570,7 @@ var thief_vision_on: bool = false
 var thief_vision: bool = false
 
 const DISGUISE_STEAL_RANGE: float = 2.8 # retained approximation: no UE source; interaction targeter range is 1.75
-const GRAPPLE_ARRIVE_DIST: float = 1.0 # authored player_tools.json zipwire.arrival_threshold_m (HotwireArrivalThreshold); was 1.8 unlabelled port decision (#280)
+const GRAPPLE_ARRIVE_DIST: float = 1.0 # fallback for _wire_arrival_threshold_m (100cm)
 const GRAPPLE_VAULT_Y: float = 6.5
 const GRAPPLE_MIN_RANGE: float = 3.0
 const GRAPPLE_MAX_RANGE: float = WIRE_RANGE
@@ -754,6 +778,7 @@ var step_down_query_shrink_m: float = STEP_DOWN_QUERY_SHRINK_M
 ## back down and stall a climb after one step. Measured on the authored civic
 ## flight: without this guard the shrink stops the ascent at 0.32 m.
 var _step_up_guard: float = 0.0
+
 ## M2 STILL_UNVERIFIED RE gap (needs dump): coyote + jump-buffer timers.
 ## No Coyote/JumpBuffer
 ## fields exist in the UE dumps (CharMoveComp[133] has neither); 0.10 s
@@ -765,6 +790,7 @@ var _step_up_guard: float = 0.0
 ## bytecode/Ghidra dump of the native jump path.
 const COYOTE_SEC: float = 0.10
 const JUMP_BUFFER_SEC: float = 0.10
+
 var _coyote_t: float = 0.0
 var _jump_buffer_t: float = 0.0
 
@@ -793,6 +819,8 @@ func _steer_velocity(current: Vector3, desired: Vector3, delta: float, on_floor:
 		current.y,
 		lerpf(current.z, desired.z, t),
 	)
+
+
 ## W7H D5 telemetry: real landings (drop above LANDING_COALESCE_M) since spawn,
 ## with the drop that caused the last one. Step-down re-seats are silent and are
 ## never counted, so a debug overlay or a test can tell a hop from a walk.
@@ -1169,8 +1197,10 @@ func _load_traversal_tuning() -> void:
 
 ## C4 (B3-17): authored zipwire bindings from generated player_tools.json
 ## (DA_StandardToolSettings Hotwire Range 2000 / Speed 2300; BP_Hotwire_Tool
-## MaxAmmo 4) plus the CT_WireLength rank-0 datum. Fallbacks are the same
-## extracted constants; a missing row warns (counted fallback, never silent).
+## MaxAmmo 4) plus the CT_WireLength rank datum (rank pinned 0, see
+## wire_length_rank) and arrival_threshold_m (HotwireArrivalThreshold).
+## Fallbacks are the same extracted constants; a missing row warns
+## (counted fallback, never silent).
 func _load_wire_tuning() -> void:
 	_wire_data = _read_generated_json(PLAYER_TOOLS_PATH)
 	var zw: Dictionary = (_wire_data.get("zipwire", {}) as Dictionary) if _wire_data is Dictionary else {}
@@ -1179,7 +1209,8 @@ func _load_wire_tuning() -> void:
 	_wire_range_m = float(zw.get("range_m", WIRE_RANGE))
 	_wire_pull_speed_m_s = float(zw.get("pull_speed_m_s", WIRE_PULL_SPEED))
 	_wire_max_charges = float(zw.get("charges", GRAPPLE_MAX_CHARGES))
-	_wire_length_m = wire_length_for_rank(0)
+	_wire_arrival_threshold_m = float(zw.get("arrival_threshold_m", GRAPPLE_ARRIVE_DIST))
+	_wire_length_m = wire_length_for_rank(wire_length_rank)
 	if charges.has("grapple"):
 		charges["grapple"] = int(_wire_max_charges)
 
@@ -1218,6 +1249,8 @@ func _bind_character_movement(row: Dictionary) -> void:
 	# (V5). The applied sprint_speed (5.4) is UNCHANGED pending native
 	# evidence; closer: bytecode/Ghidra or a live read of the sprint path.
 	sprint_speed = _bound_float(row, "sprint_speed_m_s", sprint_speed)
+	_velocity_fov_min_cm_s = _bound_float(
+			row, "velocity_fov_min_cm_s", _velocity_fov_min_cm_s)
 	var grav_v: Variant = row.get("gravity_m_s2")
 	if grav_v is int or grav_v is float:
 		if is_equal_approx(float(grav_v), 9.8):
@@ -1253,11 +1286,26 @@ func _bound_float(row: Dictionary, key: String, fallback: float) -> float:
 func _variant_capsule_params() -> Dictionary:
 	match str(GameState.thief_id):
 		"spider":
-			return {"half_height_m": 0.89, "radius_m": 0.32, "stand_head_m": 1.66875, "crouch_head_m": 0.88875}
+			return {
+				"half_height_m": 0.89,
+				"radius_m": 0.32,
+				"stand_head_m": 1.66875,
+				"crouch_head_m": 0.88875,
+			}
 		"chameleon":
-			return {"half_height_m": 0.91, "radius_m": 0.32, "stand_head_m": 1.70625, "crouch_head_m": 0.88625}
+			return {
+				"half_height_m": 0.91,
+				"radius_m": 0.32,
+				"stand_head_m": 1.70625,
+				"crouch_head_m": 0.88625,
+			}
 	push_warning("[thief] STILL_UNVERIFIED capsule for thief_id=%s; using Spider authority" % str(GameState.thief_id))
-	return {"half_height_m": 0.89, "radius_m": 0.32, "stand_head_m": 1.66875, "crouch_head_m": 0.88875}
+	return {
+		"half_height_m": 0.89,
+		"radius_m": 0.32,
+		"stand_head_m": 1.66875,
+		"crouch_head_m": 0.88875,
+	}
 
 
 func _apply_variant_capsule() -> void:
@@ -2499,7 +2547,10 @@ func equip_tool(tool_id: String) -> void:
 	# and TAT.hpp carries signatures only. Behaviour kept as-is pending
 	# RE (G2 candidate: UTATLoadoutWidget::AssignLoadoutEntryByLoadoutTag
 	# / FindFreeSlotForCategory search direction + refusal branch).
-	if tool_id == "dash" and tool_id != _loadout_primary and tool_id != _loadout_secondary_a and tool_id != _loadout_secondary_b:
+	if (tool_id == "dash"
+			and tool_id != _loadout_primary
+			and tool_id != _loadout_secondary_a
+			and tool_id != _loadout_secondary_b):
 		if _loadout_secondary_b == "":
 			_loadout_secondary_b = "dash"
 		elif _loadout_secondary_a == "":
@@ -3044,7 +3095,7 @@ func _physics_process(delta: float) -> void:
 		var released: bool = raw_released and grapple_time >= GRAPPLE_MIN_HOLD_SEC
 		var winch: float = clampf(grapple_time / GRAPPLE_WINCH_TIME, 0.3, 1.0)
 		var pull_dir: Vector3 = to_anchor.normalized() if anchor_dist > 0.05 else Vector3.ZERO
-		if anchor_dist < GRAPPLE_ARRIVE_DIST or released:
+		if anchor_dist < _wire_arrival_threshold_m or released:
 			# LMB held/pressed at arrival attaches to the cable instead of
 			# dropping it: the winch becomes a hang and cranking starts.
 			if Input.is_action_pressed("primary_action"):
@@ -3152,16 +3203,23 @@ func _physics_process(delta: float) -> void:
 	_emit_stamina_if_changed()
 
 	# Sprint Wave-3 W2 (audit 05 + appendix FOVBoost settlement): authored
-	# UOSECameraModifier_VelocityFOV -- amount 5.0 degrees, VelocityMin=350
-	# (CDO override; native 200), VelocityMax=700, VelocityRamp=1.5,
-	# InterpolationSpeed=10.0. boost = 5 * clamp01((vel-350)/350) ^ 1.5
-	# degrees (~+2 deg at 540 cm/s sprint). The old binary +4 sprint gate
-	# at lerp 8.0 overstates steady sprint; replaced by the ramp.
+	# UOSECameraModifier_VelocityFOV -- amount 5.0 degrees, VelocityMin bound
+	# from data (_velocity_fov_min_cm_s, CDO 350; native default 200),
+	# VelocityMax/Ramp/InterpSpeed native defaults (see consts above).
+	# boost = 5 * clamp01((vel-min)/(max-min)) ^ 1.5 degrees (~+2 deg at
+	# 540 cm/s sprint). The old binary +4 sprint gate at lerp 8.0 overstates
+	# steady sprint; replaced by the ramp.
+	# Steam: UOSECameraModifier_VelocityFOV (BP_CameraModifier_VelocityFOV_C
+	# CDO FOVBoostSettings.VelocityMin=350.0, extracted/json/Camera/
+	# BP_CameraModifier_VelocityFOV.json; native body addr STILL_UNVERIFIED)
 	var _vel_cm_s: float = Vector3(velocity.x, 0.0, velocity.z).length() * 100.0
-	var _fov_t: float = clampf((_vel_cm_s - 350.0) / 350.0, 0.0, 1.0)
-	var _fov_boost: float = 5.0 * pow(_fov_t, 1.5)
+	var _fov_span: float = VELOCITY_FOV_MAX_CM_S - _velocity_fov_min_cm_s
+	var _fov_t: float = 0.0
+	if _fov_span > 0.0:
+		_fov_t = clampf((_vel_cm_s - _velocity_fov_min_cm_s) / _fov_span, 0.0, 1.0)
+	var _fov_boost: float = VELOCITY_FOV_AMT_DEG * pow(_fov_t, VELOCITY_FOV_RAMP)
 	var target_fov: float = base_fov + _fov_boost
-	cam.fov = lerpf(cam.fov, target_fov, clampf(delta * 10.0, 0.0, 1.0))
+	cam.fov = lerpf(cam.fov, target_fov, clampf(delta * VELOCITY_FOV_INTERP_SPEED, 0.0, 1.0))
 
 	if not climbing_now:
 		# M2: refill coyote while grounded, decay both windows per tick,
@@ -3170,7 +3228,8 @@ func _physics_process(delta: float) -> void:
 			_coyote_t = COYOTE_SEC
 		else:
 			_coyote_t = maxf(_coyote_t - delta, 0.0)
-		if Input.is_action_just_pressed("jump") and (is_on_floor() or _coyote_t > 0.0 or velocity.y != 0.0):
+		if (Input.is_action_just_pressed("jump")
+				and (is_on_floor() or _coyote_t > 0.0 or velocity.y != 0.0)):
 			_jump_buffer_t = JUMP_BUFFER_SEC
 		else:
 			_jump_buffer_t = maxf(_jump_buffer_t - delta, 0.0)
@@ -3195,7 +3254,12 @@ func _physics_process(delta: float) -> void:
 			# Dash/dodge set their horizontal impulse once in _use_dash() /
 			# _do_dodge(); the steer step must not overwrite it on the next
 			# physics frame. Every other state steers normally.
-			velocity = _steer_velocity(velocity, Vector3(wish.x * speed, 0.0, wish.z * speed), delta, is_on_floor())
+			velocity = _steer_velocity(
+				velocity,
+				Vector3(wish.x * speed, 0.0, wish.z * speed),
+				delta,
+				is_on_floor(),
+			)
 	# W5A UE-shaped step-up (CharMoveComp.MaxStepHeight 45 cm), evaluated before
 	# the slide so the horizontal move runs from the raised pose. This is the
 	# traversal the authored stair flights were built for; auto-mantle must not
@@ -3992,8 +4056,111 @@ func _is_blocking_volume_collider(collider_v: Variant) -> bool:
 	return is_instance_valid(collider) and collider.is_in_group("blocking_volume")
 
 
+## Steam: UTATCharacterMovement mantle selection (TAT.hpp:8803 TryToAutoMantleDuringScramble) —
+## native body address STILL_UNVERIFIED, DAM data
+## extracted/json/Art/Animation/AnimationDataAssetMaps/Mantle/DAM_*.json
+## Per-DAM mantle gating (T01-03): the shipped OSEMantleAnimSet DAMs gate
+## by RequiredMode (+ RequiredSpeed on the MovingOnGround sets) and authored
+## Height points. Verified sets:
+##   Falling (Air) {100,150,200}; Scrambling (Climb) {150,200,250,300};
+##   Crouching (Move_Crouch) {50,100,150,200,250,300} (100 -> "vault",
+##   AN_CrouchMantle_100); MovingOnGround Walk (no RequiredSpeed)
+##   {50..300}, Jog RequiredSpeed 350 {50,100,150,200}, Run RequiredSpeed
+##   550 {50,100,150,200}; WallClimb {100}.
+## Height semantics: reject above the set max, else nearest authored Height
+## point (ties to lower) — STILL_UNVERIFIED (an exact-match or floor/ceil
+## read of Height is not proven by the dumps). RequiredSpeed semantics
+## (exact vs minimum) is likewise STILL_UNVERIFIED; the ground branch below
+## treats 350/550 as minimums (>=550 Run, >=350 Jog, else Walk), the only
+## reading under which the three MovingOnGround sets tile the speed axis.
+## Pure helper (no state): returns "" when no DAM entry covers the input.
+## Port mode strings: "falling", "scrambling", "crouching",
+## "moving_on_ground", "wall_climb" (the WallClimb DAM set is covered here
+## for purity; current try_auto_mantle wiring maps the port's single
+## wall-climb state to Scrambling, see there).
+static func mantle_role_for(mode: String, horiz_speed_cm_s: float, height_cm: float) -> String:
+	if height_cm < 0.0:
+		return ""
+	var heights: Array[float] = []
+	match mode:
+		"falling":
+			heights = [100.0, 150.0, 200.0]
+		"scrambling":
+			heights = [150.0, 200.0, 250.0, 300.0]
+		"crouching":
+			heights = [50.0, 100.0, 150.0, 200.0, 250.0, 300.0]
+		"wall_climb":
+			heights = [100.0]
+		"moving_on_ground":
+			if horiz_speed_cm_s >= 550.0:
+				heights = [50.0, 100.0, 150.0, 200.0]
+			elif horiz_speed_cm_s >= 350.0:
+				heights = [50.0, 100.0, 150.0, 200.0]
+			else:
+				heights = [50.0, 100.0, 150.0, 200.0, 250.0, 300.0]
+		_:
+			return ""
+	if heights.is_empty() or height_cm > heights[heights.size() - 1]:
+		return ""
+	var best: float = heights[0]
+	var best_dist: float = absf(height_cm - best)
+	for h: float in heights:
+		var dist: float = absf(height_cm - h)
+		if dist < best_dist:
+			best = h
+			best_dist = dist
+	if mode == "crouching" and is_equal_approx(best, 100.0):
+		return "vault"
+	return "mantle_%03d" % int(best)
+
+
+## Per-DAM ledge-grab gating (T01-03): shipped OSELedgeAnimSet DAMs
+## (extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/DAM_LedgeGrab_*.json):
+##   Mount (RequiredMode Ledge): HeightRange 125-200, HeightOffset 100,
+##     AutoEject=true, RootTargetOffset Z 100 -> AN_Climb_Ledge_ToMantle
+##     (port role "climb_to_mantle").
+##   OnGround (MovingOnGround): 20-100 AE=true -> AN_Mantle_100CM
+##     ("mantle_100"); 100-160 AE=true -> AN_Mantle_200CM ("mantle_200");
+##     160-220 AE=false -> AN_Climb_Ledge_Idle ("climb_idle", hang).
+##   Scramble (Scrambling): 20-200 AE=false -> climb_idle (hang).
+##   WallClimb: 150-200 AE=true -> AN_Climb_WallToMantle_200CM
+##     (port role "climb_wall").
+## Band-boundary inclusivity (shared edges 100/160/200) is STILL_UNVERIFIED;
+## bands below are min<=h<=max with the lower band owning each shared edge,
+## first authored match wins. Pure helper: returns "" when no band covers
+## mode+height. The native band-selection body address is
+## STILL_UNVERIFIED (the DAM data above is the authored source).
+## Steam: DAM_LedgeGrab_* band selection — native body address STILL_UNVERIFIED, data
+## extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/DAM_LedgeGrab_*.json
+static func ledge_role_for(mode: String, height_cm: float) -> String:
+	var role: String = ""
+	match mode:
+		"ledge":
+			if height_cm >= 125.0 and height_cm <= 200.0:
+				role = "climb_to_mantle"
+		"moving_on_ground":
+			if height_cm >= 20.0 and height_cm <= 100.0:
+				role = "mantle_100"
+			elif height_cm > 100.0 and height_cm <= 160.0:
+				role = "mantle_200"
+			elif height_cm > 160.0 and height_cm <= 220.0:
+				role = "climb_idle"
+		"scrambling":
+			if height_cm >= 20.0 and height_cm <= 200.0:
+				role = "climb_idle"
+		"wall_climb":
+			if height_cm >= 150.0 and height_cm <= 200.0:
+				role = "climb_wall"
+	return role
+
+
 func try_auto_mantle() -> bool:
-	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or not is_inside_tree():
+	if (not can_act()
+			or is_grappling
+			or is_wire_hanging
+			or is_mantling
+			or is_ledge_grabbing
+			or not is_inside_tree()):
 		return false
 	# C4 (B3-15): authored _allowMantleFromCrouch (generated row, fallback true).
 	if is_crouching and not _allow_mantle_from_crouch:
@@ -4128,31 +4295,41 @@ func try_auto_mantle() -> bool:
 				ledge_ok = true
 		if not ledge_ok:
 			return false
+	# T01-03 per-DAM gating (mantle_role_for): no DAM entry covering this
+	# mode/speed/height means no mantle — the old mode-blind height ladder
+	# is deleted, with no fallback to it. The _mantleSettings MaxHeight /
+	# MaxAngleFacing gates above still apply first. Port mode mapping (the
+	# port has one wall-climb state): crest grace inside the Ledge Mount
+	# 125-200 cm band keeps climb_to_mantle (DAM_LedgeGrab Mount,
+	# AN_Climb_Ledge_ToMantle); any other crest / is_wall_climbing /
+	# _was_wall_climbing state maps to Scrambling; crouching next;
+	# airborne (not on floor) is Falling; grounded splits MovingOnGround
+	# by horizontal velocity cm/s (velocity is the honest source;
+	# is_sprinting is not consulted). Role selection runs before any
+	# state mutation so a "" reject leaves the body untouched.
+	var height_cm: float = ledge_h * 100.0
+	var horiz_speed_cm_s: float = Vector2(velocity.x, velocity.z).length() * 100.0
+	var mantle_role: String = ""
+	if _climb_crest_grace > 0.0 and height_cm >= 125.0 and height_cm <= 200.0:
+		mantle_role = "climb_to_mantle" # DAM_LedgeGrab Mount AN_Climb_Ledge_ToMantle
+	else:
+		var mantle_mode: String = "moving_on_ground"
+		if _climb_crest_grace > 0.0 or is_wall_climbing or _was_wall_climbing:
+			mantle_mode = "scrambling"
+		elif is_crouching:
+			mantle_mode = "crouching"
+		elif not is_on_floor():
+			mantle_mode = "falling"
+		mantle_role = mantle_role_for(mantle_mode, horiz_speed_cm_s, height_cm)
+	if mantle_role == "":
+		return false
 	is_mantling = true
 	is_wall_climbing = false
 	_mantle_t = 0.0
 	_mantle_start = m_start
 	_mantle_end = m_end
 	_fall_peak_y = ledge_pos.y
-	if ledge_h < 0.75:
-		_mantle_clip_role = "mantle_050"
-	elif ledge_h < 1.25:
-		_mantle_clip_role = "mantle_100"
-	elif ledge_h < 1.75:
-		_mantle_clip_role = "mantle_150"
-	elif ledge_h < 2.25:
-		_mantle_clip_role = "mantle_200"
-	elif ledge_h < 2.75:
-		_mantle_clip_role = "mantle_250"
-	else:
-		_mantle_clip_role = "mantle_300"
-	# RE-F-14: the authored ledge->mantle handoff and the crouch mantle are
-	# real 1P clips that no code path could select. Prefer them when the state
-	# they were authored for is the one that triggered the mantle.
-	if _climb_crest_grace > 0.0:
-		_mantle_clip_role = "climb_to_mantle" # AN_Climb_Ledge_ToMantle
-	elif is_crouching:
-		_mantle_clip_role = "vault" # AN_CrouchMantle_100
+	_mantle_clip_role = mantle_role
 	_climb_crest_grace = 0.0
 	# Order matters: _fp_play_action sets _fp_current_clip, and the duration is
 	# read from the clip that is actually playing.
@@ -4171,8 +4348,18 @@ func try_auto_mantle() -> bool:
 ## no authored hang-offset constant exists in the dumps. Closer: authored
 ## hang-offset constant dump (DAM_LedgeGrab_*). Jump/crouch in the
 ## grab tick transitions to mantle/drop.
+## T01-03: the per-DAM ledge bands (ledge_role_for) own the short bands —
+## an AutoEject/mantle role returns false here so try_auto_mantle handles
+## it; only AE=false climb_idle bands and heights no ledge set covers
+## (the >2.5 m hang band gated below) actually hang.
 func _try_ledge_grab() -> bool:
-	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or is_wall_climbing or not is_inside_tree():
+	if (not can_act()
+			or is_grappling
+			or is_wire_hanging
+			or is_mantling
+			or is_ledge_grabbing
+			or is_wall_climbing
+			or not is_inside_tree()):
 		return false
 	var w3d := get_world_3d()
 	if w3d == null:
@@ -4220,6 +4407,16 @@ func _try_ledge_grab() -> bool:
 	var ledge_pos: Vector3 = top_hit["position"] as Vector3
 	var ledge_h: float = ledge_pos.y - global_position.y
 	if ledge_h <= _ledge_climb_max_m or ledge_h > _mantle_max_height_m:
+		return false
+	# T01-03 per-DAM ledge bands: AutoEject/mantle roles (Mount
+	# climb_to_mantle, OnGround mantle_100/200, WallClimb climb_wall) must
+	# not hang — return false so the caller falls through to
+	# try_auto_mantle. AE=false climb_idle (incl. Scramble) and "" (no
+	# ledge set covers this height, e.g. the >2.5 m hang band) hang.
+	var ledge_role: String = ledge_role_for(
+			"scrambling" if _was_wall_climbing else "ledge", ledge_h * 100.0)
+	if ledge_role == "climb_to_mantle" or ledge_role == "climb_wall" \
+			or ledge_role.begins_with("mantle_"):
 		return false
 	var hang_h: float = BODY_HEIGHT_CROUCH if is_crouching else BODY_HEIGHT_STANDING
 	var hang_pos: Vector3 = Vector3(
@@ -4979,16 +5176,18 @@ func _trigger_thief_ability() -> void:
 				_try_spider_grapple()
 
 
-## Authored zipwire anchor trace. A11/CT_WireLength: the trace must not
-## outrun the cable the tool can actually reach — the authored CT_WireLength
-## rank datum (1000->1600 cm over ranks 0..2; rank-0 datum 10.0 m, stored
-## in _wire_length_m) caps the anchor search, while DA_StandardToolSettings'
-## Hotwire Range 2000 cm (20 m, stored in _wire_range_m) is the tool's max.
-## Traces use min(_wire_range_m, _wire_length_m) so the validate path never
-## exceeds the authored cable length. Fallbacks keep the equal-value
-## guarantee when a row is missing (both default to the authored constants).
+## Authored zipwire anchor trace (T01-04): the trace length is the authored
+## CT_WireLength curve value alone (_wire_length_m) — the shipped
+## GetHotwireRange never reads a DA range, so the old invented
+## min(_wire_range_m, _wire_length_m) cap is deleted. _wire_range_m still
+## binds the DA_StandardToolSettings Hotwire Range datum (2000 cm) for
+## data fidelity but must NOT cap this trace.
+## Steam: BP_Hotwire_Tool_C::GetHotwireRange (BP graph in
+## extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/BP_Hotwire_Tool.json
+## GetUpgradeValue->ScalableFloat.GetValueAtLevel over CT_WireLength WireLength (0->1000),(2->1600)
+## cm; no DA Hotwire Range read; native addr STILL_UNVERIFIED)
 func _zipwire_trace_length_m() -> float:
-	return minf(_wire_range_m, _wire_length_m)
+	return _wire_length_m
 
 
 func validate_zipwire_target() -> Dictionary:
@@ -5104,7 +5303,11 @@ func _try_spider_grapple() -> bool:
 ## target's apply_stagger/apply_stun when present and always returns an
 ## {applied, reason, duration_s} report — never a silent no-op.
 func _apply_wire_stun_on_anchor(collider: Variant) -> Dictionary:
-	var report: Dictionary = {"applied": false, "reason": "no_target", "duration_s": WIRE_STUN_DURATION}
+	var report: Dictionary = {
+		"applied": false,
+		"reason": "no_target",
+		"duration_s": WIRE_STUN_DURATION,
+	}
 	if collider == null or not (collider is Node):
 		return report
 	var target: Node = collider as Node
@@ -5692,7 +5895,10 @@ func _try_climb_down_point() -> bool:
 	var pt: Node3D = _find_climb_down_point()
 	if pt == null:
 		return false
-	_cdp_intermediate_pos = pt.get_meta("cdp_intermediate_pos", pt.get_meta("cdp_final_pos")) as Vector3
+	_cdp_intermediate_pos = pt.get_meta(
+		"cdp_intermediate_pos",
+		pt.get_meta("cdp_final_pos"),
+	) as Vector3
 	_cdp_final_pos = pt.get_meta("cdp_final_pos") as Vector3
 	_cdp_point_active = true
 	climb_down_active = true
@@ -5932,7 +6138,12 @@ func _deploy_fairy_now() -> void:
 	_fairy_seq += 1
 	# 05-39: invented 3.0 m "fairy" spawn emit deleted with the fail radius
 	# (no Noise source in the Pickpocket CDOs); deploy is silent.
-	var fairy: Node3D = PickpocketFairyScript.deploy(get_parent(), global_position, mark, self) as Node3D
+	var fairy: Node3D = PickpocketFairyScript.deploy(
+		get_parent(),
+		global_position,
+		mark,
+		self,
+	) as Node3D
 	if fairy != null:
 		_pickpocket_fairy_deployed = true
 		fairy.tree_exited.connect(_on_pickpocket_fairy_tree_exited, CONNECT_ONE_SHOT)
@@ -6690,7 +6901,11 @@ func _update_fp_anim_state() -> void:
 		var fallback_role: String = "crouch" if is_crouching else ("sprint" if is_sprinting else "walk")
 		clip_name = str(_fp_anim_lib.clip_for_role(fallback_role))
 	if clip_name != "":
-		_fp_play_fp_clip(clip_name, _is_cranking and role == "zipwire_crank", _fp_role_speed_scale(role))
+		_fp_play_fp_clip(
+			clip_name,
+			_is_cranking and role == "zipwire_crank",
+			_fp_role_speed_scale(role),
+		)
 
 
 func _fp_play_fp_clip(clip_name: String, sustained: bool = false, rate: float = 1.0) -> void:

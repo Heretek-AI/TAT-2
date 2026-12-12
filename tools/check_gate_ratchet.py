@@ -1075,18 +1075,19 @@ PROBE_GATES = {
 EXPECTED_RUNNER_GATE_COUNT = 74
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 PARALLEL_RUNNER_PATH = ROOT / "build" / "qa" / "run_gates_parallel.sh"
-# Pinned parallel census (C3-4/5/6, re-derived live via --list): 142 tasks
-# (py 77 / godot 56 / smoke 1 / tail 8). History: 126 at 6f1c4879 (py 61),
+# Pinned parallel census (C3-4/5/6, re-derived live via --list): 144 tasks
+# (py 79 / godot 56 / smoke 1 / tail 8). History: 126 at 6f1c4879 (py 61),
 # +16 tools/test_*.py glob tasks landed since (anim_meta_a1, clues_a1,
 # devices_breakable, locres, loot, materials_determinism_a1,
 # niagara_events, niagara_overrides_a1, settings_keptratio_a1,
 # tables_ability_tags_a1, vfx_fxparse, wwise_actions_a1 + pytest-bridged
-# producer_re/ai_graphs/gas/a5_vo_rows_pytest) -> 142. A new
+# producer_re/ai_graphs/gas/a5_vo_rows_pytest) -> 142; +2 (parse_ping_system,
+# parse_ui_colors, clean-room M1) -> 144. A new
 # tools/test_*.py is globbed by the runner and therefore raises this count
 # -- bump the pin AND add its binding in the same commit, never silently.
 # Re-derived live at the GATE PURGE lane (tasks=142, py 77 / godot 56 /
-# smoke 1 / tail 8).
-EXPECTED_PARALLEL_TASK_COUNT = 142
+# smoke 1 / tail 8); re-derived at clean-room M1 (tasks=144, py 79).
+EXPECTED_PARALLEL_TASK_COUNT = 144
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
     "compile": ("compile",),
@@ -1278,6 +1279,8 @@ PARALLEL_BINDINGS: dict[str, tuple[str, ...]] = {
     "test_parse_input": (),
     "test_parse_interactables": (),
     "test_parse_level_splines": (),
+    "test_parse_ping_system": (),
+    "test_parse_ui_colors": (),
     "test_parse_materials_coverage": (),
     "test_parse_materials": (),
     "test_parse_project_ini": (),

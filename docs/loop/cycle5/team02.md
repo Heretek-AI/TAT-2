@@ -226,3 +226,52 @@ decide consume-vs-derive; rerun `probe_route_npcs` serialized (S19 gap = selecti
 - Draft corrections merged: Den ST-row denominator, speed-const lines :63-65, 7 live PORT_DECISION,
   stale "one emitter" headers, 4300-line statetree, producer line refs, civilian Drowsy prose omission.
 - Nothing in `game/`/`tools/` edited by T02; Godot/Ghidra/drive.sh not run — **not verified** until Wave-2.
+
+---
+
+## Wave-2 (cycle5-w2-t02) — bounded shippable scope
+
+FSM→ST cutover **out of scope** this wave (plan only, unchanged dossier above).
+Tests/gates treated as untrusted claims per owner directive; verification is
+the fresh probe below + shipped-field equality, quoted verbatim.
+
+### T02-04 DA_CombatCombos — producer + minimal consumer
+- `tools/parse_guard_combat.py` emits `game/data/generated/gameplay/guard_combat.json`
+  (`tat2.guard_combat/1`): 3 rows `"L L"` × `[Ability.Melee.Attack.Light,
+  Ability.Melee.Attack.Light]`, fail-closed on count/tag drift. Registered in
+  Makefile `NORMALIZERS`. `--check PASS (1 file(s) identical)`.
+- `game/src/ai/guard_combat.gd` consumes it (`rows/next_tag/reset`, Steam
+  comment); `guard_ai.gd` calls `next_tag()` per swing in `_play_guard_attack`,
+  resets on KO. Honest limit: row selection among 3 identical rows is
+  STILL_UNVERIFIED (row 0 fixed); no-op while all steps are Light.
+
+### T02-05 Drowsy evaluator (DELETE refused, consumer live)
+- `game/src/ai/drowsy_evaluator.gd`: `UBS_Drowsy_Neutral` Sleep (Weight 20.0,
+  Momentum 0.2), `UBE_Drowsy_Sleep` 2× `RC_BoolIsFalse` over
+  `Condition.Negative` + `AI.Escalation.Drowsy.Asleep.Cooldown`;
+  `GA_Drowsy_Asleep` cooldown GE HasDuration 15.0 (Infinite Asleep magnitude
+  inert). Wired in guard_ai: cooldown starts at `_recover_from_ko`, ticked
+  while conscious; evaluator reports `should_sleep` only for a conscious
+  guard off cooldown. Exact blocker: no shipped data grants conscious Drowsy
+  escalation — STILL_UNVERIFIED closer named in the file header.
+
+### T02-06 Targeting scoring skeleton (len=9)
+- `game/src/ai/targeting_scoring.gd` scores any of the 9 shipped DAs from
+  `guard_behavior.json:targeting_considerations` against caller facts
+  (authored MaxDistance cm, TagQuery ANY/ALL/NONE, RC_BoolIsTrue/False);
+  unresolved inputs are listed, never silently true.
+  `guard_bindings.targeting_score()` delegates. Tree tasks stay vacuous
+  (observe() feeds no facts — the ST closer). Note: producer emits
+  input `class=""`, so kind is read from the input name.
+
+### Verification (fresh probe, disposable — not a trusted suite)
+- Pre-fix (3 new modules moved out): `PROBE FAIL guard_combat module loads`,
+  `PROBE FAIL drowsy_evaluator module loads`, `PROBE FAIL targeting_scoring
+  module loads` (bindings delegation also failed in the full run).
+- Post-fix: `PROBE DONE fails=0`, 25/25 PASS (rows/counts, KO+cooldown
+  gating, Guard DA 4000 cm match / 6000 cm reject, UnconciousNPC match,
+  bindings delegation), exit 0.
+- Compile (syntax only): `scripts checked: 690, broken: 0`, exit 0.
+- gdstyle: `fmt` applied to 3 new files; touched-files check has warn debt
+  only (line-length/branches), 0 errors; guard_ai.gd not reformatted.
+- Not verified: in-game behaviour with this branch merged (no drive run).

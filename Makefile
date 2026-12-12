@@ -144,7 +144,7 @@ NORMALIZERS := parse_materials parse_tables parse_curves parse_gameplay \
                parse_devices parse_containers parse_interactables parse_loot \
                parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
-               parse_umg \
+               parse_umg parse_ping_system parse_ui_colors parse_post_match_tips \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control convert_videos parse_anim_meta \
                parse_stealthball_array parse_ai_graphs parse_gas

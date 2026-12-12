@@ -47,9 +47,13 @@
     "tat2.niagara_events/1",
     "tat2.niagara_overrides/1",
     "tat2.perception/1",
+    "tat2.ping_system/1",
+    "tat2.post_match_tips/1",
     "tat2.project_settings/1",
+    "tat2.radial_settings/1",
     "tat2.stealthball_array/1",
     "tat2.timelines/1",
+    "tat2.ui_colors/1",
     "tat2.umg/1",
     "tat2.umg_dispositions/1",
     "tat2.unlocks/1"

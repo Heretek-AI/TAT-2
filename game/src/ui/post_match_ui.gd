@@ -16,6 +16,16 @@ extends CanvasLayer
 ## SceneTree. `xp_awarded` is the *measured* award (the caller passes what the
 ## save actually gained); -1 means "not measured" and the total/level-up block
 ## stays absent rather than printing a guess.
+##
+## Tip line (T09-04): the shipped post-match feedback tip is data, not copy —
+## `DA_PostMatchFeedbackTips` (TATPostMatchFeedbackTipDataAsset) authors
+## exactly one tip, parsed by `tools/parse_post_match_tips.py` into
+## `res://data/generated/ui/post_match_tips.json`. Page 1 shows the tip at
+## `match_index % tips.size()` (match index = applied-match ledger size, so
+## the rotation advances per banked match; with the single shipped tip it is
+## always that tip). The tip sprite path is carried in the payload but not
+## rendered: no verified port texture binding exists for the Paper2D sprite,
+## so only the authored text shows rather than an invented texture.
 
 signal continue_requested()
 signal closed()
@@ -25,6 +35,9 @@ const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const CatalogScript := preload("res://src/ui/unlock_catalog.gd")
+## Steam: TATPostMatchFeedbackTipDataAsset (DA_PostMatchFeedbackTips) via
+## tools/parse_post_match_tips.py -> generated/ui/post_match_tips.json.
+const TIPS_PATH: String = "res://data/generated/ui/post_match_tips.json"
 const PANEL_MIN_SIZE: Vector2 = Vector2(1100, 660)
 const DIM_COLOR: Color = Color(0.008, 0.012, 0.025, 0.86)
 const SCROLL_MIN_HEIGHT: int = 420
@@ -61,6 +74,11 @@ var _mission_lbl: Label = null
 var _inactive_lbl: Label = null
 var _xp_gain_lbl: Label = null
 var _catalog: RefCounted = null
+## Steam: TATPostMatchFeedbackTipDataAsset — parsed tip rows (empty until
+## _load_tips() reads the generated payload; never invented locally).
+var _tips: Array = []
+var _tips_loaded: bool = false
+var _tip_lbl: Label = null
 var _won: bool = false
 var _escaped: bool = false
 var _mission_success: bool = false
@@ -283,6 +301,18 @@ func _ensure_built() -> void:
 	_inactive_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
 	_apply_font(_inactive_lbl, ThemeScript.font_italic())
 	_page1_box.add_child(_inactive_lbl)
+	# T09-04: authored feedback tip line (Steam: TATPostMatchFeedbackTipDataAsset,
+	# DA_PostMatchFeedbackTips via tools/parse_post_match_tips.py). Text only —
+	# no verified port texture binding exists for the tip sprite.
+	_tip_lbl = Label.new()
+	_tip_lbl.name = "PostMatchTip"
+	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
+	_tip_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
+	_apply_font(_tip_lbl, ThemeScript.font_italic())
+	_page1_box.add_child(_tip_lbl)
+	_load_tips()
 
 	_page2_box = VBoxContainer.new()
 	_page2_box.name = "PostMatchPage2"
@@ -442,6 +472,7 @@ func _refresh() -> void:
 		)
 	_inactive_lbl.text = inactive_line
 	_inactive_lbl.visible = inactive_line != ""
+	_refresh_tip()
 	_refresh_haul()
 	_refresh_xp()
 	_refresh_level()
@@ -879,6 +910,87 @@ func _contract_outcome_line() -> String:
 	if head == "":
 		return row
 	return "%s: %s" % [head, row]
+
+
+# --- authored feedback tip (T09-04) -----------------------------------------
+#
+# Steam: TATPostMatchFeedbackTipDataAsset (DA_PostMatchFeedbackTips,
+# /Game/UI/PostMatch/DA_PostMatchFeedbackTips) — shipped tips parsed by
+# tools/parse_post_match_tips.py into TIPS_PATH. The shipped asset authors
+# exactly one tip (S_ToolAbility_Mask_BreakInvisibility sprite + the
+# "Thick as Thieves is a game of stealth..." SourceString, key
+# 21A42C9E4DCDC15E56842D95CDCD7225); no other tip is ever invented here.
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — read TIPS_PATH once. Fail-closed:
+## a missing payload, a non-present status, or a blank SourceString yields no
+## tip rows, and the tip line simply stays hidden.
+func _load_tips() -> void:
+	if _tips_loaded:
+		return
+	_tips_loaded = true
+	_tips = []
+	if not FileAccess.file_exists(TIPS_PATH):
+		return
+	var f: FileAccess = FileAccess.open(TIPS_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		return
+	var doc: Dictionary = parsed as Dictionary
+	if str(doc.get("status", "")) != "payload_present":
+		return
+	var rows_v: Variant = doc.get("tips", [])
+	if not (rows_v is Array):
+		return
+	for row_v: Variant in (rows_v as Array):
+		if row_v is Dictionary and str((row_v as Dictionary).get("text_source", "")) != "":
+			_tips.append(row_v)
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — rotation index: banked-match
+## count from the save's applied-match ledger (advances once per banked
+## match), falling back to the payout match_id hash, then 0. Display-only:
+## the index never feeds any payout or XP path.
+func _match_index() -> int:
+	var ss: Node = _autoload("SaveSystem")
+	if ss != null and ss.has_method("get_applied_match_ids"):
+		var ids_v: Variant = ss.call("get_applied_match_ids")
+		if ids_v is Array:
+			return maxi((ids_v as Array).size(), 0)
+	var match_id: String = str(_payout().get("match_id", ""))
+	if match_id != "":
+		return match_id.hash()
+	return 0
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — current tip row at
+## match_index % tips.size() ({} when the payload carries no tips).
+func _current_tip() -> Dictionary:
+	if _tips.is_empty():
+		return {}
+	var idx: int = _match_index() % _tips.size()
+	var row_v: Variant = _tips[idx]
+	return row_v as Dictionary if row_v is Dictionary else {}
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — the authored tip text for the
+## current rotation slot ("" when no tip row exists). Test seam.
+func current_tip_text() -> String:
+	if _tip_lbl != null and _tip_lbl.text != "":
+		return _tip_lbl.text
+	return UIStringsScript.t(str(_current_tip().get("text_source", "")))
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — paint the rotated tip on Page 1.
+func _refresh_tip() -> void:
+	if _tip_lbl == null:
+		return
+	var text: String = UIStringsScript.t(str(_current_tip().get("text_source", "")))
+	_tip_lbl.text = text
+	_tip_lbl.visible = text != ""
 
 
 # --- data access -----------------------------------------------------------

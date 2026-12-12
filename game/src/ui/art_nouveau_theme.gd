@@ -78,6 +78,10 @@ const FONT_NUMBERS_PATH: String = "res://assets/ue/fonts/FacultyGlyphic-Regular.
 const FONT_HANDWRITTEN_PATH: String = "res://assets/ue/fonts/PermanentMarker-Regular.ttf"
 const FONT_MAP_HAND_PATH: String = "res://assets/ue/fonts/Caveat-Bold.ttf"
 const FONT_SESSION_PATH: String = "res://assets/ue/fonts/Abel-Regular.ttf"
+## T09-07: generated semantic palettes from DA_UIColorsData
+## (tools/parse_ui_colors.py -> game/data/generated/ui/ui_colors.json).
+## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
+const UI_COLORS_PATH: String = "res://data/generated/ui/ui_colors.json"
 const DIVIDER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/Components/T_Divider.png"
 ## Authored 9-slice frames (RE-L-20 / C5-03). Both are 1024x1024, drawn Box with
 ## fractional margins; stretching them without the margins is exactly what turns
@@ -114,6 +118,8 @@ const CJK_FALLBACK_PATHS: Array[String] = [
 
 static var _font_cache: Dictionary = {}
 static var _cjk_fallback_cache: Array[Font] = []
+static var _ui_colors_cache: Dictionary = {}
+static var _ui_colors_loaded: bool = false
 
 
 static func _cjk_fallbacks() -> Array[Font]:
@@ -185,6 +191,93 @@ static func font_session() -> Font:
 ## turn an authored TextStyle size into a Godot font size.
 static func font_size_px(authored_px: float) -> int:
 	return maxi(1, int(round(authored_px * CANVAS_SCALE)))
+
+
+## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
+static func _semantic_palettes() -> Dictionary:
+	if _ui_colors_loaded:
+		return _ui_colors_cache
+	_ui_colors_loaded = true
+	if FileAccess.file_exists(UI_COLORS_PATH):
+		var f: FileAccess = FileAccess.open(UI_COLORS_PATH, FileAccess.READ)
+		if f != null:
+			var parsed: Variant = JSON.parse_string(f.get_as_text())
+			f.close()
+			if parsed is Dictionary:
+				var palettes_v: Variant = (parsed as Dictionary).get("palettes", {})
+				if palettes_v is Dictionary:
+					_ui_colors_cache = palettes_v as Dictionary
+	return _ui_colors_cache
+
+
+## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
+static func _semantic_fallback(tag: String) -> Color:
+	# Fail-soft port tokens, only when the generated palettes are absent
+	# or the tag is unknown; the DA values win whenever they are loaded.
+	var suffix: String = tag.to_lower().get_slice("/", 0)
+	suffix = suffix.get_slice(".", suffix.get_slice_count(".") - 1)
+	match suffix:
+		"success":
+			return GREEN_COMPLETED
+		"error":
+			return RED_INSUFFICIENT
+		"caution":
+			return GOLD
+		"processing":
+			return TEAL_ACCENT
+		_:
+			return TEAL_TEXT
+
+
+## Authored semantic palette colour for a `UI.ColorPalettes.*` tag
+## (bare suffixes like `"Error"` also resolve, case-insensitively).
+## Light/Dark selection rule: STILL_UNVERIFIED -- DA_UIColorsData
+## carries no selector field, so this defaults to Light and callers on
+## dark surfaces pass `dark = true` explicitly. Unknown tags and a
+## missing generated file fail soft to the labelled port tokens above.
+## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
+static func semantic(tag: String, dark: bool = false) -> Color:
+	var palettes: Dictionary = _semantic_palettes()
+	var wanted: String = tag.strip_edges().to_lower()
+	for key_v: Variant in palettes.keys():
+		var lowered: String = str(key_v).to_lower()
+		if lowered == wanted or lowered.ends_with("." + wanted):
+			var c: Dictionary = _palette_variant(palettes[key_v], dark)
+			if not c.is_empty():
+				return _color_from_rgba_hex(c)
+	return _semantic_fallback(tag)
+
+
+## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
+static func _palette_variant(variants_v: Variant, dark: bool) -> Dictionary:
+	if not (variants_v is Dictionary):
+		return {}
+	var color_v: Variant = (variants_v as Dictionary).get("dark" if dark else "light", null)
+	if color_v is Dictionary:
+		return color_v as Dictionary
+	return {}
+
+
+## DA floats are UE-linear; the authored Hex is sRGB (linear_to_srgb of
+## the floats reproduces it). Build from Hex when present (project
+## rule: Color.html, hud.gd) so the render matches the authored hex.
+## An 8-char UE Hex is AARRGGBB (alpha first), while Color.html expects
+## RRGGBBAA -- rotate it. The Hex-less fallback converts linearly.
+## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
+## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
+## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+static func _color_from_rgba_hex(c: Dictionary) -> Color:
+	var hex_str: String = str(c.get("hex", "")).strip_edges()
+	if hex_str.is_valid_hex_number() and hex_str.length() == 8:
+		return Color.html(hex_str.substr(2) + hex_str.substr(0, 2))
+	if hex_str.is_valid_hex_number() and hex_str.length() == 6:
+		return Color.html(hex_str)
+	return Color(
+		float(c.get("r", 1.0)),
+		float(c.get("g", 1.0)),
+		float(c.get("b", 1.0)),
+		float(c.get("a", 1.0)),
+	).linear_to_srgb()
 
 
 ## Adds the authored 9-slice frame as a NinePatchRect behind the panel's content
@@ -777,3 +870,5 @@ static func make_modal(
 static func cleanup_static_caches() -> void:
 	_font_cache.clear()
 	_cjk_fallback_cache.clear()
+	_ui_colors_cache.clear()
+	_ui_colors_loaded = false

@@ -353,8 +353,9 @@ func _ping_pin_checks() -> void:
 	_check(ping_script != null, "W4.37 ping_radial_ui.gd loads")
 	if ping_script == null:
 		return
-	_check(str(ping_script.call("sector_label", 2)) == "ALERT",
-		"W4.38 bottom ping sector is ALERT (KF040)")
+	# T09-05: sector 4 is PingSystem.Context.Going ("ALERT") in DA order.
+	_check(str(ping_script.call("sector_label", 4)) == "ALERT",
+		"W4.38 ping sector 4 is ALERT (KF040, DA order)")
 	var cancel: String = str(ping_script.call("cancel_text"))
 	_check(cancel.find("TO CANCEL") >= 0 and cancel.begins_with("["),
 		"W4.39 ping cancel line keeps the device keycap (got '%s')" % cancel)

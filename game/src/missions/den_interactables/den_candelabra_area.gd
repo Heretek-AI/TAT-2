@@ -45,6 +45,8 @@ func _ready() -> void:
 	_apply_lit_state(true)
 
 
+## Steam: BP_CandelabraTableA_C
+## (extracted/json/Art/Environment/Lights/Table/BP_CandelabraTableA.json)
 func get_interact_prompt() -> String:
 	if lit:
 		return (
@@ -63,6 +65,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Steam: BP_CandelabraTableA_C
+## (extracted/json/Art/Environment/Lights/Table/BP_CandelabraTableA.json)
 func interact(_actor: Node) -> void:
 	lit = not lit
 	_apply_lit_state()

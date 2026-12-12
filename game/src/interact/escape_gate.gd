@@ -86,6 +86,7 @@ var open_elapsed: float = 0.0
 var marker_index: int = -1
 
 
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 static func escape_config() -> Dictionary:
 	if FileAccess.file_exists(INTERACTABLES_PATH):
 		var f: FileAccess = FileAccess.open(INTERACTABLES_PATH, FileAccess.READ)
@@ -103,6 +104,7 @@ static func escape_config() -> Dictionary:
 ## local XY plane with the authored emerald/violet contour shader; the caller's
 ## transform decides the wall and facing, so nothing billboards. Named
 ## PORTAL_NODE_NAME so QA/tests identify it without a floating Label3D.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 static func make_portal_visual() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = PORTAL_NODE_NAME
@@ -129,6 +131,7 @@ static func make_portal_visual() -> MeshInstance3D:
 
 
 ## P1-SAFE: authored `Door_Light` point light, hidden until the door is active.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 static func make_portal_light() -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	lamp.name = "EscapePortalLight"
@@ -143,6 +146,7 @@ static func make_portal_light() -> OmniLight3D:
 	return lamp
 
 
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func apply_escape_config(cfg: Dictionary) -> void:
 	if cfg.is_empty():
 		return
@@ -223,6 +227,7 @@ func _ready() -> void:
 ## authored BP_EscapePoint lifetime (240 s). A marker whose 240 s cycle closed
 ## re-arms (the door re-forms while the endgame is still live); a collapsed
 ## marker (the endgame window closed) refuses forever.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func activate(duration_sec: float = -1.0) -> bool:
 	if collapsed:
 		return false
@@ -272,6 +277,7 @@ func _seed_occupants() -> void:
 
 ## Close one authored 240 s open cycle. Not terminal: the endgame summoner
 ## re-arms it while the endgame window is live (see the R10 contract above).
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func expire() -> void:
 	if expired or collapsed:
 		return
@@ -289,6 +295,7 @@ func expire() -> void:
 
 ## Terminal close: the endgame window closed and the magic door is gone for
 ## the rest of the run. Only this state can never be re-armed.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func collapse() -> void:
 	if collapsed:
 		return
@@ -306,6 +313,7 @@ func collapse() -> void:
 	gate_collapsed.emit()
 
 
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func is_available() -> bool:
 	return activated and active and not expired and not collapsed
 
@@ -319,6 +327,8 @@ var spectate_index: int = -1
 
 ## True when co-op allies remain in the mission to spectate. Solo sessions and
 ## headless/standalone gates (no tree) never spectate.
+## Port-only: allies_remain() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func allies_remain() -> bool:
 	if NetManager == null or not bool(NetManager.get("is_coop")):
 		return false
@@ -331,6 +341,8 @@ func allies_remain() -> bool:
 
 
 ## Enter the spectate state. Returns false (and stays inactive) for solo runs.
+## Port-only: begin_spectate() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func begin_spectate() -> bool:
 	if not allies_remain():
 		spectate_active = false
@@ -347,6 +359,8 @@ func begin_spectate() -> bool:
 ## roster ships. Closer EXECUTED (W-2): TatDump BPUI_SpectatorFollowed-
 ## PlayerInfo is only the followed-player display widget (no roster/cycle
 ## graph). Named closer: TatDump spectate graph / live-read co-op spectate.
+## Port-only: cycle_spectate() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func cycle_spectate(dir: int) -> int:
 	if not spectate_active:
 		return -1
@@ -363,6 +377,8 @@ func _spectate_count() -> int:
 
 
 ## Leave the spectate state (PostMatch takes over).
+## Port-only: end_spectate() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 func end_spectate() -> void:
 	spectate_active = false
 	spectate_index = -1

@@ -1155,6 +1155,8 @@ func _apply_fallback_moon(moon: DirectionalLight3D) -> void:
 	moon.shadow_enabled = true
 
 
+## Steam: DT_Contracts_1_to_16 (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json); port
+## seam: run reset + PersonalQuest.on_deploy dispatch
 func start_contract(order: int) -> void:
 	_clear_nav_runtime()
 	var map_id: String
@@ -2321,6 +2323,9 @@ func _tone_down_den_shelf_gear() -> void:
 				mi.set_surface_override_material(s, dup)
 
 
+## Steam: BP_ThievesDenExitDoorInteractable_C area
+## (extracted/json/Gameplay/ThievesDen/BP_ThievesDenExitDoorInteractable.json); wardrobe UI is
+## port-owned
 func open_wardrobe_ui() -> void:
 	var ui: CanvasLayer = WardrobeUIScript.new()
 	add_child(ui)
@@ -2328,6 +2333,8 @@ func open_wardrobe_ui() -> void:
 		ui.call("open_customizer")
 
 
+## Steam: BP_ContractJournalInteractable_C
+## (extracted/json/Gameplay/ThievesDen/BP_ContractJournalInteractable.json)
 func open_ledger_ui() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.layer = 20
@@ -2489,6 +2496,7 @@ func _update_map_token_highlights() -> void:
 
 ## P1 Jaspering-Hall-unpreviewable roster: selectable Den maps in one place so
 ## set_den_selected_map and the gaze path cannot drift (P2 gaze bypass).
+## Port-only: Den map-select gate - port UI state, no shipped UFunction counterpart
 static func is_selectable_den_map(map_id: String) -> bool:
 	# Sprint Wave-3 W2 (audit 03 P2): ftue removed from the roster. No ftue
 	# token is spawned (only OldManor + GuildHall miniatures exist), so
@@ -2514,26 +2522,33 @@ func _apply_den_selection(map_id: String, refresh_card: bool) -> bool:
 	return true
 
 
+## Port-only: Den map-select setter - port UI state, no shipped UFunction counterpart
 func set_den_selected_map(map_id: String) -> void:
 	_apply_den_selection(map_id, true)
 
 
+## Port-only: Den difficulty cycle - port UI state, no shipped UFunction counterpart
 func cycle_den_difficulty() -> void:
 	GameState.difficulty = (GameState.difficulty % 3) + 1
 	_refresh_den_lookat_card(true)
 
 
+## Port-only: Den mode cycle - port UI state, no shipped UFunction counterpart
 func cycle_den_mode() -> void:
 	GameState.active_mission_mode = "Co-op" if GameState.active_mission_mode == "Solo" else "Solo"
 	_refresh_den_lookat_card(true)
 
 
+## Port-only: Den lookat-card accessor - port UI/camera seam, no shipped UFunction counterpart
 func get_den_lookat_card() -> Dictionary:
 	return _den_lookat_card.duplicate(true)
 
 
 ## W5C: the authored telescope view axis in world space (UE yaw 148 deg, pitch
 ## 0 -> port (cos(yaw), 0, sin(yaw))). Pure, so the structural test can pin it.
+## Steam: BP_HidingSpot_Telescope_C
+## (extracted/json/Art/Gameplay/HidingSpots/BP_HidingSpot_Telescope.json); orientation helper is
+## port glue
 static func den_telescope_facing() -> Vector3:
 	var yaw: float = deg_to_rad(DEN_TELESCOPE_CAM_YAW_DEG)
 	return Vector3(cos(yaw), 0.0, sin(yaw)).normalized()
@@ -2547,6 +2562,7 @@ static func den_telescope_facing() -> Vector3:
 ## wins. Returns {} when nothing qualifies (the numbered WindowBorder hatch is
 ## on the south wall, so the Den normally falls through to the measured west
 ## opening).
+## Port-only: Den window-anchor selector - port camera/UI seam, no shipped UFunction counterpart
 static func select_den_window_anchor(
 	telescope_pos: Vector3,
 	windows: Array,
@@ -2617,6 +2633,7 @@ func _den_window_staging(ue_level_data: Dictionary) -> Dictionary:
 ## linear) instead of the old hard 0.03/0.045/0.09 cut-out, so rooftops read as
 ## hazy night silhouettes through the frosted pane. Falls back to a neutral
 ## teal when the preset/JSON is unavailable. Pure + static for the test.
+## Port-only: Den vista tint helper - port visual seam, no shipped UFunction counterpart
 static func den_vista_silhouette_color(cloud: Variant) -> Color:
 	var target := Color(0.06, 0.07, 0.085)
 	if cloud is Color:
@@ -3276,12 +3293,16 @@ func _spawn_ponder_vista() -> void:
 
 ## The action set the telescope scope releases. Returns a copy so a caller can
 ## hand it to InputContext.push_modal without aliasing the const array.
+## Port-only: ponder-camera action gate - port camera seam, no shipped UFunction counterpart
 static func telescope_ponder_disabled_actions() -> Array[String]:
 	var out: Array[String] = []
 	out.assign(TELESCOPE_PONDER_DISABLED)
 	return out
 
 
+## Steam: BP_HidingSpot_Telescope_C
+## (extracted/json/Art/Gameplay/HidingSpots/BP_HidingSpot_Telescope.json); ponder enter/exit is port
+## glue
 func toggle_telescope_ponder() -> void:
 	if not _is_thieves_den:
 		push_warning("[mission_controller] toggle_telescope_ponder called outside thieves_den; ignoring")
@@ -3647,6 +3668,8 @@ func _spawn_thieves_den_props(anchor: Vector3, ue_level_data: Dictionary = {}) -
 	ThievesDenHubScript.spawn_den_props(self, anchor, ue_level_data)
 
 
+## Steam: BP_CompleteContract_Interactable_C
+## (extracted/json/Gameplay/ThievesDen/BP_CompleteContract_Interactable.json)
 func open_contract_table_ui() -> void:
 	var ui: CanvasLayer = ContractTableUIScript.new()
 	ui.set("selected_map_id", _den_selected_map_id)
@@ -4121,6 +4144,9 @@ func _spawn_personal_quest_actors() -> void:
 
 ## Called by loot_item after acquire_owl(): the Lounge courier appears at once
 ## instead of waiting for the next deploy.
+## Steam: CLS_Personal_Spider_01..04
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json);
+## Owl-taken callback seam
 func on_personal_quest_owl_taken() -> void:
 	var spawner: Node = _personal_spawner()
 	spawner.call("on_owl_taken", GameState.thief_id)
@@ -4138,6 +4164,8 @@ func _sync_personal_actors(spawner: Node) -> void:
 
 ## Spawn a list of clue requests. Public so the headless suite can exercise the
 ## same pass the mission uses without loading a whole level.
+## Steam: BP_Readable_ClueSpawner_Guildhall_C
+## (extracted/json/Gameplay/Clues/Spawners/BP_Readable_ClueSpawner_Guildhall.json)
 func spawn_clue_requests(
 	requests: Array[Dictionary],
 	map_id: String,
@@ -5715,6 +5743,8 @@ func _spawn_quest_items() -> int:
 
 ## Public quest-item spawn pass used by the mission and the headless suite.
 ## Returns one record per spawned actor (node, authored item, spawner, facts).
+## Steam: BP_LootActor_Quest_Personal_ThebanOwl_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Quest_Personal_ThebanOwl.json)
 func spawn_authored_quest_items(
 	objective: Dictionary,
 	map_id: String,
@@ -6696,6 +6726,7 @@ const SMOKE_TTL: float = 25.0
 const LETTER_GRACE_SEC: float = 6.0
 
 
+## Port-only: test/QA smoke spawn seam - no shipped UFunction counterpart
 func spawn_smoke(pos: Vector3, ttl: float = SMOKE_TTL) -> void:
 	# P1 smoke visual/gameplay desync: the old bookkeeping stored node:null
 	# while the visual lived on VfxManager's own lifetime, so expiry bookkeeping
@@ -6717,6 +6748,7 @@ func spawn_smoke(pos: Vector3, ttl: float = SMOKE_TTL) -> void:
 	smokes.append({ "min": pos - half, "max": pos + half, "ttl": SMOKE_TTL })
 
 
+## Port-only: smoke-block probe seam - no shipped UFunction counterpart
 func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
 	for s in smokes:
 		if _segment_hits_aabb(a, b, s["min"], s["max"]):
@@ -6871,6 +6903,7 @@ func _tick_respawn_hold(delta: float) -> void:
 
 
 ## Test seam: pin the safe-room spawn without a level load.
+## Port-only: test spawn-position setter - no shipped UFunction counterpart
 func set_test_spawn_pos(pos: Vector3, yaw: float = 0.0) -> void:
 	_run_spawn_pos = pos
 	_run_spawn_yaw = yaw
@@ -6957,6 +6990,8 @@ func _start_endgame(reason: String = "") -> bool:
 ## no gate is active yet (pre-summon / all collapsed) so the HUD keeps its
 ## per-map authored ST_EscapeNames fallback. Basement gates are included: the
 ## seam reads the live gate, not the floor of the fixup.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json);
+## gate-name accessor is port glue
 func active_escape_gate_name() -> String:
 	for rec: Dictionary in GameState.escape_markers:
 		var gate_v: Variant = rec.get("gate", null)
@@ -7150,6 +7185,7 @@ func _begin_escape_spectate() -> void:
 
 
 ## Lane B2 (#335): true while any escape gate holds the spectate state.
+## Port-only: spectate state accessor - port endgame seam, no shipped UFunction counterpart
 func spectate_active() -> bool:
 	for g_v: Node in _escape_gates:
 		var g: Node = g_v as Node
@@ -7159,6 +7195,7 @@ func spectate_active() -> bool:
 
 
 ## Lane B2 (#335): cycle the spectating gate; -1 when nobody spectates.
+## Port-only: spectate cycler - port endgame seam, no shipped UFunction counterpart
 func cycle_spectate(dir: int) -> int:
 	for g_v: Node in _escape_gates:
 		var g: Node = g_v as Node
@@ -7310,6 +7347,7 @@ func _enter_respawn_loop() -> void:
 
 ## Headless/test seam for the Steam KO loop (same path as _on_player_downed
 ## without requiring a downed player signal).
+## Port-only: QA knockout seam - no shipped UFunction counterpart
 func debug_knockout_for_test() -> Dictionary:
 	_enter_respawn_loop()
 	return {
@@ -7400,6 +7438,7 @@ func _clear_safe_room_silhouettes() -> void:
 ## Steam safe-room disperse block (SF-01, KF068/KF069): while the respawn window
 ## is open, an enemy inside the safe room blocks the hold prompt and gets the
 ## translucent emerald silhouette.
+## Port-only: respawn gate - port run-state seam, no shipped UFunction counterpart
 func is_respawn_blocked() -> bool:
 	if respawn_block_override == 0:
 		_clear_safe_room_silhouettes()
@@ -7449,6 +7488,7 @@ func _refresh_respawn_prompt() -> void:
 ## the safe room. On success the player revives at the safe-room spawn with
 ## full health, the prompt clears, and the skull counter (already incremented
 ## at KO time) stays beside the compass.
+## Port-only: respawn entry - port run-state seam, no shipped UFunction counterpart
 func try_respawn() -> bool:
 	if not _respawn_pending:
 		return false

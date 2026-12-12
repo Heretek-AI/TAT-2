@@ -85,6 +85,8 @@ func _ready() -> void:
 	_attach_mesh(visual)
 
 
+## Port-only: kind_name() port glue - no shipped UFunction counterpart verified; behaviour anchor in
+## file header
 static func kind_name(k: int) -> String:
 	match k:
 		Kind.THROWABLE:
@@ -97,6 +99,9 @@ static func kind_name(k: int) -> String:
 
 
 ## Must be called before add_child (visuals are built in _ready).
+## Steam: BP_MissionSpawner_* markers
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Throwable.json) / BP_Health_Pickup_C
+## (extracted/json/Gameplay/Interactables/Pickups/BP_Health_Pickup.json)
 func setup(p_kind: int, p_mesh_path: String) -> void:
 	kind = p_kind
 	mesh_res_path = p_mesh_path
@@ -144,6 +149,8 @@ func _attach_mesh(visual: Node3D) -> void:
 ## Wave 4 H-H16: device-aware prompts. The keycap follows the bound
 ## `interact` action (KBM [F], pad [X]); the verbs are unchanged port copy
 ## (no authored Take-Bottle/Use-Health-Pack rows exist).
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	match kind:
 		Kind.THROWABLE:
@@ -162,6 +169,8 @@ func get_interact_prompt() -> String:
 ## after the held seconds (:1561-1573). 0.0 keeps AMMO/THROWABLE tap-instant:
 ## get_hold_interactable returns null and the press falls through to the
 ## instant _try_interact() (:1557-1559).
+## Port-only: interact-protocol seam (get_interact_hold_seconds) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_hold_seconds() -> float:
 	return 1.0 if kind == Kind.HEALTH else 0.0
 
@@ -169,18 +178,26 @@ func get_interact_hold_seconds() -> float:
 ## CR457 Minor: the thief's hold dispatch reads this duck-typed predicate so
 ## the authored 1.0 s health hold is enforced even when a takedown secondary
 ## prompt is also offered (the secondary deferral must not bypass it).
+## Steam: BP_MissionSpawner_* markers
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Throwable.json) / BP_Health_Pickup_C
+## (extracted/json/Gameplay/Interactables/Pickups/BP_Health_Pickup.json)
 func is_health_pickup() -> bool:
 	return kind == Kind.HEALTH
 
 
 ## Interaction LOS point (W2): grounded pickups can have their origin inside
 ## the prop; +0.4 m is the readable top of a bottle/toolbox/health pack.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 0.4
 
 
 ## Applies the kind effect to the interacting actor. Single-use: the node
 ## frees itself after a successful pickup.
+## Steam: BP_MissionSpawner_* markers
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Throwable.json) / BP_Health_Pickup_C
+## (extracted/json/Gameplay/Interactables/Pickups/BP_Health_Pickup.json)
 func interact(actor: Node) -> void:
 	if collected or actor == null:
 		return
@@ -264,6 +281,8 @@ func _show_ammo_full_toast(actor: Node) -> void:
 	hud.call("show_toast", text)
 
 
+## Port-only: interact-protocol seam (set_highlighted) - Godot port contract, no shipped UFunction
+## counterpart
 func set_highlighted(on: bool) -> void:
 	var vis := get_node_or_null("Visual") as Node3D
 	if vis == null:
@@ -271,6 +290,8 @@ func set_highlighted(on: bool) -> void:
 	XrayOverlay.set_xray_highlight(vis, on, "loot")
 
 
+## Port-only: interact-protocol seam (set_xray_highlight) - Godot port contract, no shipped
+## UFunction counterpart
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
 

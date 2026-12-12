@@ -115,6 +115,8 @@ func _ready() -> void:
 		_apply_active()
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "ward_blocker"))
@@ -279,6 +281,8 @@ func _apply_geometry() -> void:
 
 ## Authored crystal material shared by every shard: authored base tint plus the
 ## documented emissive energy. Built once per process.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 static func shard_material() -> ShaderMaterial:
 	if _shared_shard_material == null:
 		_shared_shard_material = ShaderMaterial.new()
@@ -357,6 +361,8 @@ func _build_fallback_cluster() -> void:
 ## Adopt the loaded level's authored shard cluster as this ward's only visual.
 ## The nodes stay at their authored transforms; their visibility follows the
 ## ward state. Release hides them again (the loader spawns them hidden).
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func adopt_ward_shards(shards: Array) -> void:
 	authored_shards.clear()
 	var eff: bool = _is_effectively_active()
@@ -373,6 +379,8 @@ func adopt_ward_shards(shards: Array) -> void:
 		_veil.visible = false
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func release_ward_shards() -> void:
 	for shard: Node3D in authored_shards:
 		if is_instance_valid(shard):
@@ -385,18 +393,26 @@ func release_ward_shards() -> void:
 		_veil.visible = eff
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func has_authored_shards() -> bool:
 	return not authored_shards.is_empty()
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 	if src != null and src.has_signal("powered"):
@@ -415,10 +431,14 @@ func _on_power_changed(on: bool) -> void:
 	_sync_state()
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func activate_from(_source: Node = null) -> void:
 	activate()
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func activate() -> void:
 	if active or shattered:
 		return
@@ -432,10 +452,14 @@ func activate() -> void:
 		AudioManager.call("play_cue", "ward_activate", global_position)
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func deactivate_from(source: Node = null) -> void:
 	deactivate(source)
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func deactivate(source: Node = null) -> void:
 	if not active or shattered:
 		return
@@ -448,6 +472,8 @@ func deactivate(source: Node = null) -> void:
 	ward_deactivated.emit(self if source == null else source)
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func set_active(value: bool, source: Node = null) -> void:
 	if value:
 		activate_from(source)
@@ -456,6 +482,8 @@ func set_active(value: bool, source: Node = null) -> void:
 
 
 ## Direct player activation prompt (authored WardActivate/Deactivate rows).
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_prompt() -> String:
 	if shattered:
 		return ""
@@ -463,6 +491,8 @@ func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", verb.to_upper())
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_hold_seconds() -> float:
 	# CR457 Minor: a shattered ward offers no hold either (prompt already "").
 	if shattered:
@@ -471,12 +501,16 @@ func get_interact_hold_seconds() -> float:
 	return deactivate_hold_s if active else activate_hold_s
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_point() -> Vector3:
 	return global_position + zone_center_m
 
 
 ## Hold-gated direct toggle (player performs the authored hold; the hold
 ## gate itself lives in thief_character's interact-hold path).
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func interact(_actor: Node = null) -> void:
 	if shattered:
 		return
@@ -488,6 +522,8 @@ func interact(_actor: Node = null) -> void:
 
 ## Public shatter seam (KF29 G5-04). The barrier collapses: the collision goes
 ## away, the shards hide, the authored end cue plays. Idempotent.
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func shatter(source: Node = null) -> void:
 	if shattered:
 		return
@@ -532,16 +568,22 @@ func _sync_state() -> void:
 		_veil.visible = eff and authored_shards.is_empty()
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func can_trigger() -> bool:
 	if not active or not awake or shattered:
 		return false
 	return not power_required or _powered
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
+## Steam: ATATWardZone::SetWardZoneActive/IsWardZoneActive (TAT.hpp:6853) / BP_WardZone_Base_C
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Base.json)
 func tick(delta: float) -> void:
 	if _immunity > 0.0:
 		_immunity = maxf(0.0, _immunity - delta)

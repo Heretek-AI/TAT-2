@@ -52,6 +52,8 @@ func _physics_process(delta: float) -> void:
 
 
 ## Must be called before add_child (CivilianNPC.setup contract).
+## Steam: CLS_Personal_Spider_03/04 clue sets
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/03/CLS_Personal_Spider_03.json)
 func setup_npc(
 	p_anchor_id: String,
 	p_thief_id: String,
@@ -65,6 +67,8 @@ func setup_npc(
 	set_meta("personal_quest_anchor", anchor_id)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt(
 		"interact",
@@ -72,6 +76,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * INTERACT_HEIGHT_M
 
@@ -81,6 +87,8 @@ func get_interact_point() -> Vector3:
 ##   {ok, first, text, stage, previous, granted}
 ## `text` is the authored first line on the beat transition and the authored
 ## follow-up on every later interaction.
+## Steam: CLS_Personal_Spider_03/04 clue sets
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/03/CLS_Personal_Spider_03.json)
 func resolve_talk() -> Dictionary:
 	var stage: String = PersonalQuestScript.stage_for(thief_id)
 	match anchor_id:
@@ -126,6 +134,8 @@ func _payload(first: bool, beat_stage: String, advance: Dictionary) -> Dictionar
 	}
 
 
+## Steam: CLS_Personal_Spider_03/04 clue sets
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/03/CLS_Personal_Spider_03.json)
 func interact(_actor: Node) -> void:
 	if not is_inside_tree():
 		return

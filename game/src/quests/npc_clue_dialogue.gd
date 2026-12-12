@@ -145,6 +145,7 @@ func _build_ui() -> void:
 
 ## Open with one authored line. `host` is the HUD (or a mock implementing
 ## set_npc_dialogue) and is notified so other modals and the prompt yield.
+## Port-only: clue modal open seam - port HUD, no shipped UFunction counterpart
 func open(host: Node, line: String) -> void:
 	if _open:
 		if _body_label != null:
@@ -164,6 +165,7 @@ func open(host: Node, line: String) -> void:
 		_host.call("set_npc_dialogue", self)
 
 
+## Port-only: clue modal close seam - port HUD, no shipped UFunction counterpart
 func close() -> void:
 	if not _open:
 		return
@@ -175,22 +177,27 @@ func close() -> void:
 	closed.emit()
 
 
+## Port-only: clue modal state accessor - port HUD, no shipped UFunction counterpart
 func is_open() -> bool:
 	return _open
 
 
 ## Test/QA surface (no node poking in suite 87).
+## Port-only: clue modal text accessor - port HUD, no shipped UFunction counterpart
 func body_text() -> String:
 	return _body_label.text if _body_label != null else ""
 
 
+## Port-only: clue modal font accessor - port HUD, no shipped UFunction counterpart
 func body_font_size() -> int:
 	return _body_label.get_theme_font_size("font_size") if _body_label != null else -1
 
 
+## Port-only: clue modal button accessor - port HUD, no shipped UFunction counterpart
 func button_text() -> String:
 	return _button.text if _button != null else ""
 
 
+## Port-only: clue modal font accessor - port HUD, no shipped UFunction counterpart
 func button_font_size() -> int:
 	return _button.get_theme_font_size("font_size") if _button != null else -1

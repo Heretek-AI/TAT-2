@@ -61,10 +61,16 @@ func _save_key() -> String:
 	return "active_decoration_%d" % deco_index
 
 
+## Steam: BP_TestDecoArea_Interactable_C + BP_ThievesDenLootDecoMgr
+## (extracted/json/Gameplay/ThievesDen/BP_TestDecoArea_Interactable.json;
+## extracted/json/Gameplay/ThievesDen/BP_ThievesDenLootDecoMgr.json)
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", UIStrings.loc("Change Decoration").to_upper())
 
 
+## Steam: BP_TestDecoArea_Interactable_C + BP_ThievesDenLootDecoMgr
+## (extracted/json/Gameplay/ThievesDen/BP_TestDecoArea_Interactable.json;
+## extracted/json/Gameplay/ThievesDen/BP_ThievesDenLootDecoMgr.json)
 func interact(_actor: Node) -> void:
 	active_idx = (active_idx + 1) % DECORATIONS.size()
 	SaveSystem.data[_save_key()] = DECORATIONS[active_idx]

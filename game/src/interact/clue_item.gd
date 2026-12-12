@@ -102,6 +102,8 @@ func _build_parchment_fallback() -> void:
 	visual_root.add_child(mesh_inst)
 
 
+## Steam: BP_ReadableClueActor_Base_C
+## (extracted/json/Gameplay/Clues/Readable/BP_ReadableClueActor_Base.json)
 func interact(actor: Node) -> void:
 	# H-H15: the first read collects (facts once, signal once, noise once);
 	# later presses re-open the parchment reader + re-toast the title hint and
@@ -151,6 +153,8 @@ func interact(actor: Node) -> void:
 		fade_tween.tween_property(visual_root, "scale", Vector3(0.85, 0.85, 0.85), 0.25)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt(
 		"interact",
@@ -160,10 +164,14 @@ func get_interact_prompt() -> String:
 
 ## Interaction LOS point (W2): the note lies flat on its surface; +0.35 m puts
 ## the LOS target just above the paper instead of inside it.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 0.35
 
 
+## Port-only: interact-protocol seam (set_highlighted) - Godot port contract, no shipped UFunction
+## counterpart
 func set_highlighted(on: bool) -> void:
 	if label != null and not collected:
 		label.visible = on
@@ -173,6 +181,8 @@ func set_highlighted(on: bool) -> void:
 		XrayOverlay.set_xray_highlight(visual_root, on, "clue")
 
 
+## Port-only: interact-protocol seam (set_xray_highlight) - Godot port contract, no shipped
+## UFunction counterpart
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
 

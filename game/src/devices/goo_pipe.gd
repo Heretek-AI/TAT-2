@@ -86,6 +86,7 @@ static func _autoload(name: String) -> Node:
 	return null
 
 
+## Steam: BP_GooPipe_C (extracted/json/Gameplay/Interactables/GooPipe/BP_GooPipe.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "goo_pipe"))
@@ -226,26 +227,37 @@ func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
 		_apply_bound_mesh(child, bound_mesh, ue_path)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
+## Steam: BP_GooPipe_C (extracted/json/Gameplay/Interactables/GooPipe/BP_GooPipe.json)
 func is_active() -> bool:
 	return active
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_prompt() -> String:
 	if active:
 		return InputGlyphs.prompt(
@@ -258,14 +270,19 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 0.8
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_hold_seconds() -> float:
 	return 0.0
 
 
+## Steam: BP_GooPipe_C (extracted/json/Gameplay/Interactables/GooPipe/BP_GooPipe.json)
 func interact(actor: Node) -> void:
 	if active:
 		_set_active(false)
@@ -273,6 +290,7 @@ func interact(actor: Node) -> void:
 		_set_active(true)
 
 
+## Steam: BP_GooPipe_C (extracted/json/Gameplay/Interactables/GooPipe/BP_GooPipe.json)
 func interact_hold(actor: Node) -> void:
 	interact(actor)
 
@@ -304,6 +322,7 @@ func _set_active(value: bool) -> void:
 
 
 ## Layer-driven 10 Hz tick (also callable directly in tests).
+## Steam: BP_GooPipe_C (extracted/json/Gameplay/Interactables/GooPipe/BP_GooPipe.json)
 func tick(delta: float) -> void:
 	if not awake or not alive:
 		return

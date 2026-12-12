@@ -147,6 +147,8 @@ var _alarm_loop_pos: Vector3 = Vector3.ZERO
 var _alarm_loop_started: bool = false
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "alarm_eye"))
@@ -358,14 +360,20 @@ func _build() -> void:
 	_built = true
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 	if src != null and src.has_signal("powered"):
@@ -385,10 +393,14 @@ func _on_power_changed(on: bool) -> void:
 		_end_tracking()
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func can_trigger() -> bool:
 	return alive and awake and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
@@ -417,6 +429,8 @@ func _significance_interval_s() -> float:
 	return 0.2
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func tick(delta: float) -> void:
 	_time += delta
 	# Significance cadence: sub-band ticks skip the perception pass (the
@@ -780,6 +794,8 @@ func _clear_crimson_spot() -> void:
 
 ## Public one-shot alarm entry for the foyer lockdown (KF29). Behaves exactly
 ## like a sight alarm except that it assumes the intruder was seen.
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func trigger_alarm() -> void:
 	if _alarmed or not alive:
 		return
@@ -788,6 +804,8 @@ func trigger_alarm() -> void:
 	_trigger_alarm()
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func reset_alarm() -> void:
 	var was_alarmed: bool = _alarmed
 	_seen_seconds = 0.0
@@ -802,6 +820,8 @@ func reset_alarm() -> void:
 	_clear_crimson_spot()
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func take_damage(amount: float, _source: String = "") -> void:
 	if amount <= 0.0 or not alive:
 		return

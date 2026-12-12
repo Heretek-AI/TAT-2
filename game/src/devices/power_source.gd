@@ -76,6 +76,8 @@ var is_breakable: bool = true
 var _built: bool = false
 
 
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "power_wall"))
@@ -176,6 +178,8 @@ func _build() -> void:
 ## Effective powered state (06-133): switched on and not broken. The
 ## _parentPowerSource chain is UNVERIFIED (no parent wiring exists); the
 ## parent term is not invented.
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func is_powered() -> bool:
 	return _is_on
 
@@ -183,6 +187,8 @@ func is_powered() -> bool:
 ## Set the switch position. Effective powered = on and not broken; the
 ## `powered`/`power_state_changed` signals emit only when the EFFECTIVE
 ## value changes, so broken-supply toggles stay silent until unbroken.
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func set_power_state(on: bool, notify: bool = true) -> void:
 	switched_on = on
 	var effective: bool = on and not broken
@@ -202,6 +208,8 @@ func set_power_state(on: bool, notify: bool = true) -> void:
 		power_state_changed.emit(_is_on)
 
 
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func toggle() -> void:
 	toggles += 1
 	set_power_state(not switched_on)
@@ -210,6 +218,8 @@ func toggle() -> void:
 ## 06-133: wall supplies are interactable while broken
 ## (_interactableWhenBroken=true) — the toggle flips the switch even when
 ## broken; powered stays false until the auto-reset unbreaks the supply.
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func interact(_actor: Node) -> void:
 	toggle()
 	if AudioManager != null and AudioManager.has_method("play_cue"):
@@ -219,6 +229,8 @@ func interact(_actor: Node) -> void:
 ## Broken prompts keep the BROKEN suffix but reflect the switch position
 ## (06-133), so a broken-but-switched-on supply reads differently from a
 ## broken-and-off one.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_prompt() -> String:
 	if broken:
 		return InputGlyphs.prompt(
@@ -228,6 +240,8 @@ func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", "POWER OFF" if _is_on else "POWER ON")
 
 
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func take_damage(amount: float, _source: String = "") -> void:
 	## C8: authored non-breakable (switch, _isBreakable=false) ignores ALL
 	## damage -- the smash verb is absent in the dump; health stays at max.
@@ -266,6 +280,8 @@ func take_damage(amount: float, _source: String = "") -> void:
 ## null-require set only). The restore target (`starts_on`) follows the
 ## authored `_configTimeUntilAutoReset` placements (C_3: `_state.bIsOn=true`,
 ## 30 s); the native timer target is TERMINAL-UNVERIFIED per 06-134.
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func tick(delta: float) -> void:
 	if _is_on or _reset_timer <= 0.0:
 		return
@@ -277,5 +293,7 @@ func tick(delta: float) -> void:
 		set_power_state(switched_on if was_broken else starts_on)
 
 
+## Steam: ATATPowerSource::IsPowered/IsSwitchedOn (TAT.hpp:5786-5787) / BP_PowerSupply_Wall_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_Wall.json)
 func auto_reset_remaining() -> float:
 	return _reset_timer

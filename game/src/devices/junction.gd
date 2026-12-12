@@ -23,6 +23,8 @@ var alive: bool = true
 var _powered_on: bool = false
 
 
+## Steam: BP_PowerJunction_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerJunction.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, _difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "junction"))
@@ -33,10 +35,14 @@ func configure(rec: Dictionary, family_defaults: Dictionary, _difficulty_value: 
 	metric = metric_v as Dictionary if metric_v is Dictionary else {}
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
@@ -48,6 +54,8 @@ func set_action_targets(targets: Array) -> void:
 ## one via set_power_source; it never invents a powered state of its own.
 ## NS_WireSpline_Electrify_Idle belongs to BP_PowerLine (no junction owner in
 ## devices_runtime.json) and stays honestly unwired here.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	if (power_source != null
 			and is_instance_valid(power_source)
@@ -75,10 +83,14 @@ func _apply_electrify() -> void:
 		_VfxManager.set_niagara_system_active("NS_PowerSupply_Electrify", false)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
 ## Resident data-only node: the layer's tick loop must stay side-effect free.
+## Steam: BP_PowerJunction_C
+## (extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerJunction.json)
 func tick(_delta: float) -> void:
 	pass

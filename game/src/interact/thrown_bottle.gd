@@ -61,6 +61,8 @@ func _ready() -> void:
 
 
 ## Throws a bottle from origin along direction. Returns the bottle node.
+## Steam: GA_HoldThrowable
+## (extracted/json/Gameplay/Interactables/Throwables/Ability/GA_HoldThrowable.json)
 static func throw_from(parent: Node, origin: Vector3, direction: Vector3, p_thrower: Node) -> Node:
 	var Script := load("res://src/interact/thrown_bottle.gd") as GDScript
 	var bottle: RigidBody3D = Script.new()

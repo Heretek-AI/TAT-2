@@ -89,6 +89,8 @@ func _process(delta: float) -> void:
 
 ## Must be called before add_child. The mission controller passes the KF16 lens
 ## node it already overrode and the two authored headlight spots.
+## Steam: BP_Automobile_AlarmBase_C
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_Automobile_AlarmBase.json)
 func setup(p_lens: MeshInstance3D, p_spots: Array[SpotLight3D]) -> void:
 	lens_mesh = p_lens
 	headlight_spots = p_spots
@@ -115,16 +117,22 @@ func setup(p_lens: MeshInstance3D, p_spots: Array[SpotLight3D]) -> void:
 	set_meta("alarm_duration_s", ALARM_DURATION_S)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", "INTERACT")
 
 
 ## The car body is 4.6 m long and 1.6 m tall above its root; aim at the cabin
 ## side so a player standing on the cobbles can reach it (1.75 m authored reach).
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 1.4
 
 
+## Steam: BP_Automobile_AlarmBase_C
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_Automobile_AlarmBase.json)
 func interact(_actor: Node) -> void:
 	trigger_alarm()
 
@@ -132,6 +140,8 @@ func interact(_actor: Node) -> void:
 ## 07-82: the single alarm entry (guarded by _alarm_active; mid-alarm
 ## re-interact is suppressed, matching native !IsOn()). Interact and the
 ## damage hook below both route here.
+## Steam: BP_Automobile_AlarmBase_C
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_Automobile_AlarmBase.json)
 func trigger_alarm() -> void:
 	if _alarm_active:
 		return
@@ -153,6 +163,8 @@ func trigger_alarm() -> void:
 
 
 ## Public for the probe and future UI: authored key sampling in the 2 s loop.
+## Port-only: flash_value_at() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func flash_value_at(t: float) -> float:
 	var phase: float = fmod(maxf(t, 0.0), ALARM_LOOP_S)
 	if phase <= FLASH_KEYS[0].x:
@@ -169,38 +181,54 @@ func flash_value_at(t: float) -> float:
 	return 0.0
 
 
+## Steam: BP_Automobile_AlarmBase_C
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_Automobile_AlarmBase.json)
 func is_alarm_active() -> bool:
 	return _alarm_active
 
 
+## Port-only: get_honk_count() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_honk_count() -> int:
 	return _honk_count
 
 
+## Port-only: get_flash_energy() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_flash_energy() -> float:
 	return _flash_energy
 
 
+## Port-only: get_last_flash() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_last_flash() -> float:
 	return _last_flash
 
 
+## Port-only: get_headlight_count() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_headlight_count() -> int:
 	return headlight_spots.size()
 
 
+## Port-only: get_headlight_energy() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_headlight_energy(index: int) -> float:
 	if index < 0 or index >= headlight_spots.size():
 		return -1.0
 	return headlight_spots[index].light_energy
 
 
+## Port-only: get_base_headlight_energy() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_base_headlight_energy(index: int) -> float:
 	if index < 0 or index >= _base_energies.size():
 		return -1.0
 	return _base_energies[index]
 
 
+## Port-only: get_lens_emission_energy() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_lens_emission_energy() -> float:
 	if lens_mesh == null or lens_mesh.mesh == null:
 		return -1.0
@@ -223,6 +251,8 @@ func get_lens_emission_energy() -> float:
 ## OnDamageTaken bound to the alarm (AlarmBase.json:76-82,510-519). This is
 ## the port-side hook only — caller wiring belongs to the damage lane; no
 ## phantom callers are invented here (grep: zero callers today).
+## Steam: BP_Automobile_AlarmBase_C
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_Automobile_AlarmBase.json)
 func on_damage_taken(amount: float) -> void:
 	if amount > 0.0:
 		trigger_alarm()
@@ -231,6 +261,8 @@ func on_damage_taken(amount: float) -> void:
 ## Manual off is UNVERIFIED: the CDO authors no TurnOffPrompt and
 ## stop_alarm() had zero production callers (probe_p1_street.gd calls it).
 ## Kept as the probe/internal seam behind the 10 s auto-stop in _process.
+## Steam: BP_Automobile_AlarmBase_C
+## (extracted/json/Art/Environment/Vehicles/Land/Interactable/BP_Automobile_AlarmBase.json)
 func stop_alarm() -> void:
 	_alarm_active = false
 	_alarm_elapsed = 0.0

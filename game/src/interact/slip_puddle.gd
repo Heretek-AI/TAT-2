@@ -47,6 +47,8 @@ func _ready() -> void:
 	_build()
 
 
+## Steam: BP_MagicSlime_PuddleCluster_C
+## (extracted/json/Gameplay/Tools/PrimaryTools/MagicSlime/BP_MagicSlime_PuddleCluster.json)
 func setup(pos: Vector3, probe: Node, now_sec: float, radius_m: float = -1.0) -> int:
 	global_position = pos
 	light_probe = probe

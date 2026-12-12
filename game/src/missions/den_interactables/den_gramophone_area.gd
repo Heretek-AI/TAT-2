@@ -31,6 +31,8 @@ func _sync_playing_from_audio() -> void:
 		last_sfx_cue = "gramophone_on" if playing else "gramophone_off"
 
 
+## Port-only: Den gramophone toggle - AudioManager port seam, no shipped BP/UFunction counterpart
+## verified in extracted/json
 func get_interact_prompt() -> String:
 	_sync_playing_from_audio()
 	var verb: String = UIStrings.st_upper(
@@ -41,6 +43,8 @@ func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", verb)
 
 
+## Port-only: Den gramophone toggle - AudioManager port seam, no shipped BP/UFunction counterpart
+## verified in extracted/json
 func interact(_actor: Node) -> void:
 	# Probe the tree node: the autoload identifier alone is not proof of
 	# presence (a removed/freed singleton still resolves).

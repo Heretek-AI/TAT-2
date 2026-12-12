@@ -94,6 +94,7 @@ func _physics_process(delta: float) -> void:
 		tick(delta)
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func configure(pos: Vector3, yaw: float) -> void:
 	global_position = pos
 	rotation.y = yaw
@@ -193,15 +194,19 @@ func _build_vine_3d() -> void:
 	_vine_3d_root.visible = false
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func activate_from(source: Node = null) -> void:
 	trigger_source = source
 	activate()
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func activate() -> void:
 	if active:
 		return
@@ -217,6 +222,7 @@ func activate() -> void:
 
 
 ## Public shatter seam (mission lockdown / probe). Idempotent.
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func shatter(source: Node = null) -> void:
 	if not active:
 		return
@@ -234,6 +240,7 @@ func shatter(source: Node = null) -> void:
 	shattered.emit(self if source == null else source)
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func tick(delta: float) -> void:
 	if not active:
 		return
@@ -249,6 +256,7 @@ func tick(delta: float) -> void:
 		shatter(self)
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func is_sealed() -> bool:
 	return active
 

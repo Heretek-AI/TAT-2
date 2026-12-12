@@ -39,6 +39,8 @@ const OPEN_DISABLE_DEG: float = 70.0
 static var _interactables: Dictionary = {}
 
 
+## Steam: UTATLockpickMinigameVariationDataAsset::GetLockpickMinigameVariationForComplexityLevel
+## (TAT.hpp:10709)
 static func lockpick_table() -> Dictionary:
 	if _interactables.is_empty():
 		var data: Variant = null
@@ -51,6 +53,8 @@ static func lockpick_table() -> Dictionary:
 	return _interactables
 
 
+## Steam: UTATLockpickMinigameVariationDataAsset::GetLockpickMinigameVariationForComplexityLevel
+## (TAT.hpp:10709)
 static func table_max_lock_level() -> int:
 	var doors: Variant = _doors_section()
 	return int(doors.get("max_lock_level", FALLBACK_MAX_LOCK_LEVEL))
@@ -60,6 +64,8 @@ static func table_max_lock_level() -> int:
 ## `distance_before_cancel` = 200 cm). Walking further than this from the lock
 ## cancels the minigame; the shipped rule is absent from the HUD, so the lock
 ## owner enforces it (swinging_door / loot_container `_process`).
+## Port-only: lockpick_cancel_distance_m() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func lockpick_cancel_distance_m() -> float:
 	var cm_v: Variant = lockpick_table().get("distance_before_cancel", FALLBACK_CANCEL_DISTANCE_CM)
 	var cm: float = float(cm_v) if cm_v is int or cm_v is float else FALLBACK_CANCEL_DISTANCE_CM
@@ -99,6 +105,8 @@ static func jam_damage_for_level(lock_level: int) -> float:
 ## complexityLevel is copied out and the function returns; no match ->
 ## false. Identity offset (complexityLevel == lock level, clamped to the
 ## authored 0..5 band); the old facade lvl-1 split vs HUD lvl was wrong.
+## Steam: UTATLockpickMinigameVariationDataAsset::GetLockpickMinigameVariationForComplexityLevel
+## (TAT.hpp:10709)
 static func minigame_variation_for_level(p_lock_level: int, _variant_index: int = 0) -> Dictionary:
 	var lvl: int = clampi(p_lock_level, 0, 5)
 	var variations: Variant = lockpick_table().get("variations_by_difficulty", {})
@@ -116,6 +124,8 @@ static func minigame_variation_for_level(p_lock_level: int, _variant_index: int 
 ## OnTrackReachedEnd -> OnAllTracksReachedEnd over Tracks[]; DA counts
 ## 1/1/2/2/3/3 by difficulty), so the facade exposes the whole array --
 ## the old singular accessor truncated to the first track and is deleted.
+## Steam: UTATLockpickMinigameVariationDataAsset::GetLockpickMinigameVariationForComplexityLevel
+## (TAT.hpp:10709)
 static func minigame_tracks_for_level(p_lock_level: int, variant_index: int = 0) -> Array:
 	var tracks_v: Variant = minigame_variation_for_level(
 		p_lock_level,

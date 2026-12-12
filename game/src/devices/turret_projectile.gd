@@ -101,6 +101,8 @@ func _physics_process(delta: float) -> void:
 	global_position = to
 
 
+## Steam: BP_Projectile_SecurityTurret_C
+## (extracted/json/Gameplay/Traps/Turrets/BP_Projectile_SecurityTurret.json)
 func configure(
 	origin: Vector3,
 	dir: Vector3,
@@ -329,5 +331,7 @@ func _impact(body: Node) -> bool:
 	return true
 
 
+## Steam: BP_Projectile_SecurityTurret_C
+## (extracted/json/Gameplay/Traps/Turrets/BP_Projectile_SecurityTurret.json)
 func remaining_life() -> float:
 	return _ttl

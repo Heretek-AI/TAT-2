@@ -49,21 +49,30 @@ static func _prompts() -> Dictionary:
 	return prompts as Dictionary if prompts is Dictionary else {}
 
 
+## Port-only: prompt_deposit_all() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func prompt_deposit_all() -> String:
 	var text: String = str(_prompts().get("PromptStashDepositLoot", ""))
 	return text if text != "" else FALLBACK_DEPOSIT_ALL
 
 
+## Port-only: prompt_no_loot() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func prompt_no_loot() -> String:
 	var text: String = str(_prompts().get("PromptStashNoLoot", ""))
 	return text if text != "" else FALLBACK_NO_LOOT
 
 
+## Port-only: prompt_use() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func prompt_use() -> String:
 	var text: String = str(_prompts().get("PromptStashUse", ""))
 	return text if text != "" else FALLBACK_STASH_USE
 
 
+## Steam: ATATLootStashInteractable::AuthorityDepositLoot (TAT.hpp:5380) /
+## BP_LootStashInteractable_Secret_ThinWall_C
+## (extracted/json/Gameplay/Loot/Actors/Stash/BP_LootStashInteractable_Secret_ThinWall.json)
 static func uses_remaining_text(uses_left: int) -> String:
 	if uses_left < 0:
 		# Unbound count: never render an invented "0 Uses Remaining".
@@ -79,6 +88,9 @@ static func uses_remaining_text(uses_left: int) -> String:
 ## are inventions and are deliberately not read). -1 = count unknown,
 ## deposits do not decrement. An explicit authored count (>= 0) passed
 ## by a container is honoured by deposit_all/prompt_for.
+## Steam: ATATLootStashInteractable::AuthorityDepositLoot (TAT.hpp:5380) /
+## BP_LootStashInteractable_Secret_ThinWall_C
+## (extracted/json/Gameplay/Loot/Actors/Stash/BP_LootStashInteractable_Secret_ThinWall.json)
 static func default_uses() -> int:
 	return -1
 
@@ -86,6 +98,9 @@ static func default_uses() -> int:
 ## Interact prompt for one stash instance. uses_left == 0 is a bound,
 ## spent count; < 0 is unbound (no shipped count) and falls through to
 ## the deposit/no-loot prompts like a positive count.
+## Steam: ATATLootStashInteractable::AuthorityDepositLoot (TAT.hpp:5380) /
+## BP_LootStashInteractable_Secret_ThinWall_C
+## (extracted/json/Gameplay/Loot/Actors/Stash/BP_LootStashInteractable_Secret_ThinWall.json)
 static func prompt_for(uses_left: int, can_deposit: bool) -> String:
 	if uses_left == 0:
 		return InputGlyphs.prompt("interact", prompt_use())
@@ -99,6 +114,9 @@ static func prompt_for(uses_left: int, can_deposit: bool) -> String:
 ## a bound count >= 0 decrements by one per successful deposit and 0 is
 ## spent. Returns
 ## {ok, reason, deposited, deposited_value, uses_left, stashed_value, prompt}.
+## Steam: ATATLootStashInteractable::AuthorityDepositLoot (TAT.hpp:5380) /
+## BP_LootStashInteractable_Secret_ThinWall_C
+## (extracted/json/Gameplay/Loot/Actors/Stash/BP_LootStashInteractable_Secret_ThinWall.json)
 static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 	var uses: int = uses_left if uses_left >= 0 else default_uses()
 	var out: Dictionary = {
@@ -226,6 +244,8 @@ static func _emit_feedback(host: Node, deposited: int) -> void:
 	deposit_feedback.call(host, pos, deposited)
 
 
+## Port-only: reset_for_test() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func reset_for_test() -> void:
 	deposit_feedback = Callable()
 	deposit_count = 0

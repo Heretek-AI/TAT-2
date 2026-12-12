@@ -273,6 +273,9 @@ var _alive_loop_pos: Vector3 = Vector3.ZERO
 var _alive_loop_started: bool = false
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "turret"))
@@ -598,14 +601,20 @@ func _ensure_fallback_head() -> void:
 		_parent_head_under_pivot(_head)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 	if src != null and src.has_signal("powered"):
@@ -624,10 +633,16 @@ func _on_power_changed(on: bool) -> void:
 	_update_light_state()
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func can_fire() -> bool:
 	return alive and awake and is_on and (not power_required or _powered)
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func activate_from(_source: Node = null) -> void:
 	if not alive or is_on:
 		return
@@ -638,6 +653,9 @@ func activate_from(_source: Node = null) -> void:
 	turret_activated.emit(self)
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func activate() -> void:
 	activate_from(null)
 
@@ -646,6 +664,9 @@ func activate() -> void:
 ## ST_Interactables PromptTurnOff; IsInteractable = eligible ∧ powered).
 ## Symmetric to activate_from with lever cue, alive-loop stop and the
 ## NS_SecurityTurret_Desactivated VFX request at the switch.
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func deactivate_from(_source: Node = null) -> void:
 	if not alive or not is_on:
 		return
@@ -667,10 +688,14 @@ func deactivate_from(_source: Node = null) -> void:
 		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Desactivated")
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func is_interactable() -> bool:
 	return alive and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_prompt() -> String:
 	if not is_interactable():
 		return ""
@@ -685,6 +710,9 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func interact(_actor: Node = null) -> void:
 	if not is_interactable():
 		return
@@ -694,12 +722,16 @@ func interact(_actor: Node = null) -> void:
 		activate_from(_actor)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func get_interact_point() -> Vector3:
 	if _head_pivot != null and is_instance_valid(_head_pivot):
 		return _head_pivot.global_transform * SPOT_OFFSET_M
 	return global_position + Vector3.UP * 0.6
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 	_update_light_state()
@@ -730,6 +762,9 @@ func _significance_interval_s() -> float:
 	return 0.2
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func tick(delta: float) -> void:
 	_time += delta
 	if _fire_cooldown > 0.0:
@@ -822,12 +857,18 @@ func _raise_alarm() -> void:
 	turret_alarmed.emit(self)
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func alarm_active() -> bool:
 	return alarm_raised
 
 
 ## Public detection seam used by the suite (and by tick): range, half-FOV and
 ## an unobstructed LOS ray on mask 1|2|4|8 excluding the target.
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func can_see(target: Node3D) -> bool:
 	if target == null:
 		return false
@@ -866,6 +907,8 @@ func _release_alarm_if_reset() -> void:
 ## Adopt the loader's per-instance authored SM_TurretHead mesh as the visible
 ## rotating head. The original parent/world transform are recorded so
 ## release_turret_head() can hand the mesh back on teardown.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func adopt_turret_head(head: Node3D) -> void:
 	if head == null or not is_instance_valid(head):
 		return
@@ -890,6 +933,8 @@ func adopt_turret_head(head: Node3D) -> void:
 ## Hand the adopted authored head back to the level batch (mirror of the
 ## beam-card release). Restores the recorded parent/world transform and
 ## recreates the GLB fallback so the device keeps a visible head.
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func release_turret_head() -> void:
 	if not _head_adopted:
 		return
@@ -924,10 +969,14 @@ func release_turret_head() -> void:
 	_ensure_fallback_head()
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func has_turret_head() -> bool:
 	return _head_adopted and _head != null and is_instance_valid(_head)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func forward_direction() -> Vector3:
 	# Yaw lives on the node; gun elevation lives on the head pivot (#36/#38),
 	# so forward is the pivot +X when a head is parented, else the node +X.
@@ -1239,6 +1288,9 @@ func _fire() -> void:
 	turret_fired.emit(self, projectile)
 
 
+## Steam: BP_SecurityTurret_C + GA_SecurityTurret_Fire
+## (extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+## extracted/json/Gameplay/Traps/Turrets/GA_SecurityTurret_Fire.json)
 func take_damage(amount: float, _source: String = "") -> void:
 	if amount <= 0.0 or not alive:
 		return

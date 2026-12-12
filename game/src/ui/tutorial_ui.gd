@@ -33,8 +33,11 @@ const SCROLL_MIN_HEIGHT: int = 450
 const TAB_WIDTH: int = 240
 const TUTORIAL_TABLE: String = "ST_Tutorial"
 ## Generated FTUE movie index (`tools/convert_videos.py`): the screen reads it to
-## verify the authored video ids. Playback stays blocked (no VideoStreamPlayer in
-## the port yet), which is why the ids are only used for the [ VIDEO ] marker.
+## verify the authored video ids and resolve `.ogv` paths for the six bound
+## rows below (Godot 4.7 `VideoStreamPlayer` plays Ogg Theora natively).
+## The 8 UNBOUND videos + SplashScreen stay BLOCKED for lack of an authored
+## trigger binding (no MediaPlayer/FileMediaSource objects in the extract;
+## trigger->clip graph UNKNOWN), not for missing engine capability.
 const VIDEOS_PATH: String = "res://data/generated/videos.json"
 const INFO_TABLE: String = "ST_Tutorial_Infographics"
 const DEN_TABLE: String = "ST_Tutorial_ThievesDen"
@@ -52,9 +55,11 @@ const CATEGORY_ORDER: Array[String] = [
 const PORT_OBJECTIVES: String = "Objectives"
 const PORT_INFOGRAPHICS: String = "Infographics"
 const PORT_DEN: String = "Thieves' Den"
-## PORT LABEL (4): a structural marker for a video-only infographic row. It is
-## emitted only when an authored table has no body for a row that videos.json
-## does ship; today every such row has prose, so zero are rendered.
+## PORT LABEL (4): structural marker for a video-only infographic row whose
+## media file is missing at runtime (index present, `.ogv` absent — e.g. a
+## fresh tree before media regeneration). When the file exists the bound
+## rows below play via VideoStreamPlayer instead of this marker; today
+## every bound row has prose, so zero are rendered.
 const PORT_VIDEO: String = "[ VIDEO ]"
 ## Authored video ids from `game/data/generated/videos.json` (15 FTUE movies).
 ## The row -> video binding is a labelled port inference from the id names (the
@@ -68,10 +73,12 @@ const VIDEO_ROW_IDS: Dictionary = {
 	"Tut_Info_Take_Down": "Takedown_01_video",
 	"Tut_Info_Lockpicking": "lockpicking_tutorial_video",
 }
-## Authored videos with NO port trigger (FileMediaSource dumps are NOT_EXTRACTED,
-## so triggers are inferred from UMG infographic layouts + port rows). These 8
-## have no matching tutorial row / briefing screen in the port, so they are not
-## bound; the missing trigger is recorded here (issue #263).
+## Authored videos with NO authored trigger binding (FileMediaSource dumps are
+## NOT_EXTRACTED; the 23 FTUE infographic widgets carry no MediaPlayer objects,
+## so trigger->clip binding is graph-level UNKNOWN). These 8 have no matching
+## tutorial row / briefing screen binding in the extract, so they stay
+## BLOCKED (not a missing-capability block: playback exists for bound rows);
+## the missing trigger is recorded here (issue #263).
 const UNBOUND_VIDEOS: Dictionary = {
 	"Advanced_Tutorial_Thief_Difficulty": "no Tut_Info_* row / briefing trigger in port",
 	"Advanced_Tutorial_Thief_Difficulty_02": "no Tut_Info_* row / briefing trigger in port",
@@ -85,10 +92,11 @@ const UNBOUND_VIDEOS: Dictionary = {
 ## #264 engine boot movie: SplashScreen ships in videos.json (15th entry,
 ## TAT/Content/Movies/SplashScreen.mp4) but has no FileMediaSource in the
 ## extraction, so it is outside the 14 authored Widget bindings above and not
-## part of the 8 unbound. No port consumer plays it (no VideoStreamPlayer in
-## the port, no boot-splash movie hook): recorded here, not bound.
+## part of the 8 unbound. BLOCKED: no authored trigger binding and no port
+## boot-splash movie hook (capability exists — bound rows play below):
+## recorded here, not bound.
 const BOOT_VIDEO: Dictionary = {
-	"SplashScreen": "engine boot splash; no FileMediaSource trigger, no port consumer",
+	"SplashScreen": "engine boot splash; no FileMediaSource trigger, no boot hook",
 }
 
 static var _video_index: Dictionary = {}
@@ -104,6 +112,7 @@ var _start_btn: Button = null
 var _tab_buttons: Dictionary = {}
 var _groups: Dictionary = {}
 var _active: String = ""
+var _active_player: VideoStreamPlayer = null
 
 
 ## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
@@ -141,6 +150,8 @@ func open_category(name: String) -> void:
 func close() -> void:
 	if not visible:
 		return
+	if _active_player != null and is_instance_valid(_active_player):
+		_active_player.stop()
 	_play_ui("back")
 	FocusNavScript.release_if_inside(_panel)
 	visible = false
@@ -448,6 +459,9 @@ func _show_category(key: String) -> void:
 func _rebuild_page() -> void:
 	if _page == null:
 		return
+	if _active_player != null and is_instance_valid(_active_player):
+		_active_player.stop()
+	_active_player = null
 	_clear(_page)
 	var rows: Array = _groups.get(_active, []) as Array
 	for row_v: Variant in rows:
@@ -506,13 +520,40 @@ func _entry_card(entry: Dictionary) -> Control:
 		vb.add_child(rich)
 	elif (str(VIDEO_ROW_IDS.get(key, "")) != ""
 			and _video_index.has(str(VIDEO_ROW_IDS.get(key, "")))):
-		var marker: Label = Label.new()
-		marker.text = PORT_VIDEO
-		marker.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
-		marker.add_theme_color_override("font_color", ThemeScript.GOLD)
-		_apply_font(marker, ThemeScript.font_display())
-		vb.add_child(marker)
+		vb.add_child(_video_surface(str(VIDEO_ROW_IDS.get(key, ""))))
 	return card
+
+
+## Bound-row video surface for one of the six VIDEO_ROW_IDS clips: plays the
+## indexed `.ogv` (Godot 4.7 native Theora) when the file exists; when the
+## media is missing (fresh tree, gitignored media not regenerated) shows an
+## explicit blocked marker instead of faking playback.
+## Steam: generated videos.json ids/paths (game/data/generated/videos.json,
+## 15 entries; row->clip binding is the labelled port inference at
+## VIDEO_ROW_IDS — trigger graph UNKNOWN)
+func _video_surface(video_id: String) -> Control:
+	var path: String = str(_video_index.get(video_id, ""))
+	if path != "" and FileAccess.file_exists(path):
+		var stream_v: Variant = load(path)
+		if stream_v is VideoStream:
+			var player := VideoStreamPlayer.new()
+			player.name = "Video"
+			player.stream = stream_v as VideoStream
+			player.custom_minimum_size = Vector2(640, 360)
+			player.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			player.focus_mode = Control.FOCUS_NONE
+			player.set_meta("blocked_reason", "")
+			_active_player = player
+			player.autoplay = true
+			return player
+	var marker: Label = Label.new()
+	marker.name = "VideoBlocked"
+	marker.text = "%s (blocked: media missing)" % PORT_VIDEO
+	marker.set_meta("blocked_reason", "media file missing: %s" % path)
+	marker.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
+	marker.add_theme_color_override("font_color", ThemeScript.GOLD)
+	_apply_font(marker, ThemeScript.font_display())
+	return marker
 
 
 # --- helpers ---------------------------------------------------------------

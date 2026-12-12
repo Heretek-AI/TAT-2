@@ -46,14 +46,17 @@ extends RefCounted
 ## Degradation contract: the JSON is derived content and is absent on a fresh
 ## clone. `load_data()` then returns false, `degraded_reason()` explains why,
 ## every getter returns a documented neutral value and `select_media()`
-## returns the input unchanged, so `audio_manager` keeps its pre-control-plane
-## behaviour (surface-token footstep pools) rather than going silent.
+## returns [] (loud refusal) instead of inventing a selection, so callers
+## refuse explicitly rather than playing an unselected clip.
 ##
 ## Curve interpolation: `Linear` and `Constant` segments are evaluated exactly
-## as Wwise defines them. The exponential/logarithmic/SCurve segment shapes are
-## not reproduced (Godot has no public formula for them), so they are evaluated
-## linearly and counted in `curve_report()`; that is a labelled approximation,
-## never an invented curve.
+## as Wwise defines them. Exp/Log/SCurve segments are NOT evaluated linearly
+## as values: `evaluate_curve` still computes a linear estimate for reporting,
+## but sets `approximated:true` (see `curve_evaluate_detailed`/`curve_report`)
+## and the gain/pitch/low-pass getters return the 0.0 sentinel when the
+## segment needed approximation. A curve with no node named by the caller is
+## never picked by most-nodes: `_find_curve` returns {} and the getters report
+## `node_unknown` (REAP-AUDIO C-18).
 
 const SCHEMA: String = "tat2.audio_control/1"
 const DEFAULT_PATH: String = "res://data/generated/audio_control.json"
@@ -101,8 +104,13 @@ var _switch_state: Dictionary = {}
 var _state_state: Dictionary = {}
 var _rtpc_state: Dictionary = {}
 ## Curve evaluation counters (approximation disclosure, never a gate).
+## `_last_approx` records whether the most recent evaluation needed a linear
+## approximation of a non-Linear segment; the getters read it immediately.
 var _curve_calls: int = 0
 var _curve_approx_calls: int = 0
+var _curve_last_approx: bool = false
+## REAP-AUDIO C-17: loud refusals from select_media (empty result), counted.
+var _select_refusals: int = 0
 
 
 ## Loads the control document. [param path] empty means the default path,
@@ -275,6 +283,8 @@ func reset() -> void:
 	_rtpc_state = {}
 	_curve_calls = 0
 	_curve_approx_calls = 0
+	_curve_last_approx = false
+	_select_refusals = 0
 
 
 ## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
@@ -385,7 +395,10 @@ func rtpc_names() -> Array:
 ## Sets [param group] to [param value]. Both accept the authored name
 ## (case-insensitive) or the numeric id. Returns false and changes nothing when
 ## either side is unknown, so a typo can never silently select a default.
-## Steam: UAkGameplayStatics::SetSwitch (AkAudio.hpp:679); port selector over shipped bank
+## Steam: UAkGameplayStatics::SetSwitch (AkAudio.hpp:679); bank SwitchContainer
+## {GroupId, DefaultSwitch, SwitchPackages[]} via tools/parse_audio_control.py
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json); port selector over the
+## shipped bank
 func set_switch(group: Variant, value: Variant) -> bool:
 	if not _loaded:
 		return false
@@ -456,7 +469,10 @@ func has_switch_group(group: Variant) -> bool:
 
 ## Sets [param group] to [param value] (name or id). Returns false on unknown.
 ## States drive authored property overrides, not media selection.
-## Steam: UAkGameplayStatics::SetState (AkAudio.hpp:680); port selector over shipped bank
+## Steam: UAkGameplayStatics::SetState (AkAudio.hpp:680); bank StateGroups
+## overrides via tools/parse_audio_control.py
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json); port selector over the
+## shipped bank
 func set_state(group: Variant, value: Variant) -> bool:
 	if not _loaded:
 		return false
@@ -553,7 +569,10 @@ func state_override_rows(group: Variant) -> Array:
 
 ## Sets an RTPC by authored name or numeric id. Returns false when the id is not
 ## in the document (an id the bank never references cannot be set).
-## Steam: UAkGameplayStatics::SetRTPCValue (AkAudio.hpp:683); port selector over shipped bank
+## Steam: UAkGameplayStatics::SetRTPCValue (AkAudio.hpp:683); bank BaseParams.RtpcList
+## curves via tools/parse_audio_control.py
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json); port selector over the
+## shipped bank
 func set_rtpc(name: Variant, value: float) -> bool:
 	if not _loaded:
 		return false
@@ -593,13 +612,17 @@ func rtpc_events(name: Variant) -> Array:
 
 
 ## Authored additive gain in dB for the RTPC's current value, 0.0 when the RTPC
-## has no volume curve. [param node] ("Type:Id") picks that node's authored
-## curve; empty picks the curve carried by the most nodes.
+## has no volume curve, when [param node] is unknown, or when the segment
+## needed a linear approximation (sentinel 0.0, REAP-AUDIO C-18). [param node]
+## ("Type:Id") must name the node's authored curve; no most-nodes pick.
 ## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
 ## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
 ## the setters)
 func gain_db(name: Variant, node: String = "") -> float:
-	return curve_value(name, PARAM_VOLUME, rtpc_value(name), node)
+	_curve_last_approx = false
+	_select_refusals = 0
+	var v: float = curve_value(name, PARAM_VOLUME, rtpc_value(name), node)
+	return 0.0 if _curve_last_approx else v
 
 
 ## Authored pitch offset as a linear ratio (2 ^ (cents / 1200)).
@@ -607,7 +630,11 @@ func gain_db(name: Variant, node: String = "") -> float:
 ## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
 ## the setters)
 func pitch_scale(name: Variant, node: String = "") -> float:
+	_curve_last_approx = false
+	_select_refusals = 0
 	var cents: float = curve_value(name, PARAM_PITCH, rtpc_value(name), node)
+	if _curve_last_approx:
+		return 0.0
 	return pow(2.0, cents / 1200.0)
 
 
@@ -616,7 +643,11 @@ func pitch_scale(name: Variant, node: String = "") -> float:
 ## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
 ## the setters)
 func low_pass_hz(name: Variant, node: String = "") -> float:
+	_curve_last_approx = false
+	_select_refusals = 0
 	var percent: float = curve_value(name, PARAM_LOW_PASS, rtpc_value(name), node)
+	if _curve_last_approx:
+		return 0.0
 	if percent <= 0.0:
 		return 0.0
 	return FILTER_HZ_FLOOR * pow(2.0, clampf(percent, 0.0, 100.0) / FILTER_OCTAVES)
@@ -636,11 +667,17 @@ func curve_value(name: Variant, param: String, x: float, node: String = "") -> f
 
 
 ## Pure curve evaluation, exposed for tests and for callers with their own
-## points. Clamps outside the authored range (Wwise behaviour).
-## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
-## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
-## the setters)
+## points. Clamps outside the authored range (Wwise behaviour). Non-Linear
+## segments are linearly estimated here ONLY for reporting and set
+## `_curve_last_approx`; use `curve_evaluate_detailed` for the explicit
+## `{value, approximated}` result.
+## Steam: bank BaseParams.RtpcList ConversionTable GraphPoints via
+## tools/parse_audio_control.py; UAkGameplayStatics::SetRTPCValue (AkAudio.hpp:683)
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE
+## Script function
 func evaluate_curve(points: Array, interpolation: Array, x: float) -> float:
+	_curve_last_approx = false
+	_select_refusals = 0
 	if points.is_empty():
 		return 0.0
 	_curve_calls += 1
@@ -667,10 +704,27 @@ func evaluate_curve(points: Array, interpolation: Array, x: float) -> float:
 			return _point_y(left)
 		if mode != "Linear":
 			_curve_approx_calls += 1
+			_curve_last_approx = true
 		var t: float = (x - x0) / (x1 - x0)
 		return lerpf(_point_y(left), _point_y(right), t)
 	var last: Array = points[points.size() - 1] as Array
 	return _point_y(last)
+
+
+## Explicit evaluation result: `{value, approximated, calls, approximated_calls}`.
+## `approximated:true` means the containing segment was authored non-Linear and
+## the value is a linear estimate - callers must not treat it as exact.
+## Port-only: port curve-evaluation reporting; no UE Script function
+func curve_evaluate_detailed(points: Array, interpolation: Array, x: float) -> Dictionary:
+	var before: int = _curve_approx_calls
+	var v: float = evaluate_curve(points, interpolation, x)
+	return {
+		"value": v,
+		"approximated": _curve_last_approx,
+		"calls": _curve_calls,
+		"approximated_calls": _curve_approx_calls,
+		"was_approximated": _curve_approx_calls > before,
+	}
 
 
 ## What the curve evaluator actually did, for QA. `approximated` counts segments
@@ -679,7 +733,12 @@ func evaluate_curve(points: Array, interpolation: Array, x: float) -> float:
 ## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
 ## the setters)
 func curve_report() -> Dictionary:
-	return { "calls": _curve_calls, "approximated": _curve_approx_calls }
+	return {
+		"calls": _curve_calls,
+		"approximated": _curve_approx_calls,
+		"approximated_flag": _curve_last_approx,
+		"last_approximated": _curve_last_approx,
+	}
 
 
 ## ---------------------------------------------------------------------------
@@ -941,16 +1000,22 @@ func event_control(event_name: String) -> Dictionary:
 
 
 ## Filters [param media_ids] (MediaIds from audio_events.json) down to what the
-## current switch values can play. Identity when the event has no control data
-## or the document is absent, and the identity again if the ban would empty the
-## event (fail-open: a port must never go silent because a value is unset).
-## Steam: UAkGameplayStatics::PostEvent media selection (AkAudio.hpp:717); port switch-ban filter
+## current switch values can play. Fail-closed (REAP-AUDIO C-17): when the
+## document is absent, the event has no control data, or the ban would empty
+## the event, this returns [] loudly - the caller refuses instead of playing
+## an unselected clip. The authored `DefaultSwitch` package leg is kept.
+## Steam: UAkGameplayStatics::PostEvent media selection (AkAudio.hpp:717);
+## bank SwitchContainer{SwitchPackages, DefaultSwitch} via
+## tools/parse_audio_control.py (extracted/json/Audio/WwiseSharedAssetLibrary.json);
+## port switch-ban filter
 func select_media(event_name: String, media_ids: Array) -> Array:
 	if not _loaded or media_ids.is_empty():
-		return media_ids
+		_select_refusals += 1
+		return []
 	var block_v: Variant = _events.get(event_name, null)
 	if not (block_v is Dictionary):
-		return media_ids
+		_select_refusals += 1
+		return []
 	var block: Dictionary = block_v as Dictionary
 	var banned: Dictionary = {}
 	var have_ban: bool = false
@@ -1004,7 +1069,8 @@ func select_media(event_name: String, media_ids: Array) -> Array:
 		if not banned.has(int(media_v)):
 			out.append(media_v)
 	if out.is_empty():
-		return media_ids
+		_select_refusals += 1
+		return []
 	return out
 
 
@@ -1078,6 +1144,7 @@ func state() -> Dictionary:
 		"states": states,
 		"rtpc_values": rtpcs,
 		"curves": curve_report(),
+		"select_refusals": _select_refusals,
 	}
 
 
@@ -1214,15 +1281,17 @@ func _resolve_state_value(block: Dictionary, value: Variant) -> int:
 	return int(names.get(key.to_lower(), 0))
 
 
-## Best authored curve for (rtpc, param): the named node's curve when given,
-## otherwise the curve carried by the most nodes (tie -> first authored row).
+## Authored curve for (rtpc, param) carried by [param node] exactly. When
+## [param node] is empty or unknown this returns {} (REAP-AUDIO C-18: the old
+## most-nodes pick was an invented binding) and `_curve_last_approx` stays
+## false with the caller reporting `node_unknown`.
 ## Port-only: _find_curve() port scene/autoload lookup glue; no shipped counterpart
 func _find_curve(name: Variant, param: String, node: String) -> Dictionary:
 	var row: Dictionary = _find_rtpc(name)
 	if row.is_empty():
 		return {}
-	var best: Dictionary = {}
-	var best_nodes: int = -1
+	if node.is_empty():
+		return {}
 	for curve_v: Variant in row.get("curves", []) as Array:
 		if not (curve_v is Dictionary):
 			continue
@@ -1230,12 +1299,9 @@ func _find_curve(name: Variant, param: String, node: String) -> Dictionary:
 		if str(curve.get("param", "")) != param:
 			continue
 		var nodes: Array = curve.get("nodes", []) as Array
-		if not node.is_empty() and nodes.has(node):
+		if nodes.has(node):
 			return curve
-		if nodes.size() > best_nodes:
-			best = curve
-			best_nodes = nodes.size()
-	return best
+	return {}
 
 
 ## Port-only: _point_x() port curve-point accessor; no shipped counterpart

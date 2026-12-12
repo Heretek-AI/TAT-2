@@ -424,3 +424,24 @@ No Godot, Ghidra, game, `drive.sh`, Exporter, or TatDump execution by T05 this w
   passes. Existing suites/gates not re-run (owner rule:
   untrusted); stale pins expecting jam 80/160, hash picks, or 1-use
   stashes will need their own lanes.
+- **Re-verified 2026-12-12 (post-restart):** `probe_wave2_t05.tscn`
+  re-run headless on merged c1aeee13: `PROBE-PASS all legs`, exit 0
+  (lockpick identity/first-match + jam 40, HUD delegation, bucket RNG
+  19/20 distinct at fixed pos, stash uses_left=-1 multi-use). Import
+  reused the main checkout `.godot` symlink; no local import ran.
+- **T05-10 cloth producer+consumer (new commit on c1aeee13):** dumps
+  copied into this tree's `extracted/json/ClothSimulation/` (gitignored).
+  New `tools/parse_cloth_simulation.py` emits
+  `game/data/generated/cloth_simulation.json` (`tat2.cloth_simulation/1`):
+  BP_PhysicalCloth components (TarpMesh -> SKM_TarpA, TickInterval 0.04,
+  TG_PostPhysics) + per-mesh ChaosClothConfig verbatim (A/B:
+  CollisionThickness 0.0, SelfCollisionThickness 1.0,
+  bUseGeodesicDistance false; C adds Density 35.0) /
+  ChaosClothSharedSimConfig (MaxIterationCount 1), skeleton/bone/LOD
+  metadata. Fresh Python probe: field equality vs dumps + 12
+  BP_PhysicalCloth_C menu placements -- PASS. Consumer decision in
+  `main_menu.gd`: main-menu placements ONLY (`_bind_menu_cloth_config()`
+  after backdrop build); missions keep SM_Tarp* statics. No Godot cloth
+  solver yet (Wave-3): tarps render frozen -- honest fallback, authored
+  tick/iteration recorded for the future solver. gdstyle check on
+  main_menu.gd: 39 warnings, pre-existing class, no new errors.

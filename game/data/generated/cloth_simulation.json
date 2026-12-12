@@ -1,0 +1,93 @@
+{
+  "blueprints": [
+    {
+      "class": "BP_PhysicalCloth_C",
+      "components": [
+        {
+          "component_class": "SceneComponent",
+          "variable_name": "DefaultSceneRoot"
+        },
+        {
+          "bApplyImpulseOnDamage": false,
+          "bReplicatePhysicsToAutonomousProxy": false,
+          "bResetAfterTeleport": false,
+          "component_class": "SkeletalMeshComponent",
+          "skeletal_mesh": "/Game/ClothSimulation/SKM_TarpA",
+          "tick_group": "ETickingGroup::TG_PostPhysics",
+          "tick_interval": 0.04,
+          "variable_name": "TarpMesh"
+        }
+      ],
+      "package": "/Game/ClothSimulation/BP_PhysicalCloth"
+    }
+  ],
+  "counts": {
+    "blueprints": 1,
+    "skeletal_meshes": 3,
+    "skeletons": 3
+  },
+  "generated_by": "tools/parse_cloth_simulation.py",
+  "meshes": {
+    "/Game/ClothSimulation/SKM_TarpA": {
+      "asset_guid": "98821FED-49BC39B8-37F9AAA9-B36BA66F",
+      "cloth_config": {
+        "CollisionThickness": 0.0,
+        "SelfCollisionThickness": 1.0,
+        "bUseGeodesicDistance": false
+      },
+      "lod_map": [
+        0,
+        -1
+      ],
+      "physical_vertex_count": 599,
+      "shared_sim_config": {
+        "MaxIterationCount": 1
+      },
+      "skeleton_package": "/Game/ClothSimulation/SK_TarpA",
+      "used_bone_names": [
+        "SM_TarpA"
+      ]
+    },
+    "/Game/ClothSimulation/SKM_TarpB": {
+      "asset_guid": "83D87D72-4CEA15EF-41B136A7-0F6F0A61",
+      "cloth_config": {
+        "CollisionThickness": 0.0,
+        "SelfCollisionThickness": 1.0,
+        "bUseGeodesicDistance": false
+      },
+      "lod_map": [
+        0
+      ],
+      "physical_vertex_count": 542,
+      "shared_sim_config": {
+        "MaxIterationCount": 1
+      },
+      "skeleton_package": "/Game/ClothSimulation/SK_TarpB",
+      "used_bone_names": [
+        "SM_TarpB"
+      ]
+    },
+    "/Game/ClothSimulation/SKM_TarpC": {
+      "asset_guid": "AE23103C-4480C86B-D656C88B-834EED98",
+      "cloth_config": {
+        "CollisionThickness": 0.0,
+        "Density": 35.0,
+        "bUseGeodesicDistance": false
+      },
+      "lod_map": [
+        0
+      ],
+      "physical_vertex_count": 744,
+      "shared_sim_config": {
+        "MaxIterationCount": 1
+      },
+      "skeleton_package": "/Game/ClothSimulation/SK_TarpC",
+      "used_bone_names": [
+        "SM_TarpC"
+      ]
+    }
+  },
+  "schema": "tat2.cloth_simulation/1",
+  "source": "extracted/json/ClothSimulation/**",
+  "units": "centimetres, UE asset space (mesh local space)"
+}

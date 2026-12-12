@@ -369,6 +369,8 @@ var _mesh_parents: Dictionary = {}
 var _mesh_global: Dictionary = {}
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func load_manifest() -> bool:
 	if _manifest_loaded:
 		return _manifest_ok
@@ -399,6 +401,8 @@ static func load_manifest() -> bool:
 	return _manifest_ok
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func manifest_clip_count() -> int:
 	return _manifest_by_name.size()
 
@@ -408,6 +412,8 @@ static func manifest_clip_count() -> int:
 ## while anims_meta.json carries UE's AnimNotify events, montage sections and
 ## slots. A missing or stale-schema file is a soft failure (accessors return
 ## empty) so gameplay keeps its clip retargeting and procedural fallbacks.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func load_meta() -> bool:
 	if _meta_loaded:
 		return _meta_ok
@@ -438,6 +444,8 @@ static func load_meta() -> bool:
 	return _meta_ok
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func meta_clip_count() -> int:
 	return _meta_clips.size() if load_meta() else 0
 
@@ -445,6 +453,8 @@ static func meta_clip_count() -> int:
 ## Authored metadata for one clip basename, or {} when the clip has no dump
 ## entry. The dictionary mirrors anims_meta.json's clip object:
 ## {asset, kind, length, notifies, sections, slots, source_file}.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func get_clip_meta(clip_name: String) -> Dictionary:
 	if not load_meta():
 		return {}
@@ -458,6 +468,8 @@ static func get_clip_meta(clip_name: String) -> Dictionary:
 ## or stale-schema file leaves the accessors empty so hand tables and
 ## procedural fallbacks keep working. Producer:
 ## tools/parse_class_assets.py -> res://data/generated/anim_maps.json.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func load_anim_maps() -> bool:
 	if _maps_loaded:
 		return _maps_ok
@@ -486,11 +498,15 @@ static func load_anim_maps() -> bool:
 	return _maps_ok
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func anim_maps_loaded() -> bool:
 	return load_anim_maps()
 
 
 ## Whole payload section ({asset: row}) for `section`, or {} when absent.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func anim_map_section(section: String) -> Dictionary:
 	if not load_anim_maps():
 		return {}
@@ -499,6 +515,8 @@ static func anim_map_section(section: String) -> Dictionary:
 
 
 ## One authored mapping row by asset name (e.g. "DAM_Mantle_PlayerBase_Move_Jog").
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func anim_map(name: String, section: String) -> Dictionary:
 	var row: Variant = anim_map_section(section).get(name, null)
 	return row as Dictionary if row is Dictionary else {}
@@ -506,6 +524,8 @@ static func anim_map(name: String, section: String) -> Dictionary:
 
 ## Authored FAnimNotifyEvent entries for a clip (name, class, time, duration,
 ## payload), in the order the dumps list them. Empty when no metadata.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func get_notifies(clip_name: String) -> Array:
 	var clip := get_clip_meta(clip_name)
 	var notifies = clip.get("notifies", [])
@@ -514,6 +534,8 @@ static func get_notifies(clip_name: String) -> Array:
 
 ## Authored montage sections (name, start, end); empty for sequences and for
 ## clips without metadata.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func get_sections(clip_name: String) -> Array:
 	var clip := get_clip_meta(clip_name)
 	var sections = clip.get("sections", [])
@@ -529,6 +551,8 @@ static func get_sections(clip_name: String) -> Array:
 ##   var n = GuardAnimationLibrary.notify_at(player.current_animation,
 ##       player.current_animation_position)
 ## and fire once when `n` changes across a frame boundary.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -> Variant:
 	var best = null
 	var best_delta: float = 0.0
@@ -552,15 +576,21 @@ static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -
 ## (-1.0 length, "" kind) so callers keep their procedural fallback.
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func clip_kind(clip_name: String) -> String:
 	return str(get_clip_meta(clip_name).get("kind", ""))
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func clip_root_motion(clip_name: String) -> bool:
 	var m: Variant = get_clip_meta(clip_name).get("root_motion", null)
 	return m is bool and bool(m)
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func clip_rate_scale(clip_name: String) -> float:
 	var m: Variant = get_clip_meta(clip_name).get("rate_scale", null)
 	if m is float or m is int:
@@ -568,6 +598,8 @@ static func clip_rate_scale(clip_name: String) -> float:
 	return 1.0
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func clip_blend(clip_name: String) -> Dictionary:
 	var meta: Dictionary = get_clip_meta(clip_name)
 	var bi: Variant = meta.get("blend_in_s", 0.0)
@@ -578,6 +610,8 @@ static func clip_blend(clip_name: String) -> Dictionary:
 	}
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func clip_length_meta(clip_name: String) -> float:
 	var meta: Dictionary = get_clip_meta(clip_name)
 	if meta.is_empty():
@@ -671,6 +705,8 @@ static func _mantle_height_pick(anims: Array, height_cm: float) -> Dictionary:
 	return picked if not picked.is_empty() else smallest
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func mantle_montage(
 	mode: String,
 	speed_cm_s: float,
@@ -839,6 +875,8 @@ static func synced_data_for_tag(tag: String) -> Dictionary:
 ## traversal/mantle/climb/takedown clips KEEP it (authored displacement is
 ## the movement). `role` is the port role key when known; the clip's
 ## authored root_motion flag alone never forces a strip.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func should_strip_root_translation(role: String, _clip_name: String = "") -> bool:
 	if STRIP_ROOT_TRANSLATION.has(role):
 		return true
@@ -865,6 +903,8 @@ func _role_table() -> Dictionary:
 ## Lantern locomotion rows (AN_GuardEnforcer_Lantern_* in anims_manifest.json)
 ## and the Security SK has no Security-specific anims, so both reuse the Club
 ## table until a lantern/security clip table is authored.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func setup(p_weapon: String, skeleton: Skeleton3D) -> bool:
 	if not load_manifest():
 		return false
@@ -926,10 +966,14 @@ static func _global_rests(local: Dictionary, parents: Dictionary) -> Dictionary:
 	return memo
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func has_clips() -> bool:
 	return load_manifest() and not applied.is_empty()
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func applied_clip_count() -> int:
 	return applied.size()
 
@@ -939,6 +983,8 @@ func applied_clip_count() -> int:
 ## MindfulAlert / VigilantAlert / Combat + VigilantSuspicious search) and the
 ## DAM GuardBase tags (Guard.Idle, Guard.Search, Guard.Attack.Ranged, Alert.*).
 ## Returns "" when the role did not retarget; callers keep their fallback.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func clip_for_role(role: String, _weapon: String = "") -> String:
 	return str(applied.get(role, ""))
 
@@ -961,6 +1007,8 @@ func clip_for_role(role: String, _weapon: String = "") -> String:
 ## sliding it under scripted velocity would be wrong motion.
 ## (T03-09 cite fix: the stale :559/:568 cites pointed at the weapon-set
 ## table comment and setup() — the EQS cites are :643/:652, here.)
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func clip_for_state(state_name: String, _weapon: String = "", moving: bool = false) -> String:
 	match String(state_name).to_upper():
 		"NEUTRAL":
@@ -980,10 +1028,14 @@ func clip_for_state(state_name: String, _weapon: String = "", moving: bool = fal
 	return ""
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func clip_length(key: String) -> float:
 	return float(anim_lengths.get(key, 0.0))
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func build_player(
 	skeleton: Skeleton3D,
 	skeleton_parent: Node,
@@ -1054,6 +1106,8 @@ func _resolve_clip(role: String, table: Dictionary) -> String:
 ## differences between mesh and anim GLBs are properly rotated.
 ## Returns null when nothing retargeted so the caller keeps its procedural
 ## fallback.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func build_fp_player(
 	skeleton: Skeleton3D,
 	skeleton_parent: Node,
@@ -1092,6 +1146,8 @@ func build_fp_player(
 	return player
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_fp_clip(player: AnimationPlayer, role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -1126,10 +1182,14 @@ func ensure_fp_clip(player: AnimationPlayer, role: String) -> String:
 	return clip_name
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func has_fp_role(role: String) -> bool:
 	return applied.has(role) or FP_TOOL_CLIPS.has(role) or FP_CLIPS.has(role)
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func fp_clip_for_role(role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -1142,6 +1202,8 @@ func fp_clip_for_role(role: String) -> String:
 
 ## Authored playback rate for an FP role (AnimationPlayer.speed_scale). Only
 ## roles in FP_ROLE_RATES deviate from the UE default 1.0; see that table.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func fp_role_rate(role: String) -> float:
 	return float(FP_ROLE_RATES.get(role, 1.0))
 
@@ -1153,6 +1215,8 @@ func fp_role_rate(role: String) -> float:
 ## cross-rig similarity path). Returns the animation name, or "" when the
 ## manifest lacks the clip or the skeletons share no bones. Dedicated library
 ## instance bound to the tool skeleton only (never the 1P/3P character instances).
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_gear_clip(player: AnimationPlayer, role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -1186,6 +1250,8 @@ func ensure_gear_clip(player: AnimationPlayer, role: String) -> String:
 ## the manifest lacks the clip or the skeletons share no bones. The caller
 ## must use a dedicated library instance bound to the 3P skeleton: sharing
 ## the 1P instance would pollute its applied map with 3P bones.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 	if applied.has("zipwire_crank_3p"):
 		return str(applied["zipwire_crank_3p"])
@@ -1216,6 +1282,8 @@ func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 ## are TP_TAKEDOWN_CLIPS keys. Returns the animation name, or "" when the
 ## manifest lacks the clip or the skeletons share no bones. Dedicated library
 ## instance bound to the 3P skeleton only (never the 1P instance).
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_takedown_atk_clip(
 	player: AnimationPlayer,
 	role: String = "takedown_atk_3p",
@@ -1244,6 +1312,8 @@ func ensure_tp_takedown_atk_clip(
 	return clip_name
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_combat_clip(
 	player: AnimationPlayer,
 	role: String = "blackjack_light_r01_3p",
@@ -1275,6 +1345,8 @@ func ensure_tp_combat_clip(
 ## Swarm #45: bind the authored Base knockdown/crawl clip onto a 3P
 ## AnimationPlayer (same retarget contract as ensure_tp_takedown_atk_clip).
 ## Returns the animation name or "" when the manifest lacks the clip.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -1606,6 +1678,8 @@ static func _load_source(clip_name: String) -> Dictionary:
 
 
 ## Drops manifest and retarget caches so animations do not survive shutdown.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func cleanup_static_caches() -> void:
 	_manifest_loaded = false
 	_manifest_ok = false

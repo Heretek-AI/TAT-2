@@ -37,10 +37,14 @@ func _init() -> void:
 	attributes.setup({})
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func unknown_count() -> int:
 	return _unknown_count + int(tags.unknown_count()) + int(attributes.unknown_count())
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func load_gas_data(payload: Dictionary) -> void:
 	_abilities = (payload.get("abilities", {}) as Dictionary).duplicate()
 	_effects = (payload.get("effects", {}) as Dictionary).duplicate()
@@ -50,23 +54,33 @@ func load_gas_data(payload: Dictionary) -> void:
 		attributes.setup(bases)
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func set_attribute_bases(bases: Dictionary) -> void:
 	attributes.setup(bases)
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func add_tag(tag: String) -> void:
 	if not owned.has(tag):
 		owned.append(tag)
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func remove_tag(tag: String) -> void:
 	owned.erase(tag)
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func has_tag(query: String) -> bool:
 	return bool(tags.has_tag(owned, query))
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func ability_def(cls: String) -> Dictionary:
 	if not _abilities.has(cls):
 		_unknown_count += 1
@@ -75,6 +89,8 @@ func ability_def(cls: String) -> Dictionary:
 	return _abilities[cls] as Dictionary
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func effect_def(cls: String) -> Dictionary:
 	if not _effects.has(cls):
 		_unknown_count += 1
@@ -86,6 +102,8 @@ func effect_def(cls: String) -> Dictionary:
 ## Apply an effect definition (gas.json effect row) as an active instance.
 ## has_duration rows use their authored duration_seconds; MMC rows need
 ## resolve first (caller passes duration_seconds_override when proven).
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func apply_effect(cls: String, duration_override: float = -1.0) -> RefCounted:
 	var def: Dictionary = effect_def(cls).duplicate()
 	if def.is_empty():
@@ -124,6 +142,8 @@ func _grant_ability(cls: String) -> void:
 		add_tag(str(t))
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func active_modifiers() -> Array:
 	var out: Array = []
 	for inst in _active:
@@ -132,12 +152,16 @@ func active_modifiers() -> Array:
 	return out
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func attribute_value(attr: String) -> float:
 	return float(attributes.current_value(attr, active_modifiers()))
 
 
 ## Try-activate: blocked-tag gate (hierarchical), then cost GE, then
 ## cooldown GE application. Returns the cooldown instance or null.
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func try_activate(cls: String) -> RefCounted:
 	var def: Dictionary = ability_def(cls)
 	if def.is_empty():
@@ -163,6 +187,8 @@ func try_activate(cls: String) -> RefCounted:
 
 
 ## Advance all active instances; expired ones drop their granted tags.
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func tick(delta: float) -> Array:
 	var expired_defs: Array = []
 	var keep: Array = []
@@ -177,5 +203,7 @@ func tick(delta: float) -> Array:
 	return expired_defs
 
 
+## Port-only: port UE GAS subset over parse_gas output; engine UAbilitySystemComponent body not
+## mirrored 1:1
 func active_count() -> int:
 	return _active.size()

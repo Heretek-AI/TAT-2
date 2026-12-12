@@ -200,6 +200,8 @@ var player_light_visibility: float = 0.2 # 0.0 shadow .. 1.0 bright
 ## mission-prep nameplate. An explicit non-empty saved handle wins; otherwise
 ## the authored title for the active thief is shown. The shipped footage's
 ## audience is a named player, never the capture machine's Steam persona.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func player_display_name() -> String:
 	var explicit: String = player_name.strip_edges()
 	if explicit != "":
@@ -241,6 +243,8 @@ const OUTFIT_THIEVES: Array[String] = ["spider", "chameleon"]
 ## The active thief's equipped cosmetics as authored outfit tags. This is the
 ## contract the world character (T04-ANIM) and the HUD must read; the legacy
 ## outfit_* fields above are a short-name mirror with no reader.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func active_outfit() -> Dictionary:
 	return {
 		"head": outfit_tag("head"),
@@ -253,6 +257,8 @@ func active_outfit() -> Dictionary:
 ## stores "" per slot, so the authored Default row is returned rather than a
 ## blank: every value is a real DT_CharacterOutfitsMetadata row, never a short
 ## name. An unknown slot returns "".
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func outfit_tag(slot: String) -> String:
 	var clean: String = slot.strip_edges().to_lower()
 	if not OUTFIT_SLOTS.has(clean):
@@ -283,6 +289,8 @@ func _outfit_slot_name(slot: String) -> String:
 ## Base mesh for the active thief: "body" (3P), "head" or "body_1p" (viewmodel
 ## torso). An unknown thief id falls back to the Spider skeleton so the world
 ## never renders nothing.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func thief_base_mesh(kind: String = "body") -> String:
 	var entry: Variant = THIEF_BASE_MESHES.get(_outfit_thief_id(), null)
 	if entry is Dictionary:
@@ -303,6 +311,8 @@ var _coop_provenance: Dictionary = {}
 ## P0b parity-only governance mirror (`TAT2_PARITY_ONLY=1`, default off).
 ## A parity-only build keeps shipped behaviour and drops TAT-2 additions; the
 ## single switch lives in `ParityGovernance` so every reader agrees.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func parity_only() -> bool:
 	return ParityGovernance.enabled()
 
@@ -310,10 +320,14 @@ func parity_only() -> bool:
 ## True unless the parity-only build excludes the TAT-2-invented ENet
 ## transport. Co-op itself is shipped (coop_provenance().expansion is false);
 ## only the transport is port content, so this is the co-op exclusion surface.
+## Port-only: port seam: transport invented return-false today (see doc comment); no shipped
+## co-op transport function
 func coop_transport_available() -> bool:
 	return ParityGovernance.coop_transport_allowed()
 
 
+## Port-only: port seam: expansion/provenance classification of the invented transport; no
+## shipped counterpart
 func coop_provenance() -> Dictionary:
 	if _coop_provenance.is_empty():
 		if FileAccess.file_exists(COOP_PROVENANCE_PATH):
@@ -328,10 +342,14 @@ func coop_provenance() -> Dictionary:
 
 ## True only when the provenance record says the feature is TAT-2 expansion.
 ## Today it is always false: the transport is invented, the feature is shipped.
+## Port-only: port seam: expansion classification (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 func coop_is_expansion() -> bool:
 	return bool(coop_provenance().get("expansion", false))
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	var prev_phase: String = phase
 	active_contract_order = contract_order
@@ -441,6 +459,8 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 
 ## Carried inventory helpers (W7S-S2). Slots are per-entry slot_cost (a major
 ## entry costs 3); the capacity constant lives in loot_inventory.gd.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func carried_slots_used() -> int:
 	var used: int = 0
 	for entry: Dictionary in carried_loot:
@@ -448,6 +468,8 @@ func carried_slots_used() -> int:
 	return used
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func carried_total_value() -> int:
 	var total: int = 0
 	for entry: Dictionary in carried_loot:
@@ -455,6 +477,8 @@ func carried_total_value() -> int:
 	return total
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func notify_carried_loot_changed() -> void:
 	carried_loot_changed.emit(carried_slots_used(), 12, carried_total_value())
 
@@ -464,6 +488,8 @@ func notify_carried_loot_changed() -> void:
 ## capped by the banked stash value so staged/legacy runs that only set
 ## stashed_loot_value keep their old behaviour (no entries named). Pickup
 ## order is preserved; duplicates match the carried bag as a multiset.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func stashed_loot_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if collected_loot_entries.is_empty() or stashed_loot_value <= 0:
@@ -492,6 +518,8 @@ func stashed_loot_entries() -> Array[Dictionary]:
 	return out
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func notify_stash_changed() -> void:
 	stash_changed.emit(maxi(stashed_loot_value, 0))
 
@@ -500,6 +528,8 @@ func notify_stash_changed() -> void:
 ## skull POI per recorded death (BP_KOIndicator, KF056); stashed value is
 ## untouched. `position` defaults to a non-finite sentinel so legacy
 ## position-less callers still count without inventing a death site.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func record_knockout(position: Vector3 = Vector3.INF) -> int:
 	knockout_count = maxi(knockout_count, 0) + 1
 	if position.is_finite():
@@ -519,6 +549,8 @@ func record_knockout(position: Vector3 = Vector3.INF) -> int:
 ## from already-stashed items stays), and the Cleanout
 ## `[current/target]` tracker follows the reduced haul. Stashed value is kept.
 ## Emits objectives_updated + carried/loot signals when anything moved.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func drop_carried_loot_for_knockout() -> Dictionary:
 	var out: Dictionary = { "dropped": [], "reverted": false }
 	var dropped: Array = carried_loot.duplicate(true)
@@ -647,14 +679,20 @@ func drop_carried_loot_for_knockout() -> Dictionary:
 	return out
 
 
+## Steam: ATATGameState::_matchPhase FTATReplicatedMatchPhase (TAT.hpp:5047); port phase enum
+## mirror
 func is_main_phase() -> bool:
 	return phase == PHASE_MAIN
 
 
+## Steam: ATATGameState::_matchPhase FTATReplicatedMatchPhase (TAT.hpp:5047); port phase enum
+## mirror
 func is_endgame_phase() -> bool:
 	return phase == PHASE_ENDGAME
 
 
+## Steam: ATATGameState::_matchPhase FTATReplicatedMatchPhase (TAT.hpp:5047); port phase enum
+## mirror
 func is_resolved_phase() -> bool:
 	return phase == PHASE_RESOLVED
 
@@ -675,6 +713,7 @@ const ENDGAME_FALLBACK_SEC: float = 480.0
 ## Start the endgame door window. Only a main-phase run can transition; a
 ## repeated call (two objective completions, extraction races) is a no-op and
 ## returns false so the caller can log an idempotent transition once.
+## Steam: ATATGameState::OnPhaseChanged (TAT.hpp:5034); port phase-transition mirror
 func begin_endgame(seconds_override: float = -1.0) -> bool:
 	if phase != PHASE_MAIN:
 		return false
@@ -699,6 +738,7 @@ func begin_endgame(seconds_override: float = -1.0) -> bool:
 
 
 ## Mark the run resolved (victory or failure). Idempotent.
+## Steam: ATATGameState::OnPhaseChanged (TAT.hpp:5034); port phase-transition mirror
 func resolve_phase() -> void:
 	if phase == PHASE_RESOLVED:
 		return
@@ -707,6 +747,8 @@ func resolve_phase() -> void:
 
 
 ## Seconds budget of the phase that is actually ticking (main or endgame).
+## Steam: ATATGameState::_matchDuration/_matchPhase (TAT.hpp:5049,5047); port two-phase clock
+## mirror
 func phase_time_limit() -> float:
 	if phase == PHASE_ENDGAME:
 		return endgame_time_limit
@@ -716,6 +758,8 @@ func phase_time_limit() -> float:
 
 
 ## Seconds already spent in the active phase.
+## Steam: ATATGameState::GetCurrentPhaseStart-adjacent phase timing (TAT.hpp:5072); port clock
+## mirror
 func phase_elapsed() -> float:
 	if phase == PHASE_ENDGAME:
 		return endgame_elapsed
@@ -725,6 +769,8 @@ func phase_elapsed() -> float:
 
 
 ## Seconds left in the active phase; 0 when unlimited/resolved.
+## Steam: ATATGameState::GetTimeLeftInPhase/GetRemainingMatchDuration (TAT.hpp:5062,5068); port
+## clock mirror
 func phase_time_remaining() -> float:
 	var limit: float = phase_time_limit()
 	if limit <= 0.0:
@@ -733,12 +779,16 @@ func phase_time_remaining() -> float:
 
 
 ## Total run time (both phases) for result panels/logs.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func total_elapsed() -> float:
 	return elapsed_sec + endgame_elapsed
 
 
 ## Register a peer that extracted. Returns false when that peer already
 ## completed the run (host-once guard for the local-only co-op transport).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func register_extracted_player(peer_id: int) -> bool:
 	if extracted_players.has(peer_id):
 		return false
@@ -747,6 +797,8 @@ func register_extracted_player(peer_id: int) -> bool:
 
 
 ## Replace the run's authored escape-marker records (one per BP_EscapePoint).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func set_escape_markers(records: Array) -> void:
 	escape_markers = []
 	for rec_v: Variant in records:
@@ -754,6 +806,8 @@ func set_escape_markers(records: Array) -> void:
 			escape_markers.append((rec_v as Dictionary).duplicate(true))
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func active_escape_count() -> int:
 	var count: int = 0
 	for rec: Dictionary in escape_markers:
@@ -782,6 +836,8 @@ static func _run_seed_for(map_id: String, contract_order: int) -> int:
 
 ## Enter free play: stage the mode so reset_run republishes it, and publish it
 ## immediately for callers that are already past their reset (prep READY).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func begin_free_play(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 	free_play = true
 	free_play_pending = true
@@ -800,6 +856,8 @@ func begin_free_play(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 
 ## Leave free play (a normal contract deploy / normal READY). Clears both the
 ## live flag and the stash so a later reset_run cannot resurrect it.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func end_free_play() -> void:
 	free_play = false
 	free_play_pending = false
@@ -809,6 +867,8 @@ func end_free_play() -> void:
 ## Enter a first-class Cleanout deploy: the authored side-mission row runs with
 ## free_play=false (so the haul banks) but without crediting the hosting
 ## contract. Same staging contract as begin_free_play().
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func begin_cleanout(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 	cleanout_run = true
 	cleanout_pending = true
@@ -826,6 +886,8 @@ func begin_cleanout(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 
 
 ## Leave Cleanout mode (a normal contract deploy / normal READY).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func end_cleanout() -> void:
 	cleanout_run = false
 	cleanout_pending = false
@@ -836,6 +898,8 @@ func end_cleanout() -> void:
 ## for free play (banks the haul in full, no contract credit) and for a
 ## first-class Cleanout / side-mission row (bank the haul, but never record
 ## the hosting contract or pay its reward).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func run_credits_contract() -> bool:
 	if free_play or cleanout_run:
 		return false
@@ -853,12 +917,16 @@ func run_credits_contract() -> bool:
 ## completion row and no contract XP (KF105 No-Contract XP only). Excludes
 ## only Cleanout / side-mission non-credit runs, which bank the haul with no
 ## reward.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func run_pays_contract_reward() -> bool:
 	return free_play or run_credits_contract()
 
 
 ## Group digits with thousands separators (4000 -> "4,000") for HUD/objective
 ## text that the reference prints in full (e.g. "Steal 4,000 in loot value").
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func format_thousands(value: int) -> String:
 	var digits: String = str(absi(value))
 	var out: String = ""
@@ -871,6 +939,8 @@ func format_thousands(value: int) -> String:
 	return ("-" if value < 0 else "") + out
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func set_mission_objectives(objs: Array, p_loot_goal: int = -1) -> void:
 	var normalized: Array[Dictionary] = []
 	for item_v: Variant in objs:
@@ -901,6 +971,8 @@ func set_mission_objectives(objs: Array, p_loot_goal: int = -1) -> void:
 	objectives_updated.emit()
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func update_objective_progress(
 	obj_id: String,
 	delta_or_current: int,
@@ -932,6 +1004,8 @@ func update_objective_progress(
 	return matched_done
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func mark_objective_done(obj_id: String) -> void:
 	for i: int in range(mission_objectives.size()):
 		var entry: Dictionary = mission_objectives[i]
@@ -941,6 +1015,8 @@ func mark_objective_done(obj_id: String) -> void:
 			return
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func are_all_objectives_complete() -> bool:
 	if loot_goal > 0 and loot_value < loot_goal:
 		return false
@@ -952,17 +1028,23 @@ func are_all_objectives_complete() -> bool:
 	return true
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func request_mission_letter(title: String, intro_text: String) -> void:
 	contract_title = title
 	contract_intro = intro_text
 	mission_letter_requested.emit(title, intro_text)
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func add_stolen_key(key_id: String) -> void:
 	if key_id != "" and not stolen_keys.has(key_id):
 		stolen_keys.append(key_id)
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func has_stolen_key(key_id: String) -> bool:
 	return stolen_keys.has(key_id)
 
@@ -973,6 +1055,8 @@ func has_stolen_key(key_id: String) -> bool:
 ## short id, vault `_lockConfig` authors the long tag). A generic `key_vault`
 ## opens any vault ONLY when no specific `Item.Key.Vault.*` tag is held, so a
 ## held VaultA key still mismatches VaultB (`IncorrectKeyTags` intact).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func has_matching_key(key_tag: String) -> bool:
 	var tag: String = key_tag.strip_edges()
 	if tag == "":
@@ -1006,6 +1090,8 @@ func has_matching_key(key_tag: String) -> bool:
 
 ## B1 #334: true when a held key matches one of the door's authored
 ## `IncorrectKeyTags` (drives the wrong-vault feedback, never an unlock).
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func has_incorrect_vault_key(incorrect_tags: Array) -> bool:
 	for t_v: Variant in incorrect_tags:
 		var tag: String = str(t_v).strip_edges()
@@ -1028,6 +1114,8 @@ func has_incorrect_vault_key(incorrect_tags: Array) -> bool:
 ## Vault leaves resolve to the generic Vault Key; other branches reuse the
 ## shipped short-id names; unknown tags fall back to title case, never blank
 ## for a non-empty tag.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func key_display_name_for_tag(key_tag: String) -> String:
 	var tag: String = key_tag.strip_edges()
 	if tag == "":
@@ -1053,6 +1141,8 @@ func key_display_name_for_tag(key_tag: String) -> String:
 
 ## Shipped key display name; unknown ids fall back to title case ("key_foo"
 ## -> "Key Foo") so a new key is still readable rather than hidden.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func stolen_key_display_name(key_id: String) -> String:
 	var clean: String = key_id.strip_edges()
 	if clean == "":
@@ -1068,6 +1158,8 @@ func stolen_key_display_name(key_id: String) -> String:
 
 
 ## Display names for the HUD key row, in acquisition order.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func stolen_key_display_names() -> Array[String]:
 	var out: Array[String] = []
 	for key_id: String in stolen_keys:
@@ -1082,6 +1174,8 @@ func stolen_key_display_names() -> Array[String]:
 ## by fact id + source_item_tag so each gem's location can be recorded once.
 ## Params only replace authored tokens such as {item}/{Location}; nothing is
 ## invented when a value is missing.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func grant_fact(
 	fact_id: String,
 	params: Dictionary = {},
@@ -1141,6 +1235,8 @@ func grant_fact(
 	return true
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func has_clue_fact(fact_id: String, source_item_tag: String = "") -> bool:
 	for entry: Dictionary in clue_facts:
 		if str(entry.get("id", "")) != fact_id:
@@ -1158,6 +1254,8 @@ func has_clue_fact(fact_id: String, source_item_tag: String = "") -> bool:
 ## Facts are authored rows only (SaveSystem already filtered the record), and
 ## each one is re-read from GameData.grant_fact so the journal text stays
 ## authoritative.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func hydrate_personal_facts() -> int:
 	if not ParityGovernance.record_allowed("res://data/expansion/personal_spider.json"):
 		# P0b parity-only: the Spider chain is TAT-2 expansion content; its
@@ -1197,6 +1295,8 @@ func _format_fact_text(text: String, params: Dictionary) -> String:
 	return out
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func add_loot(
 	amount: int,
 	value: int,
@@ -1295,6 +1395,8 @@ func add_loot(
 ## Authored Set quest-item pickup: advance set_main once for a specific
 ## set_item_N objective. Kept out of add_loot() so the legacy dedupe contract
 ## (T2-18-B: a repeated set_item id never advances set_main by itself) holds.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func advance_set_objective() -> void:
 	for i: int in range(mission_objectives.size()):
 		var entry: Dictionary = mission_objectives[i]
@@ -1312,6 +1414,8 @@ func advance_set_objective() -> void:
 		return
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func difficulty_label() -> String:
 	match difficulty:
 		Difficulty.NOVICE: return "Novice"
@@ -1320,6 +1424,8 @@ func difficulty_label() -> String:
 	return "Novice"
 
 
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func difficulty_curve_x() -> float:
 	return float(difficulty)
 
@@ -1331,6 +1437,8 @@ func difficulty_curve_x() -> float:
 ## BP_TATGameState/BP_TATPlayerState show no multiplier graph; KF104
 ## proves the escape haul arithmetic, not a stealth multiplier). Named
 ## closer: TatDump payout calc. Labelled, never quoted as authored.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func compute_stealth_bonus_multiplier() -> float:
 	var mult := 1.0
 	if not ever_spotted:
@@ -1341,5 +1449,7 @@ func compute_stealth_bonus_multiplier() -> float:
 
 
 ## Test-isolation helper (issue #209): delegate to GameData.
+## Port-only: port run-state mirror; shipped ATATGameState (TAT.hpp:5028) replicated phase fields
+## have no plain Script setters for this surface
 func clear_difficulty_index() -> void:
 	GameData.clear_difficulty_index()

@@ -113,6 +113,8 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected_despawn)
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func host(port: int = DEFAULT_PORT) -> Error:
 	if not ParityGovernance.coop_transport_allowed():
 		push_warning("[net_manager] host refused: TAT2_PARITY_ONLY=1 excludes the TAT-2 co-op transport")
@@ -125,6 +127,8 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	return err
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func join(address: String, port: int = DEFAULT_PORT) -> Error:
 	if not ParityGovernance.coop_transport_allowed():
 		push_warning("[net_manager] join refused: TAT2_PARITY_ONLY=1 excludes the TAT-2 co-op transport")
@@ -162,6 +166,8 @@ func _on_server_disconnected_reset() -> void:
 	server_disconnected.emit()
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func disconnect_net() -> void:
 	for key: Variant in remote_visuals.keys():
 		var n: Variant = remote_visuals.get(key)
@@ -181,6 +187,8 @@ func disconnect_net() -> void:
 
 
 ## Local peer id: 1 is the ENet server. 0 means "no readable peer".
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func local_peer_id() -> int:
 	if _peer_id_override > 0:
 		return _peer_id_override
@@ -191,16 +199,22 @@ func local_peer_id() -> int:
 
 ## True only in a real co-op session where this peer is the ENet server (id 1).
 ## Solo/offline is neither host nor client, so gameplay never treats it as one.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func is_host() -> bool:
 	return is_coop and local_peer_id() == 1
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func is_client() -> bool:
 	return is_coop and local_peer_id() > 1
 
 
 ## Headless-test seam: force the local peer id without a live MultiplayerPeer.
 ## Passing 0 restores live MultiplayerAPI behaviour.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func set_test_peer_id(id: int) -> void:
 	_peer_id_override = maxi(id, 0)
 
@@ -208,6 +222,8 @@ func set_test_peer_id(id: int) -> void:
 ## Send this peer's transform/pose. Returns true only when a packet was
 ## attempted (call rate-limited at 20 Hz, state validated first). The receiver
 ## side is cosmetic: it updates the RemotePeer_* visual only.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func broadcast_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: String) -> bool:
 	if not is_coop or multiplayer.multiplayer_peer == null:
 		return false
@@ -229,13 +245,19 @@ func broadcast_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id:
 
 ## Compatibility API. Host applies directly; client asks the server; solo and
 ## malformed requests are silent no-ops.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func send_world_event(kind: String, target_name: String) -> void:
 	request_world_event(kind, target_name)
 
 
 ## Public request entry point AND the client→server RPC. A local client call is
 ## forwarded to peer 1; a local host call is validated exactly like a remote one.
+
+
 @rpc("any_peer", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func request_world_event(kind: String, target_name: String) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender == 0:
@@ -262,7 +284,11 @@ func request_world_event(kind: String, target_name: String) -> void:
 ## Server→all validated broadcast. Clients resolve the same target locally and
 ## emit world_event_applied exactly once; the RPC carries strings + the
 ## host-derived approach side (07-02: front_side, swung doors only).
+
+
 @rpc("authority", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func apply_world_event(
 	kind: String,
 	target_name: String,
@@ -284,7 +310,11 @@ func apply_world_event(
 ## local client call is forwarded to peer 1; the host validates the remote
 ## sender, the closed outcome allowlist and a per-sender cooldown, then emits
 ## run_requested. The transport never resolves a run by itself.
+
+
 @rpc("any_peer", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func request_run_resolved(outcome: String) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender == 0:
@@ -333,6 +363,8 @@ func _host_accept_run_request(outcome: String, sender: int) -> bool:
 ## RE-N-11: host→all validated run outcome. The RPC carries a bounded JSON
 ## string, never a network-chosen method; clients parse it and emit
 ## run_resolved. A client caller gets false (the host is the only authority).
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func broadcast_run_resolved(outcome: String, payout: Dictionary) -> bool:
 	if not is_host():
 		run_resolved_reject_count += 1
@@ -353,7 +385,11 @@ func broadcast_run_resolved(outcome: String, payout: Dictionary) -> bool:
 ## RE-N-11: server→all validated run outcome. A local direct call has no remote
 ## sender, so only peer 1's RPC is authority. The payload is re-validated here
 ## (closed allowlist, 8 KiB cap, a JSON object) before any listener sees it.
+
+
 @rpc("authority", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func apply_run_resolved(outcome: String, payout_json: String) -> void:
 	if multiplayer.get_remote_sender_id() <= 0:
 		return
@@ -370,7 +406,11 @@ func apply_run_resolved(outcome: String, payout_json: String) -> void:
 
 ## Client-owned movement, server-observed. Validation drops non-finite or
 ## far-away transforms; the handler never mutates health, loot or mission state.
+
+
 @rpc("any_peer", "unreliable_ordered")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func sync_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: String) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender <= 0:
@@ -391,6 +431,8 @@ func sync_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: Stri
 	remote_state_updated.emit(sender)
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func get_remote_visual(peer_id: int) -> Node3D:
 	var n: Variant = remote_visuals.get(peer_id)
 	if n is Node3D:

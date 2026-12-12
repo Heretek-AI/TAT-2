@@ -35,6 +35,8 @@ static var _conflict_template: String = ""
 
 ## Reads the persisted overrides out of a settings dictionary, dropping anything
 ## that no longer matches the table (unknown action, unknown key name, malformed).
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func overrides_from_settings(settings: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	var raw: Variant = settings.get(SETTINGS_KEY, {})
@@ -73,6 +75,8 @@ static func overrides_from_settings(settings: Dictionary) -> Dictionary:
 
 
 ## Writes the overrides into a settings dictionary (does not touch the disk).
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func write_overrides(settings: Dictionary, overrides: Dictionary) -> void:
 	settings[SETTINGS_KEY] = overrides.duplicate(true)
 	settings[SCHEMA_KEY] = BINDINGS_SCHEMA_VERSION
@@ -81,6 +85,8 @@ static func write_overrides(settings: Dictionary, overrides: Dictionary) -> void
 ## Persists through SaveSystem when it is present. Returns false when no save
 ## node exists (headless harness without autoloads) — the caller may still hold
 ## the in-memory dictionary.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func persist(overrides: Dictionary, save_node: Node = null) -> bool:
 	var ss: Node = save_node
 	if ss == null:
@@ -122,6 +128,8 @@ static func persist(overrides: Dictionary, save_node: Node = null) -> bool:
 
 ## Effective key names for one action/device: the override when present, else the
 ## authored table.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func effective_keys(
 	action: String,
 	device: String,
@@ -139,6 +147,8 @@ static func effective_keys(
 
 ## Actions (other than `except_action`) whose effective binding on `device`
 ## already uses `key_name`.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func conflicts_for(
 	key_name: String,
 	device: String,
@@ -156,6 +166,8 @@ static func conflicts_for(
 	return out
 
 
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func conflict_template() -> String:
 	if _conflict_template != "":
 		return _conflict_template
@@ -175,6 +187,8 @@ static func conflict_template() -> String:
 
 ## The authored sentence with the placeholders filled. `key_text` is the display
 ## form ("G", "X"); labels are the conflicting actions' authored display names.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func conflict_message(key_text: String, labels: Array) -> String:
 	var names: String = ""
 	for i: int in range(labels.size()):
@@ -192,6 +206,8 @@ static func conflict_message(key_text: String, labels: Array) -> String:
 ## Binds `event` to `action` on `device`. Returns
 ## {ok, key_name, message, conflicts[], labels[]}. A conflict is a refusal: the
 ## shipped build never silently steals another action's key.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func rebind(
 	action: String,
 	device: String,
@@ -241,6 +257,8 @@ static func rebind(
 
 
 ## Removes one device's override, restoring the authored binding for it.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func reset_action(action: String, device: String, overrides: Dictionary) -> void:
 	if not overrides.has(action) or not (overrides[action] is Dictionary):
 		return
@@ -250,11 +268,15 @@ static func reset_action(action: String, device: String, overrides: Dictionary) 
 		overrides.erase(action)
 
 
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func reset_all(overrides: Dictionary) -> void:
 	overrides.clear()
 
 
 ## True when the action/device currently differs from the authored table.
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func is_overridden(action: String, device: String, overrides: Dictionary) -> bool:
 	if not overrides.has(action) or not (overrides[action] is Dictionary):
 		return false
@@ -262,5 +284,7 @@ static func is_overridden(action: String, device: String, overrides: Dictionary)
 
 
 ## Applies the persisted overrides on boot. Called by InputContext._ready().
+## Port-only: port rebind/conflict/persist service; shipped UTATEnhancedInputUserSettings data
+## exists, no Script rebinder
 static func apply(overrides: Dictionary, table_rows: Array = []) -> Dictionary:
 	return InputActions.apply_to_input_map(table_rows, overrides)

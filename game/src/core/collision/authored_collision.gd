@@ -168,6 +168,8 @@ static var _scaled_cache: Dictionary = {}
 ## *= sy` — its local axis is Y, see `_decode_element`) and a sphere uses the
 ## mean of the three axes. Boxes, convex hulls and trimeshes (including
 ## `complex_default` render trimeshes) are scaled exactly, per axis.
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func scaled_variant(ue_path: String, base: Dictionary, scale: Vector3) -> Dictionary:
 	var key: String = "%s|%.4f_%.4f_%.4f" % [ue_path, scale.x, scale.y, scale.z]
 	if _scaled_cache.has(key):
@@ -183,6 +185,8 @@ static func scaled_variant(ue_path: String, base: Dictionary, scale: Vector3) ->
 	return out
 
 
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func clear_scaled_cache() -> void:
 	_scaled_cache.clear()
 
@@ -239,6 +243,8 @@ static func _scaled_shape(sh: Shape3D, s: Vector3) -> Shape3D:
 ## `box_clamped` counts BOX elements whose authored extent was below the Jolt
 ## clamp (thickened to `2 * MIN_HALF_EXTENT_M`); `planar_convex_skipped` counts
 ## coplanar convex elements that emitted no shape at all (W10-A D7).
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func stats() -> Dictionary:
 	_ensure_loaded()
 	return {
@@ -256,11 +262,15 @@ static func stats() -> Dictionary:
 ## Decoded elements for one mesh (post-clamp primitives, baked convex points).
 ## Probe/test surface: it lets a caller reproduce the pre-fix encoding of an
 ## element this module now skips (W10-A D7). Empty when the path has no record.
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func decoded_elements(ue_path: String) -> Array:
 	_ensure_loaded()
 	return ((_records.get(ue_path, {}) as Dictionary).get("elements", []) as Array)
 
 
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func is_loaded() -> bool:
 	return _loaded
 
@@ -269,6 +279,8 @@ static func is_loaded() -> bool:
 ## ...), "" when the producer emitted no `collision_profile` for the path.
 ## Consumer side of the B3-24 stamp: the loader copies this onto each
 ## created CollisionShape3D as the `ue_profile` meta.
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func collision_profile_for(ue_path: String) -> String:
 	_ensure_loaded()
 	return str(_profiles.get(ue_path, ""))
@@ -281,6 +293,8 @@ static func collision_profile_for(ue_path: String) -> String:
 ## — the scaffolding pin (`SM_Scaffolding_6x6`: trim-metal material first)
 ## resolves MetalSheet. Returns "" when no material carries a physmat or
 ## the DBs are absent; never guesses from the mesh name.
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func phys_material_for_mesh(ue_path: String) -> String:
 	_ensure_phys_loaded()
 	if _phys_cache.has(ue_path):
@@ -341,6 +355,8 @@ static func _ensure_phys_loaded() -> void:
 ## `instances` is the placement count for this path in the current load; it only
 ## feeds the cost cap, and it is part of the cache key so two loads with
 ## different placement counts can never share a stale reduction decision.
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func resolve(ue_path: String, instances: int = 1) -> Dictionary:
 	_ensure_loaded()
 	var key: String = "%s|%d" % [ue_path, instances]
@@ -516,6 +532,8 @@ static func resolve(ue_path: String, instances: int = 1) -> Dictionary:
 
 
 ## Clear the resolved-shape cache (per-load bookkeeping only; the JSON stays).
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func reset_cache() -> void:
 	_cache.clear()
 
@@ -813,6 +831,8 @@ static func _coalesce_element_aabbs(els: Array) -> ConcavePolygonShape3D:
 	return shape
 
 
+## Port-only: port AggGeom->Godot shape builder over mesh_collision.json; no shipped Script
+## counterpart
 static func aabb_half_extent(pts: PackedVector3Array) -> Vector3:
 	if pts.is_empty():
 		return Vector3(MIN_HALF_EXTENT_M, MIN_HALF_EXTENT_M, MIN_HALF_EXTENT_M)

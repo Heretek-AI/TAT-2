@@ -263,14 +263,20 @@ var _xp_write_count: int = 0
 var _pending_backup: String = ""
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_bank_write_failures() -> int:
 	return _bank_write_failures
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_xp_write_failures() -> int:
 	return _xp_write_failures
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_xp_write_count() -> int:
 	return _xp_write_count
 
@@ -278,6 +284,8 @@ func get_xp_write_count() -> int:
 ## A4-11: true when this instance's save_path() was quarantined on a previous
 ## load and the backup has not been restored or acknowledged. A caller that
 ## offers restore must check this before any fresh mint.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func has_unacknowledged_backup() -> bool:
 	if _pending_backup == "" or not FileAccess.file_exists(_pending_backup):
 		return false
@@ -289,6 +297,8 @@ func has_unacknowledged_backup() -> bool:
 ## unacknowledged backup exists. After restore, writes are unblocked and a
 ## fresh load re-runs the normal fail-closed quarantine on the restored
 ## (still corrupt) bytes.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func install_backup_as_save() -> bool:
 	if not has_unacknowledged_backup():
 		return false
@@ -311,24 +321,32 @@ func install_backup_as_save() -> bool:
 
 
 ## Path this instance reads/writes. The only place SAVE_PATH is resolved.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func save_path() -> String:
 	return path_override if path_override != "" else SAVE_PATH
 
 
 ## Atomic-write scratch path next to save_path(); equals TMP_PATH with no
 ## override, so the shipped file names are unchanged.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func tmp_path() -> String:
 	return (path_override + ".tmp") if path_override != "" else TMP_PATH
 
 
 ## True when the last load_save() could not use the file on disk (it was
 ## quarantined and defaults are live for this boot).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func has_load_failure() -> bool:
 	return _load_failed
 
 
 ## Copy of the last load failure ({reason, path, backup_path, error}); empty
 ## when the last load was clean.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_load_failure() -> Dictionary:
 	return load_failure.duplicate(true)
 
@@ -350,6 +368,8 @@ func _sync_player_name() -> void:
 ## Persist a new handle. Blank is valid and means "show the authored thief
 ## title"; oversized input is truncated. This is the profile-name API (there
 ## is no Settings field; the UI reads GameState.player_display_name()).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func set_player_name(new_name: String) -> void:
 	var clean: String = new_name.strip_edges()
 	data["player_name"] = clean.substr(0, MAX_PLAYER_NAME_CHARS)
@@ -360,12 +380,16 @@ func set_player_name(new_name: String) -> void:
 	write_save()
 
 
+## Port-only: port settings store; shipped settings ride UTATSaveGame _uxSaveData@0x168
+## (TAT.hpp:12300) not a settings getter
 func get_settings() -> Dictionary:
 	if not data.has("settings") or not (data["settings"] is Dictionary):
 		data["settings"] = {}
 	return data["settings"] as Dictionary
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func apply_saved_settings() -> void:
 	var s: Dictionary = get_settings()
 	# C10-3: authored defaults are 100 on the UE 0-100 scale
@@ -609,6 +633,7 @@ func _defaults() -> Dictionary:
 ## RE-N-04: the returned entry is a deep copy so a caller appending to
 ## `tools` (or mutating a nested value) cannot change persisted state without
 ## going through set_loadout() + write_save().
+## Steam: UTATSaveGame::GetCharacterLoadout (TAT.hpp:12338); port mirror over equipped_loadout
 func get_loadout(thief_id: String) -> Dictionary:
 	var eq: Variant = data.get("equipped_loadout", {})
 	if eq is Dictionary and (eq as Dictionary).get(thief_id) is Dictionary:
@@ -618,6 +643,8 @@ func get_loadout(thief_id: String) -> Dictionary:
 	return _default_loadout()
 
 
+## Steam: UTATSaveGame::UpdateCharacterLoadout (TAT.hpp:12309) (12308 UpdateGearLoadout class);
+## port mirror, seat-validated
 func set_loadout(thief_id: String, loadout: Dictionary) -> void:
 	if not (data.get("equipped_loadout") is Dictionary):
 		data["equipped_loadout"] = {}
@@ -907,6 +934,8 @@ func _ledger_append(match_id: String) -> void:
 ## #99 eviction signal: {total, last_id}. `total` counts every evicted id on
 ## this instance (append path + backfill path); `last_id` is the most recently
 ## evicted oldest id ("" when nothing has ever been evicted).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func ledger_eviction_detail() -> Dictionary:
 	return { "total": _ledger_evicted_total, "last_id": _last_ledger_evicted }
 
@@ -915,11 +944,15 @@ func ledger_eviction_detail() -> Dictionary:
 ## carried entry dropped by the PAYOUT_MAX_CARRIED cap on this instance;
 ## `last_dropped` is the drop count of the most recent bank/stage call (0 when
 ## the last call truncated nothing).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func carried_overflow_detail() -> Dictionary:
 	return { "total": _carried_truncated_total, "last_dropped": _carried_truncated_last }
 
 
 ## 07F-34: counted blank match_id rejects on this instance.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func blank_match_id_reject_detail() -> Dictionary:
 	return { "total": _blank_match_id_rejects }
 
@@ -1357,6 +1390,8 @@ func _settle_pending_on_load() -> void:
 ## has_load_failure(). That boot keeps the in-memory defaults and **does not
 ## write them back**: write_save() fails closed while the failure is live, so
 ## the player's bytes are never replaced by a fresh profile.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func load_save() -> void:
 	_load_failed = false
 	load_failure = {}
@@ -1525,6 +1560,8 @@ func _find_pending_backup(path: String) -> String:
 ## for the boot but are never minted over a profile the player did not get to
 ## recover first. This also covers the quarantine-copy-failed path where the
 ## original bytes are still at save_path().
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func write_save() -> Error:
 	if _load_failed:
 		push_warning("[save_system] refusing to write: the save on disk failed to load; its bytes are preserved and defaults are memory-only this boot")
@@ -1653,6 +1690,8 @@ func _remove_file(path: String) -> void:
 ## on a No Contract run: that run writes no completion row, so the one-time
 ## FTUE credit would repeat on every free-play escape (KF105 shows only
 ## 100/20/12/18 for the reference run).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func record_contract_complete(
 	order: int,
 	score: int,
@@ -1923,6 +1962,8 @@ func _record_no_xp(reason: String) -> void:
 ## Copy of the last record_contract_complete() outcome: {awarded, reason, ...}.
 ## reason is "credited" on the award path and the no-credit mode
 ## (free_play / cleanout / side_mission:<id>) on the zero path.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func last_xp_award_detail() -> Dictionary:
 	return _last_xp_award.duplicate(true)
 
@@ -1933,6 +1974,8 @@ func last_xp_award_detail() -> Dictionary:
 ## adoption is DEFERRED: fresh profiles still ship the curated STARTER_* lists
 ## below. This report keeps both sides visible in one queryable place — the
 ## drift is surfaced, not silently buried — without changing adoption.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func unlock_adoption_report() -> Dictionary:
 	return {
 		"authored_initial": Progression.initial_unlocked_content(),
@@ -1949,6 +1992,8 @@ func unlock_adoption_report() -> Dictionary:
 ## CT_XPToLevel.XPToLevel curve. That curve is RCIM_Linear with constant
 ## extrapolation, so this evaluates linearly (integer levels land exactly on
 ## the authored keys: 1-4 = 500, 5-9 = 1000, 10-24 = 2500).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func xp_threshold_for_level(level: int) -> int:
 	var lvl: int = maxi(1, level)
 	var value: float = GameData.eval_curve(
@@ -1967,6 +2012,8 @@ func xp_threshold_for_level(level: int) -> int:
 ## 44,500 XP), so xp_total_for_level(26) is still 44,500: XP past the cap is
 ## stored (never destroyed) but never consumed. MAX_SAVE_LEVEL (200) remains
 ## only as the defensive loop bound for a hand-edited level argument.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func xp_total_for_level(level: int) -> int:
 	var total: int = 0
 	var lvl: int = 1
@@ -1981,6 +2028,8 @@ func xp_total_for_level(level: int) -> int:
 ## Level implied by a cumulative XP total under the authored per-level curve,
 ## capped at the authored maximum level (25). XP past 44,500 is kept as-is: the
 ## cap is a level, not a currency, so a profile with 500,000 XP stays level 25.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func level_for_xp(xp: int) -> int:
 	# Defensive clamps for malformed saves, not gameplay caps.
 	var remaining: int = clampi(xp, 0, MAX_SAVE_XP)
@@ -1994,10 +2043,12 @@ func level_for_xp(xp: int) -> int:
 	return level
 
 
+## Steam: UTATSaveGame::GetMoney (TAT.hpp:12331); port mirror over data.currency
 func get_currency() -> int:
 	return int(data.get("currency", 0))
 
 
+## Steam: UTATSaveGame::UpdateMoney (TAT.hpp:12307); port mirror, persists via write_save()
 func add_currency(amount: int) -> void:
 	data["currency"] = int(data.get("currency", 0)) + amount
 	write_save()
@@ -2014,10 +2065,12 @@ func add_currency(amount: int) -> void:
 ## profiles to Complete so the Play gate never hides normal Play for a
 ## veteran. Who sets InThievesDen/reset remains native OnlyIfLower
 ## semantics (out of gate scope, C3-04).
+## Steam: UTATSaveGame::GetFtueState (TAT.hpp:12334)
 func get_ftue_state() -> int:
 	return clampi(int(data.get("ftue_state", 0)), 0, 2)
 
 
+## Steam: UTATSaveGame::SetFtueState (TAT.hpp:12312)
 func set_ftue_state(v: int) -> void:
 	data["ftue_state"] = clampi(v, 0, 2)
 	write_save()
@@ -2042,6 +2095,8 @@ func set_ftue_state(v: int) -> void:
 ## zero; a carried list past PAYOUT_MAX_CARRIED warns and counts (see
 ## carried_overflow_detail()); a ledger eviction warns and counts (see
 ## ledger_eviction_detail()).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func bank_payout(payout: Dictionary) -> Dictionary:
 	# #99: the record-cap drop is counted before normalising (the normaliser
 	# itself is also read by get_last_match/get_pending_payout, which must not
@@ -2182,6 +2237,8 @@ func _bank_result(
 ## only for the bank_payout internal step: bank already noted the raw incoming,
 ## and the staged copy is already capped, so a second note would reset
 ## last_dropped to 0 on every bank.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func stage_pending_payout(payout: Dictionary, skip_overflow_note: bool = false) -> Dictionary:
 	if not skip_overflow_note:
 		_note_carried_overflow(payout)
@@ -2195,6 +2252,8 @@ func stage_pending_payout(payout: Dictionary, skip_overflow_note: bool = false) 
 	return out
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func settle_pending_payout() -> Dictionary:
 	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
 	var pending_id0: String = str(pending.get("match_id", ""))
@@ -2246,14 +2305,20 @@ func settle_pending_payout() -> Dictionary:
 ## Copy of the applied match_id ledger (oldest first, bounded at
 ## APPLIED_MATCH_LEDGER_CAP). Test/QA seam; gameplay never reads it directly
 ## (bank_payout consults the live array).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_applied_match_ids() -> Array:
 	return _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id()).duplicate()
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_last_match() -> Dictionary:
 	return _normalise_payout(data.get("last_match"))
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_pending_payout() -> Dictionary:
 	return _normalise_payout(data.get("pending_payout"))
 
@@ -2261,6 +2326,8 @@ func get_pending_payout() -> Dictionary:
 ## Persisted array for a catalog category ("tools" / "perks" / "cosmetics"),
 ## with the historical aliases the UI and tests used. Returns [] for an unknown
 ## category.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func unlock_list_for(category: String) -> Array:
 	var key: String = category.strip_edges().to_lower()
 	if key in ["tool", "unlocked_tools"]:
@@ -2281,6 +2348,8 @@ func _unlock_list_for(category: String) -> Array:
 	return unlock_list_for(category)
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func is_unlocked(category: String, item_id: String) -> bool:
 	var key: String = category.strip_edges().to_lower()
 	if key in ["tool", "unlocked_tools"]:
@@ -2298,6 +2367,8 @@ func is_unlocked(category: String, item_id: String) -> bool:
 ## the authored price the catalog read from unlocks.json: SaveSystem never
 ## derives or repairs a price. Fails closed for an unknown category, a blank
 ## id, an owned row, a negative/zero-cost mismatch caller or short funds.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func purchase_item(category: String, item_id: String, cost: int) -> bool:
 	# C1: validate the category BEFORE deducting — the old order kept the
 	# deduction in memory for unknown categories (no write_save, but the
@@ -2327,6 +2398,8 @@ func purchase_item(category: String, item_id: String, cost: int) -> bool:
 
 
 ## Named wrapper for the catalog call site: the id is the save id.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func purchase_by_save_id(category: String, save_id: String, cost: int) -> bool:
 	return purchase_item(category, save_id, cost)
 
@@ -2335,6 +2408,8 @@ func purchase_by_save_id(category: String, save_id: String, cost: int) -> bool:
 ## Thief.Chameleon row (Contract 3) is the only contract that unlocks the
 ## disguise. Legacy explicit flags are honoured for old saves; completing *any*
 ## contract is not a unlock condition.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func is_thief_unlocked(thief_id: String) -> bool:
 	var thief: String = thief_id.strip_edges().to_lower()
 	if thief == "" or thief == "spider":
@@ -2351,6 +2426,8 @@ func is_thief_unlocked(thief_id: String) -> bool:
 	return bool(data.get("chameleon_unlocked", false))
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_level_progress() -> Dictionary:
 	var xp: int = clampi(int(data.get("xp", 0)), 0, MAX_SAVE_XP)
 	# The stored level is legacy and may be inflated; derive it from XP (which
@@ -2380,6 +2457,8 @@ func _personal_quest_thief(thief_id: String) -> String:
 
 
 ## Copy of one thief's chain record {stage, owl, facts} (unknown keys kept).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func get_personal_quest(thief_id: String = "") -> Dictionary:
 	_ensure_personal_quest()
 	var thief: String = _personal_quest_thief(thief_id)
@@ -2390,6 +2469,8 @@ func get_personal_quest(thief_id: String = "") -> Dictionary:
 	return _default_personal_quest_entry()
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func has_personal_quest_fact(thief_id: String, fact_id: String) -> bool:
 	var entry: Dictionary = get_personal_quest(thief_id)
 	var facts_v: Variant = entry.get("facts", [])
@@ -2398,6 +2479,8 @@ func has_personal_quest_fact(thief_id: String, fact_id: String) -> bool:
 
 ## Set a valid stage. Ordering is the controller's contract; storage only
 ## rejects unknown domain values, then normalizes stage/owl/facts consistency.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func set_personal_quest_stage(thief_id: String, stage: String) -> bool:
 	var clean: String = stage.strip_edges()
 	if _personal_stage_index(clean) < 0:
@@ -2416,6 +2499,8 @@ func set_personal_quest_stage(thief_id: String, stage: String) -> bool:
 	return true
 
 
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func set_personal_quest_owl(thief_id: String, owl: String) -> bool:
 	var clean: String = owl.strip_edges()
 	if not PERSONAL_QUEST_OWL_STATES.has(clean):
@@ -2437,6 +2522,8 @@ func set_personal_quest_owl(thief_id: String, owl: String) -> bool:
 ## Persist authored chain facts. Unknown/never-grant ids are ignored by
 ## normalization (contract facts, Reminder, Renegade, ObjectiveComplete_*);
 ## returns the number of new ids actually stored.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func add_personal_quest_facts(thief_id: String, fact_ids: Array) -> int:
 	var thief: String = _personal_quest_thief(thief_id)
 	_ensure_personal_quest()
@@ -2468,6 +2555,8 @@ func add_personal_quest_facts(thief_id: String, fact_ids: Array) -> int:
 
 ## Clear one thief's chain record (blank = the active thief). The chain can
 ## start again on the next Guildhall deploy.
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func reset_personal_quest(thief_id: String = "") -> void:
 	var thief: String = _personal_quest_thief(thief_id)
 	_ensure_personal_quest()
@@ -2479,6 +2568,8 @@ func reset_personal_quest(thief_id: String = "") -> void:
 
 
 ## Clear every thief's chain record (new profile / QA reset).
+## Port-only: port atomic-JSON save; shipped UTATSaveGame (TAT.hpp:12283) is a binary
+## UOSESaveGame, setters listed per-function where 1:1
 func reset_all_personal_quests() -> void:
 	_ensure_personal_quest()
 	var root: Dictionary = data[PERSONAL_QUEST_KEY] as Dictionary

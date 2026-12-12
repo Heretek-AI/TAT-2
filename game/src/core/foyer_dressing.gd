@@ -89,6 +89,8 @@ var stats: Dictionary = {
 ## Build the repair node under `parent`. `loader` is the live level_loader
 ## (group "level_loader") so the authored mesh/material DB is reused.
 ## `parts` is the diagnostic subset (bulbs/node/plaques/plate); empty = all.
+## Port-only: port foyer dressing repair; shipped foyer dressing is POI-sublevel authored actors,
+## no Script function
 static func build(parent: Node3D, loader: Node, parts: Array = []) -> Node3D:
 	if parent == null:
 		return null

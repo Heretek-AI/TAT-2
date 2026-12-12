@@ -700,6 +700,8 @@ var _zero_media_refusals: int = 0
 
 ## Loads the index `AudioWwise.vo_index()` produced. False (and a cleared
 ## index) when it is empty, so every getter stays neutral on a fresh clone.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func load_index(index: Dictionary) -> bool:
 	reset()
 	_index = index.duplicate(true)
@@ -707,11 +709,15 @@ func load_index(index: Dictionary) -> bool:
 	return _loaded
 
 
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func is_loaded() -> bool:
 	return _loaded
 
 
 ## Number of authored lines in the index (645 in the shipped extraction).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func line_count() -> int:
 	var total: int = 0
 	for speaker: Variant in _index.keys():
@@ -724,6 +730,8 @@ func line_count() -> int:
 
 
 ## Number of authored `(speaker, verb, state)` triples (76 shipped).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func triple_count() -> int:
 	var total: int = 0
 	for speaker: Variant in _index.keys():
@@ -737,6 +745,8 @@ func triple_count() -> int:
 ## Picks the authored line for a guard alertness transition.
 ## [param previous]/[param next] are the guard state names (`NEUTRAL`,
 ## `SUSPICIOUS`, `ALERTED`, `COMBAT`, `SEARCH`, `KNOCKED_OUT`).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func vo_pick_transition(
 	previous: String,
 	next: String,
@@ -750,6 +760,8 @@ func vo_pick_transition(
 
 
 ## Picks the authored line for a player/quest cue (see [constant EVENT_CUES]).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func vo_pick_event(cue: String, now_s: float) -> Dictionary:
 	var key: String = cue.strip_edges().to_lower()
 	if not EVENT_CUES.has(key):
@@ -760,6 +772,8 @@ func vo_pick_event(cue: String, now_s: float) -> Dictionary:
 ## Picks the authored exertion/attack bark for a guard beat (see
 ## [constant GUARD_BEAT_CUES]). [param speaker] is the guard's authored speaker;
 ## a beat that speaker never recorded is refused, never borrowed.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func vo_pick_guard_beat(cue: String, speaker: String, now_s: float) -> Dictionary:
 	var key: String = cue.strip_edges().to_lower()
 	if not GUARD_BEAT_CUES.has(key):
@@ -772,11 +786,15 @@ func vo_pick_guard_beat(cue: String, speaker: String, now_s: float) -> Dictionar
 ## priority, media_count, cue, reason}`; `ok=false` carries a `reason`
 ## (`index_absent`, `unknown_cue`, `unknown_triple`, `zero_media`, `cooldown`,
 ## `priority`) and never an invented event.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func vo_pick(cue: String, rows: Array, speaker: String, now_s: float) -> Dictionary:
 	return _pick(cue, rows, speaker, now_s)
 
 
 ## Seconds before the exact `(speaker, verb, state)` triple may play again.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func cooldown_remaining(
 	speaker: String,
 	verb: String,
@@ -792,6 +810,8 @@ func cooldown_remaining(
 
 
 ## Forgets every cooldown, rotation offset and the priority window.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func reset() -> void:
 	_index = {}
 	_loaded = false
@@ -808,6 +828,8 @@ func reset() -> void:
 ## Forgets only the cooldowns, rotation cursors and priority window. The index
 ## stays loaded, so a scene change or a QA probe can start from a clean slate
 ## without re-reading the authored document.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func reset_cooldowns() -> void:
 	_cooldowns = {}
 	_rotation = {}
@@ -817,6 +839,8 @@ func reset_cooldowns() -> void:
 
 
 ## QA surface: what this director holds and what it refused.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func report() -> Dictionary:
 	return {
 		"loaded": _loaded,
@@ -836,6 +860,8 @@ func report() -> Dictionary:
 ## Authored line names this director can reach through a mapped cue (every
 ## candidate row that exists in the index). Used by suite 122 to prove the
 ## mapping never names a line outside the 645.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func mapped_events() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for cue: Variant in GUARD_CUES.keys():

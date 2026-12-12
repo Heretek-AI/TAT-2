@@ -142,15 +142,21 @@ const BLEND_PARAM_LIMITS: Dictionary = {
 static var _unknown_count: int = 0
 
 
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func unknown_asset_count() -> int:
 	return _unknown_count
 
 
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func reset_unknown_count() -> void:
 	_unknown_count = 0
 
 
 ## 1D evaluation: returns {weights: {clip: w}, rate_scale, dominant}.
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func evaluate_1d(samples: Array, value: float) -> Dictionary:
 	if samples.is_empty():
 		_unknown_count += 1
@@ -196,11 +202,15 @@ static func evaluate_1d(samples: Array, value: float) -> Dictionary:
 
 ## Ladder vertical blend (BS_Ladder Up/Down parameter, authored -333..333):
 ## value is the AnimBP vertical blend parameter; sign picks Move_Up/Down.
+## Steam: UBlendSpace BS_Ladder
+## (extracted/json/Art/Animation/Base/Anim/Traversal/Ladder/BS_Ladder.json)
 static func evaluate_ladder(vertical: float) -> Dictionary:
 	return evaluate_1d(LADDER_SAMPLES, vertical)
 
 
 ## Pipe vertical blend (BS_Pipe Up/Down parameter).
+## Steam: UBlendSpace BS_Pipe
+## (extracted/json/Art/Animation/Base/Anim/Traversal/Pipe/BS_Pipe.json)
 static func evaluate_pipe(vertical: float) -> Dictionary:
 	return evaluate_1d(PIPE_SAMPLES, vertical)
 
@@ -416,6 +426,8 @@ static func evaluate_hit_react(lr: float, fb: float) -> Dictionary:
 ## limits, then bilinear-interpolates the 15-sample grid. Returns the
 ## clamped yaw/pitchthe consumer applies to the aim bones, plus weights.
 ## Yaw wraps at +/-180 (sample X -180 and +180 are the same facing).
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func evaluate_aim_offset(yaw_deg: float, pitch_deg: float) -> Dictionary:
 	var yaw: float = wrapf(yaw_deg, -180.0, 180.0)
 	var pitch: float = clampf(pitch_deg, AO_PITCH_MIN, AO_PITCH_MAX)
@@ -431,6 +443,8 @@ static func evaluate_aim_offset(yaw_deg: float, pitch_deg: float) -> Dictionary:
 ## Bilinear weights over a regular grid; clip names follow the authored
 ## AimOffset naming (centre block _C, _U pitch-up, _D pitch-down,
 ## _L/_R yaw, _LB/_RB yaw back).
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func evaluate_grid_2d(xs: Array, ys: Array, x: float, y: float) -> Dictionary:
 	var names: Dictionary = _aim_offset_names()
 	var xi: int = 0
@@ -489,6 +503,8 @@ static func _aim_offset_names() -> Dictionary:
 	}
 
 
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func blend_param_limits(asset: String) -> Dictionary:
 	var lim: Variant = BLEND_PARAM_LIMITS.get(asset, null)
 	if lim is Dictionary:
@@ -502,6 +518,8 @@ static func blend_param_limits(asset: String) -> Dictionary:
 
 ## Named-asset lookup used by consumers: unknown asset is counted, never
 ## silently defaulted.
+## Port-only: port blendspace mathematics; shipped UBlendSpace assets are data (BlendSpaceData),
+## engine-side GetWeight has no port body
 static func evaluate_named(asset: String, x: float, y: float = 0.0) -> Dictionary:
 	match asset:
 		"BS_Ladder":

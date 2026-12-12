@@ -132,15 +132,18 @@ func _on_readback(data: PackedByteArray) -> void:
 
 
 ## Last measured scene EV100, or NAN before the first readback.
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 func read_ev100() -> float:
 	return ev100
 
 
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 func has_measurement() -> bool:
 	return not is_nan(ev100) and not is_inf(ev100)
 
 
 ## Diagnostic snapshot (no per-frame allocation in the render path).
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 func state() -> Dictionary:
 	return {
 		"ev100": ev100,
@@ -157,6 +160,7 @@ func state() -> Dictionary:
 ## `pixels` is one luminance per pixel, row-major. This is what the synthetic
 ## harness compares against known EV100 values; the GPU shader runs the same
 ## arithmetic. Returns {ev100, groups, samples, group_avg}.
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 static func reduce_log_luminance(pixels: PackedFloat32Array, width: int, height: int) -> Dictionary:
 	if width <= 0 or height <= 0 or pixels.size() < width * height:
 		return { "ev100": NAN, "groups": 0, "samples": 0, "group_avg": PackedFloat32Array() }
@@ -193,6 +197,7 @@ static func reduce_log_luminance(pixels: PackedFloat32Array, width: int, height:
 
 
 ## Luminance used by the shader and the mirror (Rec.709, matching the GLSL).
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 static func luminance(rgb: Color) -> float:
 	return 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b
 

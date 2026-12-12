@@ -178,6 +178,8 @@ func _save_settings() -> Dictionary:
 
 
 ## Re-applies the table plus the saved overrides. Safe to call after a rebind.
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func reload_bindings() -> Dictionary:
 	var report: Dictionary = InputActions.apply_to_input_map(_table.get("rows", []), _overrides)
 	report["source"] = str(_table.get("source", ""))
@@ -185,14 +187,20 @@ func reload_bindings() -> Dictionary:
 	return report
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func bindings_source() -> String:
 	return str(_table.get("source", ""))
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func overrides() -> Dictionary:
 	return _overrides.duplicate(true)
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func set_overrides(next: Dictionary, persist_now: bool = true) -> void:
 	var before: Dictionary = _overrides.duplicate(true)
 	_overrides = next.duplicate(true)
@@ -207,6 +215,8 @@ func set_overrides(next: Dictionary, persist_now: bool = true) -> void:
 ## Rebinds through the service so the InputMap and the save agree.
 ## B2-29/C10: a refused persist rolls the in-memory overrides back so
 ## the failed bind never presents as standing; the caller sees ok=false.
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func rebind(action: String, device: String, event: InputEvent) -> Dictionary:
 	var before: Dictionary = _overrides.duplicate(true)
 	var result: Dictionary = InputRebinder.rebind(action, device, event, _overrides)
@@ -220,6 +230,8 @@ func rebind(action: String, device: String, event: InputEvent) -> Dictionary:
 	return result
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func reset_bindings() -> void:
 	var before: Dictionary = _overrides.duplicate(true)
 	_overrides.clear()
@@ -235,6 +247,8 @@ func reset_bindings() -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func device() -> String:
 	return _device
 
@@ -246,6 +260,8 @@ func device() -> String:
 
 ## Push (or replace) a modal gate. `disabled` is the action id list; `cancel_cm`
 ## is the authored walk-away distance (0 = no cancel).
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func push_modal(id: String, disabled: Array, cancel_cm: float = 0.0) -> void:
 	if id == "":
 		return
@@ -263,6 +279,8 @@ func push_modal(id: String, disabled: Array, cancel_cm: float = 0.0) -> void:
 	modal_changed.emit(id, true)
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func pop_modal(id: String) -> void:
 	for i: int in range(_modals.size()):
 		if str((_modals[i] as Dictionary).get("id", "")) == id:
@@ -271,6 +289,8 @@ func pop_modal(id: String) -> void:
 			return
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func is_modal(id: String) -> bool:
 	for m: Dictionary in _modals:
 		if str(m.get("id", "")) == id:
@@ -278,10 +298,14 @@ func is_modal(id: String) -> bool:
 	return false
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func has_modal() -> bool:
 	return not _modals.is_empty()
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func active_modals() -> Array[String]:
 	var out: Array[String] = []
 	for m: Dictionary in _modals:
@@ -291,6 +315,8 @@ func active_modals() -> Array[String]:
 
 ## The 200 cm walk-away cancel needs the world position the minigame started at.
 ## T05 passes the lock's global_position when it opens the minigame.
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func set_cancel_anchor(id: String, world_position: Vector3) -> void:
 	for m: Dictionary in _modals:
 		if str(m.get("id", "")) == id:
@@ -298,6 +324,8 @@ func set_cancel_anchor(id: String, world_position: Vector3) -> void:
 			return
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func blocks(action: String) -> bool:
 	if _modals.is_empty():
 		return false
@@ -308,6 +336,8 @@ func blocks(action: String) -> bool:
 
 
 ## True while any modal owns gameplay input (movement / look / interaction).
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func blocks_gameplay() -> bool:
 	if _modals.is_empty():
 		return false
@@ -318,6 +348,8 @@ func blocks_gameplay() -> bool:
 	return false
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func blocks_look() -> bool:
 	return blocks("look_gamepad") or blocks("move_forward")
 
@@ -414,6 +446,8 @@ func _pad_sourced(action: String) -> bool:
 ## (Hud._notification -> here) and on pause suspend. The player re-presses
 ## on refocus; no gesture survives the suspend. Also resets the player's
 ## transient gesture state (dodge tap window, crouch-hold, wire crank).
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func on_focus_lost() -> void:
 	for action: String in FOCUS_RELEASE_ACTIONS:
 		if InputMap.has_action(action) and Input.is_action_pressed(action):
@@ -452,6 +486,8 @@ func _tick_cancel_distance() -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func register_hud(node: Node) -> void:
 	_hud = node
 

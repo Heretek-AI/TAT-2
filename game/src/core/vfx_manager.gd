@@ -70,6 +70,8 @@ static var niagara_dynamic_requests: int = 0
 ## a 5 x 5 x 4 m box. `half_extents` defaults to the real volume; `ttl`
 ## defaults to the real InitialLifeSpan (25.0 s). Gameplay callers
 ## (smoke_projectile, mission_controller) share the layered KF20 plume look.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_smoke_cloud(
 	parent: Node,
 	pos: Vector3,
@@ -88,6 +90,8 @@ static func spawn_smoke_cloud(
 
 ## `duration` is the visible flight time; the Pickpocket Fairy caller passes
 ## dist / FAIRY_SPEED (4.5 m/s). Kept 0.45 s by default for older callers.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_fairy_orb(
 	parent: Node,
 	from_pos: Vector3,
@@ -160,6 +164,8 @@ static func spawn_fairy_orb(
 	tween.tween_callback(root.queue_free)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_grapple_beam(
 	parent: Node,
 	from_pos: Vector3,
@@ -205,6 +211,8 @@ static func spawn_grapple_beam(
 	tree.create_timer(ttl).timeout.connect(beam.queue_free)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	const SAP_SPARK_ENERGY_CAP := 0.65
 	const SAP_FLASH_ENERGY_CAP := 0.65
@@ -333,6 +341,8 @@ void fragment() {
 	return _candle_quad
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_candle_flame(parent: Node, pos: Vector3) -> void:
 	if parent == null:
 		return
@@ -349,6 +359,8 @@ static func spawn_candle_flame(parent: Node, pos: Vector3) -> void:
 	root.add_child(flame)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_lockpick_sparks(parent: Node, pos: Vector3) -> void:
 	if parent == null:
 		return
@@ -391,6 +403,8 @@ static func spawn_lockpick_sparks(parent: Node, pos: Vector3) -> void:
 	tree.create_timer(0.6).timeout.connect(root.queue_free)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_blackjack_swing(parent: Node, pos: Vector3, dir: Vector3) -> void:
 	if parent == null:
 		return
@@ -441,6 +455,8 @@ static func spawn_blackjack_swing(parent: Node, pos: Vector3, dir: Vector3) -> v
 	tree.create_timer(0.18).timeout.connect(root.queue_free)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_window_godray(
 	parent: Node,
 	pos: Vector3,
@@ -530,6 +546,8 @@ static func _register_persistent_vfx(node: Node3D, label: String) -> void:
 
 
 ## Live caller-owned VFX for the ledger (prunes dead weakrefs first).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func persistent_vfx_count() -> int:
 	for i: int in range(_persistent_vfx.size() - 1, -1, -1):
 		var wr: Variant = _persistent_vfx[i]
@@ -538,11 +556,15 @@ static func persistent_vfx_count() -> int:
 	return _persistent_vfx.size()
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func register_niagara_culler(culler: Node) -> void:
 	_niagara_culler_ref = weakref(culler) if culler != null else null
 
 
 ## The live registered culler, or null when none is registered/freed.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func niagara_culler() -> Node3D:
 	var node: Object = _niagara_culler_ref.get_ref() if _niagara_culler_ref is WeakRef else null
 	if node == null or not is_instance_valid(node):
@@ -553,6 +575,8 @@ static func niagara_culler() -> Node3D:
 
 ## Switch one authored Niagara system. Returns the number of chunk nodes whose
 ## visibility changed (0 when no culler is registered or no chunk matches).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func set_niagara_system_active(system: String, on: bool) -> int:
 	var culler: Node3D = niagara_culler()
 	if culler == null or system.strip_edges() == "":
@@ -562,6 +586,8 @@ static func set_niagara_system_active(system: String, on: bool) -> int:
 
 ## 03-08: per-instance switch — only chunks authored under [param source_actor]
 ## flip; other instances sharing the system name are untouched.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func set_niagara_system_active_for_actor(
 	system: String,
 	source_actor: String,
@@ -577,6 +603,8 @@ static func set_niagara_system_active_for_actor(
 
 ## Whether [param system] is switched on (true when no culler is registered:
 ## authored-on is the fail-open default, matching the culler itself).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func niagara_system_active(system: String) -> bool:
 	var culler: Node3D = niagara_culler()
 	if culler == null or system.strip_edges() == "":
@@ -587,6 +615,8 @@ static func niagara_system_active(system: String) -> bool:
 ## Drop the registered culler (level unload/tests). With a node argument only
 ## the matching registration is cleared, so a late unload cannot null a newer
 ## map's culler.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func clear_niagara_culler(culler: Node = null) -> void:
 	if culler == null:
 		_niagara_culler_ref = null
@@ -663,6 +693,8 @@ static func _get_footstep_mask_tex() -> Texture2D:
 
 ## V6 companion: bakes the mask now (loading screen) instead of on the
 ## first wet footstep. Safe to call repeatedly; the cache makes it a no-op.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func prewarm_footstep_mask() -> void:
 	_get_footstep_mask_tex()
 
@@ -694,6 +726,8 @@ static func _get_footprint_base_material() -> StandardMaterial3D:
 	return _footprint_base_mat
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool) -> void:
 	_prune_footprints()
 	# V4 cap: evict the oldest live decal instead of growing transparent
@@ -759,6 +793,8 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 	_footprints_live.append(weakref(root))
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_blue_wisp(
 	parent: Node3D,
 	local_pos: Vector3,
@@ -888,6 +924,8 @@ void fragment() {
 	return _prop_outline_mat
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func set_prop_highlight(target: Node, enabled: bool) -> void:
 	if target == null:
 		return
@@ -962,6 +1000,8 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 ##   PlumeCore   - fast dense core thrown out at the ignition instant
 ##   PlumeBillow - slower, larger puffs that expand horizontally over ~5 s
 ##   PlumeHaze   - long-lived low drift layer that fades across the 25 s ttl
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_smoke_plume(
 	parent: Node,
 	pos: Vector3,
@@ -1117,6 +1157,8 @@ static func _add_smoke_layer(root: Node3D, layer_name: String, amount: int, life
 ## game/src/devices/security_beam.gd, whose fallback cylinder uses
 ## tat_beam.gdshader. Sweep/trip logic lives in HL-3 territory; this only
 ## dresses the S24 look. Never an extraction.
+## Port-only: port QA_ONLY probe builder (KF27 foyer beams); cooked UE graph unread, carrier
+## named in doc comment
 static func spawn_foyer_security_beam(
 	parent: Node,
 	emitter_pos: Vector3,
@@ -1260,6 +1302,8 @@ static func _aim_node(node: Node3D, a: Vector3, b: Vector3) -> void:
 ## build/qa/probe_vfx.gd and build/qa/capture_w1_trim_neon.gd call it. In game
 ## the ward is game/src/devices/ward_zone.gd, one BoxMesh at the authored zone
 ## size with tat_ward.gdshader. Never an extraction.
+## Port-only: port QA_ONLY probe builder (KF28 foyer ward); cooked UE graph unread, carrier named
+## in doc comment
 static func spawn_arcane_ward(
 	parent: Node,
 	pos: Vector3,
@@ -1383,6 +1427,8 @@ static func spawn_arcane_ward(
 ## carrier exists at all: the port has no vine-lock device or interactable, so
 ## this look is unreachable in play. Placement/trigger is HL-3 gameplay logic.
 ## Never an extraction.
+## Port-only: port QA_ONLY probe builder (KF28 vine lock); cooked UE graph unread, carrier named
+## in doc comment
 static func spawn_vine_lock(
 	parent: Node,
 	pos: Vector3,
@@ -1450,6 +1496,8 @@ static func _register_or_free(root: Node3D, parent: Node, ttl: float, label: Str
 ## is game/src/devices/alarm_eye.gd's unshaded red emissive flash, and
 ## tat_alarm.gdshader has no game-side consumer today (this builder is its only
 ## user). Never an extraction.
+## Port-only: port QA_ONLY probe builder (KF29 crimson wash); cooked UE graph unread, carrier
+## named in doc comment
 static func spawn_crimson_alarm(
 	parent: Node,
 	fixture_pos: Vector3,
@@ -1565,6 +1613,8 @@ static func _aim_spot(spot: SpotLight3D, offset: Vector3) -> void:
 	spot.basis = Basis(x_axis, y_axis, z_axis)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func record_vfx_request(system: String) -> void:
 	last_vfx_request = system
 	if vfx_requests.size() >= 64:
@@ -1577,6 +1627,8 @@ static func record_vfx_request(system: String) -> void:
 ## is registered; with no culler the request is recorded and counted so the
 ## missing emission is visible, never silent. `parent`/`pos` anchor future
 ## per-instance spawning; placed systems ignore them.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func request_niagara_system(
 	system: String,
 	parent: Node = null,
@@ -1590,10 +1642,14 @@ static func request_niagara_system(
 	return set_niagara_system_active(system, true)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func last_vfx() -> String:
 	return last_vfx_request
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_muzzle_flash(
 	parent: Node,
 	pos: Vector3,
@@ -1652,6 +1708,8 @@ static func _resolve_ue_material(ue_path: String) -> Material:
 	return m as Material if m is Material else null
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_lightning_beam(
 	parent: Node,
 	from_pos: Vector3,
@@ -1722,6 +1780,8 @@ static func spawn_lightning_beam(
 ## Color(0.28, 0.90, 1.0); the arc flight defaults to 0.18 s. Gameplay
 ## callers: security_turret._fire (arc) and turret_projectile._impact
 ## (impact flash). Additive only; existing helpers are untouched.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_electric_arc(
 	parent: Node,
 	from_pos: Vector3,
@@ -1809,6 +1869,8 @@ static func _add_arc_segment(
 
 ## Lane C1 (#337, KF052): cyan electric impact flash for a turret-projectile
 ## KO (turret_projectile._impact). Additive only; existing helpers untouched.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_electric_impact(parent: Node, pos: Vector3, ttl: float = 0.35) -> Node3D:
 	if parent == null:
 		return null
@@ -1862,6 +1924,8 @@ static func spawn_electric_impact(parent: Node, pos: Vector3, ttl: float = 0.35)
 
 
 ## Drops every process-lifetime VFX resource so shutdown reports no leaks.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func cleanup_static_caches() -> void:
 	_candle_quad = null
 	_godray_shader = null

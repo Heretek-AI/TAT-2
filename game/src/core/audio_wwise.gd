@@ -208,6 +208,8 @@ var _report: Dictionary = {}
 ## `TAT2_AUDIO_WWISE_JSON` -> [constant DEFAULT_PATH]. A missing/unreadable/
 ## wrong-schema file is not fatal: it clears the graph, returns false and stores
 ## a human-readable reason in [method degraded_reason].
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func load_data(path: String = "") -> bool:
 	_reset()
 	var target: String = path.strip_edges()
@@ -258,16 +260,22 @@ func load_data(path: String = "") -> bool:
 	return true
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func is_loaded() -> bool:
 	return _loaded
 
 
 ## "" when loaded, otherwise the reason the authored graph is unavailable.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func degraded_reason() -> String:
 	return _reason
 
 
 ## The producer's declared `counts` block (a copy). Empty when not loaded.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func counts() -> Dictionary:
 	return _declared_counts.duplicate(true)
 
@@ -279,6 +287,8 @@ func counts() -> Dictionary:
 
 ## Builds the authored reverb buses + mastering chain into `AudioServer`.
 ## Idempotent. Returns (and stores) the same report as [method bus_report].
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func build_buses() -> Dictionary:
 	if not _loaded:
 		_report = _empty_report()
@@ -389,6 +399,8 @@ func build_buses() -> Dictionary:
 ## Re-applies the default send graph and returns it. The integrator's
 ## audio_manager calls build_buses() from _ensure_buses(), which already covers
 ## the normal ordering; this is the explicit hook for any other boot order.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func apply_default_sends() -> Dictionary:
 	if not _loaded:
 		return {}
@@ -399,6 +411,8 @@ func apply_default_sends() -> Dictionary:
 
 
 ## What this instance actually built (a copy). Empty-but-shaped when not built.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func bus_report() -> Dictionary:
 	if _report.is_empty():
 		return _empty_report()
@@ -406,6 +420,8 @@ func bus_report() -> Dictionary:
 
 
 ## Documented decay -> AudioEffectReverb seed mapping (see the constants block).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func reverb_params_for_decay(decay_s: float) -> Dictionary:
 	var t: float = clampf(
 		(decay_s - REVERB_DECAY_MIN_S) / (REVERB_DECAY_MAX_S - REVERB_DECAY_MIN_S),
@@ -427,6 +443,8 @@ func reverb_params_for_decay(decay_s: float) -> Dictionary:
 ## and Master. Returns true when the bus output now targets the reverb bus.
 ## (audio_manager._route_bus_reverb calls this and expects a bool; use
 ## [method set_reverb_send] when the reason for a refusal is needed.)
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func route_bus_to_reverb(bus: String, reverb_bus: String) -> bool:
 	return bool(_route_bus_detailed(bus, reverb_bus)["ok"])
 
@@ -462,6 +480,8 @@ func _route_bus_detailed(bus: String, reverb_bus: String) -> Dictionary:
 ## Routes [param bus] into [param reverb_bus] and scales that reverb bus's shared
 ## wet level by [param amount_db]. Godot has no per-send volume, so the amount is
 ## applied to the reverb bus (documented in the returned `limitation`).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func set_reverb_send(bus: String, reverb_bus: String, amount_db: float) -> Dictionary:
 	if not _loaded:
 		return {"ok": false, "applied": false, "reason": "degraded: %s" % _reason,
@@ -497,6 +517,8 @@ func set_reverb_send(bus: String, reverb_bus: String, amount_db: float) -> Dicti
 ## `{found, max_distance_m, unit_size, curve:[{from_m, gain_db}], is_2d,
 ##   attenuation_id}`. Unknown event (or no data): found=false with neutral
 ## zeros. `max_radius_cm == 0` is the authored 2D case.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func attenuation_for(event_name: String) -> Dictionary:
 	var out: Dictionary = {
 		"found": false,
@@ -552,6 +574,8 @@ func attenuation_for(event_name: String) -> Dictionary:
 ## an unknown event. A 2D-authored event disables distance attenuation (the
 ## caller should use an AudioStreamPlayer); see CURVE_ATTENUATION_MODEL for why
 ## a curved event uses inverse distance rather than a missing linear model.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func apply_attenuation(player: AudioStreamPlayer3D, event_name: String) -> bool:
 	if player == null:
 		return false
@@ -574,6 +598,8 @@ func apply_attenuation(player: AudioStreamPlayer3D, event_name: String) -> bool:
 ## Energy model: the authored transmission loss is a multiplier on transmitted
 ## energy, so 1.0 yields 0 dB here (no *extra* authored loss). The concrete wall
 ## dB lives in [method apply_occlusion].
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func occlusion_gain_db(transmission_loss: float) -> float:
 	if transmission_loss >= 1.0:
 		return 0.0
@@ -582,6 +608,8 @@ func occlusion_gain_db(transmission_loss: float) -> float:
 
 ## Low-pass corner for an occluded source: `20000 * loss^2` clamped to
 ## [400, 22000] Hz, so the authored 1.0 does not muffle.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func occlusion_cutoff_hz(transmission_loss: float) -> float:
 	var cutoff: float = OCCLUSION_CUTOFF_UNITY_HZ * pow(maxf(transmission_loss, 0.0), 2.0)
 	return clampf(cutoff, OCCLUSION_CUTOFF_MIN_HZ, OCCLUSION_CUTOFF_MAX_HZ)
@@ -591,6 +619,8 @@ func occlusion_cutoff_hz(transmission_loss: float) -> float:
 ## With [param blocked] false the filter is opened and 0 dB is returned. With
 ## blocked true the documented default wall loss (-12 dB) is scaled by the
 ## authored transmission multiplier.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func apply_occlusion(player: AudioStreamPlayer3D, blocked: bool, transmission_loss: float) -> float:
 	if player == null:
 		return 0.0
@@ -610,11 +640,15 @@ func apply_occlusion(player: AudioStreamPlayer3D, blocked: bool, transmission_lo
 # =========================================================================
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func has_event(event_name: String) -> bool:
 	return _events.has(event_name)
 
 
 ## Sorted names of the authored 2D events (`max_radius_cm == 0`).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func events_2d() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for name: Variant in _events.keys():
@@ -628,6 +662,8 @@ func events_2d() -> PackedStringArray:
 ## Authored placed emitters for [param map_id], filtered by the documented dump
 ## basename mapping ([constant EMITTER_MAP_KEYS]) and sorted by actor.
 ## Returns `[{event, pos:Vector3, actor}]`; an unlisted map returns [].
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func emitters_for_map(map_id: String) -> Array:
 	var out: Array = []
 	if not _loaded:
@@ -649,6 +685,8 @@ func emitters_for_map(map_id: String) -> Array:
 
 
 ## The raw dump basenames present in `ambience.emitters[]`, sorted (probes).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func emitter_map_keys() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for emitter: Dictionary in _emitters:
@@ -660,6 +698,8 @@ func emitter_map_keys() -> PackedStringArray:
 
 
 ## Back-compat projection of [method emitters_for_map] to `[{event, pos}]`.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func emitter_events(map_id: String) -> Array:
 	var out: Array = []
 	for emitter: Dictionary in emitters_for_map(map_id):
@@ -669,6 +709,8 @@ func emitter_events(map_id: String) -> Array:
 
 ## Authored room bed event for [param map_id] (same basename mapping as the
 ## emitters). `""` when the map is unlisted or has no authored bed.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func room_bed_for(map_id: String) -> String:
 	if not _loaded:
 		return ""
@@ -692,6 +734,8 @@ func room_bed_for(map_id: String) -> String:
 
 ## Authored music event for [param kind] ([constant MUSIC_EVENTS]). Returns ""
 ## when the kind is unknown or the authored name is not in `music.play_events`.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func music_event(kind: String) -> String:
 	if not _loaded:
 		return ""
@@ -705,6 +749,8 @@ func music_event(kind: String) -> String:
 ## authored `reverb_assignment` decay of that kind wins; otherwise the
 ## documented default bus is returned when the data really contains it. "" when
 ## the data is absent (the caller keeps the bus dry).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func reverb_bus_for(kind: String, decay_s: float = -1.0) -> String:
 	if not _loaded:
 		return ""
@@ -741,6 +787,8 @@ func reverb_bus_for(kind: String, decay_s: float = -1.0) -> String:
 ## anywhere in the extraction, so this is a label, never invented speech.
 ## `""` when the authored graph is absent (degraded getters stay neutral) or the
 ## event is not VO-shaped.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_subtitle(event_name: String) -> String:
 	if not _loaded:
 		return ""
@@ -758,6 +806,8 @@ func vo_subtitle(event_name: String) -> String:
 ## is "" when the authored line carries no state. Empty when the graph is
 ## absent. This is the only surface `vo_director.gd` indexes; it never invents
 ## a speaker, verb or state.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_index() -> Dictionary:
 	var out: Dictionary = {}
 	for speaker: Variant in _vo_index.keys():
@@ -779,6 +829,8 @@ func vo_index() -> Dictionary:
 ## Every authored event under one `(speaker, verb, state)` triple, sorted by
 ## authored variant/line. Empty when the triple does not exist. `state` "" is
 ## the authored no-state bucket.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_events(speaker: String, verb: String, state: String) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	var by_verb: Variant = _vo_index.get(speaker, null)
@@ -797,6 +849,8 @@ func vo_events(speaker: String, verb: String, state: String) -> PackedStringArra
 
 
 ## Authored speakers, sorted (7 in the shipped extraction).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_speakers() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for speaker: Variant in _vo_index.keys():
@@ -807,6 +861,8 @@ func vo_speakers() -> PackedStringArray:
 
 ## The authored `(speaker, verb, state)` triples, sorted (76 in the shipped
 ## extraction). Each item is `{"speaker", "verb", "state", "lines"}`.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_triples() -> Array:
 	var out: Array = []
 	for speaker: Variant in _vo_index.keys():
@@ -832,11 +888,15 @@ func vo_triples() -> Array:
 
 ## Authored VO lines with no media at all (the extractor's `Silent` line). A
 ## director must refuse these: they are authored *silence*, not a missing clip.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_zero_media_events() -> PackedStringArray:
 	return _vo_zero_media.duplicate()
 
 
 ## Authored media count for one VO event, -1 when the event is not a VO line.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func vo_media_count(event_name: String) -> int:
 	var raw: Variant = _vo_lines.get(event_name.strip_edges(), null)
 	if raw is Dictionary:
@@ -851,6 +911,8 @@ func vo_media_count(event_name: String) -> int:
 
 ## Computed counts (from the parsed arrays, never from the declared block) plus
 ## load/build state. Safe on a missing file: zeros + `loaded=false`.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func stats() -> Dictionary:
 	var aux: int = 0
 	var named: int = 0
@@ -915,6 +977,8 @@ func stats() -> Dictionary:
 
 
 ## Sorted unique authored event radii in metres (3D events only), for probes.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func event_radii_m() -> PackedFloat32Array:
 	var seen: Dictionary = {}
 	var out: PackedFloat32Array = PackedFloat32Array()

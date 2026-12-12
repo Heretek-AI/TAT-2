@@ -78,19 +78,27 @@ func _ready() -> void:
 	)
 
 
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func languages() -> Array[Dictionary]:
 	return LANGUAGES.duplicate(true)
 
 
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func source_count() -> int:
 	return _source_to_key.size()
 
 
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func has_source(source: String) -> bool:
 	return _source_to_key.has(source)
 
 
 ## Current shipped-locale code (one of LANGUAGES[].code).
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func get_locale() -> String:
 	return _current_code
 
@@ -98,6 +106,8 @@ func get_locale() -> String:
 ## Resolve a saved/selected code to a shipped locale. Accepts the short base
 ## form too ("de" -> de_DE) so older saves and tests stay valid. Unknown input
 ## falls back to en.
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func resolve_code(code: String) -> String:
 	var clean: String = code.strip_edges().replace("-", "_").to_lower()
 	if clean == "":
@@ -112,6 +122,8 @@ func resolve_code(code: String) -> String:
 	return FALLBACK_LOCALE
 
 
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func set_locale(code: String) -> void:
 	var resolved: String = resolve_code(code)
 	var translation_locale: String = FALLBACK_LOCALE
@@ -125,6 +137,8 @@ func set_locale(code: String) -> void:
 
 ## Translate an English source string through the shipped GUID catalog. Missing
 ## sources and missing translations return the source unchanged, never a GUID.
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func t(source: String) -> String:
 	if source == "":
 		return ""
@@ -161,6 +175,8 @@ func _note_missing(source: String) -> void:
 ## `ratio` is resolved / (resolved + passthrough) — 1.0 when every consulted
 ## source resolved. It is a *measurement*, not a gate: invented copy is expected
 ## to pass through, and the static audit counts those separately.
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func t_stats() -> Dictionary:
 	var denom: int = _t_resolved + _t_passthrough
 	var missing: Array[String] = []
@@ -179,6 +195,8 @@ func t_stats() -> Dictionary:
 
 ## Test/QA hook: reset the counters between screens so a per-screen ratio can be
 ## measured without restarting the process.
+## Port-only: port StringTable GUID bridge; shipped StringTables are data, no Script bridge
+## function
 func reset_t_stats() -> void:
 	_t_calls = 0
 	_t_resolved = 0

@@ -40,6 +40,8 @@ func _process(_delta: float) -> void:
 		_resize()
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 static func attach(camera: Camera3D) -> OSERenderer:
 	var renderer := OSERenderer.new()
 	renderer.name = "OSERenderer"
@@ -92,6 +94,8 @@ func _resize() -> void:
 	quad.size = Vector2(w, h)
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_npr(enabled: bool) -> void:
 	_npr = enabled
 	if _mat != null:
@@ -99,6 +103,8 @@ func set_npr(enabled: bool) -> void:
 	_refresh_visible()
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_snn(enabled: bool, intensity: float = 0.65) -> void:
 	_snn = enabled
 	_snn_effect = clampf(intensity, 0.0, 1.0) if enabled else 0.0
@@ -108,12 +114,16 @@ func set_snn(enabled: bool, intensity: float = 0.65) -> void:
 	_refresh_visible()
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_snn_effect(intensity: float) -> void:
 	_snn_effect = clampf(intensity, 0.0, 1.0)
 	if _mat != null:
 		_mat.set_shader_parameter("snn_effect", _snn_effect)
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_npr_strength(strength: float) -> void:
 	if _mat != null:
 		_mat.set_shader_parameter("ink_strength", clampf(strength, 0.0, 2.0))
@@ -124,13 +134,19 @@ func _refresh_visible() -> void:
 		_quad.visible = _npr or _snn
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func is_npr_active() -> bool:
 	return _npr
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func is_snn_active() -> bool:
 	return _snn
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func get_post_material() -> ShaderMaterial:
 	return _mat

@@ -42,11 +42,15 @@ static var unknown_class_count: int = 0
 static var _warned: Dictionary = {}
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func reset_counters() -> void:
 	unknown_class_count = 0
 	_warned.clear()
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func graph_classes_of(info: Dictionary) -> Array[String]:
 	var classes: Array[String] = []
 	for key: String in _norm_map(info.get("vectors", {})):
@@ -63,10 +67,14 @@ static func graph_classes_of(info: Dictionary) -> Array[String]:
 	return classes
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func is_graph_material(info: Dictionary) -> bool:
 	return not graph_classes_of(info).is_empty()
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func evaluate(info: Dictionary) -> Dictionary:
 	var vectors: Dictionary = _norm_map(info.get("vectors", {}))
 	var params: Dictionary = _norm_map(info.get("params", {}))
@@ -111,6 +119,8 @@ static func evaluate(info: Dictionary) -> Dictionary:
 	return out
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func apply_to_standard(mat: StandardMaterial3D, info: Dictionary) -> Dictionary:
 	var r: Dictionary = evaluate(info)
 	mat.set_meta("ue_graph_classes", r["classes"])
@@ -244,6 +254,8 @@ static func _note_unknown(info: Dictionary, classes: Array, unknown: Array) -> v
 			push_warning("[material_graph] unknown class %s in %s: counted fallback to parameter binding" % [cls, path])
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func overlay_blend(base: float, over: float) -> float:
 	if base <= 0.5:
 		return 2.0 * base * over

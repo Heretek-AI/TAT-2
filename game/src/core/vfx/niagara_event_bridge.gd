@@ -222,6 +222,8 @@ static func _normalise_row(raw: Dictionary) -> Dictionary:
 
 ## Load the generated table when present and schema-valid; otherwise fall
 ## back to the embedded mirror. Returns the row count.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func load_table() -> int:
 	_rows.clear()
 	_by_signal.clear()
@@ -250,20 +252,28 @@ func load_table() -> int:
 	return _rows.size()
 
 
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func table_source() -> String:
 	return _table_source
 
 
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func row_count() -> int:
 	return _rows.size()
 
 
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func stats() -> Dictionary:
 	return _stats.duplicate()
 
 
 ## Test seam: replace the binding table (mutation checks). Rows are
 ## dictionaries with system/owner_class/godot_signal/action.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func set_table_override_for_test(rows: Array) -> void:
 	_rows.clear()
 	_by_signal.clear()
@@ -281,6 +291,8 @@ func set_table_override_for_test(rows: Array) -> void:
 
 ## The systems a signal would switch, without firing anything (pure query
 ## for suites / QA). `on` only matters for enable_on_true rows.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func systems_for_signal(signal_name: String, on: bool = true) -> Array[String]:
 	var out: Array[String] = []
 	if OFF_SIGNALS.has(signal_name):
@@ -299,6 +311,8 @@ func systems_for_signal(signal_name: String, on: bool = true) -> Array[String]:
 ## Bind one owner node: connect every mapped signal the owner actually has.
 ## `source_actor` scopes the per-instance switch (empty = owner meta, then
 ## system-wide). Returns the number of signals connected.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func bind_owner(owner: Node, source_actor: String = "") -> int:
 	if owner == null or not is_instance_valid(owner):
 		return 0
@@ -333,6 +347,8 @@ func bind_owner(owner: Node, source_actor: String = "") -> int:
 
 
 ## Unbind everything (level unload / tests). Safe on already-freed owners.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func unbind_all() -> void:
 	for key_v: Variant in _bound_owners.keys():
 		var entry: Dictionary = _bound_owners[key_v] as Dictionary
@@ -404,6 +420,8 @@ func _on_owner_signal(
 ## Explicit seam for the unbound rows (no port signal yet): switch the
 ## systems whose authored_state matches `state_name` (case-insensitive
 ## substring) for this owner's class. Unknown state -> counted miss.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func notify_owner_state(owner: Node, state_name: String, on: bool = true) -> int:
 	_stats["notify_events"] = int(_stats.get("notify_events", 0)) + 1
 	var scope: String = _scope_for(owner)

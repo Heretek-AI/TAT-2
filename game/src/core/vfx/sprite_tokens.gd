@@ -1,12 +1,14 @@
 extends RefCounted
 ## Runtime token resolver for level Niagara sprite renderers (W9-P1, A3b).
 ##
-## `tools/parse_vfx.py::_resolve_sprite_texture()` prefers albedo, emissive, normal
-## and orm, and never prefers opacity, so the catalogue's pre-baked
-## `renderers[].sprite_texture` is an opaque albedo or atlas page for 23 of the 29
-## sprite textures measured in `sprite_masks.gd`. Those systems keep the procedural
-## falloff. The producer is frozen for this wave, so the runtime re-resolves the
-## authored slot from the same `materials.json` record `level_loader` already loads.
+## `tools/parse_vfx.py::_resolve_sprite_texture()` NOW prefers opacity first
+## (TEX_PREFERENCE = ("opacity","albedo","emissive","normal","orm")), so the
+## catalogue's pre-baked `renderers[].sprite_texture` already carries the
+## authored opacity slot where one exists. This runtime re-resolve is kept as
+## belt-and-braces (REAP-VFX §f.11): the measured-mask gate in
+## `sprite_masks.gd` still owns the actual bind decision, and the SubUV
+## density-atlas handling below has no producer equivalent. Do not retire it
+## until a regenerated catalogue is byte-verified against this resolver.
 ##
 ## `resolve_sprite_texture()` returns `{path, slot, reason}` (plus `subuv` for an
 ## atlas) and applies this order:
@@ -25,7 +27,7 @@ extends RefCounted
 const MATERIALS_PATH: String = "res://data/generated/materials.json"
 const SpriteMasks := preload("res://src/core/vfx/sprite_masks.gd")
 ## Colour/alpha slots, strongest first. The authored opacity mask is the correct
-## sprite token and the producer never prefers it.
+## sprite token; the producer now prefers it first too (keep in sync).
 const STRONG_SLOTS: Array[String] = ["opacity", "albedo", "emissive"]
 ## Only consulted when no colour or alpha slot exists: a normal/orm page is a
 ## material input, not an effect sprite, but it still beats an empty sampler.

@@ -92,7 +92,13 @@ static func spawn_smoke_cloud(
 
 
 ## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
-## Script function to mirror
+## Script function to mirror. APPROX_SHADER: the 0.65 "mission glow" energies
+## below are port inventions (no authored emission budget exists in
+## extracted/json Art/Effects/SlimeBomb or in the r2wave shards — see
+## docs/loop/cycle6/reap-vfx-re.md §b.3). Kept only because
+## slithersap_projectile.gd calls this spawner; the cap is a budget guard, NOT
+## an authored value. Missing evidence: MI_SlimeBomb EmissiveStrength
+## (print at the spark material admits it is unrecovered).
 static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	const SAP_SPARK_ENERGY_CAP := 0.65
 	const SAP_FLASH_ENERGY_CAP := 0.65
@@ -786,6 +792,8 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 ##   PlumeCore   - fast dense core thrown out at the ignition instant
 ##   PlumeBillow - slower, larger puffs that expand horizontally over ~5 s
 ##   PlumeHaze   - long-lived low drift layer that fades across the 25 s ttl
+## The 0.65 ignition-flash energy below is a port budget guard, NOT an
+## authored value (no UE flash light is authored; see reap-vfx-re.md §b.3).
 ## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
 ## Script function to mirror
 static func spawn_smoke_plume(
@@ -1154,10 +1162,13 @@ static func spawn_lightning_beam(
 
 
 ## Lane C1 (#337, KF052): cyan electric lightning for the security-turret
-## fire/KO chain and the guard baton hit. Authored hue
-## Color(0.28, 0.90, 1.0); the arc flight defaults to 0.18 s. Gameplay
-## callers: security_turret._fire (arc) and turret_projectile._impact
-## (impact flash). Additive only; existing helpers are untouched.
+## fire/KO chain and the guard baton hit. The cyan hue below was claimed
+## "authored" (KF052) but no extracted/json dump cite backs it: the authored
+## NE_Lightning_Projectile beam is a sprite-material effect (M_Lightning),
+## not this fabricated zigzag cylinder geometry. Labelled honestly:
+## APPROX_SHADER, geometry invented, hue STILL_UNVERIFIED. The arc flight
+## defaults to 0.18 s. Gameplay callers: guard_ai.gd (baton arc) and
+## turret_projectile.gd (impact flash). Additive only.
 ## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
 ## Script function to mirror
 static func spawn_electric_arc(

@@ -18,6 +18,13 @@ extends Node3D
 ## alerted, goo pipe opened) is spawned but kept invisible until the owning device
 ## turns it on. Device wiring is owned by the device layer; this is the API.
 
+## REAP-VFX §f.5: per-system authored cull distance from NET_*
+## SystemScalabilitySettings (producer `cull_distance_m`, metres). Systems
+## without an authored distance (-1) keep the global default below. The
+## loader feeds this via add_chunk's cull_distance_m argument; existing
+## 4-arg callers keep the default. Authored values are UE centimetres in the
+## dump (producer converts); STILL_UNVERIFIED whether UE's significance
+## distance matches this chunk-centre test exactly.
 const CULL_DISTANCE_M: float = 60.0
 const HYSTERESIS_M: float = 10.0
 const TICK_S: float = 0.5
@@ -26,6 +33,7 @@ var _chunks: Array[Node3D] = []
 var _radii: Array[float] = []
 var _systems: Array[String] = []
 var _actors: Array[String] = []
+var _cull_dists: Array[float] = []
 var _system_on: Dictionary = {}
 var _origin: Vector3 = Vector3.ZERO
 var _have_origin: bool = false
@@ -65,7 +73,13 @@ func _process(delta: float) -> void:
 ## legacy system-wide key. Additive: existing 3-arg callers unchanged.
 ## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
 ## activation is engine-side
-func add_chunk(node: Node3D, radius: float, system: String = "", source_actor: String = "") -> void:
+func add_chunk(
+	node: Node3D,
+	radius: float,
+	system: String = "",
+	source_actor: String = "",
+	cull_distance_m: float = -1.0
+) -> void:
 	if node == null:
 		return
 	var key: String = system.get_file()
@@ -73,6 +87,7 @@ func add_chunk(node: Node3D, radius: float, system: String = "", source_actor: S
 	_radii.append(maxf(0.0, radius))
 	_systems.append(key)
 	_actors.append(source_actor)
+	_cull_dists.append(cull_distance_m if cull_distance_m > 0.0 else CULL_DISTANCE_M)
 	# H-H02: the loader spawns event-gated systems hidden and records the
 	# switch before/after the chunk loop; a chunk added while its system is
 	# already off must not flash on until the next cull tick.
@@ -154,8 +169,9 @@ func is_system_active(system: String, source_actor: String = "") -> bool:
 	return bool(_system_on.get(system.get_file(), true))
 
 
-## Hide every chunk whose bounding sphere is farther than CULL_DISTANCE_M from
-## [param origin] and show the rest. Returns {"visible", "hidden", "total"}.
+## Hide every chunk whose bounding sphere is farther than its per-system
+## cull distance (authored NET distance when recorded, else
+## CULL_DISTANCE_M) from [param origin]. Returns {"visible", "hidden", "total"}.
 ## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
 ## activation is engine-side
 func update_for_position(origin: Vector3) -> Dictionary:
@@ -182,5 +198,20 @@ func stats() -> Dictionary:
 func _in_range(i: int) -> bool:
 	var node: Node3D = _chunks[i]
 	var reach: float = maxf(0.0, node.global_position.distance_to(_origin) - _radii[i])
-	var limit: float = CULL_DISTANCE_M + (HYSTERESIS_M if node.visible else 0.0)
+	var base: float = CULL_DISTANCE_M
+	if i >= 0 and i < _cull_dists.size() and _cull_dists[i] > 0.0:
+		base = _cull_dists[i]
+	var limit: float = base + (HYSTERESIS_M if node.visible else 0.0)
 	return reach <= limit
+
+
+## The authored cull distance (m) registered for [param system], or the
+## global default when none was authored/recorded. Probe seam.
+## Port-only: port distance culler/switch for chunked level Niagara; shipped UNiagaraComponent
+## activation is engine-side
+func cull_distance_for(system: String) -> float:
+	var key: String = system.get_file()
+	for i: int in range(_systems.size()):
+		if _systems[i] == key and i < _cull_dists.size() and _cull_dists[i] > 0.0:
+			return _cull_dists[i]
+	return CULL_DISTANCE_M

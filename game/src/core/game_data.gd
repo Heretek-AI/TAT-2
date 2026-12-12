@@ -1652,7 +1652,11 @@ func get_spawn_group_interval(map_id: String, tag: String) -> Dictionary:
 	var want: String = tag.strip_edges().to_lower()
 	for g: Dictionary in get_spawn_data_groups(map_id):
 		if str(g.get("tag", "")).strip_edges().to_lower() == want:
-			return { "tag": str(g.get("tag", "")), "min": int(g.get("min", 0)), "max": int(g.get("max", 0)) }
+			return {
+				"tag": str(g.get("tag", "")),
+				"min": int(g.get("min", 0)),
+				"max": int(g.get("max", 0)),
+			}
 	return {}
 
 
@@ -1809,7 +1813,10 @@ func get_mission_plan(mission_id: String) -> Dictionary:
 			var ntype: String = str(node.get("type", ""))
 			var origin_graph: String = str(node.get("_walk_graph", graph_name))
 			if ntype == "TATQuestGraphObjectiveNode":
-				var enriched: Dictionary = _enrich_plan_objective(node, _graph_for_walk(origin_graph))
+				var enriched: Dictionary = _enrich_plan_objective(
+					node,
+					_graph_for_walk(origin_graph),
+				)
 				if not _objective_seen(objectives, enriched):
 					objectives.append(enriched)
 			elif (ntype == "TATQuestGraphClueSetNode"
@@ -1951,7 +1958,13 @@ func _walk_quest_graph(top_name: String, top_graph: Dictionary) -> Dictionary:
 					if mod_v is Dictionary:
 						queue.append([module, mod_v as Dictionary])
 					else:
-						push_warning("[game_data] quest graph '", gname, "' subgraph module '", module, "' missing from quest_graphs")
+						push_warning(
+							"[game_data] quest graph '",
+							gname,
+							"' subgraph module '",
+							module,
+							"' missing from quest_graphs",
+						)
 			# Edge targets plus declared children; chance 0.0 gates entry.
 			var next_names: Array[String] = []
 			for e_v: Variant in (cur.get("edges", []) as Array):
@@ -1974,7 +1987,7 @@ func _walk_quest_graph(top_name: String, top_graph: Dictionary) -> Dictionary:
 					continue
 				seen_nodes[nxt] = true
 				frontier.append(nxt)
-	return {"nodes": out_nodes}
+	return { "nodes": out_nodes }
 
 
 func _graph_for_walk(graph_name: String) -> Dictionary:
@@ -2044,16 +2057,20 @@ func get_deploy_objective(
 		var plan: Dictionary = get_mission_plan(mission_id)
 		var plan_obj: Dictionary = _plan_objective_for_difficulty(plan, difficulty)
 		if not plan_obj.is_empty():
-			return {"source": "plan", "objective": plan_obj, "plan": plan}
+			return { "source": "plan", "objective": plan_obj, "plan": plan }
 	var plan2: Dictionary = get_mission_plan(mission_id)
 	var set_obj: Dictionary = _plan_set_objective(plan2, difficulty)
 	if not set_obj.is_empty():
-		return {"source": "plan", "objective": set_obj, "plan": plan2}
+		return { "source": "plan", "objective": set_obj, "plan": plan2 }
 	var contract: Dictionary = get_quest_contract(order)
 	var obj_v: Variant = contract.get("objective", {})
 	if obj_v is Dictionary and not (obj_v as Dictionary).is_empty():
-		return {"source": "contract", "objective": enrich_quest_objective(obj_v as Dictionary), "plan": plan2}
-	return {"source": "", "objective": {}, "plan": plan2}
+		return {
+			"source": "contract",
+			"objective": enrich_quest_objective(obj_v as Dictionary),
+			"plan": plan2,
+		}
+	return { "source": "", "objective": {}, "plan": plan2 }
 
 
 func _plan_objective_for_difficulty(plan: Dictionary, difficulty: int) -> Dictionary:

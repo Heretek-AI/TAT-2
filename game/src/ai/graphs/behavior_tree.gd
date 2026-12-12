@@ -29,8 +29,11 @@ extends RefCounted
 ## carries any, they are counted and skipped-but-reported, never
 ## silently evaluated.
 
-
-enum Status {FAILURE, SUCCESS, RUNNING}
+enum Status {
+	FAILURE,
+	SUCCESS,
+	RUNNING,
+}
 
 const BlackboardScript := preload("res://src/ai/graphs/blackboard.gd")
 
@@ -40,7 +43,6 @@ var _blackboard: RefCounted = null
 var _running_child: int = -1
 var _wait_elapsed: float = 0.0
 var _wait_started: bool = false
-
 var unverified_count: int = 0
 var unresolved_count: int = 0
 

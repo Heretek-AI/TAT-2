@@ -8,7 +8,6 @@ const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
-
 ## Authored UE pickup sounds (BP_ReadableClueActor_Base CDO): first read plays
 ## _localInteractSound, re-read plays _localAlreadyReadInteractSound. Fired
 ## best-effort via the events join (AudioManager.play_ui, A5-15): pinning the

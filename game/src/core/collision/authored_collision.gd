@@ -114,6 +114,12 @@ const MIN_HALF_EXTENT_M: float = 0.01
 const PLANAR_EPS_M: float = 1e-4
 ## `planar_skipped_paths` is a report list, not a ledger: the counters stay exact.
 const PLANAR_PATH_REPORT_MAX: int = 32
+## B3-26: mesh_materials.json (ue_path -> [material paths]) joined through
+## materials.json `phys_material` -> surface-type name. Read lazily on
+## first `phys_material_for_mesh` call; a mesh whose materials carry no
+## `phys_material` resolves "" (never invented).
+const MESH_MATERIALS_PATH: String = "res://data/generated/mesh_materials.json"
+const MATERIALS_PATH: String = "res://data/generated/materials.json"
 
 ## Compact DB: ue_path -> {enabled:int, complex:bool, elements:Array[Dictionary]}.
 static var _records: Dictionary = {}
@@ -122,12 +128,6 @@ static var _records: Dictionary = {}
 ## as the `ue_profile` meta so sight rays can pass through proven
 ## Visibility-transparent geometry — fail-closed when absent.
 static var _profiles: Dictionary = {}
-## B3-26: mesh_materials.json (ue_path -> [material paths]) joined through
-## materials.json `phys_material` -> surface-type name. Read lazily on
-## first `phys_material_for_mesh` call; a mesh whose materials carry no
-## `phys_material` resolves "" (never invented).
-const MESH_MATERIALS_PATH: String = "res://data/generated/mesh_materials.json"
-const MATERIALS_PATH: String = "res://data/generated/materials.json"
 static var _mesh_materials: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _phys_cache: Dictionary = {}

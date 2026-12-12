@@ -1,5 +1,5 @@
-extends RefCounted
 class_name MaterialGraphEvaluator
+extends RefCounted
 ## UE material-graph interpreter for the cooked-data subset that actually
 ## exists in this repo (docs/loop/cycle4_correctness/material_graph_census.md).
 ##
@@ -170,7 +170,12 @@ static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Arr
 		out["uniforms"]["specular"] = Vector3(sv.x, sv.y, sv.z)
 
 
-static func _apply_scalar_ops(out: Dictionary, params: Dictionary, vectors: Dictionary, unknown: Array) -> void:
+static func _apply_scalar_ops(
+	out: Dictionary,
+	params: Dictionary,
+	vectors: Dictionary,
+	unknown: Array,
+) -> void:
 	if params.has("roughnesslow") or params.has("roughnesshigh"):
 		out["roughness_range"] = Vector2(
 			float(params.get("roughnesslow", 0.0)), float(params.get("roughnesshigh", 1.0)))

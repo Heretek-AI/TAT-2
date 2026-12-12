@@ -110,7 +110,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if _buy_confirm_active:
-		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_ESCAPE):
+		if (event.is_action_pressed("ui_cancel")
+				or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_ESCAPE)):
 			FocusNavScript.mark_escape_consumed()
 			_hide_buy_confirm(true)
 			get_viewport().set_input_as_handled()

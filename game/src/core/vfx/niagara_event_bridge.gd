@@ -28,43 +28,167 @@ extends Node
 
 const EVENTS_PATH := "res://data/generated/vfx/niagara_events.json"
 const EVENTS_SCHEMA := "tat2.niagara_events/1"
-
 ## Embedded fallback rows: (owner_class, signal, action) -> systems.
 ## Mirrors `tools/parse_niagara_events.py` CURATED; the producer re-derives
 ## placements/cites from the dump at regen time.
 const FALLBACK_TABLE: Array[Dictionary] = [
-	{"system": "NS_SecurityTurret_Destruction", "owner_class": "security_turret", "godot_signal": "", "action": "enable", "authored_state": "Destroyed"},
-	{"system": "NS_SecurityTurret_Desactivated", "owner_class": "security_turret", "godot_signal": "", "action": "enable", "authored_state": "TurnedOff"},
-	{"system": "NS_SecurityEye_Alerted", "owner_class": "alarm_eye", "godot_signal": "alarm_triggered", "action": "enable", "authored_state": "Alerted"},
-	{"system": "NS_SecurityEye_Spotted", "owner_class": "alarm_eye", "godot_signal": "", "action": "enable", "authored_state": "Spotted"},
-	{"system": "NS_NoiseAlarm_TargetEffect", "owner_class": "noise_alarm", "godot_signal": "alarm_fired", "action": "enable", "authored_state": "Triggered"},
-	{"system": "NS_GooPipe_Enabled", "owner_class": "goo_pipe", "godot_signal": "valve_changed", "action": "enable_on_true", "authored_state": "Enabled"},
-	{"system": "NS_GooTrails", "owner_class": "goo_pipe", "godot_signal": "valve_changed", "action": "enable_on_true", "authored_state": "Enabled"},
-	{"system": "NS_DoorBreakDust", "owner_class": "swinging_door", "godot_signal": "", "action": "enable", "authored_state": "Broken"},
-	{"system": "NS_ChestBreakDust", "owner_class": "loot_container", "godot_signal": "container_broken", "action": "enable", "authored_state": "Broken"},
-	{"system": "NS_WardZone_Shards", "owner_class": "ward_zone", "godot_signal": "ward_activated", "action": "enable", "authored_state": "Active"},
-	{"system": "NS_EscapePoint", "owner_class": "escape_gate", "godot_signal": "gate_activated", "action": "enable", "authored_state": "Activated"},
-	{"system": "NS_PowerSupplyWall_BrokenState", "owner_class": "power_source", "godot_signal": "", "action": "enable", "authored_state": "Broken"},
-	{"system": "NS_PowerSupply_Electrify", "owner_class": "junction", "godot_signal": "powered", "action": "enable_on_true", "authored_state": "Powered"},
-	{"system": "NS_WireSpline_Electrify_Idle", "owner_class": "junction", "godot_signal": "powered", "action": "enable_on_true", "authored_state": "Powered idle"},
-	{"system": "NS_LootAura", "owner_class": "loot_container", "godot_signal": "", "action": "enable", "authored_state": "Spawned"},
-	{"system": "NS_LootGlint", "owner_class": "clue_item", "godot_signal": "", "action": "enable", "authored_state": "Clue present"},
-	{"system": "NS_TutorialFairy_Spawn", "owner_class": "tutorial_fairy", "godot_signal": "", "action": "enable", "authored_state": "Spawn"},
-	{"system": "NS_WaterSinking_Left", "owner_class": "sink_prop", "godot_signal": "", "action": "enable", "authored_state": "Interacted"},
-	{"system": "NS_WaterSinking_Right", "owner_class": "sink_prop", "godot_signal": "", "action": "enable", "authored_state": "Interacted"},
-	{"system": "NS_WaterSinking_Center", "owner_class": "sink_prop", "godot_signal": "", "action": "enable", "authored_state": "Interacted"},
-	{"system": "NS_Candelabras_Flame_Out", "owner_class": "den_candelabra_area", "godot_signal": "", "action": "enable", "authored_state": "Off"},
+	{
+		"system": "NS_SecurityTurret_Destruction",
+		"owner_class": "security_turret",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Destroyed",
+	},
+	{
+		"system": "NS_SecurityTurret_Desactivated",
+		"owner_class": "security_turret",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "TurnedOff",
+	},
+	{
+		"system": "NS_SecurityEye_Alerted",
+		"owner_class": "alarm_eye",
+		"godot_signal": "alarm_triggered",
+		"action": "enable",
+		"authored_state": "Alerted",
+	},
+	{
+		"system": "NS_SecurityEye_Spotted",
+		"owner_class": "alarm_eye",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Spotted",
+	},
+	{
+		"system": "NS_NoiseAlarm_TargetEffect",
+		"owner_class": "noise_alarm",
+		"godot_signal": "alarm_fired",
+		"action": "enable",
+		"authored_state": "Triggered",
+	},
+	{
+		"system": "NS_GooPipe_Enabled",
+		"owner_class": "goo_pipe",
+		"godot_signal": "valve_changed",
+		"action": "enable_on_true",
+		"authored_state": "Enabled",
+	},
+	{
+		"system": "NS_GooTrails",
+		"owner_class": "goo_pipe",
+		"godot_signal": "valve_changed",
+		"action": "enable_on_true",
+		"authored_state": "Enabled",
+	},
+	{
+		"system": "NS_DoorBreakDust",
+		"owner_class": "swinging_door",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Broken",
+	},
+	{
+		"system": "NS_ChestBreakDust",
+		"owner_class": "loot_container",
+		"godot_signal": "container_broken",
+		"action": "enable",
+		"authored_state": "Broken",
+	},
+	{
+		"system": "NS_WardZone_Shards",
+		"owner_class": "ward_zone",
+		"godot_signal": "ward_activated",
+		"action": "enable",
+		"authored_state": "Active",
+	},
+	{
+		"system": "NS_EscapePoint",
+		"owner_class": "escape_gate",
+		"godot_signal": "gate_activated",
+		"action": "enable",
+		"authored_state": "Activated",
+	},
+	{
+		"system": "NS_PowerSupplyWall_BrokenState",
+		"owner_class": "power_source",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Broken",
+	},
+	{
+		"system": "NS_PowerSupply_Electrify",
+		"owner_class": "junction",
+		"godot_signal": "powered",
+		"action": "enable_on_true",
+		"authored_state": "Powered",
+	},
+	{
+		"system": "NS_WireSpline_Electrify_Idle",
+		"owner_class": "junction",
+		"godot_signal": "powered",
+		"action": "enable_on_true",
+		"authored_state": "Powered idle",
+	},
+	{
+		"system": "NS_LootAura",
+		"owner_class": "loot_container",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Spawned",
+	},
+	{
+		"system": "NS_LootGlint",
+		"owner_class": "clue_item",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Clue present",
+	},
+	{
+		"system": "NS_TutorialFairy_Spawn",
+		"owner_class": "tutorial_fairy",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Spawn",
+	},
+	{
+		"system": "NS_WaterSinking_Left",
+		"owner_class": "sink_prop",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Interacted",
+	},
+	{
+		"system": "NS_WaterSinking_Right",
+		"owner_class": "sink_prop",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Interacted",
+	},
+	{
+		"system": "NS_WaterSinking_Center",
+		"owner_class": "sink_prop",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Interacted",
+	},
+	{
+		"system": "NS_Candelabras_Flame_Out",
+		"owner_class": "den_candelabra_area",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Off",
+	},
 ]
-
 ## Paired off-actions for the signal-driven rows (authored pairs verified in
 ## the dump BPs: sherlock `OnWardZoneActiveChanged`, `BP_EscapePoint`
 ## summon-state, goo `AutoTurnOff`, eye tracked-off -> Neutral is NOT gated
 ## so spotted/alerted simply switch off on reset).
 const OFF_SIGNALS: Dictionary = {
-	"ward_deactivated": {"signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"]},
-	"ward_shattered": {"signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"]},
-	"gate_expired": {"signals": ["gate_activated"], "systems": ["NS_EscapePoint"]},
-	"gate_collapsed": {"signals": ["gate_activated"], "systems": ["NS_EscapePoint"]},
+	"ward_deactivated": { "signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"] },
+	"ward_shattered": { "signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"] },
+	"gate_expired": { "signals": ["gate_activated"], "systems": ["NS_EscapePoint"] },
+	"gate_collapsed": { "signals": ["gate_activated"], "systems": ["NS_EscapePoint"] },
 }
 
 var _rows: Array = []
@@ -185,15 +309,23 @@ func bind_owner(owner: Node, source_actor: String = "") -> int:
 		scope = str(owner.get_meta("fixture_name", ""))
 	if scope == "":
 		scope = str(owner.get_meta("source_actor", ""))
-	_bound_owners[owner.get_instance_id()] = {"owner": owner, "scope": scope}
+	_bound_owners[owner.get_instance_id()] = { "owner": owner, "scope": scope }
 	var connected: int = 0
 	for sig_v: Variant in _by_signal.keys():
 		var sig: String = str(sig_v)
-		if owner.has_signal(sig) and not owner.is_connected(sig, Callable(self, "_on_owner_signal").bind(sig, owner)):
+		if (owner.has_signal(sig)
+				and not owner.is_connected(
+					sig,
+					Callable(self, "_on_owner_signal").bind(sig, owner),
+				)):
 			owner.connect(sig, Callable(self, "_on_owner_signal").bind(sig, owner))
 			connected += 1
 	for sig2: String in OFF_SIGNALS.keys():
-		if owner.has_signal(sig2) and not owner.is_connected(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner)):
+		if (owner.has_signal(sig2)
+				and not owner.is_connected(
+					sig2,
+					Callable(self, "_on_owner_signal").bind(sig2, owner),
+				)):
 			owner.connect(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner))
 			connected += 1
 	_stats["binds"] = int(_stats.get("binds", 0)) + 1
@@ -209,15 +341,30 @@ func unbind_all() -> void:
 			continue
 		for sig_v: Variant in _by_signal.keys():
 			var sig: String = str(sig_v)
-			if owner.has_signal(sig) and owner.is_connected(sig, Callable(self, "_on_owner_signal").bind(sig, owner)):
+			if (owner.has_signal(sig)
+					and owner.is_connected(
+						sig,
+						Callable(self, "_on_owner_signal").bind(sig, owner),
+					)):
 				owner.disconnect(sig, Callable(self, "_on_owner_signal").bind(sig, owner))
 		for sig2: String in OFF_SIGNALS.keys():
-			if owner.has_signal(sig2) and owner.is_connected(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner)):
+			if (owner.has_signal(sig2)
+					and owner.is_connected(
+						sig2,
+						Callable(self, "_on_owner_signal").bind(sig2, owner),
+					)):
 				owner.disconnect(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner))
 	_bound_owners.clear()
 
 
-func _on_owner_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null, _e: Variant = null, _f: Variant = null) -> void:
+func _on_owner_signal(
+	_a: Variant = null,
+	_b: Variant = null,
+	_c: Variant = null,
+	_d: Variant = null,
+	_e: Variant = null,
+	_f: Variant = null,
+) -> void:
 	# INSTALL fix (Depth-1): bound args append AFTER emitted signal args.
 	# The staged handler declared (signal_name, owner) first, so every typed
 	# signal failed callable conversion and silently never switched. All

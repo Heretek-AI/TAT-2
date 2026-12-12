@@ -225,6 +225,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			and event.is_action_pressed("ui_cancel"):
 		_close_quit_confirmation()
 		get_viewport().set_input_as_handled()
+
+
 ## Steam: BP_PhysicalCloth_C TarpMesh (SkeletalMeshComponent -> SKM_TarpA,
 ## TickInterval 0.04 @ TG_PostPhysics) + SKM_TarpA/B/C ChaosClothConfig /
 ## ChaosClothSharedSimConfig / ClothingAssetCommon PhysicalMeshData
@@ -392,7 +394,6 @@ func _bind_menu_cloth_materials(node3d: Node3D, loader: Node, slots: Array) -> v
 			var mat: Material = loader.call("get_material_for_ue", mat_path) as Material
 			if mat != null:
 				mi.set_surface_override_material(s, mat)
-=======
 
 
 ## True when `want` appears verbatim in user args (after `--`) or engine args.

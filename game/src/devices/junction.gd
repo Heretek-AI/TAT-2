@@ -1,4 +1,7 @@
 extends Node3D
+
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
+
 ## Data-only power junction (BP_PowerJunction_C / BP_PowerJunction_Small_C).
 ##
 ## H-C04: 11 authored Guildhall junction records (10 BP_PowerJunction_C +
@@ -18,8 +21,6 @@ var power_source: Node = null
 var awake: bool = true
 var alive: bool = true
 var _powered_on: bool = false
-
-const _VfxManager := preload("res://src/core/vfx_manager.gd")
 
 
 func configure(rec: Dictionary, family_defaults: Dictionary, _difficulty_value: int = -1) -> void:
@@ -48,7 +49,9 @@ func set_action_targets(targets: Array) -> void:
 ## NS_WireSpline_Electrify_Idle belongs to BP_PowerLine (no junction owner in
 ## devices_runtime.json) and stays honestly unwired here.
 func set_power_source(src: Node) -> void:
-	if power_source != null and is_instance_valid(power_source) and power_source.has_signal("powered"):
+	if (power_source != null
+			and is_instance_valid(power_source)
+			and power_source.has_signal("powered")):
 		if power_source.is_connected("powered", Callable(self, "_on_powered_changed")):
 			power_source.disconnect("powered", Callable(self, "_on_powered_changed"))
 	power_source = src

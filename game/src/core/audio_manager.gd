@@ -444,6 +444,7 @@ var _loop_generation: int = 0
 var _gramophone_player: AudioStreamPlayer3D = null
 ## Authored 30.0 s auto-off countdown (0 = disarmed). Ticked in _process.
 var _gramophone_auto_off_s: float = 0.0
+
 ## BP_Phonograph AiStim (ReportAiNoise graph-pinned in _fresh_final_evidence12
 ## Task 2): the StimSource anchor emits
 ## ReportNoiseEvent(self, AI.Stim.Hearing.Device.Phonograph, location, self,
@@ -455,6 +456,7 @@ const GRAMOPHONE_AISTIM_PERIOD_S: float = 2.0
 const GRAMOPHONE_AISTIM_TAG: String = "gramophone"
 ## Authored DT_HearingStimProperties Phonograph MaxRange 2000 cm = 20.0 m.
 const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 20.0
+
 ## Countdown to the next AiStim emission (0 = disarmed). Ticked in _process.
 var _gramophone_aistim_s: float = 0.0
 ## U3: scene-safe countdown. The old fire-and-forget loop held
@@ -548,7 +550,6 @@ var _last_scene_state_msec: int = -100_000
 ## Functional VO descriptor for the UI (no authored dialogue text exists in
 ## the extraction, so this is never presented as transcribed speech).
 signal subtitle_shown(text: String)
-
 ## A5-15/16: a real Wwise event fired through the events join (authored event
 ## name). Subscribers (HUD/tests) can witness the authored cue instead of the
 ## old silent ui_click substitution; never emitted for a missing clip.
@@ -1661,7 +1662,8 @@ func stop_event(event_name: String, pos: Variant = null) -> bool:
 	if play_name == str(GRAMOPHONE_PIN[0]) and is_gramophone_playing():
 		stop_gramophone()
 		stopped += 1
-	if (str(_music_kind) == play_name or str(_music_kind) == "event:" + play_name) and is_music_playing():
+	if ((str(_music_kind) == play_name or str(_music_kind) == "event:" + play_name)
+			and is_music_playing()):
 		stop_music(0.0)
 		stopped += 1
 	# Beds / emitters started from this event (bed keys are pin names, so the

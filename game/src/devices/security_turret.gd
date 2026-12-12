@@ -121,9 +121,11 @@ const LAMP_RADIUS_M := 0.035
 const TRACKING_RESTRICTIONS: int = 22
 const TRACKING_YAW_RESTRICTION_DEG: float = 110.0
 const TARGET_LEADING_AMOUNT: float = 0.33
+
 var tracking_restrictions: int = TRACKING_RESTRICTIONS
 var tracking_yaw_restriction_deg: float = TRACKING_YAW_RESTRICTION_DEG
 var target_leading_amount: float = TARGET_LEADING_AMOUNT
+
 ## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
 ## AutoSuccessRangeFromLastSeenLocation 5.0 UE units (BP_SecurityTurret
 ## [114].Properties; TAT.hpp:8109). UE units are centimetres, so the
@@ -366,7 +368,11 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 						else:
 							push_warning(
 								"[security_turret] %s (%s): authored 360 %s SwivelSeconds is 0; keeping 0 (static) -- no speed invented"
-								% [class_name_hint, device_id, ["easy", "normal", "hard"][diff_idx]])
+								% [
+									class_name_hint,
+									device_id,
+									["easy", "normal", "hard"][diff_idx],
+								])
 	# 06-63 fail-closed resolution: per-instance bool starts_on wins; then
 	# per-instance State.bIsOn (06-64: a null bIsOn does NOT resolve and
 	# falls through); then the variant metric bool. Null/absent at every
@@ -651,7 +657,12 @@ func deactivate_from(_source: Node = null) -> void:
 	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
 	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
 		# A5-01/02: switch the authored placed system on (records + activates).
-		VfxManagerRef.call("request_niagara_system", "NS_SecurityTurret_Desactivated", self, global_position)
+		VfxManagerRef.call(
+			"request_niagara_system",
+			"NS_SecurityTurret_Desactivated",
+			self,
+			global_position,
+		)
 	elif VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
 		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Desactivated")
 
@@ -1243,7 +1254,12 @@ func take_damage(amount: float, _source: String = "") -> void:
 		# (478 placed instances); a dead turret never comes back.
 		var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
 		if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
-			VfxManagerRef.call("request_niagara_system", "NS_SecurityTurret_Destruction", self, global_position)
+			VfxManagerRef.call(
+				"request_niagara_system",
+				"NS_SecurityTurret_Destruction",
+				self,
+				global_position,
+			)
 	_update_light_state()
 
 

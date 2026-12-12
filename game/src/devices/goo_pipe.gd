@@ -286,7 +286,12 @@ func _set_active(value: bool) -> void:
 	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
 	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
 		if value:
-			VfxManagerRef.call("request_niagara_system", "NS_GooPipe_Enabled", self, global_position)
+			VfxManagerRef.call(
+				"request_niagara_system",
+				"NS_GooPipe_Enabled",
+				self,
+				global_position,
+			)
 			VfxManagerRef.call("request_niagara_system", "NS_GooTrails", self, global_position)
 		elif VfxManagerRef.has_method("set_niagara_system_active"):
 			VfxManagerRef.call("set_niagara_system_active", "NS_GooPipe_Enabled", false)

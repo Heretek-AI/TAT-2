@@ -69,7 +69,6 @@ const LOCKPICK_CANCEL_CM: float = 200.0
 ## past its HUD transition. The dispatchers call _sync_hud_modals() directly
 ## on open/close; this poll is the safety net only.
 const HUD_SCAN_INTERVAL: float = 0.1
-
 ## B2-07 (collision-safe subset): authored Enhanced Input context
 ## priorities, recorded (not simulated) — the port flattens the three
 ## shipping IMCs into one always-live InputMap, so there is no per-context
@@ -90,7 +89,6 @@ const CONTEXT_PRIORITY: Dictionary = {
 	"IMC_Radial": 90,
 	"IMC_Character_Testing": 0,
 }
-
 ## B2-21: actions released on focus loss / pause suspend. Movement polls,
 ## holds and toggles freeze when a release edge is lost while unfocused, so
 ## every gameplay action is released (the player re-presses on refocus).

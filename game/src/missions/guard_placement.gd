@@ -1,3 +1,4 @@
+class_name GuardPlacement
 extends RefCounted
 ## Pure guard placement rules (P0a). Kept engine-free so the standalone unit
 ## checks can exercise the same code the mission uses, with no world, no
@@ -28,7 +29,6 @@ extends RefCounted
 ## one-per-layer pick are deleted: every Always/ungrouped member spawns, in
 ## authored order. A row with missing authored spawn data is NOT a member
 ## (fail-closed; the caller counts the error -- never invented spawns).
-class_name GuardPlacement
 
 ## Authored guard buckets. The producer emits the asset name
 ## (`DA_SpawnBucket_` prefix included); `normalize_bucket()` strips both that
@@ -77,7 +77,11 @@ static func is_guard_bucket(bucket: String) -> bool:
 
 ## True when `grounded_y` is a real floor close enough to the authored marker.
 ## Non-finite values (no hit) are never acceptable.
-static func ground_delta_ok(marker_y: float, grounded_y: float, skip_m: float = GROUND_SKIP_M) -> bool:
+static func ground_delta_ok(
+	marker_y: float,
+	grounded_y: float,
+	skip_m: float = GROUND_SKIP_M,
+) -> bool:
 	return is_finite(grounded_y) and absf(grounded_y - marker_y) <= skip_m
 
 

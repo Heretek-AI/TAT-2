@@ -59,7 +59,6 @@ const STATUS_UNRESOLVED := "unresolved"
 const STATUS_NO_CANDIDATE := "no_candidate"
 const STATUS_UNKNOWN_QUERY := "unknown_query"
 const STATUS_STILL_UNVERIFIED := "still_unverified"
-
 # Generator classes whose point production a fixture can satisfy.
 const _GENERATOR_FIXTURE_OK := [
 	"EnvQueryGenerator_SimpleGrid",
@@ -75,7 +74,6 @@ const _GENERATOR_UNRESOLVED_PREFIXES := [
 ]
 
 var _queries: Dictionary = {}  # query_name -> generated query definition
-
 var unresolved_count: int = 0
 var unverified_count: int = 0
 var unknown_query_count: int = 0
@@ -182,7 +180,7 @@ func _evaluate_option(
 		if best_index < 0 or scores[i] > best_score:
 			best_index = i
 			best_score = scores[i]
-	return {"best_index": best_index, "best_score": best_score, "scores": scores}
+	return { "best_index": best_index, "best_score": best_score, "scores": scores }
 
 
 func _classify_generator(generator: Dictionary, reasons: Array) -> void:

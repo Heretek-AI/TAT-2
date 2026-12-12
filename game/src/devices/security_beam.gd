@@ -78,6 +78,14 @@ func _ready() -> void:
 	_build()
 
 
+func _exit_tree() -> void:
+	# No global_position query here: it is unreliable while leaving the tree.
+	# Stop through the cached hum handle position instead (no-op if silent).
+	if AudioManager != null and AudioManager.has_method("stop_cue") and _hum_active:
+		AudioManager.call("stop_cue", CUE_HUM, _hum_pos)
+		_hum_active = false
+
+
 ## Beam orientation (audit-20261207): SM_LightBeam authors RelativeRotation.Yaw = 90, so record
 ## basis col2 is the beam direction and scale slot 2 the authored span; the card local X rotates
 ## onto col2. Sourceless require=true beams (GH _17/_18/_20) default unpowered and render dark until
@@ -367,14 +375,6 @@ func _sync_hum_loop() -> void:
 			_hum_active = false
 		else:
 			AudioManager.call("stop_cue", CUE_HUM, global_position)
-
-
-func _exit_tree() -> void:
-	# No global_position query here: it is unreliable while leaving the tree.
-	# Stop through the cached hum handle position instead (no-op if silent).
-	if AudioManager != null and AudioManager.has_method("stop_cue") and _hum_active:
-		AudioManager.call("stop_cue", CUE_HUM, _hum_pos)
-		_hum_active = false
 
 
 func _fire() -> void:

@@ -68,7 +68,8 @@ const BEAM_MI_PATH: String = "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightB
 ## Landscape layer name -> extracted albedo texture. Missing layers are skipped
 ## (the shader normalizes the remaining weights) instead of binding a guessed
 ## texture. Puddle/GroundWet have no recovered ground albedo yet.
-## Steam: M_Landscape ReferencedTextures (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
+## Steam: M_Landscape ReferencedTextures
+## (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
 ## GroundA dirt is T_GroundDirtC_D there (x4); T_GroundDirtA_D is absent (x0).
 const LANDSCAPE_LAYER_TEX: Dictionary = {
 	"CobbleA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/FloorExterior/T_RoadBricksA_D.png",
@@ -954,7 +955,10 @@ func _load_material_dbs() -> void:
 				for k2: Variant in _mesh_mats_db.keys():
 					_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
 			else:
-				_note_material_db_failure("res://data/generated/mesh_materials.json", "not a Dictionary")
+				_note_material_db_failure(
+					"res://data/generated/mesh_materials.json",
+					"not a Dictionary",
+				)
 	# Authored-slot -> GLB-surface map (issue #260). Loaded from the
 	# provenance sidecar so binding can key off authored identity.
 	if not FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
@@ -965,7 +969,10 @@ func _load_material_dbs() -> void:
 			FileAccess.READ,
 		)
 		if f3 == null:
-			_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "unreadable")
+			_note_material_db_failure(
+				"res://data/generated/mesh_materials_provenance.json",
+				"unreadable",
+			)
 		else:
 			var p3: Variant = JSON.parse_string(f3.get_as_text())
 			if p3 is Dictionary:
@@ -974,7 +981,10 @@ func _load_material_dbs() -> void:
 				for k3: Variant in _mesh_slotmap_db.keys():
 					_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
 			else:
-				_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "not a Dictionary")
+				_note_material_db_failure(
+					"res://data/generated/mesh_materials_provenance.json",
+					"not a Dictionary",
+				)
 
 
 ## TASK 4.2 helper: true when the mip chain must be skipped for an icon-size
@@ -2668,7 +2678,8 @@ func invented_white_count() -> int:
 ## them identically. "authored" binds are not counted.
 func _note_non_authored_albedo(ue_mat_path: String, albedo_source: String) -> void:
 	non_authored_albedo_count += 1
-	if non_authored_albedo_materials.size() < 128 and not non_authored_albedo_materials.has(ue_mat_path):
+	if (non_authored_albedo_materials.size() < 128
+			and not non_authored_albedo_materials.has(ue_mat_path)):
 		non_authored_albedo_materials.append(ue_mat_path)
 	push_warning(
 		"[level_loader] non-authored albedo for '",
@@ -4662,7 +4673,8 @@ static func clamp_entries_to_spawn_group(entries: Array, tag: String, groups: Ar
 	return { "kept": entries.size(), "dropped": 0, "min": -1, "max": -1 }
 
 
-## Steam: BP_SecurityTurret_C lockdown delegate binds (extracted actors[].lockdown_binds, 478 shipped)
+## Steam: BP_SecurityTurret_C lockdown delegate binds (extracted actors[].lockdown_binds, 478
+## shipped)
 ## Route one actor's authored lockdown binds into the load result: a flat
 ## verbatim list plus a per-actor-name index. The turret device resolves its
 ## own bind by actor name at spawn; until then the bind is carried, counted,
@@ -4753,7 +4765,10 @@ static func _producer_actor_classes() -> Dictionary:
 	var out: Dictionary = {}
 	# Device producers (parse_devices.py -> devices_runtime.json).
 	if FileAccess.file_exists("res://data/generated/gameplay/devices_runtime.json"):
-		var f: FileAccess = FileAccess.open("res://data/generated/gameplay/devices_runtime.json", FileAccess.READ)
+		var f: FileAccess = FileAccess.open(
+			"res://data/generated/gameplay/devices_runtime.json",
+			FileAccess.READ,
+		)
 		if f != null:
 			var parsed: Variant = JSON.parse_string(f.get_as_text())
 			f.close()
@@ -4919,7 +4934,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 	# actor anchors sharing the record position.
 	var deco_actor_names: Dictionary = acc.get("deco_actor_names", {}) as Dictionary
 	for av: Variant in (data_dict.get("actors", []) as Array):
-		if av is Dictionary and str((av as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+		if (av is Dictionary
+				and str((av as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C"):
 			var anm: String = str((av as Dictionary).get("name", ""))
 			if anm != "":
 				deco_actor_names[anm] = true
@@ -5192,7 +5208,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			]
 			var deco_is_actor_anchor: bool = false
 			for av2: Variant in (data_dict.get("actors", []) as Array):
-				if av2 is Dictionary and str((av2 as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+				if (av2 is Dictionary
+						and str((av2 as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C"):
 					var ap2_v: Variant = (av2 as Dictionary).get("pos", null)
 					if ap2_v is Array and (ap2_v as Array).size() >= 3:
 						var ap2: Array = ap2_v as Array
@@ -5496,7 +5513,11 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if mk2_v is Dictionary:
 			file_marker_names[str((mk2_v as Dictionary).get("name", ""))] = true
 	var producer_classes: Dictionary = _producer_actor_classes()
-	var file_report: Dictionary = actor_consumption_report(data_dict, file_marker_names, producer_classes)
+	var file_report: Dictionary = actor_consumption_report(
+		data_dict,
+		file_marker_names,
+		producer_classes,
+	)
 	_merge_actor_report(result.get("actor_consumption_report", {}) as Dictionary, file_report)
 	result["actor_consumption_report"] = (result.get("actor_consumption_report", {}) as Dictionary)
 
@@ -10120,13 +10141,13 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 	var keys: Array[String] = []
 	var ki: int = txt.find("\"level_instances\"")
 	if ki < 0:
-		return {"ok": true, "keys": keys}
+		return { "ok": true, "keys": keys }
 	var colon: int = txt.find(":", ki)
 	if colon < 0:
-		return {"ok": false, "keys": keys}
+		return { "ok": false, "keys": keys }
 	var bracket: int = txt.find("[", colon)
 	if bracket < 0:
-		return {"ok": false, "keys": keys}
+		return { "ok": false, "keys": keys }
 	var i: int = bracket + 1
 	var n: int = txt.length()
 	while i < n:
@@ -10135,12 +10156,12 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 			i += 1
 			continue
 		if c == "]":
-			return {"ok": true, "keys": keys}
+			return { "ok": true, "keys": keys }
 		if c == ",":
 			i += 1
 			continue
 		if c != "\"":
-			return {"ok": false, "keys": keys}
+			return { "ok": false, "keys": keys }
 		i += 1
 		var buf: String = ""
 		var closed: bool = false
@@ -10148,7 +10169,7 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 			var sc: String = txt.substr(i, 1)
 			if sc == "\\":
 				if i + 1 >= n:
-					return {"ok": false, "keys": keys}
+					return { "ok": false, "keys": keys }
 				var esc: String = txt.substr(i + 1, 1)
 				match esc:
 					"n":
@@ -10168,9 +10189,9 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 			buf += sc
 			i += 1
 		if not closed:
-			return {"ok": false, "keys": keys}
+			return { "ok": false, "keys": keys }
 		keys.append(buf)
-	return {"ok": false, "keys": keys}
+	return { "ok": false, "keys": keys }
 
 
 func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
@@ -11378,7 +11399,8 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 	if ground_norm == null:
 		ground_norm = _load_tex("res://assets/ue/Raw/MaterialLibrary/Legacy/T_CobbleStoneA_N.png")
 	if ground_alb == null:
-		# Steam: M_Landscape ReferencedTextures (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
+		# Steam: M_Landscape ReferencedTextures
+		# (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
 		ground_alb = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtC_D.png")
 	if ground_alb != null:
 		mat.albedo_texture = ground_alb

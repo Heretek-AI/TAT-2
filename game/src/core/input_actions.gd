@@ -385,6 +385,17 @@ const PORT_DECISIONS: Array[Dictionary] = [
 		"note": "STILL_UNVERIFIED: Pause is a DefaultInput.ini ActionMapping, not Enhanced Input (Escape/Pause/Start; Global_Pause has no Godot key)",
 	},
 ]
+## Authored move stick response (B2-22): OSEInputModifierResponseCurveAbsolute
+## on the IA_Move Gamepad_Left2D row -> Curve_GamepadMoveThumbstickResponse
+## keys (0,0), (0.25,0.1), (0.5,0.2), (1,1) (`input_actions.json:618` modifier,
+## curve table under tables/Gameplay/Input/Character/). Strong mid-range
+## dampening: 50% deflection -> 0.2 output. Applied to the stick MAGNITUDE
+## after the authored 0.18 deadzone rescale (Godot get_vector already
+## deadzones), before the GamepadMoveSensitivity ladder. Falls back to the
+## authored key table when the curve index is unreadable (producer-less
+## boot), so the shaping never silently disappears.
+const MOVE_RESPONSE_CURVE: String = "Curve_GamepadMoveThumbstickResponse"
+const MOVE_RESPONSE_KEYS: Array = [[0.0, 0.0], [0.25, 0.1], [0.5, 0.2], [1.0, 1.0]]
 
 ## Cached GameData autoload for the curve reads (never a hard preload).
 static var _game_data: Node = null
@@ -1078,19 +1089,6 @@ static func gamepad_look_edge_boost(stick_magnitude: float, seconds_at_edge: flo
 		1.0,
 		float(gd.call("eval_standalone_curve", curve_name, maxf(seconds_at_edge, 0.0), "Value", 1.0)),
 	)
-
-
-## Authored move stick response (B2-22): OSEInputModifierResponseCurveAbsolute
-## on the IA_Move Gamepad_Left2D row -> Curve_GamepadMoveThumbstickResponse
-## keys (0,0), (0.25,0.1), (0.5,0.2), (1,1) (`input_actions.json:618` modifier,
-## curve table under tables/Gameplay/Input/Character/). Strong mid-range
-## dampening: 50% deflection -> 0.2 output. Applied to the stick MAGNITUDE
-## after the authored 0.18 deadzone rescale (Godot get_vector already
-## deadzones), before the GamepadMoveSensitivity ladder. Falls back to the
-## authored key table when the curve index is unreadable (producer-less
-## boot), so the shaping never silently disappears.
-const MOVE_RESPONSE_CURVE: String = "Curve_GamepadMoveThumbstickResponse"
-const MOVE_RESPONSE_KEYS: Array = [[0.0, 0.0], [0.25, 0.1], [0.5, 0.2], [1.0, 1.0]]
 
 
 static func gamepad_move_response(magnitude: float) -> float:

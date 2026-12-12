@@ -49,7 +49,11 @@ static func wanted() -> bool:
 
 
 ## True when this node should be added to the tree.
-func setup(environment: Environment, weather_preset: Dictionary, explicit_camera: Camera3D = null) -> bool:
+func setup(
+	environment: Environment,
+	weather_preset: Dictionary,
+	explicit_camera: Camera3D = null,
+) -> bool:
 	if environment == null:
 		return false
 	_meter_mode = AutoExposure.mode()

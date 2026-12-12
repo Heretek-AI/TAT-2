@@ -942,7 +942,8 @@ func _play_guard_attack() -> void:
 	# Lane C1 (#337): the cyan baton glow rides the whole swing, including the
 	# instant-damage fallback below (which calls _apply_guard_melee_hit).
 	# T02-04: consume the next authored DA_CombatCombos step for this swing.
-	## Steam: TATAICombatCombosAsset DA_CombatCombos Combos[0].AbilityTags (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json:9-43)
+	## Steam: TATAICombatCombosAsset DA_CombatCombos Combos[0].AbilityTags
+	## (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json:9-43)
 	_attack_combo_tag = _combat_combo.next_tag()
 	_flash_baton_vfx()
 	if not _anim_can_play():
@@ -2806,7 +2807,8 @@ func wake_up_from_ko() -> void:
 
 func _recover_from_ko() -> void:
 	# T02-05: Sleep ability ends here, so its cooldown GE starts (15 s).
-	## Steam: GA_Drowsy_Asleep_C CooldownGameplayEffectClass GE_State_Drowsy_Asleep_Cooldown (extracted/json/AI/Escalation/Drowsy/GA_Drowsy_Asleep.json CDO)
+	## Steam: GA_Drowsy_Asleep_C CooldownGameplayEffectClass GE_State_Drowsy_Asleep_Cooldown
+	## (extracted/json/AI/Escalation/Drowsy/GA_Drowsy_Asleep.json CDO)
 	_drowsy.start_cooldown()
 	health = _guard_max_hp()
 	alert_indicator.text = ""

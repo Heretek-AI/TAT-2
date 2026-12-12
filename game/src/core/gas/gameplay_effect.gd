@@ -11,27 +11,6 @@ extends RefCounted
 ## (AttributeSet re-evaluates from base, so restore is structural).
 
 
-class Instance:
-	extends RefCounted
-	var def_name: String = ""
-	var policy: String = "" ## "" = unauthored (never expires, counted)
-	var remaining: float = -1.0 ## seconds; -1 = infinite/unauthored
-	var granted_tags: Array = []
-	var modifiers: Array = []
-	var granted_abilities: Array = []
-	var expired: bool = false
-
-	func tick(delta: float) -> bool:
-		## Returns true exactly on the tick that expires the instance.
-		if expired or policy != "has_duration":
-			return false
-		remaining -= delta
-		if remaining <= 0.0:
-			expired = true
-			return true
-		return false
-
-
 static func make_instance(def: Dictionary) -> Instance:
 	var inst := Instance.new()
 	inst.def_name = str(def.get("name", ""))
@@ -60,3 +39,24 @@ static func resolve_mmc_duration(
 	if base == null:
 		return null
 	return float(base) * coeff
+
+
+class Instance:
+	extends RefCounted
+	var def_name: String = ""
+	var policy: String = "" ## "" = unauthored (never expires, counted)
+	var remaining: float = -1.0 ## seconds; -1 = infinite/unauthored
+	var granted_tags: Array = []
+	var modifiers: Array = []
+	var granted_abilities: Array = []
+	var expired: bool = false
+
+	func tick(delta: float) -> bool:
+		## Returns true exactly on the tick that expires the instance.
+		if expired or policy != "has_duration":
+			return false
+		remaining -= delta
+		if remaining <= 0.0:
+			expired = true
+			return true
+		return false

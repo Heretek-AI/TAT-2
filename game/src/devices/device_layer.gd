@@ -14,6 +14,7 @@ extends Node3D
 ## supplies, wards and data-only markers stay resident but do no per-frame work.
 
 signal layer_spawned(map_id: String, count: int)
+
 ## C8: noise_alarm.alarm_fired counted-drop deliveries (diagnostic-only
 ## signal; the NoiseBus reaction leg needs no listener -- see
 ## noise_alarm.gd header). Incremented once per fired alarm.

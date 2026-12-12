@@ -37,7 +37,6 @@ const Trace = preload("res://src/ai/statetree/trace.gd")
 const GuardBindings = preload("res://src/ai/statetree/guard_bindings.gd")
 const BindingsBase = preload("res://src/ai/statetree/bindings.gd")
 const Coverage = preload("res://src/ai/statetree/coverage.gd")
-
 const MODE_OFF: String = "off"
 const MODE_SHADOW: String = "shadow"
 const MODE_PATROL: String = "patrol"
@@ -45,11 +44,9 @@ const MODE_ENV: String = "TAT2_STATETREE"
 ## The resolver's default when the env var is unset. Suite 111 asserts this
 ## constant is `off`, so a flip cannot slip in unnoticed.
 const DEFAULT_MODE: String = MODE_OFF
-
 ## A state held this long is reported once as a stall (the FSM has no stuck
 ## timer for guards, RE-I-06; the shadow measures it instead of guessing).
 const STALL_SECONDS: float = 20.0
-
 ## Root tree for a guard: the authored room tree, which links ST_Patrol.
 const GUARD_ROOT: String = "ST_Guard"
 
@@ -201,7 +198,7 @@ func push_event(tag: String, payload: Dictionary = {}) -> void:
 	if not started or interpreter == null or tag == "":
 		return
 	interpreter.push_event(tag, payload)
-	events_emitted.append({"tag": tag, "payload": payload.duplicate(true), "t": interpreter.time_s})
+	events_emitted.append({ "tag": tag, "payload": payload.duplicate(true), "t": interpreter.time_s })
 
 
 ## Advance the shadow by one frame. Safe to call when the runner failed to start.
@@ -242,7 +239,7 @@ func tick(delta: float) -> void:
 ## Flat summary for tests/probes.
 func summary() -> Dictionary:
 	if interpreter == null:
-		return {"started": false, "reason": "no interpreter (shadow off or no library)"}
+		return { "started": false, "reason": "no interpreter (shadow off or no library)" }
 	return {
 		"started": started,
 		"guard": str(guard.name) if guard != null else "",
@@ -288,7 +285,12 @@ static func trace_all_trees(p_ticks: int = 4) -> Dictionary:
 		var bindings: RefCounted = BindingsBase.new()
 		var interp: RefCounted = Interpreter.new()
 		interp.setup(tree_set, tree_name, bindings, sink)
-		interp.trace_context = {"guard": "", "guard_id": 0, "mode": "structural", "tree_root": tree_name}
+		interp.trace_context = {
+			"guard": "",
+			"guard_id": 0,
+			"mode": "structural",
+			"tree_root": tree_name,
+		}
 		var ok: bool = interp.start()
 		start_rows[tree_name] = ok
 		if not ok:

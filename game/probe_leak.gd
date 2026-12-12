@@ -1,7 +1,9 @@
 extends SceneTree
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)

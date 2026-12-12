@@ -100,7 +100,6 @@ var _ready_ms: int = 0
 var _last_warning: String = ""
 var _warned_assets: bool = false
 
-
 ## `TAT2_NAV` resolution (audit_navmesh.md §7, line 114): the authored
 ## navmesh is ON by default — an absent (or empty) variable resolves on, so
 ## the shipped UE 5.5 `ARecastNavMesh` (present for all 3 Steam maps) is used

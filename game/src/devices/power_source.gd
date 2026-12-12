@@ -45,7 +45,6 @@ signal powered(on: bool)
 signal power_state_changed(on: bool)
 
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
-
 ## Authored switch flat health reading (C8): BP_PowerSupply_LightSwitch
 ## [4] _maxHealth.Value=5.0 with _isBreakable=false -- health is retained
 ## for HUD/tests, take_damage() never breaks a switch. (The pre-C8 20.0 was

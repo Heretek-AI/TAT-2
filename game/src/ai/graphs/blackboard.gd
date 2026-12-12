@@ -41,7 +41,6 @@ const _TYPE_CATEGORY := {
 var _defs: Dictionary = {}  # key name -> {"type", "instance_synced", "category"}
 var _values: Dictionary = {}  # per-instance (non-synced) storage
 var _shared: Dictionary = {}  # synced storage (definition-carried)
-
 var unknown_key_count: int = 0
 var type_mismatch_count: int = 0
 

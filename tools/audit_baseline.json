@@ -25,22 +25,22 @@
     "levels": 107,
     "levels_invalid": 0,
     "loc_csv": 8,
-    "materials_albedo": 1377,
-    "materials_entries": 1629,
+    "materials_albedo": 1109,
+    "materials_entries": 1630,
     "niagara": 3695,
     "scene_variants": 222,
     "scene_variants_records": 222,
-    "tables": 160,
+    "tables": 164,
     "tables_invalid": 0,
-    "texture_refs": 1533,
+    "texture_refs": 1535,
     "videos_manifest": 15,
     "videos_ogv": 15
   },
   "coverage": {
     "case_allowlisted": 73,
     "covered": 12703,
-    "disk_missing_allowlisted": 39,
-    "disk_missing_resolved_by_rename": 3,
+    "disk_missing_allowlisted": 35,
+    "disk_missing_resolved_by_rename": 0,
     "exact_raw": 12630,
     "manifest_tat": 16792,
     "resolved": 12703,
@@ -50,11 +50,11 @@
   "infrastructure": {
     "root:Makefile": {
       "command": "make extract / make normalize",
-      "sha256": "23127ba03117716f69b16c87520ec3c286224f5dec8e2ac8324d36f8dbff434e"
+      "sha256": "3128f39242f06eaf60682dbbeab37a1d29e79d195fd92dc0695c8af19e6595a6"
     },
     "root:tools/audit_allowlists.json": {
       "command": "reviewed coverage allowlist",
-      "sha256": "d7460023e237c35b0fc3de580a83e8bf140b81b46141beb257f97e87e39155e8"
+      "sha256": "4c3cee016c482e82dda7d65bf3554f2c5650e05e8a75f3efb6a1402706231504"
     },
     "root:tools/fetch_vgmstream.sh": {
       "command": "make audio-tools",
@@ -74,7 +74,7 @@
     },
     "root:tools/tat-extract/Exporter.cs": {
       "command": "make build-extractor",
-      "sha256": "18c33323cbef8dfd606f7a8d3ef19120db23a4eb4fa589e8bc609ce3b2b81445"
+      "sha256": "3c6ac6cccc0f0cc007bd1518de2bfe2464a75f9081a88926a496c3f19b727d2a"
     },
     "root:tools/tat-extract/NuGet.Config": {
       "command": "issue #72 BETA-05 feed pin",
@@ -98,11 +98,11 @@
     },
     "root:tools/tat-extract/packages.lock.json": {
       "command": "issue #72 BETA-05 locked restore",
-      "sha256": "ed33ed6301dfaa6ff5198e22322efa3003a20ce9714aaed162e6089cfd0c0969"
+      "sha256": "775243ad3fb1e0b3f4d5bbe52229745690d47a946d345311c9d2cfea0ad35590"
     },
     "root:tools/tat-extract/tat-extract.csproj": {
       "command": "make build-extractor",
-      "sha256": "f2eb846ed7b2aa40fe67aba2e35fe07597a38c4e2555a2460ebdc28152db3aee"
+      "sha256": "a062877d56a7e6643572e89e146c2512d072988e80f61106965c66daafcf6209"
     }
   },
   "producers": {
@@ -114,21 +114,21 @@
       },
       "outputs": {
         "assets:ue/videos": {
-          "bytes": 160302487,
+          "bytes": 160300169,
           "exists": true,
           "files": 15,
-          "newest_mtime": 1795300935.1368759,
-          "sha256": "a03f4e2261737745ef43c93804ded37e28d2dde27464969f832af7e529023fb3"
+          "newest_mtime": 1797056997.0793076,
+          "sha256": "60a1d2bce1c08e9e0bebb587c9271531079ebeee744dc50223e9e4cbe122514d"
         },
         "gen:videos.json": {
           "bytes": 3532,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935122.3758829,
+          "newest_mtime": 1797056997.1745758,
           "sha256": "86fdefcf12e121de815a3dc05e1889aac230fc41fed452f99e36e01689ad7f08"
         }
       },
-      "sha256": "feacef75bad172f4baca03a8ca30a719ecd1a50e6c85a62b1ca8bca24509144d"
+      "sha256": "7c00f02302d4d9f98c98a53f1750b1736a6b729b0de14c8c44d265151a5be2bb"
     },
     "tools/convert_wwise.py": {
       "command": "python3 tools/convert_wwise.py",
@@ -142,21 +142,21 @@
           "bytes": 581594321,
           "exists": true,
           "files": 5019,
-          "newest_mtime": 1796937677.7164168,
+          "newest_mtime": 1797055384.0715797,
           "sha256": "13fa5114418de5d77d487e5a388355b17ad4cd13d4835fa6888b07ba1fe42110"
         },
         "gen:audio_events.json": {
           "bytes": 1745436,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796937611.626397,
+          "newest_mtime": 1797055384.0686004,
           "sha256": "5c1c47532851d2964f66d8c9fde001fa6e5d6a9d15465667ad0628d528eaf6f2"
         },
         "gen:audio_library.json": {
           "bytes": 1423393,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796937611.1614194,
+          "newest_mtime": 1797055383.6745934,
           "sha256": "27337aac0f53643e58c76d201b1ba30f45f7815750a2a57f1fcc887c96fc3241"
         }
       },
@@ -170,7 +170,7 @@
           "bytes": 581594321,
           "exists": true,
           "files": 5019,
-          "newest_mtime": 1796937677.7164168,
+          "newest_mtime": 1797055384.0715797,
           "sha256": "25c29c0ddcb518c2c9c84bdd92f0f50522e4ef9e54add6e3f178bc3a8b34db49"
         }
       },
@@ -181,28 +181,28 @@
       "metrics": {},
       "outputs": {
         "gen:ai/ai_graphs.json": {
-          "bytes": 42136,
+          "bytes": 42181,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796996459.9772503,
-          "sha256": "b59ce8abc37473e957f20fb4bedbe551ce95ad29eca4d7800a990ba3f0f4b380"
+          "newest_mtime": 1797055393.5220532,
+          "sha256": "ffe4a90e7c07e53b0fec033f9e09f33ba3e65f22586208cb6e56a91daa2b60e3"
         }
       },
-      "sha256": "2ed3660fc3593ff7c5cb2eac3d39ab35f2d186a9d0f40dd64757497a874ae406"
+      "sha256": "2055bc972bbeefd3021adfb6c770c93ded39ce82e0912e57aa0adb03fe134af6"
     },
     "tools/parse_anim_meta.py": {
       "command": "python3 tools/parse_anim_meta.py",
       "metrics": {},
       "outputs": {
         "gen:anims_meta.json": {
-          "bytes": 1058776,
+          "bytes": 1214990,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935125.674326,
-          "sha256": "70b6c2358b3bd80194a4dfaa23764033a39b9ad45f009a7bebe54e55dc4d6975"
+          "newest_mtime": 1797055389.847439,
+          "sha256": "30dd5864f5655496135257ae3118aa1d13f4dcddde93ebc42b5b5f9c46a4b43c"
         }
       },
-      "sha256": "1022b99c6f4eac436179b96522a98bf1f97f3e003e8ed9f484ad9f4751ad1577"
+      "sha256": "4abc4fa4320f7717bc74e51ccebb2a7334ab0e7339500fcd3b03a14a94850a8a"
     },
     "tools/parse_audio_control.py": {
       "command": "python3 tools/parse_audio_control.py",
@@ -212,11 +212,39 @@
           "bytes": 525151,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935120.9622583,
+          "newest_mtime": 1797055385.271365,
           "sha256": "fa8e21039aa8aa6e8d23c0be294e0d216603f8231c7b26bc2ba89a4ea96d8010"
         }
       },
       "sha256": "910015de56927579883b1cdcf3217731c151dc81d44e76d3bc1cbfd08fde7766"
+    },
+    "tools/parse_class_assets.py": {
+      "command": "python3 tools/parse_class_assets.py",
+      "metrics": {},
+      "outputs": {
+        "gen:anim_maps.json": {
+          "bytes": 94346,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055396.6865761,
+          "sha256": "486ecf5a75cf9739ee499a838e088e7ba0d5bcd551a8d1244b42f500487b4eb0"
+        }
+      },
+      "sha256": "14d889f64eb3ff138876eea9bff8d1472a96d5d1d119b0bc80d51374f0f9864a"
+    },
+    "tools/parse_cloth_simulation.py": {
+      "command": "python3 tools/parse_cloth_simulation.py",
+      "metrics": {},
+      "outputs": {
+        "gen:cloth_simulation.json": {
+          "bytes": 374309,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055313.8384395,
+          "sha256": "7e489385c48946c64525bacd07139e7e39bbe288d48241b212b6e27461d7890f"
+        }
+      },
+      "sha256": "c6cef1ee531ad602956d1eb37d671aa9a318fa66f76ad9c9952e57bc1185cea1"
     },
     "tools/parse_clues.py": {
       "command": "python3 tools/parse_clues.py",
@@ -226,25 +254,25 @@
           "bytes": 1514019,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935047.5006118,
+          "newest_mtime": 1797055308.990265,
           "sha256": "f147dc87fe6636a32ccb9854d91d07ebfbabb8c5b9baaaa40868f61c4e5c30d0"
         }
       },
-      "sha256": "eba624dd3b278382393bb5b85cb137c4e82d717f7dc2c00dfc54e286faefc228"
+      "sha256": "b05efeeac3dffb4bf1a125fce69b2ab592cdbb12abc5d6009e1c221e9993aa73"
     },
     "tools/parse_collision.py": {
       "command": "python3 tools/parse_collision.py",
       "metrics": {},
       "outputs": {
         "gen:mesh_collision.json": {
-          "bytes": 18311304,
+          "bytes": 18323920,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935056.7986226,
-          "sha256": "6291278828b2bf88b658928ff19086e676dbfae9603da8dce99d7c5cb1a9f9eb"
+          "newest_mtime": 1797055319.2554486,
+          "sha256": "5976d23bac47decabf31a9cc5b7af18de07545f12102154d009a342c561fcfd2"
         }
       },
-      "sha256": "0ef8aaf738d345a993fc76ba7ecc2cf84f28a8ed35f5d8705e4b84014c5c9d64"
+      "sha256": "17bcce8d33df8216284f657ce8801086401200c4ae06328cca5d32faab73ea8e"
     },
     "tools/parse_containers.py": {
       "command": "python3 tools/parse_containers.py",
@@ -256,7 +284,7 @@
           "bytes": 10594,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935050.0634108,
+          "newest_mtime": 1797055311.5167174,
           "sha256": "dc1b0aacd93d175d70297c1e54e1554917e3b8941d492cb1e2bffe1892d0e164"
         }
       },
@@ -270,14 +298,14 @@
       },
       "outputs": {
         "gen:gameplay/contracts.json": {
-          "bytes": 30071,
+          "bytes": 30055,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935046.1912284,
-          "sha256": "06bb4f694301cf81ca151df23f35d039040c51a6a2dd7cbaf29c19423565db38"
+          "newest_mtime": 1797055307.662241,
+          "sha256": "5e7b774e488b3e460f9d9fff67a0402a1fcb0ea7be6fbfa3879a951c2b7e7d85"
         }
       },
-      "sha256": "95d6bfd7e0aa6754536a27ddecb8d1e59b17b78cbfc01c015f090d21e2398cab"
+      "sha256": "5786470adeb132d79353e55dfbd6f7a0520519ea447e7fd54aa8c57273f46bff"
     },
     "tools/parse_cubemap.py": {
       "command": "python3 tools/parse_cubemap.py",
@@ -287,7 +315,7 @@
           "bytes": 5427,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935053.090144,
+          "newest_mtime": 1797055315.6571798,
           "sha256": "cbc59e73dcfd559704c2928bb4c1070ee565eb19e1002ef1db58cd44fcb2143b"
         }
       },
@@ -298,21 +326,21 @@
       "metrics": {},
       "outputs": {
         "gen:curves.json": {
-          "bytes": 80654,
+          "bytes": 107643,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935033.4963121,
-          "sha256": "837ef61fb3880a0d00bf7a9551b9f34b46db94dd18c88ba4217b21bd0963346a"
+          "newest_mtime": 1797055304.7956712,
+          "sha256": "81db4cc31acb5ac331cf89477d8bff41fb6a1e9cab414d8942be34f7a36a73fc"
         },
         "gen:tables": {
-          "bytes": 1874019,
+          "bytes": 1897163,
           "exists": true,
-          "files": 160,
-          "newest_mtime": 1796935033.495864,
-          "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
+          "files": 164,
+          "newest_mtime": 1797055304.7950737,
+          "sha256": "40d80c36f0491c6da7d3f1be0de9eaa7abfbf31ab4c73ffea9d5fc9b066f9bff"
         }
       },
-      "sha256": "1149b152284406e9f005c22dda811ee0ac546a4335d6ff6c0e7f3cc33c2ed812"
+      "sha256": "4c9fc84bac157d68a465996e7479409adc58b3a7c1cb82505e9ec17c6e571cf3"
     },
     "tools/parse_devices.py": {
       "command": "python3 tools/parse_devices.py",
@@ -323,91 +351,105 @@
       },
       "outputs": {
         "gen:gameplay/devices_runtime.json": {
-          "bytes": 2139463,
+          "bytes": 2879485,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935049.9765024,
-          "sha256": "c2fb7c8981c99cd3edd3ee3e7954bc5ceb477eff140d432416e53b2837df20db"
+          "newest_mtime": 1797055311.4245183,
+          "sha256": "270004458f16f72f20616a9680a1af1dbf7f926dc708b0ee604f4cf9e6f7fae3"
         }
       },
-      "sha256": "fe7088f95dc6d82fa9f27003c5930bb19c458c09a6eb468672bd5e805d08bda6"
+      "sha256": "20b1e6d68b675e05e6917c3c7f289fe8946799be797373c1354c043f17681bf8"
     },
     "tools/parse_gameplay.py": {
       "command": "python3 tools/parse_gameplay.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay": {
-          "bytes": 6636691,
+          "bytes": 7944691,
           "exists": true,
-          "files": 23,
-          "newest_mtime": 1796935053.1605139,
-          "sha256": "b6843199b53c4a9c67f23077fd7e39b7ddb19bf7077d08e8363991885436c4d3"
+          "files": 25,
+          "newest_mtime": 1797055393.7739599,
+          "sha256": "28f24117c5ca428a65d960f24f2f3dbc1cb03d046f2bcbe7aa9b9d15a81c45e3"
         }
       },
-      "sha256": "5558c5565ba576824e4397c95c4b7a0763b91badae1ee382b80d372a47193694"
+      "sha256": "974fdd5ceae842883e0382c2f9080dfc6b792e3c2de8a667f448a7f49f8ea0d2"
     },
     "tools/parse_gas.py": {
       "command": "python3 tools/parse_gas.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/gas.json": {
-          "bytes": 266141,
+          "bytes": 278407,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796996459.2303033,
-          "sha256": "b211167daaadaeb1e53bdf19c9f0d2941dfd9ac2c89b9ea206b010a668bf923c"
+          "newest_mtime": 1797055393.747591,
+          "sha256": "4391bd0ce5275fed57fa93900736626cef5ee855c39d594089baab50c70f0082"
         }
       },
-      "sha256": "7fe4626fc6c00b9c93ac994d6aaf7b05a0a0771d0193940eb8bd3e1bf7725b7e"
+      "sha256": "5ff8ebacc05f13a2b2479b76f81d5d98999b450b22b28063afb8542a6f01152c"
+    },
+    "tools/parse_guard_combat.py": {
+      "command": "python3 tools/parse_guard_combat.py",
+      "metrics": {},
+      "outputs": {
+        "gen:gameplay/guard_combat.json": {
+          "bytes": 647,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055393.7739599,
+          "sha256": "bb29799368a81befd00969de675ca0ca39ae39027e9b31f03422a4df682a5881"
+        }
+      },
+      "sha256": "8ca6302c2ccb5a8ebef3249a83af0819011d6824bb6e750de85520b5266b9a76"
     },
     "tools/parse_hearing.py": {
       "command": "python3 tools/parse_hearing.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/hearing.json": {
-          "bytes": 242354,
+          "bytes": 243939,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935052.7424982,
-          "sha256": "2f30d7af62b7d09e69848ef9938ab8a65c006f5111c9ae2f17de08b82a0b080b"
+          "newest_mtime": 1797055315.3449352,
+          "sha256": "a8221c320d9312b38f17a1b684a0cf04de249bf1bb11e7113a94aef5f5a3337f"
         },
         "gen:gameplay/perception.json": {
           "bytes": 13314,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935052.743211,
+          "newest_mtime": 1797055315.3455992,
           "sha256": "a051f2b4a26796916e8d9cd9a8512707afe84c77b9c9a4f9ee790f4ab430d9f0"
         }
       },
-      "sha256": "d70472f0672b5178879eddd5595f00106ff2a6148ddff54afdb1cdc53fb3d0e6"
+      "sha256": "6246a4839891e53d077e092e27f9dc1bc5a4981844f918c15fc82ad950c5c935"
     },
     "tools/parse_input.py": {
       "command": "python3 tools/parse_input.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/input_actions.json": {
-          "bytes": 270658,
+          "bytes": 274610,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935053.1605139,
-          "sha256": "db01b27f0b56a79e0a004982ee9fcf1fd093c99b00cb3a3e7063d9644f1e7f2c"
+          "newest_mtime": 1797055315.7331407,
+          "sha256": "9601cb0bd8a115838ce225201dab4e879616aedd1d972c1755e5b3cb864886eb"
         }
       },
-      "sha256": "961fbaad927109836604230debfaa6fc9ccea72377bee567b7ae334d68c98d04"
+      "sha256": "c0f1284dbd00e266e98152de74f258e0daca30d463a82babe10dcb284a13c363"
     },
     "tools/parse_interactables.py": {
       "command": "python3 tools/parse_interactables.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/interactables.json": {
-          "bytes": 60520,
+          "bytes": 200122,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935050.0945044,
-          "sha256": "f91d438e141ac88bbf080823f4fed296858cee1b5958d739d0d46ee600820996"
+          "newest_mtime": 1797055311.551311,
+          "sha256": "b03d535c6a332b71e23594851340f5552e060b29168fd0dc08c6e39b3d196dd8"
         }
       },
-      "sha256": "1b5e9c4d08b39d111d39ad0a13fd98411b7ff73e3111bb67f7ad048c39f3acdd"
+      "sha256": "2ef6da2c5c33f9cd013bd15129fee465b93f3ab0b7ee3f829c2d18f5f860cf14"
     },
     "tools/parse_locres.py": {
       "command": "python3 tools/parse_locres.py",
@@ -416,14 +458,14 @@
       },
       "outputs": {
         "gen:localization": {
-          "bytes": 2181168,
+          "bytes": 2179542,
           "exists": true,
           "files": 9,
-          "newest_mtime": 1796935043.4855478,
-          "sha256": "ea1767ad076aae99c03299e0fb1aaab2de2724c822113006f7799b8e61ef032c"
+          "newest_mtime": 1797055304.927192,
+          "sha256": "054dba7d18fc21b0982fb0cb896dd05bc0fdffec6249f96e50a26a8c9c3dd826"
         }
       },
-      "sha256": "c7f3f368b1ece55f2b547951d927cc927a7597f94bbf2c331b037a499282a947"
+      "sha256": "6180630f81013f5acb8e5cabba569313001c5f32805ed77da2fb8f777aa0b8cc"
     },
     "tools/parse_loot.py": {
       "command": "python3 tools/parse_loot.py",
@@ -433,43 +475,43 @@
           "bytes": 60762,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935050.4595113,
+          "newest_mtime": 1797055311.9923189,
           "sha256": "9a758561abaa435be49057e21886757074fe30f8b34a03812892366df5de318e"
         }
       },
-      "sha256": "2e1829deb48b5721f505a556048a9210f46defdfb65b33b8216318fd759f6d10"
+      "sha256": "b0ab3d0817864da2f0630b776dcf6f6bd233423157801688cf43ed3cabcad89f"
     },
     "tools/parse_materials.py": {
       "command": "python3 tools/parse_materials.py",
       "metrics": {
-        "materials_albedo": 1377,
-        "materials_entries": 1629,
-        "texture_refs": 1533
+        "materials_albedo": 1109,
+        "materials_entries": 1630,
+        "texture_refs": 1535
       },
       "outputs": {
         "gen:materials.json": {
-          "bytes": 2777251,
+          "bytes": 6040293,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935043.0103796,
-          "sha256": "a52cad31f6fd953e40edc9bf795debc54fbb43072225fd43a6498b8a4fd6d66e"
+          "newest_mtime": 1797055286.500861,
+          "sha256": "b629a845f06049bc68baf2eef5a474bb47beacd10b039bb1efeab658384a7d0e"
         },
         "gen:mesh_materials.json": {
-          "bytes": 443590,
+          "bytes": 443598,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935043.3598144,
-          "sha256": "d7bee4cb137f79fa3bc4263923959ea84f90dae5fa0b7df8327ac19b95584dc5"
+          "newest_mtime": 1797055286.8551843,
+          "sha256": "513cef41a4e6e16b403e5f831342e8fc668353bd34251fe01ba4f935f53ef1eb"
         },
         "gen:mesh_materials_provenance.json": {
-          "bytes": 849694,
+          "bytes": 848789,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935043.3633044,
-          "sha256": "0e1a901553a20101fc6dec9fb91349899bf39a500bd2985ef7ccc4b1d0c0db12"
+          "newest_mtime": 1797055286.859536,
+          "sha256": "ab5cc5e777cd0cfdf76b513851a2e80aebbd3c4d975298302269baf91cc20f47"
         }
       },
-      "sha256": "7c5bf5449a7929029ce88d2e57c6a3717ff48209fc571bfc2e395cf3665fa098"
+      "sha256": "8d965c40702495e8e06d9daad569b9f57cb3546506c25695dc96f44ef9816151"
     },
     "tools/parse_nav.py": {
       "command": "python3 tools/parse_nav.py",
@@ -479,11 +521,11 @@
           "bytes": 1115916,
           "exists": true,
           "files": 7,
-          "newest_mtime": 1796935053.4932234,
+          "newest_mtime": 1797055316.164252,
           "sha256": "98c77ab82154be2284475ba0ae58eed5759c0212ff72c355ff819055717afc59"
         }
       },
-      "sha256": "3de41641af8b32d9e46497f4b2600d0e35d8fd565efa4762852ec50a8a8d0e47"
+      "sha256": "c29eb37352d8828e108d4f386b66ae69f197a8d28634a9bce96a93ea6db01fc3"
     },
     "tools/parse_niagara_events.py": {
       "command": "python3 tools/parse_niagara_events.py",
@@ -493,102 +535,137 @@
           "bytes": 11364,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796996459.9319208,
-          "sha256": "641e11f13232b3de70bb1771eb7da1a69df9cf8ba61f69abfb58a832feaf31d2"
+          "newest_mtime": 1797055313.7975442,
+          "sha256": "d1da9d5df5be74abe14757cfdffdbaf19f6ef1fa15e7c29c4fe13b79f004983b"
         }
       },
-      "sha256": "45499534cba1bcea16d1ed53f211506ebbc8ddc959e19b79f29991b46ad68769"
+      "sha256": "cf93200dbc837d7d5c1d304405c6616f0cd2be42d2ce4a1168f259454d2f9c7b"
     },
     "tools/parse_niagara_overrides.py": {
       "command": "python3 tools/parse_niagara_overrides.py",
       "metrics": {},
       "outputs": {
         "gen:vfx/niagara_overrides.json": {
-          "bytes": 30531,
+          "bytes": 30646,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935051.6436205,
-          "sha256": "6208da180fa87d7e013527a7be1b1cc6897197ebc9ab340fb2ac5266a930ae5c"
+          "newest_mtime": 1797055313.20637,
+          "sha256": "60842e7ceae5945942c53b52f541cefd43a4c78fe42071bedc5c7570100b1141"
         }
       },
-      "sha256": "be62da8abc3c32fe5df4bd90a8fd9de294ffaa260596c47f327023444ee84694"
+      "sha256": "1282b3d0420de23fb0297a2ae03543d6da33b87a175c9d077f0fce462bc2fbbf"
+    },
+    "tools/parse_ping_system.py": {
+      "command": "python3 tools/parse_ping_system.py",
+      "metrics": {},
+      "outputs": {
+        "gen:ui/ping_system.json": {
+          "bytes": 36248,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055315.89315,
+          "sha256": "b70a46a2ba3eaef4d8aef9788f241272a44526859b33b3b0c53193a1d1676134"
+        },
+        "gen:ui/radial_settings.json": {
+          "bytes": 1300,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055315.893463,
+          "sha256": "d5a4352501d96fca955bd725b15d79679c52e3569438d776ff41cf1df74f5297"
+        }
+      },
+      "sha256": "896b48256b3798b170df86a6e11ec73e9a795ce6e57ac9c798eb2f382b9fd508"
+    },
+    "tools/parse_post_match_tips.py": {
+      "command": "python3 tools/parse_post_match_tips.py",
+      "metrics": {},
+      "outputs": {
+        "gen:ui/post_match_tips.json": {
+          "bytes": 857,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055315.9436722,
+          "sha256": "9ff26c760c1d280eacc01d4644c4b7669cd733c824b19a1f2153b1ed13dc558a"
+        }
+      },
+      "sha256": "4a17d95be8fff3f377d63cc8cd131833280ae34a8a090e9d5b46c21f320b9681"
     },
     "tools/parse_project_ini.py": {
       "command": "python3 tools/parse_project_ini.py",
       "metrics": {},
       "outputs": {
         "gen:project_settings.json": {
-          "bytes": 92186,
+          "bytes": 92345,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935053.127558,
-          "sha256": "3560d34028e307ef0e00ae1e4b4d2f996e4428d6f338c79395eec031739ef414"
+          "newest_mtime": 1797055315.6995566,
+          "sha256": "23997b3da5dbad7af01155775e0d59d4480824e72940ec745511a3419fb802c7"
         }
       },
-      "sha256": "0da428a85efdf6261e4e1d0c87d4eb228455ee7953e7beb107e52d23e05da5b5"
+      "sha256": "af48ab8ca3a96af7107bf35d5de46ba0e38b12aeb0ac7f9f60ad8f0488969e8a"
     },
     "tools/parse_quests.py": {
       "command": "python3 tools/parse_quests.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/quests.json": {
-          "bytes": 442874,
+          "bytes": 458867,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935046.1604352,
-          "sha256": "931a2dac1cff1752d81ef8b9886d15bafd09fd42b873b29492864981d3191427"
+          "newest_mtime": 1797055307.6226609,
+          "sha256": "3dd292faef614f2a5f68ac8642f3c80379ba6f90ffe41815390953b1ba41e415"
         }
       },
-      "sha256": "b70d1f9e6f3f512de9510c80c71654ae2a7686e5385a2a8b0a97614c8c034aad"
+      "sha256": "7c77b54f02e4f2f5a40721cf6d636cbcf9c5ce28fbb74f5c5d03c61def5c8bbb"
     },
     "tools/parse_settings.py": {
       "command": "python3 tools/parse_settings.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/loot_settings.json": {
-          "bytes": 7875,
+          "bytes": 8012,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935046.2327774,
-          "sha256": "8625711bee7430ee65576825176dc613cbe3fb98d383b785cf3f7d591477871c"
+          "newest_mtime": 1797055307.7107942,
+          "sha256": "4794b66ce77260804fb0e9257ad97bf6d2aa9e9fb414176680d9ab082caa4f82"
         }
       },
-      "sha256": "5f680398513335b896127708988929a9a43fd359e73171d8fa349925d29c04ea"
+      "sha256": "ba5d544080438b462d18d129247781bb32b92b9b723730f119fdf8d1deb03296"
     },
     "tools/parse_spawners.py": {
       "command": "python3 tools/parse_spawners.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/spawners.json": {
-          "bytes": 11207,
+          "bytes": 119871,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935050.6515143,
-          "sha256": "531d8aaf1549233bdcf5e5086edfab1f310ac50ea4870e2b131d39ca29c33ffc"
+          "newest_mtime": 1797055312.2363234,
+          "sha256": "f1a4a1b77982c14b83a24e0b7e86c24a3293be94a380c8b094b3db758f72d2d9"
         }
       },
-      "sha256": "0f08af6b12eed7f0c491d9e0aea6a47d66c42178b77eb5c0d0c79c705e9efe63"
+      "sha256": "ab03c4ba218ccc25361066d3e3826ebd7b02d210de7e5556744b37cd3392eecb"
     },
     "tools/parse_state_tree.py": {
       "command": "python3 tools/parse_state_tree.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/guard_behavior.json": {
-          "bytes": 1533813,
+          "bytes": 1546649,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935052.8793826,
-          "sha256": "c6c9a8060d41134fb99a24d87131dda3e2ff021fbd1d7b7528b4d0e29e0c6992"
+          "newest_mtime": 1797055315.4291062,
+          "sha256": "b20d97d162e186ca4d3ffeb7d037910efba01ddf9b92871da6813a337c496a5a"
         },
         "root:docs/reports/w5e-guard-state-tree.md": {
-          "bytes": 20274,
+          "bytes": 20909,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935052.886234,
-          "sha256": "3637d1be46f26f1d6a408fb79579d742bb0f16d875afadac4573d58a0340bbae"
+          "newest_mtime": 1797055315.4304435,
+          "sha256": "8d047faa46e3ff9356b56e0301cedf550d711f3f47ec4706686489b21d02bfb9"
         }
       },
-      "sha256": "92718df11b06096dbec4c690cbfcd3de6bc70e2d906478ea94a76c2d73e0db37"
+      "sha256": "b435c4ed2047455121ff78ad56b2768c9028ea1d187f8396ac340248e039208c"
     },
     "tools/parse_stealthball_array.py": {
       "command": "python3 tools/parse_stealthball_array.py",
@@ -598,50 +675,64 @@
           "bytes": 18201,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935126.1726725,
+          "newest_mtime": 1797055390.3899035,
           "sha256": "75625e31a41c4cd6e9fcf8220719cba0a3ada38f17ec79bd141d791ec03a23be"
         }
       },
-      "sha256": "d4e18d426ada1bf68a6a740fb856499bb5fe3ec48466fe29231ee400e045d129"
+      "sha256": "1dc5d39261687f3a7dfb01a0472db1995a61dc072bef4e34aa56c5964e7a6d5a"
     },
     "tools/parse_tables.py": {
       "command": "python3 tools/parse_tables.py",
       "metrics": {
         "levels": 107,
         "scene_variants": 222,
-        "tables": 160
+        "tables": 164
       },
       "outputs": {
         "gen:gameplay": {
-          "bytes": 6636691,
+          "bytes": 7944691,
           "exists": true,
-          "files": 23,
-          "newest_mtime": 1796935053.1605139,
-          "sha256": "b6843199b53c4a9c67f23077fd7e39b7ddb19bf7077d08e8363991885436c4d3"
+          "files": 25,
+          "newest_mtime": 1797055393.7739599,
+          "sha256": "28f24117c5ca428a65d960f24f2f3dbc1cb03d046f2bcbe7aa9b9d15a81c45e3"
         },
         "gen:levels": {
-          "bytes": 48048756,
+          "bytes": 48048960,
           "exists": true,
           "files": 108,
-          "newest_mtime": 1796935027.5492387,
-          "sha256": "5a8f31a3d3a8527b85c8851eb5dd3979545aeecc27c695f97333cc3c44f28c0e"
+          "newest_mtime": 1797055298.8803513,
+          "sha256": "6628e270d4c345e3c4b515fa4328a239a64c0baa45f697fd76f4986741383677"
         },
         "gen:scene_variants.json": {
-          "bytes": 52495,
+          "bytes": 56802,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935027.596928,
-          "sha256": "dcca6e39a062b4e997ac32f9387c150b36eb61889a44b4f4992d263b80df118a"
+          "newest_mtime": 1797055298.98848,
+          "sha256": "017bb0d14e3a3879193f2e4cb25415d19845c553055ef9b2a587c9bc2cbe05b9"
         },
         "gen:tables": {
-          "bytes": 1874019,
+          "bytes": 1897163,
           "exists": true,
-          "files": 160,
-          "newest_mtime": 1796935033.495864,
-          "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
+          "files": 164,
+          "newest_mtime": 1797055304.7950737,
+          "sha256": "40d80c36f0491c6da7d3f1be0de9eaa7abfbf31ab4c73ffea9d5fc9b066f9bff"
         }
       },
-      "sha256": "f696a98aa89f7b6fe5b301fdbe341e50a206233fb54388c00e328e6369e1cd2d"
+      "sha256": "7f2dc400a4452b2d5583dd317cec6f3a78c6af6b37e59fd63d1c14ffedf8155e"
+    },
+    "tools/parse_ui_colors.py": {
+      "command": "python3 tools/parse_ui_colors.py",
+      "metrics": {},
+      "outputs": {
+        "gen:ui/ui_colors.json": {
+          "bytes": 1899,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055315.9164016,
+          "sha256": "a364e99117728afbb79acef42a527c5f42652241863856353ee83bb3723660da"
+        }
+      },
+      "sha256": "3958c7e30b667353ddd8fd9d53b8df6f9c6973bab9a69114545185f6177cc675"
     },
     "tools/parse_umg.py": {
       "command": "python3 tools/parse_umg.py",
@@ -651,11 +742,11 @@
           "bytes": 1535668,
           "exists": true,
           "files": 225,
-          "newest_mtime": 1796935053.2805655,
+          "newest_mtime": 1797055315.8631582,
           "sha256": "f2cbe56ea96a4b26fede6b0f5047a9a040cc99a1bee475e324c94d16841db1aa"
         }
       },
-      "sha256": "0fe130c4a3da2b0cf7ad3f02beb14671f0b3fda65b5fb8ad938b02009f7c379d"
+      "sha256": "db4a2a5573c2f5f3026800d6abbc2cecff590464cf108785d3b164440f34d313"
     },
     "tools/parse_unlocks.py": {
       "command": "python3 tools/parse_unlocks.py",
@@ -665,7 +756,7 @@
           "bytes": 117228,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935051.6771865,
+          "newest_mtime": 1797055313.8691878,
           "sha256": "1268019dac3fe30453556cb8f9e2a27c3d96918ca425b1d93f41aa3355ca10e1"
         }
       },
@@ -675,43 +766,50 @@
       "command": "python3 tools/parse_vfx.py",
       "metrics": {},
       "outputs": {
-        "gen:vfx": {
-          "bytes": 1487314,
+        "gen:vfx/catalogue.md": {
+          "bytes": 19068,
           "exists": true,
-          "files": 3,
-          "newest_mtime": 1796935051.6436205,
-          "sha256": "3405544a42e80191b3045622f8596d90357e07dbbb788359b58f34281dcc9719"
+          "files": 1,
+          "newest_mtime": 1797055312.7287593,
+          "sha256": "520eecd8a6a7e96980004f71c7930f1bee472ef138e9b5e493553ba60961b52d"
+        },
+        "gen:vfx/systems.json": {
+          "bytes": 1456190,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1797055312.727402,
+          "sha256": "64d3f01139a084345d15c02e62e50c4af1ef8d1cdf48e87b40c07da833e5ad4f"
         }
       },
-      "sha256": "b2930c9a4c177257c48d5d54d50e59cab13e7a44820533c787c526d0c8f53bfc"
+      "sha256": "1d17b6b3524f5fca607ee6efdfa37fc7ace433806fb5a95a4894782bdcb7bca6"
     },
     "tools/parse_weather.py": {
       "command": "python3 tools/parse_weather.py",
       "metrics": {},
       "outputs": {
         "gen:weather": {
-          "bytes": 113506,
+          "bytes": 232535,
           "exists": true,
           "files": 17,
-          "newest_mtime": 1796935053.063918,
-          "sha256": "8069a3acd83a3fb99024953c07018363d42348ff1593d67dd1e44df4b3c0713b"
+          "newest_mtime": 1797055315.628675,
+          "sha256": "5cc30cbb075554c9486694f24e1eb582b7a32284e7d52e81488599913c8d813e"
         }
       },
-      "sha256": "73aeeac6f090be7c7bc68acdc58fe0a6aba3b0164c7067a2bf642f09192b5246"
+      "sha256": "c0082dc84808264a38448966da59b99ff5523646243e397037084ba0cd692bed"
     },
     "tools/parse_wwise.py": {
       "command": "python3 tools/parse_wwise.py",
       "metrics": {},
       "outputs": {
         "gen:audio_wwise.json": {
-          "bytes": 1378853,
+          "bytes": 1738330,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796935057.4651847,
-          "sha256": "c87c62c189bb1b5ff5fbb1a1e3aea2ea7a188b37b7ba7c0ac0f0fd2208c95a9d"
+          "newest_mtime": 1797055319.933801,
+          "sha256": "fb350fa983d8b69fa0e24aca7f6ae09aa935aed7733014570eeeeb047f67d254"
         }
       },
-      "sha256": "c2297bd8413ddbeb9422a0900ae7dcfe36e3ed1fece79f9e7b3e2256335749cb"
+      "sha256": "4cb9ace89a0467f3ecb38e199346498f43f2c241ca132629db99b5d2670d52c5"
     },
     "tools/usd_to_gltf.py": {
       "command": "make anims  # blender --background --python tools/usd_to_gltf.py ...",
@@ -727,14 +825,14 @@
           "bytes": 508271800,
           "exists": true,
           "files": 995,
-          "newest_mtime": 1796177573.641212,
+          "newest_mtime": 1797056554.4645216,
           "sha256": "35b14f0fff597d754d526c77dd6a8749d0a469a275a5a9962b019d09eced4ce7"
         },
         "gen:anims_manifest.json": {
           "bytes": 522143,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796177575.8151295,
+          "newest_mtime": 1797056556.030443,
           "sha256": "a242546b949c7067e8819d2c9223f11165381fcb1d2af0bf3a94784b3ee7e8f6"
         }
       },
@@ -743,9 +841,9 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1796936933.7866688,
+      "binary_mtime": 1797054945.2216666,
       "bytes": 78192,
-      "newest_source_mtime": 1796853501.1148355,
+      "newest_source_mtime": 1797053559.6857681,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
       "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
     },
@@ -757,17 +855,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [
-        "baseline: tools/parse_materials.py source drift accepted by refresh (newest output 2026-12-02 01:33)",
-        "baseline: tools/parse_devices.py source drift accepted by refresh (newest output 2026-12-02 01:33)",
-        "baseline: output content changed for tools/extract_audio.py: assets:ue/audio (refresh accepted)",
-        "baseline: output content changed for tools/convert_wwise.py: assets:ue/audio/wwise (refresh accepted)",
-        "baseline: infrastructure change accepted: root:Makefile"
-      ],
-      "reason": "Post-#288 producer change (parse_materials/parse_devices now emit parser_coverage reports; Makefile adds the coverage gate) regenerated with make normalize at merged HEAD 2ca4401; re-stamp for the 72-gate run",
-      "utc": "2026-12-02T06:39:48Z"
-    },
     {
       "notes": [
         "baseline: tools/parse_materials.py source drift accepted by refresh (newest output 2026-12-02 03:25)",
@@ -979,14 +1066,89 @@
       ],
       "reason": "convert_wwise run_stamp deterministic (producer sha + sorted clip id/bytes, no timestamp); audio digests churned every normalize on timestamp-only change",
       "utc": "2026-12-10T21:21:28Z"
+    },
+    {
+      "notes": [
+        "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-12-12 01:03)",
+        "baseline: output content changed for tools/parse_tables.py: gen:levels, gen:tables, gen:gameplay, gen:scene_variants.json (refresh accepted)",
+        "baseline: tools/parse_curves.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_curves.py: gen:tables, gen:curves.json (refresh accepted)",
+        "baseline: tools/parse_project_ini.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_project_ini.py: gen:project_settings.json (refresh accepted)",
+        "baseline: tools/parse_input.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_input.py: gen:gameplay/input_actions.json (refresh accepted)",
+        "baseline: tools/parse_collision.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_collision.py: gen:mesh_collision.json (refresh accepted)",
+        "baseline: tools/parse_wwise.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_wwise.py: gen:audio_wwise.json (refresh accepted)",
+        "baseline: tools/parse_gameplay.py source drift accepted by refresh (newest output 2026-12-12 01:03)",
+        "baseline: output content changed for tools/parse_gameplay.py: gen:gameplay (refresh accepted)",
+        "baseline: tools/parse_settings.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_settings.py: gen:gameplay/loot_settings.json (refresh accepted)",
+        "baseline: tools/parse_materials.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_materials.py: gen:materials.json, gen:mesh_materials.json, gen:mesh_materials_provenance.json (refresh accepted)",
+        "baseline: tools/parse_contracts.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_contracts.py: gen:gameplay/contracts.json (refresh accepted)",
+        "baseline: tools/parse_clues.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: tools/parse_quests.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_quests.py: gen:gameplay/quests.json (refresh accepted)",
+        "baseline: tools/parse_devices.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_devices.py: gen:gameplay/devices_runtime.json (refresh accepted)",
+        "baseline: tools/parse_loot.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: tools/parse_spawners.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_spawners.py: gen:gameplay/spawners.json (refresh accepted)",
+        "baseline: tools/parse_interactables.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_interactables.py: gen:gameplay/interactables.json (refresh accepted)",
+        "baseline: tools/parse_hearing.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_hearing.py: gen:gameplay/hearing.json (refresh accepted)",
+        "baseline: new producer tools/parse_cloth_simulation.py accepted by refresh",
+        "baseline: new producer tools/parse_ping_system.py accepted by refresh",
+        "baseline: new producer tools/parse_ui_colors.py accepted by refresh",
+        "baseline: new producer tools/parse_post_match_tips.py accepted by refresh",
+        "baseline: new producer tools/parse_guard_combat.py accepted by refresh",
+        "baseline: new producer tools/parse_class_assets.py accepted by refresh",
+        "baseline: tools/parse_state_tree.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_state_tree.py: gen:gameplay/guard_behavior.json, root:docs/reports/w5e-guard-state-tree.md (refresh accepted)",
+        "baseline: tools/parse_weather.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_weather.py: gen:weather (refresh accepted)",
+        "baseline: tools/parse_nav.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: new output tools/parse_vfx.py:gen:vfx/systems.json accepted",
+        "baseline: new output tools/parse_vfx.py:gen:vfx/catalogue.md accepted",
+        "baseline: producer tools/parse_vfx.py dropped output gen:vfx (accepted by owner-approved refresh)",
+        "baseline: tools/parse_vfx.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: tools/parse_umg.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: tools/parse_niagara_overrides.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_niagara_overrides.py: gen:vfx/niagara_overrides.json (refresh accepted)",
+        "baseline: tools/parse_locres.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_locres.py: gen:localization (refresh accepted)",
+        "baseline: tools/convert_videos.py source drift accepted by refresh (newest output 2026-12-12 01:29)",
+        "baseline: output content changed for tools/convert_videos.py: assets:ue/videos (refresh accepted)",
+        "baseline: tools/parse_anim_meta.py source drift accepted by refresh (newest output 2026-12-12 01:03)",
+        "baseline: output content changed for tools/parse_anim_meta.py: gen:anims_meta.json (refresh accepted)",
+        "baseline: tools/parse_stealthball_array.py source drift accepted by refresh (newest output 2026-12-12 01:03)",
+        "baseline: tools/parse_ai_graphs.py source drift accepted by refresh (newest output 2026-12-12 01:03)",
+        "baseline: output content changed for tools/parse_ai_graphs.py: gen:ai/ai_graphs.json (refresh accepted)",
+        "baseline: tools/parse_gas.py source drift accepted by refresh (newest output 2026-12-12 01:03)",
+        "baseline: output content changed for tools/parse_gas.py: gen:gameplay/gas.json (refresh accepted)",
+        "baseline: tools/parse_niagara_events.py source drift accepted by refresh (newest output 2026-12-12 01:01)",
+        "baseline: output content changed for tools/parse_niagara_events.py: gen:vfx/niagara_events.json (refresh accepted)",
+        "baseline: infrastructure change accepted: root:Makefile",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/tat-extract.csproj",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/Exporter.cs",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/packages.lock.json",
+        "baseline: infrastructure change accepted: root:tools/audit_allowlists.json",
+        "baseline: tool version drift: blender: 'Blender 5.3.0' -> 'Blender 5.3.1'; regenerate affected outputs and run --refresh-stamps (refresh accepted)"
+      ],
+      "reason": "M1 clean-room: convert_videos --force regenerated OGV outputs; stamps refreshed at new dump2 HEAD",
+      "utc": "2026-12-12T06:30:03Z"
     }
   ],
   "tool_versions": {
-    "blender": "Blender 5.3.0",
+    "blender": "Blender 5.3.1",
     "dotnet": "10.0.404",
     "ffmpeg": "ffmpeg version 9.1",
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-10T21:21:28Z"
+  "written_utc": "2026-12-12T06:30:03Z"
 }

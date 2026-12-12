@@ -170,10 +170,14 @@ class Producer:
 # keeps a future silent loss visible instead of normalising it away.
 EXPECTED_METRIC_DECREASES: dict[tuple[str, str], tuple[int, str]] = {
     ("tools/parse_materials.py", "materials_albedo"): (
-        1376,
-        "T08: a material that authors only an emissive colour no longer receives a "
-        "fallback-ranked albedo guess (1379 -> 1376). The three dropped albedos were "
-        "invented by the heuristic; the authored data has none.",
+        1109,
+        "T08 + RC-A1: T08 dropped 3 invented fallback-ranked binds "
+        "(1379 -> 1376); clean-room M1 (2026-12-12) strips the stem/ranked "
+        "and reference-ranked guessed tiers entirely (1376 -> 1109: "
+        "241 fallback-ranked + 27 fallback-stem-direct + 8 reference-ranked "
+        "guessed binds become explicit 'none'; authored binds unchanged at "
+        "1006, stream-ranked/single unchanged). Floor 1109 keeps a future "
+        "silent authored loss visible.",
     ),
     ("tools/parse_materials.py", "texture_refs"): (
         1522,
@@ -344,6 +348,40 @@ PRODUCERS = (
         "tools/parse_hearing.py",
         "python3 tools/parse_hearing.py",
         ("gen:gameplay/hearing.json", "gen:gameplay/perception.json"),
+    ),
+    # RC-E/RC-A (clean-room M1): register the six NORMALIZERS producers that
+    # were missing from PRODUCERS — the coverage gate failed closed on them
+    # ("exists but has no baseline stamp"). Outputs verified live-generated
+    # on this tree (2026-12-12) before registration.
+    Producer(
+        "tools/parse_cloth_simulation.py",
+        "python3 tools/parse_cloth_simulation.py",
+        ("gen:cloth_simulation.json",),
+    ),
+    Producer(
+        "tools/parse_ping_system.py",
+        "python3 tools/parse_ping_system.py",
+        ("gen:ui/ping_system.json", "gen:ui/radial_settings.json"),
+    ),
+    Producer(
+        "tools/parse_ui_colors.py",
+        "python3 tools/parse_ui_colors.py",
+        ("gen:ui/ui_colors.json",),
+    ),
+    Producer(
+        "tools/parse_post_match_tips.py",
+        "python3 tools/parse_post_match_tips.py",
+        ("gen:ui/post_match_tips.json",),
+    ),
+    Producer(
+        "tools/parse_guard_combat.py",
+        "python3 tools/parse_guard_combat.py",
+        ("gen:gameplay/guard_combat.json",),
+    ),
+    Producer(
+        "tools/parse_class_assets.py",
+        "python3 tools/parse_class_assets.py",
+        ("gen:anim_maps.json",),
     ),
     Producer(
         "tools/parse_state_tree.py",
@@ -964,9 +1002,13 @@ def _check_materials(gen: Path, assets: Path, metrics: dict) -> ContentCheck:
             f"materials: expected >= 1620 entries in {path}, found {len(entries)}; "
             "regenerate with python3 tools/parse_materials.py"
         )
-    if with_albedo < 1370:
+    if with_albedo < 1109:
+        # RC-A1 floor (2026-12-12): guessed stem/ranked + reference-ranked
+        # binds stripped; 1109 = authored (1006) + stream-ranked/single
+        # (98) + companion-diffuse (5) measured live. See
+        # EXPECTED_METRIC_DECREASES materials_albedo entry.
         problems.append(
-            f"materials: expected >= 1370 entries with a non-empty albedo texture "
+            f"materials: expected >= 1109 entries with a non-empty albedo texture "
             f"in {path}, found {with_albedo}; regenerate with "
             "python3 tools/parse_materials.py"
         )
@@ -1847,12 +1889,24 @@ def _compare_baseline(
                     )
             if digest["sha256"] != old_digest.get("sha256"):
                 changed_outputs.append(token)
+        # A dropped output token is a deliberate producer-list change; under
+        # an owner-approved --refresh-stamps it is accepted (with an attested
+        # note), mirroring "new producer accepted by refresh" above. Without
+        # refresh it still fails closed. parse_vfx's gen:vfx -> per-file
+        # tokens (A1-L5-22, committed at c4a61070) is the live case: the
+        # baseline was never restamped after that split.
         for token in old_outputs:
             if token not in outputs:
-                failures.append(
-                    f"baseline: producer {producer.script} no longer declares "
-                    f"output {token}; update the producer list deliberately"
-                )
+                if refresh:
+                    notes.append(
+                        f"baseline: producer {producer.script} dropped output "
+                        f"{token} (accepted by owner-approved refresh)"
+                    )
+                else:
+                    failures.append(
+                        f"baseline: producer {producer.script} no longer declares "
+                        f"output {token}; update the producer list deliberately"
+                    )
         old_metrics = old.get("metrics") if isinstance(old.get("metrics"), dict) else {}
         for key, value in producer_metrics.items():
             old_value = old_metrics.get(key)

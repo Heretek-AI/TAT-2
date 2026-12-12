@@ -6,9 +6,14 @@ class_name ParityGovernance
 ##   * `parity_restoration` — replaces a port placeholder with shipped authored
 ##     data (the graybox -> authored-material rules). Applied in both modes.
 ##   * `tat2_expansion` — new content or a TAT-2 overlay (prep skyline, Spider
-##     personal quest, co-op transport, briefing overrides, expansion nodes and
-##     any future expansion content rule). Excluded in parity-only, counted with
-##     a diagnostic, never a crash.
+##     personal quest, briefing overrides, expansion nodes and any future
+##     expansion content rule). Excluded in parity-only, counted with a
+##     diagnostic, never a crash.
+##   * Co-op is NOT expansion: it is a shipped UE5.5 feature
+##     (`game/data/expansion/coop_provenance.json`: `"expansion": false`).
+##     Only the Godot ENet transport is TAT-2-invented content, so
+##     `coop_transport_allowed()` refuses the TRANSPORT in parity-only while
+##     the co-op feature itself is never classified as expansion (RC-F).
 ##
 ## The tracked table `game/data/expansion/content_overrides.json` carries the
 ## class on every rule; `tools/parse_tables.py` and
@@ -176,8 +181,10 @@ static func expansion_node_kind_allowed(kind: String) -> bool:
 
 
 ## The TAT-2 ENet transport is invented content; a parity-only run is solo.
-## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
-## construction
+## Co-op the FEATURE is shipped (`coop_provenance.json` `"expansion": false`);
+## only this transport is refused — never the feature/record itself (RC-F).
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); transport has
+## no shipped counterpart by construction
 static func coop_transport_allowed() -> bool:
 	return not enabled()
 

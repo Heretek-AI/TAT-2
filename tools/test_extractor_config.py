@@ -65,12 +65,19 @@ def main() -> None:
         not in roots_block.replace('"TAT/Content/Destructibles/"', ""),
         "the Destructibles root keeps its trailing slash",
     )
-    # The documented set is exactly the 15 roots; a new root must be deliberate.
+    # The documented set is exactly the 16 TAT/Content roots (the 15
+    # originals + Destructibles, added deliberately at Exporter.cs:234);
+    # a new root must be deliberate. Plugin mounts are counted separately.
     root_needle = '"TAT/Content/'
     check(
-        roots_block.count(root_needle) == 15,
-        "the tables root list carries exactly 15 directory roots",
+        roots_block.count(root_needle) == 16,
+        "the tables root list carries exactly 16 directory roots",
         f"count={roots_block.count(root_needle)}",
+    )
+    check(
+        roots_block.count('"TAT/Plugins/') == 3,
+        "the tables root list carries exactly 3 plugin-mount roots",
+        f"count={roots_block.count(chr(34) + 'TAT/Plugins/')}",
     )
 
     # 2. The levels predicate queues LS_ packages.

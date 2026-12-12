@@ -64,6 +64,11 @@ GAMEPLAY_DIR = JSON_ROOT / "Gameplay"
 LEVELS_DIR = ROOT / "game" / "data" / "generated" / "levels"
 OUT_PATH = ROOT / "game" / "data" / "generated" / "gameplay" / "devices_runtime.json"
 MISSION_CONTROLLER = ROOT / "game" / "src" / "missions" / "mission_controller.gd"
+# Clean-room M0 quarantine seam: the live path is a stub until M8 rebuilds
+# the controller; the sublevel lists are read from the quarantined original.
+MISSION_CONTROLLER_QUARANTINE = (
+    ROOT / "legacy_quarantine" / "src" / "missions" / "mission_controller.gd"
+)
 GAME_DATA = ROOT / "game" / "src" / "core" / "game_data.gd"
 CONTRACTS_JSON = ROOT / "game" / "data" / "generated" / "gameplay" / "contracts.json"
 HEARING_STIM_JSON = (
@@ -388,7 +393,12 @@ def parse_ftue_sublevels() -> list[str]:
 
 def parse_map_sublevels() -> dict[str, list[str]]:
     """Mirror mission_controller._map_id_to_sublevels's base lists."""
-    body = gdscript_function_body(MISSION_CONTROLLER, "_map_id_to_sublevels")
+    source = MISSION_CONTROLLER
+    if not source.is_file() or "_map_id_to_sublevels" not in source.read_text(
+        encoding="utf-8"
+    ):
+        source = MISSION_CONTROLLER_QUARANTINE
+    body = gdscript_function_body(source, "_map_id_to_sublevels")
     match_block = body.split("match map_id:", 1)
     if len(match_block) != 2:
         raise SystemExit("[devices] _map_id_to_sublevels has no match map_id block")

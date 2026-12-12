@@ -42,10 +42,10 @@ PRODUCER = ROOT / "tools" / "parse_curves.py"
 EXTRACTED = ROOT / "extracted"
 
 # Measured on the shipped build (see module docstring for the command).
-EXPECTED_STANDALONE = 16
+EXPECTED_STANDALONE = 20
 EXPECTED_NESTED = 108
 EXPECTED_CURVE_TABLES = 23
-EXPECTED_BY_TYPE = {"CurveFloat": 14, "CurveLinearColor": 2}
+EXPECTED_BY_TYPE = {"CurveFloat": 15, "CurveLinearColor": 5}
 # The five directories game/src/core/game_data.gd loads that were empty before
 # this producer existed (RE-A-01).
 FORMER_EMPTY_ROOTS = (
@@ -267,11 +267,14 @@ def test_fixture(tmp: Path) -> None:
         index["counts"]["curve_tables"] == 1,
         str(index["counts"]),
     )
+    # RC-A1/M1: the EscapeOrderBonus synthetic (dump absent by design in
+    # the fixture) is a 4th standalone/emitted record; the authored
+    # fixture curves (Throw, C_Sky, Dodge) remain the 3 checked above.
     check(
         "fixture: counts reconcile",
-        index["counts"]["standalone"] == 3
+        index["counts"]["standalone"] == 4
         and index["counts"]["nested"] == 1
-        and index["counts"]["emitted"] == 3,
+        and index["counts"]["emitted"] == 4,
         str(index["counts"]),
     )
 

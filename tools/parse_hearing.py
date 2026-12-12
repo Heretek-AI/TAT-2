@@ -10,6 +10,7 @@ Reads the shipped cooked dumps
     extracted/json/Gameplay/Weather/DT_WeatherTypes.json        11 weather rows
     extracted/json/Audio/Audio_BPs/BP_TATAcousticPortal.json    portal box default
     extracted/json/Maps/**/*.json                               285 portal actors
+    game/data/generated/levels/**/*.tatlevel.json          +2 FTUE level-instance portals (AkAcousticPortal_1/2, FTUE_Geometry LevelInstance_35) = 287 total; the raw Maps dumps do not carry level-instance-expanded actors, the tatlevel normalization does (agent_005 F4)
 
 and writes
 
@@ -86,7 +87,7 @@ EXPECTED_HEARING_ROWS = 54
 EXPECTED_LOUDNESS_SURFACES = 22
 EXPECTED_WEATHER_ROWS = 11
 EXPECTED_VISION_ROWS = 8
-EXPECTED_PORTALS = 285
+EXPECTED_PORTALS = 287
 PORTAL_CLASS = "BP_TATAcousticPortal_C"
 PORTAL_BOX_EXTENT_CM = 100.0
 
@@ -385,7 +386,7 @@ def weather_rows(
 
 
 # ---------------------------------------------------------------------------
-# Acoustic portals (all 285 authored placements, not only the loaded 14)
+# Acoustic portals (all 287 authored placements, not only the loaded 14)
 # ---------------------------------------------------------------------------
 def load_portal_box() -> dict:
     exports = load_json(PORTAL_BP)
@@ -433,6 +434,9 @@ def _split_owner(text: str) -> tuple[str, str]:
         owner, _, name = text.rpartition(".")
         return owner, name
     return text, ""
+
+
+TATLEVEL_DIR = ROOT / "game" / "data" / "generated" / "levels"
 
 
 def portal_actors() -> list[dict]:
@@ -490,6 +494,47 @@ def portal_actors() -> list[dict]:
                     "transform_authored": authored,
                 }
             )
+    # RC-B (agent_005 F4): 2 FTUE level-instance portals (AkAcousticPortal_1/2
+    # in FTUE_Geometry LevelInstance_35) exist only in the tatlevel
+    # normalization — the raw Maps dumps never carry level-instance-expanded
+    # actors. Merge them from game/data/generated/levels (already Godot-space
+    # pos/basis/scale) so hearing.json covers all 287 tatlevel actors.
+    seen_ids = {p["id"] for p in portals}
+    seen_actor_stems = {(p["sublevel_stem"], p["actor"]) for p in portals}
+    if TATLEVEL_DIR.is_dir():
+        for path in sorted(TATLEVEL_DIR.rglob("*.tatlevel.json")):
+            try:
+                data = load_json(path)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            for actor in data.get("actors") or []:
+                if str(actor.get("class", "")) != PORTAL_CLASS:
+                    continue
+                # tatlevel rel path: strip .tatlevel suffix, keep dir/stem.
+                rel_full = path.relative_to(TATLEVEL_DIR).as_posix()
+                rel = rel_full[: -len(".tatlevel.json")]
+                actor_name = str(actor.get("name", ""))
+                stem = rel.split("/")[-1]
+                if (stem, actor_name) in seen_actor_stems:
+                    continue
+                basis = actor.get("basis")
+                portals.append(
+                    {
+                        "id": f"{rel}:{actor_name}",
+                        "level_dir": rel.split("/")[0],
+                        "sublevel": rel,
+                        "sublevel_stem": stem,
+                        "actor": actor_name,
+                        "label": str(actor.get("label", "") or ""),
+                        "pos": actor.get("pos"),
+                        "basis": basis,
+                        "scale": actor.get("scale"),
+                        "transform_authored": actor.get("pos") is not None,
+                        "source": "tatlevel_level_instance",
+                        "level_instance": actor.get("level_instance"),
+                    }
+                )
+                seen_actor_stems.add((stem, actor_name))
     return portals
 
 

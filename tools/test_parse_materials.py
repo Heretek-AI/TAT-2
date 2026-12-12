@@ -119,6 +119,19 @@ def main() -> int:
             "companion-diffuse": 5,
             "none": 252,
         }
+        # RC-A1 (2026-12-12 clean-room M1): the stem/ranked and
+        # reference-ranked guessed-albedo tiers are stripped from the
+        # producer (fb="" wiring); the 241 fallback-ranked + 27
+        # fallback-stem-direct + 8 reference-ranked guessed binds become
+        # explicit "none" (521 = 252 + 241 + 27 + ... measured live:
+        # authored 1006 unchanged, stream 81/17 unchanged).
+        expected_live_rc_a1 = {
+            "authored": 1006,
+            "stream-ranked": 81,
+            "stream-single": 17,
+            "companion-diffuse": 5,
+            "none": 521,
+        }
         # Leaf 8-1 (unknown_class_count hand-off): forwarding authored
         # FunctionInfos keeps three graph-only masters that carry no
         # texs/tint/params/vectors/switches (M_Blinded_PP_TEMP,
@@ -150,8 +163,15 @@ def main() -> int:
         check(
             dict(counts) == {k: v for k, v in expected_census.items() if v}
             or dict(counts) == {k: v for k, v in expected_live.items() if v}
-            or dict(counts) == {k: v for k, v in expected_live_graphfns.items() if v},
+            or dict(counts) == {k: v for k, v in expected_live_graphfns.items() if v}
+            or dict(counts) == {k: v for k, v in expected_live_rc_a1.items() if v},
             "albedo_source census pinned (1629)",
+            str(dict(sorted(counts.items()))),
+        )
+        check(
+            counts.get("fallback-ranked", 0) == 0
+            and counts.get("fallback-stem-direct", 0) == 0,
+            "RC-A1: guessed fallback albedos stripped (0)",
             str(dict(sorted(counts.items()))),
         )
         check(
@@ -407,6 +427,10 @@ def main() -> int:
         # fallback pool (allow_long_form=False there) but rankable from the
         # reference list, so it lands in the reference-ranked guess tier.
         # Cap pinned to the 2026-12-09 census: reference-ranked=0.
+        # RC-A1 (2026-12-12): the producer no longer binds from the
+        # reference-ranked tier at all (fb/ref wiring stripped), so the run
+        # SUCCEEDS with the fixture emitted as albedo_source "none" — the
+        # cap gate below still fails closed if any tier ever binds again.
         rr_mat = {
             "Type": "MaterialInstanceConstant",
             "Name": "MI_RefRankedFixture",
@@ -431,14 +455,20 @@ def main() -> int:
         except SystemExit as exc:  # noqa: BLE001 - asserting the fail-closed gate
             rr_exit = str(exc)
         check(
-            rr_exit is not None and "reference-ranked" in rr_exit,
-            "reference-ranked bind fails closed (cap 0)",
+            rr_exit is None,
+            "RC-A1: reference-ranked tier stripped — run succeeds unbound",
             rr_exit or "run succeeded",
         )
+        rr_out = json.loads((gen_rr / "materials.json").read_text())
+        rr_rec = rr_out.get("/Game/Test/MI_RefRankedFixture") or {}
+        rr_src = rr_rec.get("albedo_source")
+        rr_texs = rr_rec.get("texs") or {}
         check(
-            not (gen_rr / "materials.json").exists(),
-            "reference-ranked failure writes no materials.json",
-            str(gen_rr / "materials.json"),
+            rr_src in (None, "none")
+            and not isinstance(rr_texs.get("albedo"), str)
+            and not rr_texs.get("albedo"),
+            "RC-A1: reference-only fixture emits unbound albedo (none)",
+            f"source={rr_src!r} texs={rr_texs!r}",
         )
 
         # The reference-ranked fixture above must not poison later runs.

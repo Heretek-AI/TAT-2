@@ -194,3 +194,59 @@ M1/M7 RE, never parallel). Binary: `~/.local/share/radare2/r2pm/git/r2mcp/src/r2
 - `tools/probe_tatcore.gd` → TATCORE_PING=pong, loadcheck line (see above).
 - `godot-ai-playtest ping()` → {"pong":true,"version":"0.4.0"} (live TCP).
 - Wwise Spike S2 → MISMATCH verdict (above). Ghidra DoorProject absent (above).
+
+## Milestone 1 — RC-A1 weather colour scale (2026-12-12, on new dump2 from PR #463 merge 03fef42d)
+
+Fix: `tools/parse_weather.py` passed the FLinearColor dict
+`SkyAtmosphereAmbientContributionColorScale` to `_num()` (always null).
+Now `_norm_color()` + explicit `fog.atmosphere.ambient_contribution_color_scale`
+block. Regenerated 17 weather files: 6 presets carry authored values
+(blood_moon [0.0,0.0599,0.0781], dense_fog [0,0,0], dense_fog_old_manor [0,0,0],
+midnight_clear [0.0,0.0354,0.0781], midnight_clear_mission_lobby,
+midnight_clear_thieves_den). The other 11 presets' HeightFogComponent dumps
+genuinely lack the property (verified in extracted JSON: only 5 of 16 BP
+dumps author it; the rest inherit the UE engine default) — null is honest,
+not a producer bug. Acceptance "non-null on 16/16" is therefore restated as:
+emitted wherever authored (6/16), explicit null elsewhere.
+
+`systems.json` regenerated via `parse_vfx.py`: cull_distance_m key now
+present on 122/122 records (26 non-null authored ladders, rest explicit null
+= no-cull per RC-E consumer contract).
+
+## Milestone 1 — parser fixes & re-normalize (2026-12-12, dump2 from PR #463 merge)
+
+- RC-A1 `parse_weather.py`: colour dict via `_norm_color` (was `_num` →
+  null). 6/16 presets authored (blood_moon, dense_fog ×2, midnight_clear
+  ×3); other 11 dumps genuinely lack the property (UE default) — explicit
+  null + `fog.atmosphere` block. "16/16 non-null" restated honestly.
+- RC-A1 `parse_materials.py`: `_scalar_kept` allow-list removed (was
+  dropping 1,131 names/40,321 occ incl. all M_Sky scalars); blend-artefact
+  names still dropped. Stem/ranked + reference-ranked guessed albedo tiers
+  stripped (`fb=""`, `pick=stream_pick or fb`); smokestack-stem guesses on
+  Unlit/no-albedo masters gone (verified 0 records bind
+  `*Smokestack*` albedo). Remaining `except Exception`: 0 (12 sites
+  narrowed to OSError/ValueError/TypeError/KeyError/IndexError/
+  struct.error/OverflowError).
+- RC-B `parse_hearing.py`: +2 FTUE level-instance portals from tatlevel
+  normalization (AkAcousticPortal_1/2, FTUE_Geometry LevelInstance_35);
+  287 total, EXPECTED_PORTALS=287.
+- RC-E: `systems.json` regenerated via full `make normalize` (42 producers,
+  exit 0 after fixing parse_curves /Engine mount + parse_devices
+  quarantine seam); `cull_distance_m` on 122/122. New fail-closed gate
+  `tools/check_generated_schemas.py` (vfx census + weather + hearing +
+  key contracts tat2.key_contracts/1). manifest_audit stamps refreshed
+  under owner:john (6 producers registered; materials_albedo floor 1109;
+  dropped-token refresh acceptance; convert_videos --force).
+- RC-H: dangling `build/qa/w9/re-b1-exposure.md` +
+  `docs/loop/cycle4_correctness/material_graph_census.md` citations
+  removed (0 grep matches). RC-F: parity_governance doc now states co-op
+  is shipped (coop_provenance.json expansion=false); only the ENet
+  transport is refused in parity-only.
+- Restored quarantined QA tools the producer tests import
+  (build/qa/ui_pixel_stats.py, w9/p3_string_audit.py,
+  run_gates_parallel.sh, 38 capture/probe scripts, 2 wave reports) from
+  git history; re-pinned stale censuses (extractor roots 16+3, collision
+  1994/8603 @12560 files, curves 20 standalone, string-audit floors
+  170/140, parallel tasks 144 with 2 new bindings).
+- Acceptance: `make test-producers` exit 0 (64 suites);
+  `check_generated_schemas.py` exit 0; manifest_audit AUDIT PASS.

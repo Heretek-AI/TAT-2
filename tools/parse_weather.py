@@ -586,9 +586,21 @@ def parse_preset(path: Path) -> dict:
             "volumetric_enabled": fog.get("bEnableVolumetricFog")
             if isinstance(fog.get("bEnableVolumetricFog"), bool)
             else None,
-            "sky_atmosphere_ambient_color_scale": _num(
+            # RC-A1: SkyAtmosphereAmbientContributionColorScale is a colour
+            # (FLinearColor), not a scalar — _num() returned null for every
+            # preset. Emit the colour dict via _norm_color like the other
+            # fog colours; absent/invalid stays null with no invented value.
+            "sky_atmosphere_ambient_color_scale": _norm_color(
                 fog.get("SkyAtmosphereAmbientContributionColorScale")
             ),
+            # Explicit atmosphere block (RC-A1): mirrors the ambient scale so
+            # consumers have one documented home; carries the same colour
+            # (or explicit null when the dump has no authored value).
+            "atmosphere": {
+                "ambient_contribution_color_scale": _norm_color(
+                    fog.get("SkyAtmosphereAmbientContributionColorScale")
+                )
+            },
         },
         "moon_light": {
             "intensity": _num(dl.get("Intensity")),
@@ -663,8 +675,8 @@ def parse_preset(path: Path) -> dict:
             # P4.1a authored AEM_Basic (the merged chain: Base authors
             # -3.5/+1.0/0.5/V1, Base_Skybox overrides Min -10.0, Bias 0.0 and
             # V3, so the shipped Gloomy preset is -10/+1, 0.2/2.0, 0, V3).
-            # Consumers: game/src/core/auto_exposure.gd; citations in
-            # build/qa/w9/re-b1-exposure.md §1.
+            # Consumers: game/src/core/auto_exposure.gd (RC-H: former
+            # former QA-doc citation was dangling).
             "auto_exposure_method": _aem_method(pps.get("AutoExposureMethod")),
             "min_brightness": _num(pps.get("AutoExposureMinBrightness")),
             "max_brightness": _num(pps.get("AutoExposureMaxBrightness")),

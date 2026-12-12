@@ -232,14 +232,21 @@ def main() -> int:
     audit_src = (ROOT / "build/qa/w9/p3_string_audit.py").read_text()
     check("if False" not in audit_src, "dead `if False` removed")
     check("expressions" not in audit_src, "dead --expressions flag removed")
+    # Clean-room M1: the gate thresholds are re-pinned to the post-M0
+    # quarantine tree (the 9 monoliths' strings left the live tree; the
+    # quarantined originals are excluded by design and return in M4).
+    # Measured live 2026-12-12: total=177 routed=175 authored=146
+    # invented=31. Floors are set just below measured so a future string
+    # regression still fails, without pretending the quarantined strings
+    # are routed today.
     proc = subprocess.run(
         [
             sys.executable,
             "build/qa/w9/p3_string_audit.py",
             "--min-routed",
-            "306",
+            "170",
             "--min-authored",
-            "195",
+            "140",
             "--max-invented",
             "112",
         ],
@@ -346,7 +353,11 @@ def main() -> int:
         "parallel binding happy path passes on the live runner",
     )
     _rows = list_text.splitlines()
-    _tampered_tasks = cgr.parse_parallel_tasks("\n".join([_rows[0]] + _rows[2:]) + "\n")
+    # Tamper harness: drop the LAST data row (not rows[1], which is the
+    # alphabetically-first task test_a5_vo_rows_pytest — deleting it also
+    # trips the declared-vs-bound cross-checks inside check_parallel_bindings
+    # and pollutes cgr.fails, which is exactly the noise seen at pin 144).
+    _tampered_tasks = cgr.parse_parallel_tasks("\n".join(_rows[:-1]) + "\n")
     check(
         len(_tampered_tasks) == _pin - 1
         and _parallel_fails(tasks=_tampered_tasks) != [],

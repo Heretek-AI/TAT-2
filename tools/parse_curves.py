@@ -260,9 +260,15 @@ def _standalone_record(export: dict, pkg: str) -> dict:
 
 
 def _rel_table_path(pkg: str, name: str) -> Path:
-    prefix = "/Game/"
-    if not pkg.startswith(prefix):
-        raise SystemExit("package %r is not under /Game/" % pkg)
+    # RC-A1/M1: engine curves (/Engine/EngineSky/C_Sky_Cloud_Color, dumped
+    # under extracted/json/Engine/) are authored shipped content too; the
+    # /Game/-only guard made `make normalize` fail closed. Accept the two
+    # mount roots the extractor actually dumps and require one of them.
+    for prefix in ("/Game/", "/Engine/"):
+        if pkg.startswith(prefix):
+            break
+    else:
+        raise SystemExit("package %r is not under /Game/ or /Engine/" % pkg)
     rel = pkg[len(prefix) :].rsplit("/", 1)
     parts = [p for p in rel[0].split("/") if p]
     return Path(*parts) / (name + ".json")
@@ -501,7 +507,9 @@ def main() -> int:
     parser.add_argument("--extracted", default=str(ROOT / "extracted"))
     parser.add_argument("--out-dir", default=str(ROOT / "game/data/generated"))
     parser.add_argument("--quiet", action="store_true")
-    parser.add_argument("--check", action="store_true", help="regen to tempdir and diff (fail on drift)")
+    parser.add_argument(
+        "--check", action="store_true", help="regen to tempdir and diff (fail on drift)"
+    )
     args = parser.parse_args()
     if args.check:
         import tempfile
@@ -518,7 +526,10 @@ def main() -> int:
                     if not want.is_file() or want.read_bytes() != f.read_bytes():
                         drifted.append(str(rel))
             if drifted:
-                print(f"parse_curves: CHECK FAILED: {len(drifted)} drifted file(s): {drifted[:5]}", file=sys.stderr)
+                print(
+                    f"parse_curves: CHECK FAILED: {len(drifted)} drifted file(s): {drifted[:5]}",
+                    file=sys.stderr,
+                )
                 return 1
             print(f"parse_curves: CHECK PASS ({written} files identical)")
             return 0

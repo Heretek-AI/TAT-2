@@ -1,0 +1,40 @@
+# Agent 003 — Exposure/AEM, tonemap, bloom, colour/adaptation parity audit (2026-12-11)
+
+Scope: AEM_Basic authored values, port model/meter/controller, tonemap mode+exposure, bloom/glow mapping, colour grade (saturation/gains/vignette/white-temp/film), shadow-toe LUT. Read-only; only this file written. No r2 run: AEM_Basic body is engine code (r2wave agent_033 `0x1425ed100` DefaultEyeAdaptationBuffer/tonemap pass; agent_047 BufferVisualization `ApplyAutoExposure`), and all game-side AEM values are preset *data* already dumped — a targeted r2 pass could add no authored value. Sources: `game/data/generated/weather/*.json` (16 presets + map_weather), `extracted/json/Art/Environment/Weather/` (16 BP_WeatherPreset dumps + Curve_Exposure_Compensation_Float{,_V3}.json), `game/data/generated/curves.json`, port `game/src/core/{auto_exposure,auto_exposure_meter,auto_exposure_controller,weather_profile,weather_visuals}.gd`, `tat_sky.gdshader`, footage frames under `/tmp/opencode/parity-audit/agent_003/`.
+
+## Census (quantified from evidence)
+
+- Generated presets: 16. AEM_Basic in all 16. Merged night chain (`-10.0/+1.0`, speeds `0.2/2.0`, V3 curve) in 12; Base-family rows (`-3.5/+1.0`, bias `+0.5`, V1 curve) in base/example1/example2/example_rain_and_wind. `auto_exposure_bias`: 0.0×11, `-0.5`×2 (heavy_rain, midnight_clear_mission_lobby), `+0.5`×4 (Base family). `bloom_intensity`: 6.336×13, 8.0×2 (dense_fog*), 0.005×1 (stormy).
+- V3 curve verified key-for-key against the extracted dump: 8 RCIM_Linear keys `(-12.1,-0.5)…(-3.0,-4.0),(0.2,-4.0)` — matches transcribed `V3_CURVE_POINTS` (`auto_exposure.gd:68-72`) and curves.json rows. No discrepancy.
+- Footage (3840×2160 SDR, display-referred; 480×270 gray frames, ffmpeg): t=30s mean 37.1 med 21 black(≤5) 14.5% clip(≥250) 0.00%; t=120s 55.9/40/18.0%/0.39%; t=300s 19.5/16/23.1%/0.00%; t=600s 16.0/11/34.5%/0.00%; t=1200s 18.6/11/19.0%/0.00%; t=1800s 43.7/49/13.1%/0.01%; t=2200s 24.3/25/35.8%/0.00%. Display stats only — SDR cannot be inverted to HDR scene EV100.
+
+## Findings
+
+| # | Sev | Finding | Evidence |
+|---|---|---|---|
+| F1 | **P1** | **AEM calibration anchor is circular.** `AEM_CALIBRATION=0.008984375` is pinned to reproduce "today's measured NIGHT_EXPOSURE 1.15" (`auto_exposure.gd:34-61`), but 1.15 was deleted as an *invented* max-floor (REAP-WORLD, `weather_profile.gd:168-171`). The anchor scene EV100 −3.0 is asserted, never measured (`weather_profile.gd:177-179`). Arithmetic is exact (1.15·2⁻⁷) but proves nothing about the shipped grade. | auto_exposure.gd:32-61; weather_profile.gd:66-76,168-179 |
+| F2 | **P1** | **Meter convergence claim does not reproduce for the night preset it cites.** Claim: startscreen scene EV100 0.575 → adapted −3.93 → exposure 0.137 "matching the official night grade" (`auto_exposure.gd:91-94`). Recomputation from authored V3+bias: gloomy bias 0.0 ⇒ target −3.425 ⇒ exposure 0.0965. −3.93 is exactly the bias −0.5 target (heavy_rain/lobby) or a non-converged transient. No paired port-vs-footage capture exists in-repo to support "matching the official night grade". | auto_exposure.gd:91-94; generated gloomy/heavy_rain bias; V3 keys (recomputed) |
+| F3 | **P1** | **Cited evidence file does not exist.** `build/qa/w9/re-b1-exposure.md` is the sole citation for the authored chain (§1-2) and anchor; absent from tree (find: no match). Chain values themselves verify against generated+extracted JSON, but the calibration rationale is unauditable. | auto_exposure.gd:13-15; parse_weather.py:576-580 |
+| F4 | P2 | Default AEM mode flipped `fixed`→`meter` on the strength of F2's claim (`auto_exposure.gd:98-101`); `weather_profile.gd:69` still documents "`fixed` (default)" — stale. Three different night exposures coexist for the Den preset alone: authored pow(2,−0.5)=0.707 (fixed path), AEM anchor 1.15 (model/meter attach), hard-coded 1.9 AGX (`mission_controller.gd:1700-1701`). | auto_exposure.gd:91-107; weather_profile.gd:69-73,1519-1530; mission_controller.gd:1693-1701 |
+| F5 | P2 | **Flat-sky correction invalidates prior meter calibration as evidence.** Current sky path uploads authored `horizon_falloff` (gloomy 0.848437) into the DXIL funnel `w=(1−dot(dir,up))^falloff` (`tat_sky.gdshader:248-264`), changing sky luminance vs the earlier baked-key path; the 0.575 EV100 run has no log/preset/shader-state record, so it cannot be shown to describe the corrected path. Meter also averages tile means unweighted (`auto_exposure_meter.gd:11-16`, documented) — resolution-dependent bias absorbed into the same single calibration. | tat_sky.gdshader:40-67,248-264; weather_visuals.gd:308-353; auto_exposure_meter.gd:11-16 |
+| F6 | P2 | Tonemap mode is a port choice, not evidence: AGX for night presets, engine-default ACES otherwise (`weather_profile.gd:1501-1502`), while authored UE filmic terms (slope 0.83–0.9784, toe 0.36–0.48) are parsed and never applied. No capture in-repo ties AGX to the shipped filmic grade. | weather_profile.gd:1501-1511; generated film_slope/film_toe |
+| F7 | P2 | Bloom mapping is an invented linear calibration: `glow = BloomIntensity×0.02` clamp [0,0.8], threshold 1.6 (den 1.0), HDR scale 0.9, bloom 0.015, levels 3 (`weather_profile.gd:180-198,1550-1573`). Footage clip% ≈0.00–0.39% shows practicals are not clipping en masse in shipped build; no paired port frame validates the 0.02 factor or threshold. Mobile cap (`mobile_profile.gd:333-339`) and menu grade (ACES 0.95, glow 1.2, `main_menu.gd:738-747`) are further uncalibrated variants. | weather_profile.gd:180-198,1115-1123,1550-1573 |
+| F8 | P3 | Colour grade partially wired: saturation (X only, 0.9 gloomy) and gain_midtones X→brightness applied (`weather_profile.gd:968-994,1477-1484`); gain, gain_highlights (1.3 in 6 presets), gamma_highlights (2.0 dense_fog) parsed with **zero consumers** (grep: only the header comment at weather_profile.gd:59). Vignette (0.4–0.6), white_temp (5820 gloomy, 7000 dense_fog_old_manor), film_* likewise generated-but-unread — honestly labelled, but a real grade gap vs footage. Shadow-toe LUT coefficients (0.65/0.35/0.25, clamp 0.42) are invented approximations (`weather_profile.gd:1037-1042`), labelled APPROXIMATE. | parse_weather.py:560-591; weather_profile.gd:51-60,1009-1042,1490-1493 |
+| F9 | P3 | `band`/`horizon_haze`/`haze_amount` sky terms are 0.0-inert by design (W2 cuts) — consistent, no finding; recorded so their inertness is not re-flagged. | weather_visuals.gd:76-82; tat_sky.gdshader:186-193,287-302 |
+
+## STILL_UNVERIFIED (no evidence either way; do not invent)
+
+- True scene EV100 of shipped night frames (HDR pre-tonemap luminance in the shipping build) — footage is SDR only.
+- Whether UE's AEM_Basic metering weights centre/whole-frame and its exact EV100↔luminance constant (engine body; r2wave 033 pass not decompiled to constants).
+- Correct re-pin of `AEM_CALIBRATION` against the corrected flat-sky path — requires a fresh GPU meter run *with* paired footage-frame comparison; neither exists in-repo.
+- UE filmic (slope/toe/shoulder) → Godot AGX/ACES equivalence; bloom threshold/scale in UE units.
+
+## False alarms checked and cleared
+
+- V3 transcribed keys vs extracted dump vs curves.json: identical (8/8 keys).
+- SpeedUp/SpeedDown direction convention (delta>0 ⇒ SpeedUp 0.2): internally consistent with authored pair (`auto_exposure.gd:149-169`); the "+4 EV 20 s / −4 EV 2 s" probe arithmetic holds.
+- `tonemap_exposure` pow(2,bias) clamp [0.05,16]: bias −1→0.5 never black (`weather_profile.gd:1100-1110`) — correct as a fixed-mode fallback.
+
+## Bottom line
+
+Authored AEM/grade *data* is faithfully dumped and parsed. The port's exposure *calibration* is not: its single anchor derives from a deleted invented constant (F1), its one empirical claim is arithmetically inconsistent with the preset it cites (F2) and untraceable to the corrected sky path (F5), and its cited audit file is missing (F3). Re-pin requires a new paired GPU-meter + footage-frame measurement; until then AEM_CALIBRATION and the 0.575/−3.93/0.137 claim are STILL_UNVERIFIED, and the meter-as-default switch (F4) rests on that unverified claim.

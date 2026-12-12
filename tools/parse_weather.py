@@ -38,6 +38,7 @@ import producer_cli
 ROOT = Path(__file__).resolve().parent.parent
 EX_ROOT = ROOT / "extracted" / "json"
 EX_WEATHER = EX_ROOT / "Art" / "Environment" / "Weather"
+EX_ENGINE_SKY = EX_ROOT / "Engine" / "Content" / "EngineSky"
 EX_MAPS = EX_ROOT / "Maps"
 OUT_DIR = ROOT / "game" / "data" / "generated" / "weather"
 
@@ -178,28 +179,21 @@ def _curve_ref_name(v):
     return None
 
 
-def _sky_gradient_keys() -> dict | None:
-    """C_Sky_Gradient CurveLinearColor keys as authored channel curves.
+def _curve_keys_from_doc(doc) -> dict | None:
+    """One CurveLinearColor dump -> {source-less channels_rgb + Adjust*}.
 
-    Sprint Wave-3 W1 (audit 04): the sky dome's authored gradient is this
-    curve (6 cubic keys per channel, FloatCurves / [1] / [2] = R/G/B),
-    sampled by M_Sky against view height. The port historically substituted
-    ``pow(1-up, 1.4)``; emitting the keys lets the consumer sample the
-    authored curve instead. Returns None (fail visible in the payload as
-    null) when the dump is absent.
+    Channels are FloatCurves / [1] / [2] = R/G/B (alpha [3] is empty in every
+    shipped sky curve; UE evals it as 1.0). AdjustBrightness/Saturation/
+    Vibrance are authored on C_Sky_Gradient (0.03/0.0/1.0) and absent on the
+    EngineSky curves; emitted verbatim (null when unauthored) so a consumer
+    can prove application or its absence instead of silently dropping them
+    (FRESH-04-38). Returns None when the dump carries no keys.
     """
-    path = EX_WEATHER / "Skybox" / "C_Sky_Gradient.json"
-    if not path.is_file():
-        return None
-    try:
-        doc = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
     if not isinstance(doc, list) or not doc:
         return None
     props = doc[0].get("Properties") or {}
     channels = []
-    for idx, key in enumerate(("FloatCurves", "FloatCurves[1]", "FloatCurves[2]")):
+    for key in ("FloatCurves", "FloatCurves[1]", "FloatCurves[2]"):
         curve = props.get(key) or {}
         keys = []
         for k in curve.get("Keys") or []:
@@ -216,9 +210,83 @@ def _sky_gradient_keys() -> dict | None:
     if not any(channels):
         return None
     return {
-        "source": "extracted/json/Art/Environment/Weather/Skybox/C_Sky_Gradient.json",
         "channels_rgb": channels,
+        "adjust": {
+            "brightness": _num(props.get("AdjustBrightness")),
+            "saturation": _num(props.get("AdjustSaturation")),
+            "vibrance": _num(props.get("AdjustVibrance")),
+        },
     }
+
+
+def _resolve_curve_package(package: str | None) -> Path | None:
+    """Curve package path -> extracted JSON file, or None when absent.
+
+    /Game curves resolve under the extracted tree; /Engine curves (the three
+    EngineSky colors Base_Skybox binds) resolve under
+    extracted/json/Engine/Content/EngineSky/. A well-formed package whose
+    dump is missing returns None (fail-closed: the slot emits null, never a
+    substitute curve).
+    """
+    if not package:
+        return None
+    # Extractor layout: /Game/<rest> -> extracted/json/<rest>.json, but
+    # /Engine/<rest> -> extracted/json/Engine/Content/<rest>.json (the
+    # engine Content/ segment is preserved in the dump tree).
+    for prefix, base in (
+        ("/Game/", EX_ROOT),
+        ("/Engine/", EX_ROOT / "Engine" / "Content"),
+    ):
+        if package.startswith(prefix):
+            candidate = (base / (package[len(prefix) :] + ".json")).resolve()
+            try:
+                candidate.relative_to((EX_ROOT).resolve())
+            except ValueError:
+                return None
+            return candidate if candidate.is_file() else None
+    return None
+
+
+def _sky_curve_slots(cdo: dict) -> dict:
+    """Per-preset BP sky curve slots from the merged CDO chain.
+
+    BP_WeatherPreset_Base_Skybox RefreshMaterial evaluates THREE authored
+    CurveLinearColor slots at sun-height t and sets ABSOLUTE colours
+    (stmt30-37): "Horizon color curve" -> Horizon, "Zenith color curve" ->
+    Zenith, "Cloud color curve" -> Cloud. Base_Skybox binds the three
+    distinct EngineSky curves; Gloomy/HeavyRain override all three slots to
+    their own C_Sky_Gradient; Base/example rows bind none.
+
+    Emits {horizon, zenith, cloud} each {curve, channels_rgb, adjust} or
+    null when the slot is unbound or its dump is absent (fail-visible null,
+    never a borrowed curve from another slot/preset). The legacy
+    single-gradient field is NOT emitted here anymore: it assigned
+    C_Sky_Gradient (byte-identical to the cloud curve) to every preset.
+    """
+    slots = {}
+    for field, slot in (
+        ("Horizon color curve", "horizon"),
+        ("Zenith color curve", "zenith"),
+        ("Cloud color curve", "cloud"),
+    ):
+        package = _ref_path(cdo.get(field))
+        entry = None
+        if package:
+            path = _resolve_curve_package(package)
+            if path is not None:
+                try:
+                    parsed = _curve_keys_from_doc(json.loads(path.read_text()))
+                except (OSError, json.JSONDecodeError):
+                    parsed = None
+                if parsed is not None:
+                    entry = {
+                        "curve": package.rsplit("/", 1)[-1],
+                        "source": str(path.relative_to(ROOT)),
+                        "channels_rgb": parsed["channels_rgb"],
+                        "adjust": parsed["adjust"],
+                    }
+        slots[slot] = entry
+    return slots
 
 
 def _find(exports: list, want_type: str, want_name: str = "", prefer_name: str = ""):
@@ -454,7 +522,20 @@ def parse_preset(path: Path) -> dict:
             "cloud_speed": _num(cdo.get("Cloud speed")),
             "layer_height": _num(cdo.get("LayerHeight")),
             "layer_bottom_altitude": _num(cdo.get("LayerBottomAltitude")),
-            "horizon_curve_gradient": _sky_gradient_keys(),
+            # BP curve-branch gate (RefreshMaterial stmt28 JumpIfNot). The
+            # property is declared on the class but authored in NO shipped
+            # CDO (grep over the Weather dumps: definition only), so every
+            # shipped preset emits null here and the consumer must treat
+            # null as gate-off (FLAT branch) — the shipped default. Only an
+            # explicit authored true may enable curve colours.
+            "sky_colors_determined_by_sun_position": _bool_or_none(
+                cdo.get("Sky Colors determined by sun position")
+            ),
+            # Three authored curve slots (horizon/zenith/cloud) from the
+            # merged CDO chain; null per slot when unbound or dump absent.
+            # Replaces the legacy single `horizon_curve_gradient`, which
+            # wrongly assigned C_Sky_Gradient (the cloud curve) to all 16.
+            "curve_colors": _sky_curve_slots(cdo),
             "volumetric_cloud_material": cloud_material,
             "volumetric_cloud_visible": cdo.get("VolumetricCloudVisibility")
             if isinstance(cdo.get("VolumetricCloudVisibility"), bool)
@@ -547,9 +628,15 @@ def parse_preset(path: Path) -> dict:
             "intensity_rtpc": _ref_path(cdo.get("WindIntensityRTPC")),
             "turbulence": (
                 {
-                    "frequency": _num((cdo.get("WindStrengthTurbulence") or {}).get("Frequency")),
-                    "min_amplitude": _num((cdo.get("WindStrengthTurbulence") or {}).get("MinAmplitude")),
-                    "max_amplitude": _num((cdo.get("WindStrengthTurbulence") or {}).get("MaxAmplitude")),
+                    "frequency": _num(
+                        (cdo.get("WindStrengthTurbulence") or {}).get("Frequency")
+                    ),
+                    "min_amplitude": _num(
+                        (cdo.get("WindStrengthTurbulence") or {}).get("MinAmplitude")
+                    ),
+                    "max_amplitude": _num(
+                        (cdo.get("WindStrengthTurbulence") or {}).get("MaxAmplitude")
+                    ),
                 }
                 if isinstance(cdo.get("WindStrengthTurbulence"), dict)
                 else None
@@ -611,9 +698,13 @@ def parse_preset(path: Path) -> dict:
         },
         "effects": {
             "chimney_smoke_color": _cdo_color(cdo, structs, "ChimneySmokeColor"),
-            "aurora_borealis_visible": _bool_or_none(cdo.get("AuroraBorealisVisibility")),
+            "aurora_borealis_visible": _bool_or_none(
+                cdo.get("AuroraBorealisVisibility")
+            ),
             "guard_airships_visible": _bool_or_none(cdo.get("GuardAirshipsVisibility")),
-            "skysearch_spotlights_visible": _bool_or_none(cdo.get("SkysearchSpotlightsVisibility")),
+            "skysearch_spotlights_visible": _bool_or_none(
+                cdo.get("SkysearchSpotlightsVisibility")
+            ),
             "weather_ak_event": _ref_path(cdo.get("WeatherAkEvent")),
             "mpc_weather_parameters": _ref_path(cdo.get("MPC_WeatherParameters")),
         },

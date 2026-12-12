@@ -433,6 +433,9 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	contract_info["escaped"] = outcome == "escape"
 	contract_info["objectives_complete"] = client_objectives_done
 	contract_info["mission_success"] = client_objectives_done
+	# W2-T04: the host's placement rides the broadcast payout verbatim
+	# (never recomputed client-side); -1 when the host assigned none.
+	contract_info["escape_order_placement"] = int(payout.get("escape_order_placement", -1))
 	if outcome == "escape":
 		# Unconditional: record_contract_complete() owns the
 		# run_credits_contract() gate internally. A free-play "Contract
@@ -7022,11 +7025,25 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	# contract; the objective flag mirrors the pre-consolidation behaviour
 	# (escape asks the live completion check, every failure reports false).
 	var objectives_done: bool = outcome == "escape" and GameState.are_all_objectives_complete()
+	# W2-T04 (Steam BPUI_PostMatchRackup EscapeOrderPlacement): register
+	# BEFORE build_payout so the run's escape order sticks to the payout
+	# record the save credits from. The placement is the peer's index in
+	# the extracted-players order (-1 = none: a non-escaping outcome, a peer
+	# with no readable id, or an already-placed peer) — fail-closed, never
+	# guessed. Capture/timeout never rank.
+	var escape_placement: int = -1
+	if outcome == "escape" and resolved_peer > 0:
+		GameState.register_extracted_player(resolved_peer)
+		escape_placement = GameState.extracted_players.find(resolved_peer)
 	var payout: Dictionary = LootInventoryScript.build_payout(outcome, {
 		"objectives_complete": objectives_done,
 		"match_id": GameState.loot_run_id,
+		"escape_order_placement": escape_placement,
 	})
 	if not _payout_applied:
+		# W2-T04: an escape already registered above (idempotent here);
+		# a non-escape registers the peer for co-op bookkeeping but its
+		# payout placement stays -1, so it can never earn a ranking bonus.
 		if resolved_peer > 0:
 			GameState.register_extracted_player(resolved_peer)
 		_payout_applied = true
@@ -7053,6 +7070,9 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	contract_info["escaped"] = escaped
 	contract_info["objectives_complete"] = objectives_done
 	contract_info["mission_success"] = escaped and objectives_done
+	# W2-T04: carry the placement to the rack-up (Step: the HUD result panel
+	# forwards it to PostMatchUI.open_result).
+	contract_info["escape_order_placement"] = escape_placement
 	if outcome == "escape":
 		# Unconditional for the same reason as _on_coop_run_resolved: the
 		# save owns the run_credits_contract() gate and records the no-credit

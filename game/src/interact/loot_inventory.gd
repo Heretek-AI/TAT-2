@@ -191,7 +191,10 @@ static func contract_reward(map_id: String) -> int:
 	# active_contract_order set, and a guildhall payout must not inherit
 	# the thieves_den reward by that stale order (C6 fallback leg).
 	var gs0: Node = _game_state_node()
-	var authored_order: int = _authored_contract_money_for_order(int(gs0.get("active_contract_order")) if gs0 != null else 0, map_id)
+	var authored_order: int = _authored_contract_money_for_order(
+		int(gs0.get("active_contract_order")) if gs0 != null else 0,
+		map_id,
+	)
 	if authored_order >= 0:
 		return authored_order
 	var authored: int = _authored_contract_money(map_id)
@@ -499,7 +502,13 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 	# #381: remember every pickup this run so a later stash deposit can
 	# still be named in the payout (deposit moves entries out of the bag).
 	GameState.collected_loot_entries.append(entry.duplicate(true))
-	GameState.add_loot(1, value, is_quest_item, str(item.get("objective_id")), str(item.get("authored_instance_id")) if item.get("authored_instance_id") != null else "")
+	GameState.add_loot(
+		1,
+		value,
+		is_quest_item,
+		str(item.get("objective_id")),
+		str(item.get("authored_instance_id")) if item.get("authored_instance_id") != null else "",
+	)
 	GameState.notify_carried_loot_changed()
 	# T05 capacity widget contract: every accepted pickup publishes used/max so
 	# the bag gauge and the refusal share one source of truth.
@@ -712,6 +721,9 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"money_taken": money_taken,
 		"stealth_mult": stealth,
 		"loot_mult": loot_mult,
+		# W2-T04: BPUI_PostMatchRackup EscapeOrderPlacement. -1 unless the
+		# finisher assigned an escape order (capture/timeout never rank).
+		"escape_order_placement": int(opts.get("escape_order_placement", -1)),
 		# Counted-only: the authored bonus fields parse (0.1/0.1) but do not
 		# scale the payout legs (KF104 exact-sum composition).
 		"stashed_bonus": stashed_bonus,

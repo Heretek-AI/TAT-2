@@ -377,6 +377,29 @@ read-only queries once the project is rebuilt (steps in
    the travel function/loading-screen path, and reading it needs Ghidra
    (forbidden while `DoorProject.gpr` is absent).
 
+   **Ghidra queries executed (Q1+Q2, 2/2 authorized)**:
+   - `FUN_141137140` is the FName ctor: `FName(out, swappedDescriptor)` where
+     the descriptor is `{TCHAR* @0, len/bits @8, wide flag @0xC}` — wide path
+     via `FUN_141127010`/`FUN_141135630`, narrow via `FUN_141126f30` then the
+     found pool path (`FUN_141137a60(puVar5,&local_res8,&local_18)`, pool
+     `0x1493bf640`, init guard `DAT_1493bf3e7`).
+   - `FUN_14501d6b0` (ServerInitiateTravelToWorld Func) is the VM exec stub:
+     it reads FString/Map + enum locals via the frame helpers and ends with
+     `FUN_145018490(world+0x330, map, travelType)` where `world` comes from
+     `FUN_145141d50` (`vtable+0x198` → `+0x1d8`).
+   - `FUN_145018490` (323 B): if travelType 0/1 it calls `FUN_145010e60`
+     (loading screen), flips bit 0 of `*(GI+0x158)+0x330`, destroys the old
+     session's player controllers/possessed pawns whose world matches, then
+     `FUN_143e59330(world, map, 0, 0)` — the actual seamless-travel request —
+     and restores the bit. `FUN_141365720` is the FStrProperty class accessor,
+     `FUN_141368d90` the VM opcode dispatcher over `DAT_1494a20a0` (GNatives).
+   - Why the earlier call no-oped: `ServerInitiateTravelToWorld` takes
+     `(contextObj, TSoftObjectPtr<UWorld> Map, ETATTravelType)`; our parms set
+     Map from a **Den-context soft path** whose weak pointer resolves only
+     while its package is loaded, and `TravelType=0` shows the loading screen
+     + destroys controllers first — the handler needs the FTUE package loaded
+     (or a FName-built soft path) to resolve.
+
    **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
    row `Mission.Tutorial.Single` has only `QuestGraph:
    /Game/Maps/FTUE/QG_FTUE_Single`; `QG_FTUE_Single.json` contains **no

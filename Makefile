@@ -147,7 +147,7 @@ NORMALIZERS := parse_materials parse_tables parse_curves parse_gameplay \
                parse_umg parse_ping_system parse_ui_colors parse_post_match_tips \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control convert_videos parse_anim_meta \
-               parse_stealthball_array parse_ai_graphs parse_gas \
+               parse_stealthball_array parse_ai_graphs parse_gas parse_guard_combat \
                parse_class_assets
 
 normalize:

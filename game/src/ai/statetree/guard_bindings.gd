@@ -29,7 +29,8 @@ extends "res://src/ai/statetree/bindings.gd"
 ##     `PatrolPointData.SmartObjectComponent`, which stays UNKNOWN;
 ##   * every targeting-group / individual-knowledge / attitude task (no
 ##     knowledge subsystem; `Extract Target From Targeting Group` cannot answer
-##     "which target");
+##     "which target" -- targeting_scoring.gd can score a DA against facts,
+##     but observe() feeds it none, so these stay vacuous at tree level);
 ##   * every EQS (`Run Env Query`), gameplay-ability, lockdown, revive and
 ##     combat-positioning task;
 ##   * every `Setup Patrol` output (`PatrolData`, `PatrolWorldLocation`,
@@ -53,6 +54,8 @@ extends "res://src/ai/statetree/bindings.gd"
 
 const TreeModel = preload("res://src/ai/statetree/tree_model.gd")
 const BindingsBase = preload("res://src/ai/statetree/bindings.gd")
+## T02-06: targeting consideration scoring skeleton (feat facts -> DA score).
+const TargetingScoring = preload("res://src/ai/targeting_scoring.gd")
 ## Class-level declarations. `parameter_blind` is kept for compatibility with
 ## the W9 declaration table; the coverage table now derives per-instance
 ## `param_source`/`parity` from the node itself, so a class-level flag can no
@@ -124,11 +127,11 @@ const GUARD_TASK_DECL: Dictionary = {
 	},
 	"Add Targeting Groups": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): the port keeps no targeting-group registry at the tree level; ReactionRoles covers only the combat role cap",
+		"note": "PORT GAP (vacuous at tree level): no targeting-group registry feeds observe(); targeting_scoring.gd scores the 9 shipped DAs when facts are supplied (targeting_score())",
 	},
 	"Track Targeting Groups": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): no targeting-group registry",
+		"note": "PORT GAP (vacuous at tree level): no targeting-group registry; see targeting_score() skeleton in targeting_scoring.gd",
 	},
 }
 const GUARD_COND_DECL: Dictionary = {
@@ -218,6 +221,16 @@ func declaration(kind: String, name: String) -> Dictionary:
 		"kind": kind,
 		"name": name,
 	}
+
+
+## Targeting consideration scoring (T02-06 skeleton). Delegates to
+## targeting_scoring.gd over the 9 shipped DAs in guard_behavior.json.
+## The tree tasks above stay vacuous because observe() supplies no facts;
+## this is the closer callable, not a tree-level claim.
+## Steam: TATStateTreeTargetingConsiderationsAsset Considerations[]
+## (extracted/json/AI/StateTrees/Targeting/)
+func targeting_score(da_name: String, facts: Dictionary) -> Dictionary:
+	return TargetingScoring.new().score(da_name, facts)
 
 
 ## Narrow a class-level declaration to one authored INSTANCE. Everything not

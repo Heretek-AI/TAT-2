@@ -44,6 +44,10 @@ const ReactionRoles = preload("res://src/ai/reaction_roles.gd")
 const RangedAttack = preload("res://src/ai/ranged_attack.gd")
 const HearingOcclusion = preload("res://src/ai/hearing_occlusion.gd")
 const NavSteering = preload("res://src/ai/nav_steering.gd")
+## Wave-2 T02-04: DA_CombatCombos step consumer (guard_combat.json).
+const GuardCombat = preload("res://src/ai/guard_combat.gd")
+## Wave-2 T02-05: UBS_Drowsy_Neutral Sleep evaluator (re-sleep cooldown gate).
+const DrowsyEvaluator = preload("res://src/ai/drowsy_evaluator.gd")
 ## B3-24: profile-transparent sight rays (Visibility-Ignore profiles pass).
 const SurfaceResolver = preload("res://src/stealth/surface_resolver.gd")
 ## W9-P4 S1: the authored StateTree shadow interpreter (`TAT2_STATETREE=off|shadow`).
@@ -445,6 +449,13 @@ var _attack_clip: String = ""
 ## first unfired entry.
 var _attack_ak_events: Array = []
 var _attack_ak_idx: int = 0
+## T02-04: DA_CombatCombos step sequencer (reset on KO / leaving combat).
+var _combat_combo = GuardCombat.new()
+## T02-05: drowsy Sleep evaluator; cooldown starts at KO recovery (the port's
+## Sleep-ability end), ticked while conscious. See drowsy_evaluator.gd.
+var _drowsy = DrowsyEvaluator.new()
+## Ability tag of the swing in flight (Ability.Melee.Attack.Light today).
+var _attack_combo_tag: String = ""
 var _slip_anim: bool = false
 var _takedown_vic_anim: bool = false
 var visual_root: Node3D
@@ -930,6 +941,9 @@ func _play_guard_clip(role: String, force: bool = false) -> void:
 func _play_guard_attack() -> void:
 	# Lane C1 (#337): the cyan baton glow rides the whole swing, including the
 	# instant-damage fallback below (which calls _apply_guard_melee_hit).
+	# T02-04: consume the next authored DA_CombatCombos step for this swing.
+	## Steam: TATAICombatCombosAsset DA_CombatCombos Combos[0].AbilityTags (extracted/json/AI/Utility/Behaviors/Combat/DA_CombatCombos.json:9-43)
+	_attack_combo_tag = _combat_combo.next_tag()
 	_flash_baton_vfx()
 	if not _anim_can_play():
 		return
@@ -1827,6 +1841,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_tick_regen(delta)
+	_drowsy.tick(delta)
 	_role_prune_timer -= delta
 	if _role_prune_timer <= 0.0:
 		_role_prune_timer = 0.25
@@ -2748,6 +2763,8 @@ func knock_out(duration_override: float = -1.0) -> void:
 	_takedown_vic_anim = false
 	_attack_anim_lock = 0.0
 	_attack_clock = null # a cancelled swing must not land after the state changed
+	_combat_combo.reset()
+	_attack_combo_tag = ""
 	if visual_root == null:
 		return
 	if _use_real_anims and _anim_can_play():
@@ -2788,6 +2805,9 @@ func wake_up_from_ko() -> void:
 
 
 func _recover_from_ko() -> void:
+	# T02-05: Sleep ability ends here, so its cooldown GE starts (15 s).
+	## Steam: GA_Drowsy_Asleep_C CooldownGameplayEffectClass GE_State_Drowsy_Asleep_Cooldown (extracted/json/AI/Escalation/Drowsy/GA_Drowsy_Asleep.json CDO)
+	_drowsy.start_cooldown()
 	health = _guard_max_hp()
 	alert_indicator.text = ""
 	# #361 wake counterpart: the KO cleanup hid the EyeGlow spheres.

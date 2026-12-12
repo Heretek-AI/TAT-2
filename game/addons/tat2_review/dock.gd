@@ -14,7 +14,6 @@ const Filters: GDScript = preload("res://addons/tat2_review/review_filters.gd")
 const MAPS: Array[String] = ["guildhall", "thieves_den", "mission_lobby", "old_manor"]
 
 var plugin: EditorPlugin
-
 var _map_opt: OptionButton
 var _status: Label
 var _counts: Label
@@ -43,6 +42,7 @@ func _process(_delta: float) -> void:
 	if root != _last_scene_root:
 		_last_scene_root = root
 		_sync_from_scene(true)
+
 
 func _build_ui() -> void:
 	var title: Label = Label.new()
@@ -156,10 +156,20 @@ func _on_bake_pressed() -> void:
 
 func _on_bake_core_pressed() -> void:
 	var map_id: String = _selected_map()
-	_bake_and_open(map_id, ["--mode=single", "--sublevels=core"] as Array[String], "res://scenes/review/%s_core" % map_id, "review_core.tscn")
+	_bake_and_open(
+		map_id,
+		["--mode=single", "--sublevels=core"] as Array[String],
+		"res://scenes/review/%s_core" % map_id,
+		"review_core.tscn",
+	)
 
 
-func _bake_and_open(map_id: String, extra: Array[String], out_dir: String, scene_name: String) -> void:
+func _bake_and_open(
+	map_id: String,
+	extra: Array[String],
+	out_dir: String,
+	scene_name: String,
+) -> void:
 	var project_dir: String = ProjectSettings.globalize_path("res://")
 	var repo_dir: String = project_dir.path_join("..").simplify_path()
 	var script_path: String = repo_dir.path_join("tools/bake_review_map.gd")
@@ -319,7 +329,8 @@ func _update_counts(root: Node) -> void:
 		if n.has_meta("review_issue"):
 			var i: String = str(n.get_meta("review_issue"))
 			issues[i] = int(issues.get(i, 0)) + 1
-		if n.has_meta("review_authored_visible") and not bool(n.get_meta("review_authored_visible")):
+		if (n.has_meta("review_authored_visible")
+				and not bool(n.get_meta("review_authored_visible"))):
 			hidden_nodes += 1
 			if n is MultiMeshInstance3D:
 				var mmi: MultiMeshInstance3D = n as MultiMeshInstance3D

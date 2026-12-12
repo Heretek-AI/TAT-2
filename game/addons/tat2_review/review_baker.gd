@@ -31,7 +31,6 @@ const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
 const Tagger: GDScript = preload("res://addons/tat2_review/review_tagger.gd")
 const MapData: GDScript = preload("res://addons/tat2_review/review_map_data.gd")
 const ReviewEnvironment: GDScript = preload("res://addons/tat2_review/review_environment.gd")
-
 const WORLD_SKIP_BYTES: int = 150 * 1024 * 1024
 ## Core-min is a single scene with every draw node in one file, so it needs a
 ## larger guard than the per-sublevel assembly. 256 MB is the ceiling; above it
@@ -127,7 +126,14 @@ func bake(tree: SceneTree, map_id: String, out_dir: String, opts: Dictionary = {
 		staging.add_child(container)
 		_append_log("Load sublevel " + stem)
 		var sub_started: int = Time.get_ticks_msec()
-		var res_v: Variant = await loader.call("load_sublevels_async", [json_path], container, null, max_lights, true)
+		var res_v: Variant = await loader.call(
+			"load_sublevels_async",
+			[json_path],
+			container,
+			null,
+			max_lights,
+			true,
+		)
 		var res: Dictionary = res_v if res_v is Dictionary else {}
 		var loader_ms: int = Time.get_ticks_msec() - sub_started
 		Tagger.apply_tags(container, stem)
@@ -178,7 +184,7 @@ func bake(tree: SceneTree, map_id: String, out_dir: String, opts: Dictionary = {
 				entry["scene"] = scene_path
 				entry["scene_bytes"] = _file_size(scene_path)
 				sub_scenes.append(entry)
-				report["scenes"].append({"path": scene_path, "bytes": entry["scene_bytes"], "kind": "sublevel"})
+				report["scenes"].append({ "path": scene_path, "bytes": entry["scene_bytes"], "kind": "sublevel" })
 		report["sublevels"].append(entry)
 		staging.remove_child(container)
 		container.free()
@@ -204,14 +210,14 @@ func bake(tree: SceneTree, map_id: String, out_dir: String, opts: Dictionary = {
 	if not bool(world_res.get("ok", false)):
 		report["errors"].append(str(world_res.get("error", "world assembly failed")))
 	else:
-		report["scenes"].append({"path": world_res["path"], "bytes": world_res["bytes"], "kind": "world"})
+		report["scenes"].append({ "path": world_res["path"], "bytes": world_res["bytes"], "kind": "world" })
 		report["world_mode"] = "assembly"
 	# review.tscn: assembly + bookmarks + review environment + camera.
 	var master_res: Dictionary = _save_assembly(tree, out_dir, sub_scenes, true, map_id)
 	if not bool(master_res.get("ok", false)):
 		report["errors"].append(str(master_res.get("error", "review master failed")))
 	else:
-		report["scenes"].append({"path": master_res["path"], "bytes": master_res["bytes"], "kind": "review_master"})
+		report["scenes"].append({ "path": master_res["path"], "bytes": master_res["bytes"], "kind": "review_master" })
 
 	report["warnings"] = all_warnings
 	report["errors"] = all_errors
@@ -224,7 +230,15 @@ func bake(tree: SceneTree, map_id: String, out_dir: String, opts: Dictionary = {
 ## Core-min single-call bake. See the file header. `paths` are the resolved
 ## sublevels; `opts.sublevels == "core"` (default here) narrows them through
 ## MapData.core_sublevels().
-func _bake_single(tree: SceneTree, map_id: String, out_dir: String, paths: Array, opts: Dictionary, report: Dictionary, started: int) -> Dictionary:
+func _bake_single(
+	tree: SceneTree,
+	map_id: String,
+	out_dir: String,
+	paths: Array,
+	opts: Dictionary,
+	report: Dictionary,
+	started: int,
+) -> Dictionary:
 	var sublevel_mode: String = str(opts.get("sublevels", "core")).to_lower()
 	var selected: Array[String] = []
 	if sublevel_mode == "core":
@@ -258,7 +272,14 @@ func _bake_single(tree: SceneTree, map_id: String, out_dir: String, paths: Array
 	staging.add_child(container)
 	_append_log("Load core single-call sublevels=%d budget=%d" % [existing.size(), light_budget])
 	var load_started: int = Time.get_ticks_msec()
-	var res_v: Variant = await loader.call("load_sublevels_async", existing, container, null, light_budget, true)
+	var res_v: Variant = await loader.call(
+		"load_sublevels_async",
+		existing,
+		container,
+		null,
+		light_budget,
+		true,
+	)
 	var res: Dictionary = res_v if res_v is Dictionary else {}
 	var loader_ms: int = Time.get_ticks_msec() - load_started
 	# No explicit sublevel argument: every node is tagged from its own loader
@@ -340,16 +361,16 @@ func _bake_single(tree: SceneTree, map_id: String, out_dir: String, paths: Array
 				report["core"]["scene_bytes"] = bytes
 				if bytes > CORE_SCENE_MAX_BYTES:
 					DirAccess.remove_absolute(_globalize(core_path))
-					all_errors.append("%s exceeded %d bytes (%.1f MB) and was removed" % [core_path, CORE_SCENE_MAX_BYTES, bytes / 1048576.0])
+					all_errors.append("%s exceeded %d bytes (%.1f MB) and was removed" % [core_path, CORE_SCENE_MAX_BYTES, bytes / 1_048_576.0])
 				else:
 					save_ok = true
-					report["scenes"].append({"path": core_path, "bytes": bytes, "kind": "core"})
+					report["scenes"].append({ "path": core_path, "bytes": bytes, "kind": "core" })
 					_append_log("  built %s in %d ms (%d bytes)" % [core_path.get_file(), loader_ms, bytes])
 	report["errors"] = all_errors
 	if save_ok:
 		var master: Dictionary = _save_core_master(tree, out_dir, core_path, map_id, opts)
 		if bool(master.get("ok", false)):
-			report["scenes"].append({"path": master["path"], "bytes": master["bytes"], "kind": "review_core_master"})
+			report["scenes"].append({ "path": master["path"], "bytes": master["bytes"], "kind": "review_core_master" })
 			report["world_mode"] = "single_call"
 		else:
 			all_errors.append(str(master.get("error", "review_core master failed")))
@@ -406,10 +427,16 @@ func _totals_from_stats(stats: Dictionary, res: Dictionary) -> Dictionary:
 ## `review_core.tscn`: one instance of the core scene + the review-only
 ## environment, bookmarks and camera. Instancing keeps geometry in a single
 ## `<map>_core.scn` instead of duplicating it into the master.
-func _save_core_master(tree: SceneTree, out_dir: String, core_path: String, map_id: String, opts: Dictionary) -> Dictionary:
+func _save_core_master(
+	tree: SceneTree,
+	out_dir: String,
+	core_path: String,
+	map_id: String,
+	opts: Dictionary,
+) -> Dictionary:
 	var ps: PackedScene = load(core_path) as PackedScene
 	if ps == null:
-		return {"ok": false, "error": "cannot reload core scene %s" % core_path}
+		return { "ok": false, "error": "cannot reload core scene %s" % core_path }
 	var root: Node3D = Node3D.new()
 	root.name = "ReviewCore"
 	root.set_meta("review_map", map_id)
@@ -421,11 +448,15 @@ func _save_core_master(tree: SceneTree, out_dir: String, core_path: String, map_
 	var inst: Node3D = ps.instantiate() as Node3D
 	if inst == null:
 		root.free()
-		return {"ok": false, "error": "core scene %s is not Node3D" % core_path}
+		return { "ok": false, "error": "core scene %s is not Node3D" % core_path }
 	inst.name = "%s_core" % map_id
 	root.add_child(inst)
 	inst.owner = root
-	var env_report: Dictionary = ReviewEnvironment.build(root, map_id, bool(opts.get("gameplay_fills", true)))
+	var env_report: Dictionary = ReviewEnvironment.build(
+		root,
+		map_id,
+		bool(opts.get("gameplay_fills", true)),
+	)
 	root.set_meta("review_env", env_report)
 	_add_bookmarks(root, map_id)
 	_add_camera(root, map_id)
@@ -440,17 +471,24 @@ func _save_core_master(tree: SceneTree, out_dir: String, core_path: String, map_
 	var pack_err: int = packed.pack(root)
 	if pack_err != OK:
 		root.free()
-		return {"ok": false, "error": "pack failed for review_core (err=%d)" % pack_err}
+		return { "ok": false, "error": "pack failed for review_core (err=%d)" % pack_err }
 	var path: String = out_dir.path_join("review_core.tscn")
 	var save_err: int = ResourceSaver.save(packed, path)
 	var bytes: int = _file_size(path) if save_err == OK else 0
 	root.free()
 	if save_err != OK:
-		return {"ok": false, "error": "save failed for %s (err=%d)" % [path, save_err]}
+		return { "ok": false, "error": "save failed for %s (err=%d)" % [path, save_err] }
 	if bytes > CORE_SCENE_MAX_BYTES:
 		DirAccess.remove_absolute(_globalize(path))
-		return {"ok": false, "error": "%s exceeded %d bytes (%.1f MB) and was removed" % [path, CORE_SCENE_MAX_BYTES, bytes / 1048576.0]}
-	return {"ok": true, "path": path, "bytes": bytes}
+		return {
+			"ok": false,
+			"error": "%s exceeded %d bytes (%.1f MB) and was removed" % [
+				path,
+				CORE_SCENE_MAX_BYTES,
+				bytes / 1_048_576.0,
+			],
+		}
+	return { "ok": true, "path": path, "bytes": bytes }
 
 
 func write_manifest(report: Dictionary, out_dir: String) -> int:
@@ -464,7 +502,13 @@ func write_manifest(report: Dictionary, out_dir: String) -> int:
 	return OK
 
 
-func _save_assembly(tree: SceneTree, out_dir: String, sub_scenes: Array[Dictionary], with_master_extras: bool, map_id: String) -> Dictionary:
+func _save_assembly(
+	tree: SceneTree,
+	out_dir: String,
+	sub_scenes: Array[Dictionary],
+	with_master_extras: bool,
+	map_id: String,
+) -> Dictionary:
 	var root: Node3D = Node3D.new()
 	root.name = "ReviewMaster" if with_master_extras else "ReviewWorld"
 	root.set_meta("review_map", map_id)
@@ -480,11 +524,11 @@ func _save_assembly(tree: SceneTree, out_dir: String, sub_scenes: Array[Dictiona
 		var ps: PackedScene = load(scene_path) as PackedScene
 		if ps == null:
 			root.free()
-			return {"ok": false, "error": "cannot reload baked scene %s" % scene_path}
+			return { "ok": false, "error": "cannot reload baked scene %s" % scene_path }
 		var inst: Node3D = ps.instantiate() as Node3D
 		if inst == null:
 			root.free()
-			return {"ok": false, "error": "baked scene %s is not Node3D" % scene_path}
+			return { "ok": false, "error": "baked scene %s is not Node3D" % scene_path }
 		inst.name = str(entry.get("sublevel", inst.name))
 		root.add_child(inst)
 		inst.owner = root
@@ -498,18 +542,25 @@ func _save_assembly(tree: SceneTree, out_dir: String, sub_scenes: Array[Dictiona
 	var pack_err: int = packed.pack(root)
 	if pack_err != OK:
 		root.queue_free()
-		return {"ok": false, "error": "pack failed for assembly (err=%d)" % pack_err}
+		return { "ok": false, "error": "pack failed for assembly (err=%d)" % pack_err }
 	var fname: String = "review.tscn" if with_master_extras else "world.scn"
 	var path: String = out_dir.path_join(fname)
 	var save_err: int = ResourceSaver.save(packed, path)
 	var bytes: int = _file_size(path) if save_err == OK else 0
 	root.queue_free()
 	if save_err != OK:
-		return {"ok": false, "error": "save failed for %s (err=%d)" % [path, save_err]}
+		return { "ok": false, "error": "save failed for %s (err=%d)" % [path, save_err] }
 	if bytes > WORLD_SKIP_BYTES:
 		DirAccess.remove_absolute(_globalize(path))
-		return {"ok": false, "error": "%s exceeded %d bytes (%.1f MB) and was removed" % [fname, WORLD_SKIP_BYTES, bytes / 1048576.0]}
-	return {"ok": true, "path": path, "bytes": bytes}
+		return {
+			"ok": false,
+			"error": "%s exceeded %d bytes (%.1f MB) and was removed" % [
+				fname,
+				WORLD_SKIP_BYTES,
+				bytes / 1_048_576.0,
+			],
+		}
+	return { "ok": true, "path": path, "bytes": bytes }
 
 
 func _add_review_environment(root: Node3D, map_id: String) -> void:
@@ -629,17 +680,30 @@ func _consistency_checks(res: Dictionary, stats: Dictionary) -> Dictionary:
 
 
 func _check_exact(label: String, expected: int, actual: int) -> Dictionary:
-	return {"label": label, "expected": expected, "actual": actual, "ok": expected == actual}
+	return { "label": label, "expected": expected, "actual": actual, "ok": expected == actual }
 
 
 func _check_at_least(label: String, expected: int, actual: int) -> Dictionary:
-	return {"label": label, "expected": expected, "actual": actual, "ok": expected >= 0 and actual >= expected, "exact": expected == actual}
+	return {
+		"label": label,
+		"expected": expected,
+		"actual": actual,
+		"ok": expected >= 0 and actual >= expected,
+		"exact": expected == actual,
+	}
 
 
 ## Counts from mixed sources (fog extras vs tagged geometry) that must be
 ## recorded but cannot fail closed in either direction.
 func _check_info(label: String, expected: int, actual: int) -> Dictionary:
-	return {"label": label, "expected": expected, "actual": actual, "ok": true, "exact": expected == actual, "informational": true}
+	return {
+		"label": label,
+		"expected": expected,
+		"actual": actual,
+		"ok": true,
+		"exact": expected == actual,
+		"informational": true,
+	}
 
 
 func _pick_loader_counts(res: Dictionary) -> Dictionary:
@@ -767,7 +831,12 @@ func _globalize(path: String) -> String:
 
 func _git_sha() -> String:
 	var out: Array = []
-	var code: int = OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "HEAD"], out, true)
+	var code: int = OS.execute(
+		"git",
+		["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "HEAD"],
+		out,
+		true,
+	)
 	if code != 0 or out.is_empty():
 		return "unknown"
 	return str(out[0]).strip_edges()

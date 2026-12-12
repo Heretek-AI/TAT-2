@@ -15,7 +15,6 @@ extends RefCounted
 
 const LEVELS_ROOT: String = "res://data/generated/levels"
 const MISSION_CONTROLLER_SCRIPT: String = "res://src/missions/mission_controller.gd"
-
 ## Camera-eye bookmark positions with a look target. Sources are cited per
 ## entry; heights are the authored player-start / capture base + 1.7 m eye
 ## height unless the source is already an eye pose (KF16).
@@ -101,6 +100,17 @@ const BOOKMARKS: Dictionary = {
 		},
 	],
 }
+## Core-min set for the single-call bake: the smallest sublevel set that still
+## shows the building the review is about. Guildhall is explicit (POI + 3rd
+## floor + Gameplay + Lighting); every other map drops the periphery/skybox
+## shells from its resolved list. Order follows the input list.
+const CORE_GUILDHALL_STEMS: Array[String] = [
+	"Building_Guildhall_POI",
+	"Building_Guildhall_POI_3rdFloor",
+	"Guildhall_Gameplay",
+	"Guildhall_LightingNoGameplay",
+]
+const CORE_EXCLUDE_TOKENS: Array[String] = ["periphery", "skyboxgeo", "clouds", "_audio"]
 
 
 static func resolve_sublevels(map_id: String, contract_order: int = 0) -> Dictionary:
@@ -160,19 +170,6 @@ static func resolve_sublevels(map_id: String, contract_order: int = 0) -> Dictio
 
 static func bookmarks_for(map_id: String) -> Array:
 	return (BOOKMARKS.get(map_id, []) as Array).duplicate(true)
-
-
-## Core-min set for the single-call bake: the smallest sublevel set that still
-## shows the building the review is about. Guildhall is explicit (POI + 3rd
-## floor + Gameplay + Lighting); every other map drops the periphery/skybox
-## shells from its resolved list. Order follows the input list.
-const CORE_GUILDHALL_STEMS: Array[String] = [
-	"Building_Guildhall_POI",
-	"Building_Guildhall_POI_3rdFloor",
-	"Guildhall_Gameplay",
-	"Guildhall_LightingNoGameplay",
-]
-const CORE_EXCLUDE_TOKENS: Array[String] = ["periphery", "skyboxgeo", "clouds", "_audio"]
 
 
 static func core_sublevels(map_id: String, paths: Array) -> Array[String]:

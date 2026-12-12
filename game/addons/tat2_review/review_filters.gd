@@ -14,7 +14,6 @@ const GAMEPLAY_TOKENS: Array[String] = [
 	"gameplay", "loot", "contract", "setspawners", "missionclues",
 	"clue", "pickup", "teleporter", "sequencer", "pathblocker", "spawn",
 ]
-
 ## Not a filter predicate: this toggle controls whether the authored
 ## `bHiddenInGame` fixtures (loader `visible = false`) may be revealed. It is
 ## kept out of `matches()` so a "show everything" sweep can never unhide them

@@ -25,7 +25,6 @@ extends RefCounted
 ## must be able to hide. Documented in docs/reports/review-map-baker.md.
 
 const EMISSIVE_ENERGY_MIN: float = 0.5
-
 const ROLE_TOKENS: Dictionary = {
 	"door": ["door", "gate", "shutter", "portal", "archway"],
 	"loot": ["loot", "safe", "cabinet", "stash", "chest", "clue"],
@@ -140,7 +139,7 @@ static func collect_stats(root: Node) -> Dictionary:
 		if sub != "":
 			var subs: Dictionary = stats["sublevels"]
 			if not subs.has(sub):
-				subs[sub] = {"nodes": 0, "draws": 0, "lights": 0, "hidden_nodes": 0, "hidden_records": 0}
+				subs[sub] = { "nodes": 0, "draws": 0, "lights": 0, "hidden_nodes": 0, "hidden_records": 0 }
 			sub_stats = subs[sub] as Dictionary
 			sub_stats["nodes"] = int(sub_stats["nodes"]) + 1
 		var authored_visible: bool = true

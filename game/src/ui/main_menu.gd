@@ -55,6 +55,24 @@ const STARTSCREEN_CAM_FWD: Vector3 = Vector3(0.67051, 0.238533, -0.702509)
 const STARTSCREEN_CAM_FOCUS_M: float = 17.03233
 const STARTSCREEN_CAM_VFOV: float = 48.03
 const STARTSCREEN_CAM_PITCH_DEG: float = 13.8
+## T05-10 cloth (main-menu ONLY): authored Chaos cloth configs for the
+## backdrop tarp actors. Steam: BP_PhysicalCloth (TarpMesh SkeletalMesh-
+## Component -> SKM_TarpA, TickInterval 0.04 @ TG_PostPhysics) +
+## ChaosClothConfig (SKM_TarpA/B: CollisionThickness 0.0,
+## SelfCollisionThickness 1.0, bUseGeodesicDistance false; SKM_TarpC adds
+## Density 35.0) / ChaosClothSharedSimConfig (MaxIterationCount 1) --
+## normalised by tools/parse_cloth_simulation.py from
+## extracted/json/ClothSimulation. Consumer decision: the 12
+## BP_PhysicalCloth_C placements in BeautifulCorner_Startscreen_P bind this
+## config; missions keep SM_Tarp* statics (225 placements) and gain no cloth
+## sim. No Godot cloth solver consumes the fields yet (Wave-3): tarps render
+## as frozen skeletal meshes -- honest fallback, tick/iteration recorded so a
+## future solver binds authored values, not invented ones. Missing/unreadable
+## JSON degrades to {} (no invented defaults) and leaves placements untouched.
+const CLOTH_SIMULATION_PATH := "res://data/generated/cloth_simulation.json"
+const CLOTH_BP_PACKAGE := "/Game/ClothSimulation/BP_PhysicalCloth"
+const CLOTH_ACTOR_CLASS := "BP_PhysicalCloth_C"
+var _cloth_simulation: Dictionary = {}
 ## T1-03-E: Left-corner trim specular fix (KF01 shopfront scrollwork).
 ## The authored trim metals (SM_Trim_SmB_*/MI_Trim*) resolve through the shared
 ## PBR path with Godot's default specular reflectance (0.5), which blows out
@@ -142,6 +160,33 @@ func _ready() -> void:
 		_build_3d_backdrop()
 	_build_ui()
 	_maybe_autostart_contract()
+
+
+## Steam: BP_PhysicalCloth_C TarpMesh (SkeletalMeshComponent -> SKM_TarpA,
+## TickInterval 0.04) -- see the T05-10 const block above for the full bind.
+## Loads cloth_simulation.json (tools/parse_cloth_simulation.py) once and
+## records the bound tick interval / shared-sim iteration count per authored
+## mesh. Placement-side truth stays in the .tatlevel.json actors[] rows
+## (12 BP_PhysicalCloth_C in BeautifulCorner_Startscreen_P); this only binds
+## the sim config the future solver will consume. Unreadable/missing JSON
+## leaves _cloth_simulation empty -- no invented defaults.
+func _bind_menu_cloth_config() -> void:
+	var doc: Dictionary = {}
+	if FileAccess.file_exists(CLOTH_SIMULATION_PATH):
+		var f := FileAccess.open(CLOTH_SIMULATION_PATH, FileAccess.READ)
+		if f != null:
+			var parsed: Variant = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				doc = parsed as Dictionary
+	_cloth_simulation = doc
+	if doc.is_empty():
+		return
+	var meshes_v: Variant = doc.get("meshes", {})
+	if meshes_v is Dictionary and not (meshes_v as Dictionary).is_empty():
+		print(
+			"[main_menu] cloth config bound: %d mesh(es) (tick 0.04 s authored; solver pending)"
+			% (meshes_v as Dictionary).size()
+		)
 
 
 func _exit_tree() -> void:
@@ -287,6 +332,7 @@ func _build_3d_backdrop() -> void:
 	]
 	var load_res: Dictionary = loader.load_sublevels(sublevels, scene_root, null, 32, false)
 	_apply_startscreen_trim_specular(scene_root)
+	_bind_menu_cloth_config()
 	# The masked-discard decal cuts its black background, revealing the
 	# storefront interior. The port's interior glass/neon is much brighter than
 	# the UE reference, so put a dim brown backing just behind the decals

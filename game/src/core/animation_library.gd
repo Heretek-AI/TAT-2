@@ -109,6 +109,150 @@ const ROLE_PATTERNS := {
 }
 # Roles whose `root`-bone translation is stripped (in-place locomotion).
 const STRIP_ROOT_TRANSLATION: Array[String] = ["neutral_walk", "suspicious_walk", "alert_run"]
+## Authored MotionWarping notify rows, verbatim (REAP-MOTION, dossier §a3):
+## exactly 5 montages in the whole extracted dump carry one
+## AnimNotifyState_MotionWarping instance each on a
+## RootMotionModifier_SkewWarp element. Only the LedgeTarget row authors
+## provider/transform/easing/rotation fields; the other four author only
+## WarpTargetName (absent fields are UE defaults, values UNKNOWN here —
+## never invented). Displacement evaluation is the native
+## URootMotionModifier_SkewWarp body (STILL_UNVERIFIED, see
+## motion_warp_evaluation); no lerp/weight maths is ported.
+## Steam: UMotionWarpingComponent field (TAT.hpp:4696, owner
+##   ATATCharacterAIBase TAT.hpp:4661); UAnimNotifyState_MotionWarping +
+##   URootMotionModifier_SkewWarp (tools/ue4ss/output/CXXHeaderDump/
+##   MotionWarping.hpp:82-96,166-172)
+## Steam: extracted/json/Art/Animation/CivMale/Anim/Locomotion/
+##   AN_CivMale_Idle_03_Montage.json (RootMotionModifier_SkewWarp
+##   Properties.WarpTargetName="Root")
+## Steam: extracted/json/Art/Animation/CivMale/Anim/Locomotion/
+##   AN_CivMale_Idle_04_Montage.json (WarpTargetName="Root")
+## Steam: extracted/json/Art/Animation/GuardEnforcer/Anim/Hauntstable/
+##   Interact/AN_Hauntstable_Alarm_Trigger_Montage.json ("StartPoint")
+## Steam: extracted/json/Art/Animation/GuardEnforcer/Anim/Club/Interact/
+##   AN_GuardEnforcer_Club_Alarm_Trigger_Montage.json ("StartPoint")
+## Steam: extracted/json/Art/Animation/Base/Anim/Traversal/
+##   AN_Climb_Ledge_Idle_Montage.json ("LedgeTarget", Static provider,
+##   Translation (0,-40,185), bIgnoreZAxis=false,
+##   AddTranslationEasingFunc=EAlphaBlendOption::CubicInOut,
+##   bWarpRotation=false)
+const MOTION_WARP_ROWS: Dictionary = {
+	"AN_CivMale_Idle_03_Montage": [{
+		"warp_target_name": "Root",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_CivMale_Idle_04_Montage": [{
+		"warp_target_name": "Root",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_Hauntstable_Alarm_Trigger_Montage": [{
+		"warp_target_name": "StartPoint",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_GuardEnforcer_Club_Alarm_Trigger_Montage": [{
+		"warp_target_name": "StartPoint",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_Climb_Ledge_Idle_Montage": [{
+		"warp_target_name": "LedgeTarget",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+		"warp_point_anim_provider": "EWarpPointAnimProvider::Static",
+		"warp_point_anim_translation": Vector3(0.0, -40.0, 185.0),
+		"b_ignore_z_axis": false,
+		"add_translation_easing_func": "EAlphaBlendOption::CubicInOut",
+		"b_warp_rotation": false,
+	}],
+}
+## Authored AnimationWarping StrideWarping node params, verbatim (REAP-
+## MOTION, dossier §c1): identical across all 4 stride nodes in all 4 layer
+## templates. Graph inputs only — the per-frame evaluation algorithm is
+## engine-internal (STILL_UNVERIFIED, see stride_warp_evaluation).
+## Steam: AnimGraphNode_StrideWarping Properties @extracted/json/Art/
+##   Animation/Base/ABP/Layers/ABP_LayersTemplate_Player.json
+##   ([0].Properties.AnimGraphNode_StrideWarping; distinctStride=1 in all
+##   4 templates; StrideWarpingBlendInDurationScaled=0.2 in all 4 files)
+const STRIDE_WARP_PARAMS: Dictionary = {
+	"mode": "EWarpingEvaluationMode::Graph",
+	"stride_direction": Vector3(1.0, 0.0, 0.0),
+	"stride_scale": 1.0,
+	"locomotion_speed": 0.0,
+	"min_root_motion_speed_threshold": 10.0,
+	"pelvis_bone": "pelvis",
+	"ik_foot_root_bone": "ik_foot_root",
+	"foot_definitions": [
+		{ "ik_foot_bone": "ik_foot_r", "fk_foot_bone": "foot_r", "thigh_bone": "thigh_r" },
+		{ "ik_foot_bone": "ik_foot_l", "fk_foot_bone": "foot_l", "thigh_bone": "thigh_l" },
+	],
+	"stride_scale_modifier": {
+		"b_clamp_result": true,
+		"b_interp_result": true,
+		"clamp_min": 0.0,
+		"clamp_max": 1.5,
+		"interp_speed_increasing": 10.0,
+		"interp_speed_decreasing": 10.0,
+	},
+	"floor_normal_direction": Vector3(0.0, 0.0, 1.0),
+	"gravity_direction": Vector3(0.0, 0.0, -1.0),
+	"pelvis_ik_foot_solver": {
+		"stiffness_constant": 1.0,
+		"dampening_ratio": 1.0,
+		"pelvis_adjustment_interp_alpha": 0.5,
+		"pelvis_adjustment_max_distance": 10.0,
+		"pelvis_adjustment_error_tolerance": 0.01,
+		"pelvis_adjustment_max_iter": 3,
+	},
+	"b_orient_stride_direction_using_floor_normal": true,
+	"b_compensate_ik_using_fk_thigh_rotation": true,
+	"b_clamp_ik_using_fk_limits": true,
+	"b_disable_if_missing_root_motion": true,
+	"alpha": 1.0,
+	"blend_in_duration_scaled": 0.2,
+}
+## Authored OrientationWarping spine-bone lists per layer template
+## (REAP-MOTION, dossier §c1): Player/Guard/DBNO-main carry
+## camera_position, Civilian does not, DBNO's second (1P) node uses the
+## _1p spine bones. Shared node scalars are in ORIENTATION_WARP_PARAMS.
+## Steam: AnimGraphNode_OrientationWarping[_2] Properties.SpineBones
+##   @extracted/json/Art/Animation/Base/ABP/Layers/
+##   ABP_LayersTemplate_{Player,Civilian,Guard,DBNO}.json
+const ORIENTATION_SPINE_BONES: Dictionary = {
+	"Player": ["spine_01", "spine_02", "spine_03", "ik_hand_root", "camera_position"],
+	"Civilian": ["spine_01", "spine_02", "spine_03", "ik_hand_root"],
+	"Guard": ["spine_01", "spine_02", "spine_03", "ik_hand_root", "camera_position"],
+	"DBNO": ["spine_01", "spine_02", "spine_03", "ik_hand_root", "camera_position"],
+	"DBNO_1P": ["spine_01_1p", "spine_02_1p", "spine_03_1p", "ik_hand_root"],
+}
+## Authored OrientationWarping node params shared by all 4 templates
+## (verbatim; bCounterCompenstate* keeps the shipped spelling note).
+## Steam: AnimGraphNode_OrientationWarping Properties @extracted/json/Art/
+##   Animation/Base/ABP/Layers/ABP_LayersTemplate_Player.json
+##   ([0].Properties.AnimGraphNode_OrientationWarping)
+const ORIENTATION_WARP_PARAMS: Dictionary = {
+	"mode": "EWarpingEvaluationMode::Graph",
+	"target_time": 0.8,
+	"orientation_angle": 0.0,
+	"locomotion_angle": 0.0,
+	"min_root_motion_speed_threshold": 10.0,
+	"locomotion_angle_delta_threshold": 90.0,
+	"ik_foot_root_bone": "ik_foot_root",
+	"ik_foot_bones": ["ik_foot_l", "ik_foot_r"],
+	"rotation_axis": "EAxis::Z",
+	"distributed_bone_orientation_alpha": 0.5,
+	"rotation_interp_speed": 10.0,
+	"counter_compensate_interp_speed": 45.0,
+	"max_correction_degrees": 180.0,
+	"max_root_motion_delta_to_compensate_degrees": 45.0,
+	"b_counter_compensate_interpolation_by_root_motion": true,
+	"b_scale_by_global_blend_weight": false,
+	"b_use_manual_root_motion_velocity": false,
+	"warping_space": "EOrientationWarpingSpace::ComponentTransform",
+	"alpha": 1.0,
+}
 # First-person (ThiefNisha 1P) clip set. Explicit manifest names only: a name
 # absent from the manifest is skipped and the caller keeps its procedural
 # fallback. No motion is invented, and no guard regex fallback applies here.
@@ -568,46 +712,104 @@ static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -
 	return best
 
 
+## Authored MotionWarping notify rows for one clip basename (verbatim
+## MOTION_WARP_ROWS copy), or [] when the clip authors none. Data only.
+## Steam: MOTION_WARP_ROWS header cites (TAT.hpp:4696; extracted montages)
+static func motion_warp_rows(clip_name: String) -> Array:
+	var rows: Variant = MOTION_WARP_ROWS.get(clip_name, null)
+	if rows is Array:
+		return (rows as Array).duplicate(true)
+	return []
+
+
+## One authored MotionWarping row by warp target name (first row when
+## `warp_target_name` is ""), or {} when unauthored. {} == UNKNOWN:
+## callers must handle it explicitly, never treat it as an applied warp.
+## Steam: MOTION_WARP_ROWS header cites (TAT.hpp:4696; extracted montages)
+static func motion_warp_row(clip_name: String, warp_target_name: String = "") -> Dictionary:
+	for r in motion_warp_rows(clip_name):
+		var row: Dictionary = r as Dictionary
+		if warp_target_name == "" or str(row.get("warp_target_name", "")) == warp_target_name:
+			return row
+	return {}
+
+
+## MotionWarping evaluation seam: returns the authored row plus an explicit
+## STILL_UNVERIFIED status. The SkewWarp displacement (translation easing,
+## rotation) is the native URootMotionModifier_SkewWarp body, not dumped;
+## no lerp/weight maths is invented here and no warp is applied. Callers
+## must check `status` and keep their non-warped path on STILL_UNVERIFIED.
+## Port-only: STILL_UNVERIFIED evaluation stub over authored rows (native
+##   modifier body not in dumps; dossier §a3/a4)
+## Steam: row data per MOTION_WARP_ROWS header cites (TAT.hpp:4696;
+##   extracted montages; MotionWarping.hpp:166-172 modifier shape)
+static func motion_warp_evaluation(clip_name: String, warp_target_name: String = "") -> Dictionary:
+	var row: Dictionary = motion_warp_row(clip_name, warp_target_name)
+	if row.is_empty():
+		return { "status": "UNKNOWN", "row": {}, "clip": clip_name }
+	return {
+		"status": "STILL_UNVERIFIED",
+		"row": row,
+		"clip": clip_name,
+		"reason": "native SkewWarp displacement not dumped; warp not applied",
+	}
+
+
+## Authored StrideWarping node params (verbatim copy). Data only.
+## Steam: STRIDE_WARP_PARAMS header cite (ABP_LayersTemplate_Player.json)
+static func stride_warp_params() -> Dictionary:
+	return STRIDE_WARP_PARAMS.duplicate(true)
+
+
+## Authored OrientationWarping node params for one layer template
+## (shared scalars + that template's spine-bone list), or {} for an
+## unknown template (UNKNOWN handled explicitly by the caller).
+## Steam: ORIENTATION_WARP_PARAMS / ORIENTATION_SPINE_BONES header cites
+##   (ABP_LayersTemplate_*.json)
+static func orientation_warp_params(template: String = "Player") -> Dictionary:
+	var spines: Variant = ORIENTATION_SPINE_BONES.get(template, null)
+	if not (spines is Array):
+		return {}
+	var out: Dictionary = ORIENTATION_WARP_PARAMS.duplicate(true)
+	out["spine_bones"] = (spines as Array).duplicate()
+	return out
+
+
+## AnimationWarping evaluation seam: returns authored params plus an
+## explicit STILL_UNVERIFIED status. The per-frame stride/orientation
+## graph evaluation is engine-internal; thresholds/clamps above are
+## carried verbatim but no evaluation algorithm is invented here.
+## Port-only: STILL_UNVERIFIED evaluation stub over authored node params
+##   (engine-internal graph body; dossier §c1)
+## Steam: params per STRIDE_WARP_PARAMS / ORIENTATION_WARP_PARAMS cites
+static func animation_warping_evaluation(kind: String, template: String = "Player") -> Dictionary:
+	if kind == "stride":
+		return {
+			"status": "STILL_UNVERIFIED",
+			"params": stride_warp_params(),
+			"reason": "AnimGraphNode_StrideWarping evaluation is engine-internal",
+		}
+	if kind == "orientation":
+		var params: Dictionary = orientation_warp_params(template)
+		if params.is_empty():
+			return { "status": "UNKNOWN", "params": {}, "template": template }
+		return {
+			"status": "STILL_UNVERIFIED",
+			"params": params,
+			"reason": "AnimGraphNode_OrientationWarping evaluation is engine-internal",
+		}
+	return { "status": "UNKNOWN", "params": {}, "kind": kind }
+
+
 ## --- Native recovery: authored clip-level fields from anims_meta.json ---
 ## Producer (tools/parse_anim_meta.py:_clip_props) emits these only when the
 ## dump authors them: root_motion (414 sequences, bEnableRootMotion),
 ## rate_scale (2 montages), blend_in_s/blend_out_s (99/60 montages).
 ## Absent field == UE default (false / 1.0 / 0.0); unknown clip is refused
 ## (-1.0 length, "" kind) so callers keep their procedural fallback.
-
-
-## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
-## per-function Steam rows where 1:1)
-static func clip_kind(clip_name: String) -> String:
-	return str(get_clip_meta(clip_name).get("kind", ""))
-
-
-## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
-## per-function Steam rows where 1:1)
-static func clip_root_motion(clip_name: String) -> bool:
-	var m: Variant = get_clip_meta(clip_name).get("root_motion", null)
-	return m is bool and bool(m)
-
-
-## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
-## per-function Steam rows where 1:1)
-static func clip_rate_scale(clip_name: String) -> float:
-	var m: Variant = get_clip_meta(clip_name).get("rate_scale", null)
-	if m is float or m is int:
-		return float(m)
-	return 1.0
-
-
-## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
-## per-function Steam rows where 1:1)
-static func clip_blend(clip_name: String) -> Dictionary:
-	var meta: Dictionary = get_clip_meta(clip_name)
-	var bi: Variant = meta.get("blend_in_s", 0.0)
-	var bo: Variant = meta.get("blend_out_s", 0.0)
-	return {
-		"blend_in_s": float(bi) if (bi is float or bi is int) else 0.0,
-		"blend_out_s": float(bo) if (bo is float or bo is int) else 0.0,
-	}
+## REAP-MOTION cut: clip_kind/clip_root_motion/clip_rate_scale/clip_blend
+## accessors deleted (0 callers in game/src+tools, grep-verified);
+## clip_rate_scale was superseded by FP_ROLE_RATES/fp_role_rate.
 
 
 ## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
@@ -870,22 +1072,17 @@ static func synced_data_for_tag(tag: String) -> Dictionary:
 	return {}
 
 
-## Root-translation strip rule (proven consumers only): guard in-place
-## locomotion (STRIP_ROOT_TRANSLATION) and every FP 1P clip strip the
-## `root` bone translation because scripted velocity drives displacement;
-## traversal/mantle/climb/takedown clips KEEP it (authored displacement is
-## the movement). `role` is the port role key when known; the clip's
-## authored root_motion flag alone never forces a strip.
-## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
-## per-function Steam rows where 1:1)
-static func should_strip_root_translation(role: String, _clip_name: String = "") -> bool:
-	if STRIP_ROOT_TRANSLATION.has(role):
-		return true
-	# FP viewmodel roles are always in-place (see FP_CLIPS header): the
-	# 1P arms must not translate the camera rig.
-	if FP_CLIPS.has(role) or FP_TOOL_CLIPS.has(role):
-		return true
-	return false
+## Root-translation strip rule (REAP-MOTION, inlined at the ensure_*
+## call sites; the dead should_strip_root_translation wrapper was cut):
+## strip `root` translation ONLY for guard in-place locomotion
+## (STRIP_ROOT_TRANSLATION) and FP 1P roles (FP_CLIPS/FP_TOOL_CLIPS —
+## scripted velocity/camera drives displacement, the 1P arms must not
+## translate the camera rig). 3P traversal/mantle/climb/takedown/combat/
+## knockdown/crank clips KEEP it (authored displacement is the movement);
+## traversal-root warp behaviour itself stays STILL_UNVERIFIED until a
+## MotionWarping consumer exists (see motion_warp_evaluation). The
+## clip's authored root_motion flag alone never forces a strip.
+## Port-only: port retarget rule over authored clip tables (dossier §e CUT-4)
 
 
 ## Steam: UTATAnimSetMapping (TAT.hpp:8433); clip role lookup for authored anim sets
@@ -1139,7 +1336,8 @@ func build_fp_player(
 		if clip_name == "" or not _manifest_by_name.has(clip_name):
 			missing_roles.append(role)
 			continue
-		var anim := _retarget_general(clip_name, true, true, true)
+		# FP_CLIPS roles strip per the strip rule above (in-place 1P loco).
+		var anim := _retarget_general(clip_name, FP_CLIPS.has(role), true, true)
 		if anim == null:
 			missing_roles.append(role)
 			continue
@@ -1176,7 +1374,11 @@ func ensure_fp_clip(player: AnimationPlayer, role: String) -> String:
 		loop = true
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, loop, true)
+	# FP 1P roles always strip (camera rig); FP traversal root behaviour
+	# stays STILL_UNVERIFIED (mantle/climb clips author root motion, but
+	# the 1P arms play under scripted displacement — see strip rule).
+	var anim := _retarget_general(
+		clip_name, FP_CLIPS.has(role) or FP_TOOL_CLIPS.has(role), loop, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -1269,7 +1471,8 @@ func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, true, true)
+	# 3P crank keeps root per the strip rule (not locomotion/FP).
+	var anim := _retarget_general(clip_name, false, true, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -1285,7 +1488,7 @@ func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 
 ## Lazily retargets the 3P takedown attacker montage onto the 3P skeleton
 ## this instance was setup() with (mirrors ensure_tp_crank_clip; one-shot,
-## root stripped in-place, similarity retarget for the thief skeleton).
+## root KEPT per strip rule, similarity retarget for the thief skeleton).
 ## role defaults to the BlackJack GuardEnforcer FromBehind pair; alternates
 ## are TP_TAKEDOWN_CLIPS keys. Returns the animation name, or "" when the
 ## manifest lacks the clip or the skeletons share no bones. Dedicated library
@@ -1306,7 +1509,8 @@ func ensure_tp_takedown_atk_clip(
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, false, true)
+	# Takedown keeps root per strip rule; warp displacement STILL_UNVERIFIED.
+	var anim := _retarget_general(clip_name, false, false, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -1336,7 +1540,8 @@ func ensure_tp_combat_clip(
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, false, true)
+	# Combat one-shot keeps root per strip rule.
+	var anim := _retarget_general(clip_name, false, false, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -1366,7 +1571,8 @@ func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, bool(spec.get("loop", false)), true)
+	# Knockdown/crawl keeps root per strip rule (fall is the movement).
+	var anim := _retarget_general(clip_name, false, bool(spec.get("loop", false)), true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -1464,7 +1670,8 @@ func _retarget_general(
 	loop: bool,
 	use_similarity: bool = true,
 ) -> Animation:
-	var key := clip_name + "|" + skeleton_name + ("|sim" if use_similarity else "")
+	var key := clip_name + "|" + skeleton_name + ("|sim" if use_similarity else "") \
+		+ ("|strip" if strip_root else "|keep")
 	if _retarget_cache.has(key):
 		return _retarget_cache[key] as Animation
 	var info := _load_source(clip_name)

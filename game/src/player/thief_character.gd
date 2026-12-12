@@ -3014,9 +3014,16 @@ func _physics_process(delta: float) -> void:
 	_stamina_regen_delay_s = maxf(0.0, _stamina_regen_delay_s - delta)
 	disguise_cooldown = maxf(0.0, disguise_cooldown - delta)
 	pickpocket_cooldown = maxf(0.0, pickpocket_cooldown - delta)
-	dash_cooldown = maxf(0.0, dash_cooldown - delta)
-	if _gas != null:
-		_gas.call("tick", delta) # UE-GAS: Cooldown.Dash tag expiry
+	if _gas != null and bool(_gas.call("has_ability_def", "GA_Dash_C")):
+		# Single clock: tick the GAS cooldown instance and mirror its
+		# remaining seconds into dash_cooldown (hint readers only).
+		_gas.call("tick", delta)
+		var gas_rem: float = float(_gas.call("cooldown_remaining", "GA_Dash_C"))
+		dash_cooldown = gas_rem if gas_rem >= 0.0 else 0.0
+	else:
+		dash_cooldown = maxf(0.0, dash_cooldown - delta)
+		if _gas != null:
+			_gas.call("tick", delta)
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
 	if dash_active:
 		dash_timer = maxf(0.0, dash_timer - delta)
@@ -5880,17 +5887,22 @@ func _authored_dash_cooldown() -> float:
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Dash_C (extracted/json/Gameplay/Defensive/Dash/GA_Dash.json:
+##   ActivationRequiresMoveInput, blocked [Condition.Negative,
+##   Status.Carrying, Status.AbilitiesDisabled], no cost, cooldown
+##   GE_Dash_Cooldown_C HasDuration 10.0 s granting Cooldown.Dash)
+##   — single gate (REAP-MOTION): when gas.json authored GA_Dash data is
+##   loaded, try_activate's result IS the gate (null blocks, instance
+##   remaining mirrors into dash_cooldown for hint readers only, ticked
+##   from the GAS instance in _physics_process). The float fallback runs
+##   only when gas.json/GA_Dash data is absent. No dual clocks.
 func _use_dash() -> void:
 	if not can_act():
 		return
 	var gas = _gas_asc()
-	# Leaf-53: the local float is the live cooldown driver; the GAS GE
-	# instance's Cooldown.Dash tag is a second clock ticked only from
-	# _physics_process. With physics disabled (probes) or externally
-	# reset (tests), the two clocks desync and the stale tag blocks a
-	# dash the float says is ready. Gate on the float; the float is
-	# re-set from the authored GE duration on every successful cast.
-	if dash_cooldown > 0.0:
+	var gas_authoritative: bool = gas != null \
+		and bool(gas.call("has_ability_def", "GA_Dash_C"))
+	if not gas_authoritative and dash_cooldown > 0.0:
 		return
 	if _is_carrying():
 		return
@@ -5910,6 +5922,14 @@ func _use_dash() -> void:
 	# own threshold; a real moving dash starts from walk speed ~3.6 m/s).
 	if _move_in.length() < 0.1 and _planar_now < 0.01:
 		return
+	if gas_authoritative:
+		# Authoritative gate, before any impulse: null == blocked or on
+		# the authored 10.0 s GE_Dash_Cooldown. Result is used, not ignored.
+		var cd_inst = gas.call("try_activate", "GA_Dash_C")
+		if cd_inst == null:
+			return
+		var rem: float = float(gas.call("cooldown_remaining", "GA_Dash_C"))
+		dash_cooldown = rem if rem >= 0.0 else _authored_dash_cooldown()
 	set_meta("fall_immunity", true)
 	_exit_wire_states()
 	is_grappling = false
@@ -5932,9 +5952,8 @@ func _use_dash() -> void:
 	velocity = Vector3(horiz_vel.x, fall_y, horiz_vel.z)
 	dash_active = true
 	dash_timer = DASH_DURATION
-	dash_cooldown = _authored_dash_cooldown()
-	if gas != null:
-		gas.call("try_activate", "GA_Dash_C") # applies GE_Dash_Cooldown_C (10.0 s)
+	if not gas_authoritative:
+		dash_cooldown = _authored_dash_cooldown()
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
 	# STILL_UNVERIFIED RE gap (05-02/03, needs dump; downgraded 2026-12-11):
@@ -7148,6 +7167,9 @@ func _update_fp_anim_state() -> void:
 	if _fp_action_ttl > 0.0 and fp_anim_player.is_playing():
 		return
 	var planar: float = Vector2(velocity.x, velocity.z).length()
+	# STILL_UNVERIFIED (REAP-MOTION CUT-6): the 0.5 m/s moving threshold
+	# has no shipped AnimBP anchor (authored speeds are 350/550 cm/s DAM
+	# gates); cosmetic 1P clip choice only, kept explicitly unverified.
 	var moving: bool = is_on_floor() and planar > 0.5
 	var role: String = _select_fp_anim_role(moving)
 	var clip_name: String = str(_fp_anim_lib.call("ensure_fp_clip", fp_anim_player, role))

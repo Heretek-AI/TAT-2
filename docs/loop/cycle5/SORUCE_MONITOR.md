@@ -81,6 +81,20 @@ latest mtime = its own census/extract_report). Post-copy state:
   is *complete*; TAT-2's census.json (12453/107) is stale by exactly the
   dispositioned sets above. Regen via T10-03 roots fix remains the closer.
 
+## New data landed 2026-12-12 21:26–21:35 EST
+
+- `07_reports/status_snapshot.txt` (21:34): sizes/counts; pipeline ALL DONE
+  20:57; extracted 21,612 files / 6.0G; pak_raw_files 22,005.
+- `06_native_radare2/TAT_launcher_r2.txt` (169K, 3305 lines): launcher PE
+  inventory (BootstrapPackagedGame, baddr 0x140000000) — strings/sections, no
+  function-level target data beyond analysis banners.
+- `06_native_radare2/TAT-Win64-Shipping_r2_inventory.txt` (1.4K, 23 lines):
+  analysis banners + jump-table warnings only — truncated/no inventory body.
+- `05_native_ghidra/` smoke (DumpAll `nodecompile`): still RUNNING at sweep
+  (pid elapsed 9:42, log ends at "Updating language version... Version 4.9");
+  `smoke_out/` empty — functions.tsv/strings.txt/imports.txt not yet written.
+  Monitor consumes them read-only when they land; process left untouched.
+
 ## Recommended actions (remaining)
 
 1. Copy the 9 real-content JSONs (Cloth×7, Camera×1, Ranking×1) +

@@ -14,6 +14,7 @@ const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const TutorialUIScript := preload("res://src/ui/tutorial_ui.gd")
 const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
+const MenuClothScript := preload("res://src/ui/menu_cloth.gd")
 const AutoExposureControllerScript := preload("res://src/core/auto_exposure_controller.gd")
 const STARTSCREEN_GUARD_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview.glb"
 const STARTSCREEN_GUARD_UE_MESH: String = "/Game/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview"
@@ -55,24 +56,38 @@ const STARTSCREEN_CAM_FWD: Vector3 = Vector3(0.67051, 0.238533, -0.702509)
 const STARTSCREEN_CAM_FOCUS_M: float = 17.03233
 const STARTSCREEN_CAM_VFOV: float = 48.03
 const STARTSCREEN_CAM_PITCH_DEG: float = 13.8
-## T05-10 cloth (main-menu ONLY): authored Chaos cloth configs for the
-## backdrop tarp actors. Steam: BP_PhysicalCloth (TarpMesh SkeletalMesh-
-## Component -> SKM_TarpA, TickInterval 0.04 @ TG_PostPhysics) +
+## T05-10 cloth (main-menu ONLY): Chaos cloth for the backdrop tarp
+## actors, consumed by src/ui/menu_cloth.gd (verlet core + authored
+## pinning). Steam: BP_PhysicalCloth (TarpMesh SkeletalMeshComponent ->
+## SKM_TarpA, TickInterval 0.04 @ TG_PostPhysics,
+## extracted/json/ClothSimulation/BP_PhysicalCloth.json) +
 ## ChaosClothConfig (SKM_TarpA/B: CollisionThickness 0.0,
 ## SelfCollisionThickness 1.0, bUseGeodesicDistance false; SKM_TarpC adds
-## Density 35.0) / ChaosClothSharedSimConfig (MaxIterationCount 1) --
-## normalised by tools/parse_cloth_simulation.py from
-## extracted/json/ClothSimulation. Consumer decision: the 12
-## BP_PhysicalCloth_C placements in BeautifulCorner_Startscreen_P bind this
-## config; missions keep SM_Tarp* statics (225 placements) and gain no cloth
-## sim. No Godot cloth solver consumes the fields yet (Wave-3): tarps render
-## as frozen skeletal meshes -- honest fallback, tick/iteration recorded so a
-## future solver binds authored values, not invented ones. Missing/unreadable
-## JSON degrades to {} (no invented defaults) and leaves placements untouched.
+## Density 35.0, no SelfCollisionThickness) / ChaosClothSharedSimConfig
+## (MaxIterationCount 1) / ClothingAssetCommon PhysicalMeshData
+## (SKM_TarpA/B/C, skeleton_package SK_TarpA/B/C) -- normalised by
+## tools/parse_cloth_simulation.py from extracted/json/ClothSimulation.
+## Consumer decision: the 12 BP_PhysicalCloth_C placements in
+## BeautifulCorner_Startscreen_P bind this config; the 3 coinciding with
+## SM_Tarp* statics stay untouched, the other 9 spawn as SKM_TarpA.glb
+## drapes. Missions keep SM_Tarp* statics (225 placements), no cloth sim.
+## All authored InverseMasses are 0.0 (A 599 / B 542 / C 744 verts) and
+## every SelfCollisionVertexSet is empty, so shipped meshes are static
+## drapes by authored pinning while the solver honors the authored
+## tick/iterations when data frees particles. No authored gravity/wind/
+## density-default field exists in the ChaosClothConfig exports, so none
+## is invented; missing physical_mesh yields an empty state and leaves
+## placements untouched, and missing/unreadable JSON degrades to {}
+## (no invented defaults).
 const CLOTH_SIMULATION_PATH := "res://data/generated/cloth_simulation.json"
+const CLOTH_LEVEL_PATH := (
+	"res://data/generated/levels/Menus/MainMenu/"
+	+ "BeautifulCorner_Startscreen_P.tatlevel.json"
+)
+const CLOTH_DRAPE_GLB := "res://assets/ue/Content/ClothSimulation/SKM_TarpA.glb"
+const CLOTH_DRAPE_UE_MESH := "/Game/ClothSimulation/SKM_TarpA"
 const CLOTH_BP_PACKAGE := "/Game/ClothSimulation/BP_PhysicalCloth"
 const CLOTH_ACTOR_CLASS := "BP_PhysicalCloth_C"
-var _cloth_simulation: Dictionary = {}
 ## T1-03-E: Left-corner trim specular fix (KF01 shopfront scrollwork).
 ## The authored trim metals (SM_Trim_SmB_*/MI_Trim*) resolve through the shared
 ## PBR path with Godot's default specular reflectance (0.5), which blows out
@@ -89,6 +104,12 @@ const STARTSCREEN_TRIM_ROUGHNESS_MIN := 0.55
 ## paths always build the backdrop.
 static var skip_stage_for_test: bool = false
 
+var _cloth_simulation: Dictionary = {}
+var _cloth_state: Dictionary = {}
+## No authored accel field exists in the ChaosClothConfig exports (see
+## the T05-10 block above), so the bound verlet state advances with zero
+## accel; shipped all-pinned data is motionless either way.
+var _cloth_accel := Vector3.ZERO
 var _menu_cam: Camera3D
 var _menu_pp_settings: Dictionary
 var _menu_fog_vol: Dictionary
@@ -162,33 +183,6 @@ func _ready() -> void:
 	_maybe_autostart_contract()
 
 
-## Steam: BP_PhysicalCloth_C TarpMesh (SkeletalMeshComponent -> SKM_TarpA,
-## TickInterval 0.04) -- see the T05-10 const block above for the full bind.
-## Loads cloth_simulation.json (tools/parse_cloth_simulation.py) once and
-## records the bound tick interval / shared-sim iteration count per authored
-## mesh. Placement-side truth stays in the .tatlevel.json actors[] rows
-## (12 BP_PhysicalCloth_C in BeautifulCorner_Startscreen_P); this only binds
-## the sim config the future solver will consume. Unreadable/missing JSON
-## leaves _cloth_simulation empty -- no invented defaults.
-func _bind_menu_cloth_config() -> void:
-	var doc: Dictionary = {}
-	if FileAccess.file_exists(CLOTH_SIMULATION_PATH):
-		var f := FileAccess.open(CLOTH_SIMULATION_PATH, FileAccess.READ)
-		if f != null:
-			var parsed: Variant = JSON.parse_string(f.get_as_text())
-			if parsed is Dictionary:
-				doc = parsed as Dictionary
-	_cloth_simulation = doc
-	if doc.is_empty():
-		return
-	var meshes_v: Variant = doc.get("meshes", {})
-	if meshes_v is Dictionary and not (meshes_v as Dictionary).is_empty():
-		print(
-			"[main_menu] cloth config bound: %d mesh(es) (tick 0.04 s authored; solver pending)"
-			% (meshes_v as Dictionary).size()
-		)
-
-
 func _exit_tree() -> void:
 	# Defensive: scene changes free the whole menu, but stop the emitter first
 	# so no particle system can outlive the Den transition.
@@ -201,6 +195,12 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	## Steam: BP_PhysicalCloth_C TarpMesh TickInterval 0.04 @ TG_PostPhysics
+	## (extracted/json/ClothSimulation/BP_PhysicalCloth.json). Advances the
+	## bound menu_cloth state on the authored tick cadence; shipped data is
+	## all-pinned (InverseMasses 0.0), so motion is a no-op static drape.
+	if not _cloth_state.is_empty():
+		MenuClothScript.advance(_cloth_state, delta, _cloth_accel)
 	_sway_t += delta
 	if _menu_cam != null:
 		var sway_eye: Vector3 = STARTSCREEN_CAM_EYE + Vector3(
@@ -215,6 +215,175 @@ func _process(delta: float) -> void:
 		)
 	if _shop_glow != null:
 		_shop_glow.light_energy = 1.55 + sin(_sway_t * 7.5) * 0.10 + cos(_sway_t * 17.0) * 0.05
+
+
+## Steam: BP_PhysicalCloth_C TarpMesh (SkeletalMeshComponent -> SKM_TarpA,
+## TickInterval 0.04 @ TG_PostPhysics) + SKM_TarpA/B/C ChaosClothConfig /
+## ChaosClothSharedSimConfig / ClothingAssetCommon PhysicalMeshData
+## (skeleton_package SK_TarpA/B/C) -- see the T05-10 const block above.
+## Loads cloth_simulation.json (tools/parse_cloth_simulation.py), builds
+## the menu_cloth verlet state for the BP-default drape mesh, binds the
+## authored tick interval, and spawns SKM_TarpA.glb instances at the
+## cloth-only placements (12 BP_PhysicalCloth_C minus 3 coinciding with
+## SM_Tarp* statics). All authored InverseMasses are 0.0, so the bound
+## state is a static drape; _process keeps the authored tick cadence.
+## Unreadable/missing JSON leaves _cloth_simulation empty and placements
+## untouched -- no invented defaults.
+## Steam: generated JSON inputs for the cloth bind (cloth_simulation.json
+## from SKM_TarpA/B/C ClothingAssetCommon; BeautifulCorner_Startscreen_P
+## .tatlevel.json actors[] BP_PhysicalCloth_C). Absent/unreadable/non-object
+## JSON binds {} -- no invented defaults, placements untouched.
+static func _cloth_load_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _bind_menu_cloth_config(scene_root: Node3D, loader: Node) -> void:
+	var doc: Dictionary = _cloth_load_json(CLOTH_SIMULATION_PATH)
+	_cloth_simulation = doc
+	if doc.is_empty() or scene_root == null:
+		return
+	var level: Dictionary = _cloth_load_json(CLOTH_LEVEL_PATH)
+	if level.is_empty():
+		print("[main_menu] cloth: WARN level absent/unreadable; placements untouched")
+		return
+	var placements: Array = MenuClothScript.cloth_only_placements(level)
+	var drape_path: String = MenuClothScript.drape_mesh_path(doc)
+	var ue_mesh_path: String = drape_path if drape_path != "" else CLOTH_DRAPE_UE_MESH
+	var mesh_rec: Dictionary = MenuClothScript.mesh_record(doc, drape_path)
+	_cloth_state = MenuClothScript.make_state(mesh_rec)
+	_cloth_state["tick_interval"] = MenuClothScript.tick_interval(doc)
+	_cloth_accel = Vector3.ZERO
+	var bound: int = _spawn_menu_cloth(scene_root, loader, placements, ue_mesh_path)
+	var positions_arr: Array = _cloth_state.get("positions", [])
+	var pinned: int = MenuClothScript.pinned_count(_cloth_state)
+	print(
+		"[main_menu] cloth: %d placement(s) bound %s (tick %.3f, iter %d, pinned %d/%d)"
+		% [
+			bound,
+			ue_mesh_path,
+			float(_cloth_state.get("tick_interval", 0.0)),
+			int(_cloth_state.get("iterations", 0)),
+			pinned,
+			positions_arr.size(),
+		]
+	)
+
+
+## Steam: BP_PhysicalCloth TarpMesh -> SKM_TarpA (SK_TarpA skeleton_package,
+## extracted/json/ClothSimulation/SKM_TarpA.json) rendered from
+## SKM_TarpA.glb. Instantiates the shared drape mesh at each cloth-only
+## placement (transform mirroring LevelLoader._dict_to_transform's generic
+## pos/basis/scale path) and binds loader materials by ue_mesh slots.
+## Absent GLB skips all placements with a warning. Returns bound count.
+func _spawn_menu_cloth(
+	scene_root: Node3D, loader: Node, placements: Array, ue_mesh_path: String
+) -> int:
+	if placements.is_empty():
+		return 0
+	if not ResourceLoader.exists(CLOTH_DRAPE_GLB):
+		push_warning("[main_menu] cloth: drape GLB absent, skipping placements: " + CLOTH_DRAPE_GLB)
+		return 0
+	var packed_v: Variant = ResourceLoader.load(CLOTH_DRAPE_GLB)
+	if not (packed_v is PackedScene):
+		push_warning("[main_menu] cloth: drape GLB not a PackedScene: " + CLOTH_DRAPE_GLB)
+		return 0
+	var packed: PackedScene = packed_v as PackedScene
+	var slots: Array = _menu_cloth_material_slots(loader, ue_mesh_path)
+	var bound: int = 0
+	for idx: int in placements.size():
+		var actor_v: Variant = placements[idx]
+		if not (actor_v is Dictionary):
+			continue
+		var actor: Dictionary = actor_v as Dictionary
+		var inst: Node = packed.instantiate()
+		if not (inst is Node3D):
+			inst.queue_free()
+			continue
+		var node3d: Node3D = inst as Node3D
+		var actor_name: String = str(actor.get("name", "actor_%d" % idx))
+		node3d.name = "MenuCloth_" + actor_name
+		scene_root.add_child(node3d)
+		node3d.transform = _cloth_actor_transform(actor)
+		node3d.set_meta("ue_mesh", ue_mesh_path)
+		_bind_menu_cloth_materials(node3d, loader, slots)
+		bound += 1
+	return bound
+
+
+## Steam: BeautifulCorner_Startscreen_P BP_PhysicalCloth_C actor rows
+## (pos/basis/scale, metres) placed by LevelLoader._dict_to_transform
+## (game/src/core/level_loader.gd) in the shipped level. Replicates only
+## that generic path: Basis from basis-array columns, scaled_local(scale),
+## origin from pos; malformed records fall back to identity like the loader.
+func _cloth_actor_transform(actor: Dictionary) -> Transform3D:
+	var pv: Variant = actor.get("pos", [0.0, 0.0, 0.0])
+	var bv: Variant = actor.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+	var sv: Variant = actor.get("scale", [1.0, 1.0, 1.0])
+	var malformed: bool = (
+		(actor.has("pos") and not (pv is Array and (pv as Array).size() >= 3))
+		or (actor.has("basis") and not (bv is Array and (bv as Array).size() >= 9))
+		or (actor.has("scale") and not (sv is Array and (sv as Array).size() >= 3))
+	)
+	if malformed:
+		return Transform3D.IDENTITY
+	var p: Array = pv as Array
+	var b: Array = bv as Array
+	var s: Array = sv as Array
+	var basis := Basis(
+		Vector3(float(b[0]), float(b[3]), float(b[6])),
+		Vector3(float(b[1]), float(b[4]), float(b[7])),
+		Vector3(float(b[2]), float(b[5]), float(b[8]))
+	).scaled_local(Vector3(float(s[0]), float(s[1]), float(s[2])))
+	return Transform3D(basis, Vector3(float(p[0]), float(p[1]), float(p[2])))
+
+
+## Steam: /Game/ClothSimulation/SKM_TarpA material slots via the loader's
+## mesh-material database (same lookup _spawn_startscreen_guard uses for
+## SK_GuardEnforcer__Preview). Returns the authored slot paths for
+## ue_mesh_path, or [] when the loader has no binding (GLB defaults kept).
+func _menu_cloth_material_slots(loader: Node, ue_mesh_path: String) -> Array:
+	if loader == null:
+		return []
+	var db_v: Variant = loader.get("_mesh_mats_db")
+	var slots_v: Variant = null
+	if db_v is Dictionary:
+		slots_v = (db_v as Dictionary).get(ue_mesh_path, null)
+	if not (slots_v is Array):
+		var db_low_v: Variant = loader.get("_mesh_mats_db_lower")
+		if db_low_v is Dictionary:
+			slots_v = (db_low_v as Dictionary).get(ue_mesh_path.to_lower(), null)
+	return slots_v as Array if slots_v is Array else []
+
+
+## Steam: SKM_TarpA.glb surface slots bound to authored materials through
+## LevelLoader.get_material_for_ue (see _spawn_startscreen_guard). Empty
+## slots keep the GLB default material; cast_shadow stays on (default).
+func _bind_menu_cloth_materials(node3d: Node3D, loader: Node, slots: Array) -> void:
+	var meshes: Array[Node] = []
+	if node3d is MeshInstance3D:
+		meshes.append(node3d)
+	meshes.append_array(node3d.find_children("*", "MeshInstance3D", true, false))
+	for m_node: Node in meshes:
+		var mi: MeshInstance3D = m_node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if loader == null or slots.is_empty():
+			continue
+		var count: int = mini(mi.mesh.get_surface_count(), slots.size())
+		for s: int in range(count):
+			var mat_path: String = str(slots[s])
+			if mat_path == "":
+				continue
+			var mat: Material = loader.call("get_material_for_ue", mat_path) as Material
+			if mat != null:
+				mi.set_surface_override_material(s, mat)
 
 
 ## True when `want` appears verbatim in user args (after `--`) or engine args.
@@ -332,7 +501,7 @@ func _build_3d_backdrop() -> void:
 	]
 	var load_res: Dictionary = loader.load_sublevels(sublevels, scene_root, null, 32, false)
 	_apply_startscreen_trim_specular(scene_root)
-	_bind_menu_cloth_config()
+	_bind_menu_cloth_config(scene_root, loader)
 	# The masked-discard decal cuts its black background, revealing the
 	# storefront interior. The port's interior glass/neon is much brighter than
 	# the UE reference, so put a dim brown backing just behind the decals

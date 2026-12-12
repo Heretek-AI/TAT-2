@@ -651,6 +651,8 @@ const MARKER_LOCK_KEYS: Array[String] = [
 
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: FTATLockConfig MinLockLevel/MaxLockLevel/CanBeLockpicked/KeyTag
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:1522-1529) — marker lock fields port-side
 static func marker_lock_fields(mk: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for k: String in MARKER_LOCK_KEYS:
@@ -3447,6 +3449,8 @@ static func _spline_float(raw: Variant, fallback: float) -> float:
 ## identical parameter set.
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: FTATSplineMeshSegment StartScale/EndScale/StartRoll/EndRoll
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2787-2800) — spline normalise port-side
 func normalize_spline(sp: Dictionary) -> Dictionary:
 	return {
 		"p0": _spline_vec3(sp.get("p0"), Vector3.ZERO),
@@ -3465,6 +3469,9 @@ func normalize_spline(sp: Dictionary) -> Dictionary:
 ## Cubic Hermite position at t (USplineMeshComponent::BuildSplineMesh).
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: FTATSplineMeshConfig/FTATSplineMeshSegment
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2776,2787); USplineMeshComponent BuildSplineMesh —
+## spline point port-side
 func spline_point(sp: Dictionary, t: float) -> Vector3:
 	var p0: Vector3 = sp["p0"]
 	var t0: Vector3 = sp["t0"]
@@ -3481,6 +3488,8 @@ func spline_point(sp: Dictionary, t: float) -> Vector3:
 ## d/dt of spline_point().
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: FTATSplineMeshSegment (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2787);
+## USplineMeshComponent — spline tangent port-side
 func spline_tangent(sp: Dictionary, t: float) -> Vector3:
 	var p0: Vector3 = sp["p0"]
 	var t0: Vector3 = sp["t0"]
@@ -3497,6 +3506,8 @@ func spline_tangent(sp: Dictionary, t: float) -> Vector3:
 ## Z = cross-section width, origin shifted by the authored 2D offset.
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: FTATSplineMeshConfig SplineMeshAxis (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2776-2782) —
+## spline frame port-side
 func spline_frame(sp: Dictionary, t: float) -> Transform3D:
 	var origin: Vector3 = spline_point(sp, t)
 	var dir: Vector3 = spline_tangent(sp, t)
@@ -3533,6 +3544,8 @@ func spline_frame(sp: Dictionary, t: float) -> Transform3D:
 ## which is exactly what a loft needs.
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: FTATSplineMeshConfig (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2776); USplineMeshComponent
+## loft — spline deform port-side
 func spline_deform_mesh(base: Mesh, sp_in: Dictionary) -> ArrayMesh:
 	if base == null:
 		return null
@@ -4063,6 +4076,8 @@ static func _sv_source_map(source: String) -> String:
 
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: UTATSceneSetAsset (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12407); UTATSceneVariantConfig
+## (TAT.hpp:12418) — scene override port-side
 static func _sv_override_applies(
 	typ: String,
 	chance: float,
@@ -4098,6 +4113,8 @@ static func load_scene_variants() -> Array:
 
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: UTATSceneVariantUtils (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12430);
+## UTATSceneVariantConfig (TAT.hpp:12418) — variant selection port-side
 static func select_scene_variants(
 	map_id: String,
 	seed_value: int,
@@ -11532,6 +11549,8 @@ static func landscape_mask_params(mode: String = "") -> Dictionary:
 ## so the probe's CPU model and the shader's `vis > 0.5` cannot drift.
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: UE LandscapeVisibilityLayerInfo 1=hole convention (extracted landscape components) — mask
+## hole port-side
 static func landscape_mask_hole(vis: float) -> bool:
 	return vis > 0.5
 
@@ -11786,6 +11805,8 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 ## invisible while remaining a solid walkable plane (the courtyard slab).
 ## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
 ## worlds, no Script builder
+## Steam: M_Landscape ReferencedTextures visibility layer (extracted landscape components) —
+## visibility layer port-side
 static func landscape_visibility_layer(lc: Dictionary) -> Dictionary:
 	for l_var: Variant in (lc.get("layers", []) as Array):
 		if not (l_var is Dictionary):

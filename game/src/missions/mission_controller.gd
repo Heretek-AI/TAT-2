@@ -1595,6 +1595,9 @@ func start_contract(order: int) -> void:
 ## `state`, so this deliberately mints no new state value.
 ## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
 ## counterpart
+## Steam: ATATGameState GetTotalMatchDuration/GetTimeLeftInPhase
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5061-5062); DT_Contracts durations via GameData
+## mission_durations — run clock port-side
 func _apply_run_clock(map_id: String) -> Dictionary:
 	if map_id == "thieves_den":
 		GameState.run_time_limit = 0.0
@@ -2384,6 +2387,8 @@ func open_ledger_ui() -> void:
 
 
 ## Port-only: port Den/Guildhall dressing seam - port scene glue, no shipped UFunction counterpart
+## Steam: SM_MapBuilding_OldManor/SM_MapBuilding_GuildHall ExtendedBounds
+## (extracted/json/Art/UI/Map/SM_MapBuilding_OldManor.json) — Den map tokens port-side
 func _spawn_map_table_miniatures(desk_pos: Vector3) -> void:
 	_den_tokens.clear()
 	var miniatures: Array[Dictionary] = [
@@ -2558,11 +2563,6 @@ func _apply_den_selection(map_id: String, refresh_card: bool) -> bool:
 	if refresh_card:
 		_refresh_den_lookat_card(true)
 	return true
-
-
-## Port-only: Den map-select setter - port UI state, no shipped UFunction counterpart
-func set_den_selected_map(map_id: String) -> void:
-	_apply_den_selection(map_id, true)
 
 
 ## Port-only: Den difficulty cycle - port UI state, no shipped UFunction counterpart
@@ -5801,6 +5801,8 @@ func _patrol_point_position(point: Dictionary) -> Vector3:
 ## the parser already wrote Godot metres/axes.
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: UTATSpawnDataAsset::SpawnGroups (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12678) /
+## FTATSpawnGroup (TAT.hpp:2754) — authored patrol port-side
 func _assign_authored_patrol(guard: Node, path: Dictionary) -> void:
 	var points: Array[Vector3] = []
 	var waits: Array[float] = []
@@ -5886,6 +5888,9 @@ func _spawn_loot_and_quest(stats: Dictionary, anchor: Vector3) -> void:
 ## substituted, and a missing tag is a loud error.
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: BP_LootActor_Quest_Personal_ThebanOwl_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Quest_Personal_ThebanOwl.json) — quest spawn
+## port-side
 func _spawn_quest_items() -> int:
 	var active: Dictionary = _active_quest_objective()
 	var objective: Dictionary = active.get("objective", {}) as Dictionary
@@ -6357,6 +6362,8 @@ func _clear_nav_runtime() -> void:
 ## batches at parse time).
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: BP_SwingingDoor (extracted/json/Gameplay/Interactables/Doors/BP_SwingingDoor.json) —
+## swinging-door spawn port-side
 func _spawn_swinging_doors(stats: Dictionary) -> void:
 	var doors: Array = stats.get("swinging_doors", [])
 	var door_records: Array = stats.get("door_spawn_records", [])
@@ -6758,6 +6765,8 @@ func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D =
 ## (no static physics bodies); meshes are distance-culled at ~45 m.
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: UTATSpawnDataAsset::SpawnGroups (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12678) /
+## FTATSpawnGroup (TAT.hpp:2754) — spawner tables port-side
 func _load_spawner_tables() -> void:
 	if not spawner_meshes.is_empty():
 		return
@@ -6827,6 +6836,8 @@ func _clamp_to_spawn_group(entries: Array, tag: String, groups: Array) -> Array:
 
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: UTATSpawnDataAsset::SpawnGroups (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12678) /
+## FTATSpawnGroup (TAT.hpp:2754) — spawner content port-side
 func _spawn_spawner_content(stats: Dictionary) -> void:
 	_load_spawner_tables()
 	# T07-06: authored SpawnGroup items bound (Throwables GH 75-100/OM 125-150,
@@ -6926,6 +6937,9 @@ const LETTER_GRACE_SEC: float = 6.0
 
 
 ## Port-only: test/QA smoke spawn seam - no shipped UFunction counterpart
+## Steam: BP_SmokeBomb_WorldActor BoxExtent/InitialLifeSpan
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_SmokeBomb_WorldActor.json) — smoke spawn
+## port-side
 func spawn_smoke(pos: Vector3, ttl: float = SMOKE_TTL) -> void:
 	# P1 smoke visual/gameplay desync: the old bookkeeping stored node:null
 	# while the visual lived on VfxManager's own lifetime, so expiry bookkeeping
@@ -6948,6 +6962,9 @@ func spawn_smoke(pos: Vector3, ttl: float = SMOKE_TTL) -> void:
 
 
 ## Port-only: smoke-block probe seam - no shipped UFunction counterpart
+## Steam: BP_SmokeBomb_WorldActor
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_SmokeBomb_WorldActor.json) — smoke-block probe
+## port-side
 func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
 	for s in smokes:
 		if _segment_hits_aabb(a, b, s["min"], s["max"]):
@@ -7121,6 +7138,8 @@ func set_test_spawn_pos(pos: Vector3, yaw: float = 0.0) -> void:
 ## door and starts the endgame window. Idempotent; only the main phase moves.
 ## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
 ## counterpart
+## Steam: ATATGameState OnPlayerEscapedWithMatchObjective/AuthorityStartEndgame
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5038-5039,5077) — objective-complete endgame port-side
 func _on_objective_completed() -> void:
 	if GameState.phase == GameState.PHASE_MAIN:
 		_start_endgame("objective_complete")
@@ -7133,6 +7152,8 @@ func _on_objective_completed() -> void:
 ## stays open for another 240 s cycle).
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: ATATGameState AuthorityStartEndgame window (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5077)
+## — escape re-arm port-side
 func _rearm_escape_gates() -> int:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return 0
@@ -7233,6 +7254,8 @@ func active_escape_gate_name() -> String:
 ## true after the N1 connect handshake, never optimistically.
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
+## — escape extraction port-side
 func _on_escape_gate_extracted(source: Node = null) -> void:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return
@@ -7259,6 +7282,8 @@ func _on_escape_gate_extracted(source: Node = null) -> void:
 ## FTUE bonus cannot repeat. Cleanout/side-mission XP and every non-credit
 ## completion row stay skipped.
 ## Port-only: port run-state seam, no shipped UFunction counterpart
+## Steam: ATATGameState AuthorityStartEndgame (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5077);
+## FMatchPersistentData payout fields (TAT.hpp:85) — run finisher port-side
 func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> void:
 	# Guard split: `GameState.state` gates the RUN (a run resolves once) while
 	# `_payout_applied` gates the PAYOUT (a match banks once). They are not the
@@ -7430,6 +7455,9 @@ func cycle_spectate(dir: int) -> int:
 ## standard result panel explains why (no new GameState.state value).
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: BP_EscapePoint_C endgame collapse
+## (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json); ATATGameState
+## AuthorityStartEndgame window (TAT.hpp:5077) — door-collapse port-side
 func _on_door_collapsed() -> void:
 	if GameState.state != "playing":
 		return
@@ -7451,12 +7479,6 @@ func _on_door_collapsed() -> void:
 		NetManager.request_run_resolved("timeout")
 		return
 	_finish_run("timeout", DOOR_COLLAPSED_REASON)
-
-
-## RE-N-08 thin wrapper kept for the existing suites/E2E call sites.
-## Port-only: port run-state seam, no shipped UFunction counterpart
-func _on_extracted() -> void:
-	_finish_run("escape")
 
 
 ## Downed is a 10 s bleed-out window (GE_GrantPlayerDowned_Duration): show the
@@ -7534,6 +7556,8 @@ func _on_player_downed() -> void:
 ## test seam. Never finishes the run.
 ## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
 ## counterpart
+## Steam: ATATCharacter DownedTemporaryEffect (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4580) —
+## respawn loop port-side
 func _enter_respawn_loop() -> void:
 	if GameState.state != "playing":
 		return
@@ -7949,6 +7973,8 @@ func _play_knockout_gloat() -> void:
 ## Match timer ran out: fail the run with a TIME EXPIRED reason, reusing the
 ## standard result panel (no new GameState.state value).
 ## Port-only: port run-state seam, no shipped UFunction counterpart
+## Steam: ATATGameState phase timer OnPhaseTimerChanged/GetTimeLeftInPhase
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5032-5033,5062) — timeout port-side
 func _on_time_expired() -> void:
 	if GameState.state != "playing" or GameState.phase != GameState.PHASE_MAIN:
 		return

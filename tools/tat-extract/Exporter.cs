@@ -210,7 +210,10 @@ public sealed class Exporter
         //   skip ClothSimulation/ 7 packages, cloth assets only
         //   skip Editor/         editor-only content
         //   skip Graphics/       renderer/graphics assets
-        //   skip Matchmaking/    1 package, not shipped content
+        //   keep Matchmaking/    T04-06: C_Ranking_EscapeOrderBonus is real
+        //                        shipped content (static_gaps REAL-CONTENT-
+        //                        UNEXTRACTED), not a stub — dump it so
+        //                        parse_curves.py stops synthesising probed keys
         //   skip Movies/         movie-wrapper assets; videos come from raw/BK2
         //   skip Test/           test/QA assets
         //   skip VFX/            top-level packages; effects live under Art/Effects
@@ -223,6 +226,7 @@ public sealed class Exporter
             "TAT/Content/Core/",           // keep: project-wide DataTables
             "TAT/Content/StringTables/",   // keep: localisation source tables
             "TAT/Content/Maps/",           // keep: map packages + level templates
+            "TAT/Content/Matchmaking/",    // keep: T04-06 ranking curve asset
             "TAT/Content/UI/",             // keep: UI data assets
             "TAT/Content/Audio/",          // keep: audio-control assets
             "TAT/Content/Art/",            // keep: blanket table/material/VFX root

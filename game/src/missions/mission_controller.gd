@@ -368,7 +368,7 @@ func _on_coop_connection_lost() -> void:
 	# and opens the briefing over the result screen. Normal (post-startup)
 	# disconnect settlement is unchanged.
 	_start_cancelled = true
-	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 PORT_DECISION)")
+	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 STILL_UNVERIFIED)")
 	_finish_run("capture")
 
 
@@ -1605,7 +1605,7 @@ func _apply_run_clock(map_id: String) -> Dictionary:
 		)
 		endgame_source = "fallback"
 		push_warning(
-			"[mission_controller] endgame window: PORT_DECISION 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=",
+			"[mission_controller] endgame window: STILL_UNVERIFIED 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=",
 			map_id,
 			" mission=",
 			mid,

@@ -110,6 +110,18 @@ latest mtime = its own census/extract_report). Post-copy state:
   bit-copy, census 12,560/12,560, REA timeout/OOM notes, Ghidra fix).
 - `extracted/` unchanged since 20:57 sweep (counts identical).
 
+## Census regenerated (2026-12-12, coordinator)
+
+`tat-extract census --game <Soruce 00_raw_install> --out extracted`
+(exit 0): total=12560 dumped=12465 **missing=95** (was 12453/107).
+Non-test missing 45 → **33**, all dispositioned classes:
+Editor icons (12 Texture2D), Movies media (18: FileMediaSource/MediaPlayer/
+MediaTexture — videos consumed via side-channel), UltraDynamicSky brushes (3).
+Classes of the 95: StaticMesh 42, Texture2D 20, Blueprint 15,
+FileMediaSource 14, MediaPlayer 2, MediaTexture 2 (62 test-flagged).
+`extracted/census.json` is gitignored (local extract); backup of the prior
+census at `/tmp/opencode/census_before.json`.
+
 ## Recommended actions (remaining)
 
 1. Copy the 9 real-content JSONs (Cloth×7, Camera×1, Ranking×1) +

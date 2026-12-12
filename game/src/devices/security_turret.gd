@@ -125,10 +125,13 @@ var tracking_restrictions: int = TRACKING_RESTRICTIONS
 var tracking_yaw_restriction_deg: float = TRACKING_YAW_RESTRICTION_DEG
 var target_leading_amount: float = TARGET_LEADING_AMOUNT
 ## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
-## AutoSuccessRangeFromLastSeenLocation 5.0 m. A recently seen player keeps
-## the gun tracking through brief occlusion; firing still needs can_see().
+## AutoSuccessRangeFromLastSeenLocation 5.0 UE units (BP_SecurityTurret
+## [114].Properties; TAT.hpp:8109). UE units are centimetres, so the
+## authored radius is 0.05 m — the prior 5.0 m read was a 100x unit error
+## (Cycle-5 T06-03). A recently seen player keeps the gun tracking through
+## brief occlusion; firing still needs can_see().
 const TRACK_MEMORY_S := 5.0
-const TRACK_AUTO_SUCCESS_M := 5.0
+const TRACK_AUTO_SUCCESS_M := 0.05
 ## Authored turret audio (#121): CDO OnEvent/TriggeredEvent/WarningEvent plus
 ## the lever OnOff row (see audio_events.json SecurityTurret/*). The alive
 ## loop is position-keyed sustained like alarm_eye's alarm_loop; alert/beeps/
@@ -152,7 +155,14 @@ var half_fov_deg: float = 15.0
 ## turret is blind however centred the target, mirroring alarm_eye 06-100i.
 ## configure() reads near_clip_m from the variant/family metric (1.5 m).
 var near_clip_m: float = 1.5
+## Sight origin height above the node; UNVERIFIED default retained —
+## pov_backward_m is PointOfViewBackwardOffset (TAT.hpp:2026), a BACKWARD
+## offset, not a height (mirror of alarm_eye 06-101). A metric
+## sight_origin_height_m row wins when produced.
 var sight_origin_height_m: float = 0.6
+## Authored PointOfViewBackwardOffset (50 cm = 0.5 m, TAT.hpp:2026 EPS):
+## the sight origin sits this far BEHIND the node origin along -forward.
+var pov_backward_m: float = 0.5
 var fire_interval_s: float = 0.5
 var projectile_speed_m_s: float = 40.0
 var projectile_damage: float = 10.0
@@ -278,7 +288,13 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	half_fov_deg = float(metric.get("half_fov_deg", 15.0))
 	near_clip_m = float(variant_metric.get("near_clip_m", metric.get("near_clip_m", 1.5)))
 	_sig_accum = 0.0
-	sight_origin_height_m = float(metric.get("pov_backward_m", 0.5))
+	# Cycle-5 T06-03: pov_backward_m is a BACKWARD offset (TAT.hpp:2026), not
+	# a height. Read it as the backward shift; the height is the UNVERIFIED
+	# 0.6 m default unless a sight_origin_height_m row is produced (mirror
+	# of alarm_eye 06-101).
+	pov_backward_m = float(metric.get("pov_backward_m", 0.5))
+	if metric.has("sight_origin_height_m"):
+		sight_origin_height_m = float(metric["sight_origin_height_m"])
 	fire_interval_s = _difficulty_interval(metric, difficulty_value)
 	alarm_delay_s = _difficulty_alarm_delay(defaults, difficulty_value)
 	reset_seconds = float(defaults.get("reset_seconds", 10.0))
@@ -777,6 +793,15 @@ func tick(delta: float) -> void:
 	_update_light_state()
 
 
+## Sight origin (Cycle-5 T06-03): authored PointOfViewBackwardOffset
+## (50 cm) shifts the origin BEHIND the node along -forward (TAT.hpp:2026);
+## the height is the UNVERIFIED 0.6 m default (see var doc). Mirrors
+## alarm_eye 06-101, where pov_backward_m was likewise misread as a height.
+func _sight_origin() -> Vector3:
+	return global_position - forward_direction() * pov_backward_m \
+		+ Vector3.UP * sight_origin_height_m
+
+
 ## Raise the authored security alarm once per detection streak.
 func _raise_alarm() -> void:
 	alarm_raised = true
@@ -795,7 +820,7 @@ func alarm_active() -> bool:
 func can_see(target: Node3D) -> bool:
 	if target == null:
 		return false
-	var from: Vector3 = global_position + Vector3.UP * sight_origin_height_m
+	var from: Vector3 = _sight_origin()
 	var aim: Vector3 = Geometry.body_aim_point(target)
 	var to_target: Vector3 = aim - from
 	var distance: float = to_target.length()

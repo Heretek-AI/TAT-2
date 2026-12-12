@@ -17,7 +17,7 @@ extends SceneTree
 ##   2. LensLamp idle color = authored camera hue D1E4FF
 ##   3. dead-ahead acquisition fires and writes yaw ~0 to the node
 ##   4. sidestep 30 deg off-axis: the gun follows (yaw moves) with NO blind
-##      fire (authored MaxAge 5 s / AutoSuccess 5 m memory)
+##      fire (authored MaxAge 5 s / AutoSuccess 5 UU = 0.05 m memory)
 ##   5. re-acquisition on the next tick fires (tracked, not lost)
 ##   6. sustained detection raises the alarm and the lamp switches to the
 ##      port security-alarm crimson (alarm_eye/vfx_manager language;
@@ -201,7 +201,7 @@ func _run() -> void:
 	# 5. Sidestep 12 deg off-axis (inside the authored 15deg half-FOV, so
 	# can_see stays true and the gun tracks the LIVE target and fires on
 	# cooldown): gun follows yaw. (The original 30deg fixture exceeded
-	# both FOV and the 5.0 m AutoSuccess envelope, so memory aim at the
+	# both FOV and the 0.05 m AutoSuccess envelope, so memory aim at the
 	# stale point correctly held yaw ~0 — fixture bug, not a turret bug.)
 	_at(player, Vector3(5.878, 0.0, -1.247))
 	turret.call("tick", 1.2)
@@ -381,16 +381,22 @@ func _run() -> void:
 		dark_ok = dark_ok and lamp_mat.albedo_color.is_equal_approx(Color(0.0, 0.0, 0.0, 0.0))
 	_check(dark_ok, "death dark lamp+spot energy0 shots=%d" % int(turret.get("shots_fired")))
 
-	# 13. can_see() stays pure range/FOV/LOS on a fresh node.
+	# 13. can_see() stays pure range/FOV/LOS on a fresh node. Cycle-5
+	# T06-03: the authored POV sits 0.5 m BEHIND the node, so the old
+	# 11.9 m dead-ahead fixture is now 12.40 m from the POV (outside the
+	# 12 m sight range) — the in-range fixture moves to 11.4 m (11.91 m
+	# from the POV). The 15.26deg-out fixture is unchanged in kind but its
+	# angle from the POV is 14.74deg (inside FOV) at 11.89 m, so it now
+	# reads visible; the out-of-FOV leg uses a wide 30 deg offset instead.
 	var fresh: Node3D = _turret_script.new() as Node3D
 	root.add_child(fresh)
 	fresh.call("configure", rec, defaults, 2)
 	fresh.global_position = Vector3.ZERO
 	var pure_ok: bool = (
-		not bool(fresh.call("can_see", _at(player, Vector3(11.0, 0.0, 3.0))))
-		and bool(fresh.call("can_see", _at(player, Vector3(11.9, 0.0, 0.0))))
+		not bool(fresh.call("can_see", _at(player, Vector3(9.526, 0.0, 5.5))))
+		and bool(fresh.call("can_see", _at(player, Vector3(11.4, 0.0, 0.0))))
 	)
-	_check(pure_ok, "can_see pure 15.26deg-out/11.9m-in")
+	_check(pure_ok, "can_see pure 30deg-out/11.4m-node=11.91m-from-POV-in")
 	fresh.queue_free()
 
 	turret.queue_free()

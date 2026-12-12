@@ -802,7 +802,7 @@ def main():
                 if 0 < ln < 1024:
                     # header + chars + NUL, padded to 2-byte alignment
                     body = ln * (2 if wide else 1)
-                    step = (2 + body + 1 + 1) & ~1
+                    step = (2 + body + 1) & ~1  # header+chars+NUL, even-aligned
                     if off + step <= len(data):
                         raw = data[off + 2 : off + 2 + ln * (2 if wide else 1)]
                         try:

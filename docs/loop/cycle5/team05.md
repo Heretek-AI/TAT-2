@@ -151,6 +151,12 @@ Port/live evidence:
 
 **Named closer:** Ghidra decompile of `TATLootActor::StartInteract` (hold-progress vs steal-time), `TATContainerSpawnerComponent` bucket pick, `TATLootStashInteractable` use-count; plus a live graded-hold re-run (0.3 s vs 1.0 s vs 2.0 s release threshold) and double-deposit stash probe — second agent owns live runs; **not verified here**.
 
+**Wave-2 (cycle5-w2-t05, 2026-12-12):** stash one-use relabelled
+STILL_UNVERIFIED RE gap in `loot_stash.gd` header (was "port policy"; closer:
+native use-count dump). Pick/hash + hold-prompt divergences unchanged here
+(bucket pick is native `TATContainerSpawnerComponent`, still unextracted;
+no runtime change made — doing so would invent semantics).
+
 ---
 
 ## T05-04 — `lockpick_table.gd` + `DA_LockpickMinigameVariations` — **REWRITE**
@@ -365,3 +371,30 @@ $(EX) json --overwrite --usmap '$(USMAP)' --fail-on-error --filter 'ClothSimulat
 ## What was NOT run (not verified)
 
 No Godot, Ghidra, game, `drive.sh`, Exporter, or TatDump execution by T05 this wave. r2 full-analysis (`aaa`/`axt` over whole exe) timed out (see T05-01); targeted `pd`/`px` + raw pointer scans quoted verbatim above. All test-pass claims inherited from workers' static reads are **not verified** until Wave-2 gate rerun.
+
+---
+
+## Wave-2 (cycle5-w2-t05, 2026-12-12)
+
+- **T05-01/N1 RESOLVED:** `docs/loop/cycle5/N1_NATIVE.md` (coordinator
+  Ghidra): `GetRandomLootItem` native @0x145079700 (stub @0x1450952f0,
+  string VA 0x1481bf868) — chances are RELATIVE WEIGHTS (absent tier 0,
+  cumulative walk on rand01*total, uniform index). `pickpocket_fairy.gd`
+  rebound: `_pick_loot_type()` static implements the walk (single-slot
+  fold: pocket's own tier present, one randf consumed, empty/zero -> 0);
+  percent `randf()*100 <= chance` rolls at old :188/:216 removed; stale
+  VA citation fixed (0x1481bec68 is IsLargeCarry). Per-function Steam proof
+  comment added. Fresh Python probe of the walk:
+  `PROBE_PASS P(minor|both)=0.1449 (~1/7)` (old independent-6%-major model
+  falsified). Godot probe **not verified** (fresh worktree autoloads wedge
+  on import: ParityGovernance/InputActions undeclared — pre-existing,
+  unrelated to this file; gdformat clean on the touched file).
+  T10 coordination: mass label merge (79750711) taken first; this lane
+  adds no label edits beyond the N1 wording the coordinator verified.
+- **T05-04 lockpick:** STILL_UNVERIFIED note added to `lockpick_table.gd`
+  (selector + level->difficulty offset unproven vs
+  `GetLockpickMinigameVariationForComplexityLevel`; facade `tracks[0]`
+  documented as facade-only — live HUD unaffected). No behaviour change.
+- **T05-03 stash:** one-use relabelled STILL_UNVERIFIED RE gap (above).
+  Bucket-pick hash unchanged (native pick unextracted; inventing a runtime
+  change would violate the owner rule).

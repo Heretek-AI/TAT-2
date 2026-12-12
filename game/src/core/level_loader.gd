@@ -9797,31 +9797,38 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 							clampf(float(sp_p.get("emissive_strength", 0.5)), 0.0, 8.0),
 						)
 		var sys_name: String = str(asset).get_file().replace(".", "_")
-		# #279: honour the `mesh` renderer kind as the authored static mesh in
-		# the same MultiMesh path the billboard uses. The cooked renderer carries
-		# the mesh asset and its scale; the first mesh renderer is the shape.
+		# #279: honour the `mesh` renderer kind as the authored static meshes in
+		# the same MultiMesh path the billboard uses. The cooked record carries
+		# every mesh renderer's asset and scale; A10: ALL of them instance (the
+		# old first-renderer slice dropped e.g. SM_thin from NS_GooPipe_Enabled,
+		# whose five mesh renderers span SM_thick/SM_thin/Splash01/03/04).
 		# Unresolvable authored meshes stay a counted billboard fallback, never
 		# silent. STILL_UNVERIFIED: the mesh keeps the system tint material (the
 		# authored VFX material graph is not reproducible), so the shape is
 		# authored while the surface treatment stays the documented tint chain.
-		var mesh_choice: Mesh = null
-		var mesh_scale := Vector3.ONE
 		var mesh_recs: Array = info.get("mesh_renderers", []) as Array
+		var mesh_choices: Array = []
+		for mr_v: Variant in mesh_recs:
+			if not (mr_v is Dictionary):
+				continue
+			var mrd: Dictionary = mr_v as Dictionary
+			var ue_mesh: String = str(mrd.get("mesh", ""))
+			var mscale := Vector3.ONE
+			var msv: Variant = mrd.get("scale", null)
+			if msv is Vector3:
+				mscale = msv as Vector3
+			if ue_mesh == "":
+				continue
+			var resolved: Dictionary = _get_mesh_and_shape(ue_mesh)
+			var mv: Variant = resolved.get("mesh", null)
+			if mv is Mesh:
+				mesh_choices.append({ "mesh": mv, "scale": mscale })
 		if not mesh_recs.is_empty():
-			var mr_v: Variant = mesh_recs[0]
-			if mr_v is Dictionary:
-				var ue_mesh: String = str((mr_v as Dictionary).get("mesh", ""))
-				var ms_v: Variant = (mr_v as Dictionary).get("scale", null)
-				if ms_v is Vector3:
-					mesh_scale = ms_v as Vector3
-				if ue_mesh != "":
-					var resolved: Dictionary = _get_mesh_and_shape(ue_mesh)
-					var mv: Variant = resolved.get("mesh", null)
-					if mv is Mesh:
-						mesh_choice = mv as Mesh
-		if not mesh_recs.is_empty():
-			if mesh_choice != null:
+			if not mesh_choices.is_empty():
 				ctx["niagara_mesh_systems"] = int(ctx.get("niagara_mesh_systems", 0)) + 1
+				ctx["niagara_mesh_renderers"] = (
+					int(ctx.get("niagara_mesh_renderers", 0)) + mesh_choices.size()
+				)
 			else:
 				ctx["niagara_mesh_missing"] = int(ctx.get("niagara_mesh_missing", 0)) + 1
 		var chunks2: Dictionary = grp2["chunks"] as Dictionary
@@ -9832,47 +9839,6 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			var cols: Array = bucket2["cols"] as Array
 			if trs.is_empty():
 				continue
-			var quad: Mesh = mesh_choice if mesh_choice != null else QuadMesh.new()
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_custom_data = true
-			mm.mesh = quad
-			mm.instance_count = trs.size()
-			# Instance transforms stay relative to the chunk node so the node sits
-			# at its chunk centre: that is what the distance culler measures and it
-			# keeps world-space precision inside a large map.
-			var chunk_origin := Vector3((float(cell.x) + 0.5) * CHUNK_SIZE, 0.0,
-				(float(cell.y) + 0.5) * CHUNK_SIZE)
-			var lo := Vector3(INF, INF, INF)
-			var hi := Vector3(-INF, -INF, -INF)
-			for i: int in range(trs.size()):
-				var tr: Transform3D = trs[i] as Transform3D
-				var local := Transform3D(tr.basis, tr.origin - chunk_origin)
-				if mesh_choice != null:
-					# Authored mesh-local scale (e.g. 100 cm cube) applies before
-					# the placement rotation, like the cooked component.
-					local.basis = local.basis * Basis.from_scale(mesh_scale)
-				mm.set_instance_transform(i, local)
-				mm.set_instance_custom_data(i, cols[i] as Color)
-				lo = lo.min(local.origin)
-				hi = hi.max(local.origin)
-			var aabb := AABB(lo - Vector3.ONE, (hi - lo) + Vector3(2.0, 2.0, 2.0))
-			var mmi := MultiMeshInstance3D.new()
-			mmi.name = "LevelNiagara_%s_%d_%d" % [sys_name, cell.x, cell.y]
-			mmi.position = chunk_origin
-			mmi.multimesh = mm
-			# CR T23: authored mesh instances keep their full transform (no
-			# billboard basis); sprite fallbacks keep the billboard material.
-			if mesh_choice != null:
-				var mesh_mat := mat.duplicate() as ShaderMaterial
-				mesh_mat.set_shader_parameter("use_billboard", false)
-				mmi.material_override = mesh_mat
-			else:
-				mmi.material_override = mat
-			mmi.custom_aabb = aabb
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(mmi)
-			var radius: float = maxf(aabb.size.x, aabb.size.z) * 0.5
 			# 03-08: single-actor bucket scopes the chunk key; mixed/empty
 			# buckets keep the legacy system-wide key (counted census).
 			var bucket_actor: String = ""
@@ -9882,11 +9848,69 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 					bucket_actor = str(ak)
 			elif bucket_actors2.size() > 1:
 				ctx["niagara_mixed_actor_buckets"] = int(ctx.get("niagara_mixed_actor_buckets", 0)) + 1
-			culler.call("add_chunk", mmi, radius, str(asset).get_file(), bucket_actor)
-			nodes += 1
-			total += trs.size()
-			if mesh_choice != null:
-				ctx["niagara_mesh_instances"] = int(ctx.get("niagara_mesh_instances", 0)) + trs.size()
+			# One chunk variant per resolved mesh renderer; a system whose
+			# authored meshes all fail to resolve keeps the single billboard.
+			var variants: Array = mesh_choices if not mesh_choices.is_empty() else [null]
+			for vi: int in range(variants.size()):
+				var vmesh: Mesh = null
+				var vscale := Vector3.ONE
+				var vrec: Variant = variants[vi]
+				if vrec is Dictionary:
+					vmesh = ((vrec as Dictionary).get("mesh", null) as Mesh)
+					var vsv: Variant = (vrec as Dictionary).get("scale", null)
+					if vsv is Vector3:
+						vscale = vsv as Vector3
+				var quad: Mesh = vmesh if vmesh != null else QuadMesh.new()
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = true
+				mm.mesh = quad
+				mm.instance_count = trs.size()
+				# Instance transforms stay relative to the chunk node so the node
+				# sits at its chunk centre: that is what the distance culler
+				# measures and it keeps world-space precision inside a large map.
+				var chunk_origin := Vector3((float(cell.x) + 0.5) * CHUNK_SIZE, 0.0,
+					(float(cell.y) + 0.5) * CHUNK_SIZE)
+				var lo := Vector3(INF, INF, INF)
+				var hi := Vector3(-INF, -INF, -INF)
+				for i: int in range(trs.size()):
+					var tr: Transform3D = trs[i] as Transform3D
+					var local := Transform3D(tr.basis, tr.origin - chunk_origin)
+					if vmesh != null:
+						# Authored mesh-local scale (e.g. 100 cm cube) applies before
+						# the placement rotation, like the cooked component.
+						local.basis = local.basis * Basis.from_scale(vscale)
+					mm.set_instance_transform(i, local)
+					mm.set_instance_custom_data(i, cols[i] as Color)
+					lo = lo.min(local.origin)
+					hi = hi.max(local.origin)
+				var aabb := AABB(lo - Vector3.ONE, (hi - lo) + Vector3(2.0, 2.0, 2.0))
+				var mmi := MultiMeshInstance3D.new()
+				var chunk_name: String = "LevelNiagara_%s_%d_%d" % [sys_name, cell.x, cell.y]
+				if variants.size() > 1:
+					chunk_name += "_r%d" % vi
+				mmi.name = chunk_name
+				mmi.position = chunk_origin
+				mmi.multimesh = mm
+				# CR T23: authored mesh instances keep their full transform (no
+				# billboard basis); sprite fallbacks keep the billboard material.
+				if vmesh != null:
+					var mesh_mat := mat.duplicate() as ShaderMaterial
+					mesh_mat.set_shader_parameter("use_billboard", false)
+					mmi.material_override = mesh_mat
+				else:
+					mmi.material_override = mat
+				mmi.custom_aabb = aabb
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(mmi)
+				var radius: float = maxf(aabb.size.x, aabb.size.z) * 0.5
+				culler.call("add_chunk", mmi, radius, str(asset).get_file(), bucket_actor)
+				nodes += 1
+				total += trs.size()
+				if vmesh != null:
+					ctx["niagara_mesh_instances"] = (
+						int(ctx.get("niagara_mesh_instances", 0)) + trs.size()
+					)
 	# H-H02: hand the authored initial activation state to the culler, the one
 	# owner of chunk visibility. Event-gated systems were retained above and are
 	# switched off here, so the owning device can switch them on later; the
@@ -9894,9 +9918,13 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	# is exactly the authored event-gated set.
 	var inactive_systems: Array[String] = []
 	var active_instances: int = 0
+	# A10: active/event-gated censuses stay in authored-placement units; the
+	# mesh multiplicity lives only in niagara_spawned/total above.
+	var placements_total: int = 0
 	for asset2: Variant in groups.keys():
 		var grp3: Dictionary = groups[asset2] as Dictionary
 		var system_name: String = str(asset2).get_file()
+		placements_total += int(grp3.get("count", 0))
 		if bool(system_initial_on.get(system_name, true)):
 			active_instances += int(grp3.get("count", 0))
 		else:
@@ -9907,7 +9935,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	ctx["niagara_nodes"] = nodes
 	ctx["niagara_sprites"] = sprites
 	ctx["niagara_active_instances"] = active_instances
-	ctx["niagara_event_gated_instances"] = total - active_instances
+	ctx["niagara_event_gated_instances"] = placements_total - active_instances
 	ctx["niagara_inactive_systems"] = inactive_systems
 	ctx["niagara_params_applied"] = ctx_params
 	ctx["niagara_tint_param"] = ctx_tint_param

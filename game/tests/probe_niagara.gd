@@ -6,7 +6,7 @@ extends SceneTree
 ##   * authored placement census (3,695) and the authored *active* set after
 ##     `bAutoActivate` (1,048), not the 3,308 pre-T12 billboards;
 ##   * per-system instance counts equal the authored active set;
-##   * chunk node count equals the independent (system, 32 m cell) count;
+##   * chunk node count equals the independent (system, 32 m cell) count x resolved mesh-renderer factor (A10);
 ##   * every system whose resolved sprite is a measured soft mask has the
 ##     sampler bound (`use_sprite` + non-null `sprite_tex`), and no system whose
 ##     texture is an opaque atlas binds one;
@@ -121,6 +121,25 @@ func _json_files(dir: String, out: Array[String]) -> void:
 	da.list_dir_end()
 
 
+## Resolved mesh-renderer count for one system (A10): the loader instances
+## every mesh renderer it can resolve, so retained-instance and chunk-node
+## expectations scale by this factor (1 = sprite/billboard systems and
+## all-missing mesh systems). Mirrors _spawn_level_niagara's resolution.
+func _resolved_mesh_factor(loader: Node, sys: String) -> int:
+	var n: int = 0
+	var inf: Dictionary = NiagaraLibrary.info(sys)
+	for mr_v: Variant in (inf.get("mesh_renderers", []) as Array):
+		if not (mr_v is Dictionary):
+			continue
+		var ue: String = str((mr_v as Dictionary).get("mesh", ""))
+		if ue == "":
+			continue
+		var res: Dictionary = loader.call("_get_mesh_and_shape", ue) as Dictionary
+		if res.get("mesh", null) is Mesh:
+			n += 1
+	return maxi(n, 1)
+
+
 func _check(ok: bool, what: String) -> bool:
 	if not ok:
 		_fails.append(what)
@@ -170,6 +189,7 @@ func _run() -> void:
 	var mesh_instances: int = int(ctx.get("niagara_mesh_instances", -1))
 	var mesh_systems: int = int(ctx.get("niagara_mesh_systems", -1))
 	var mesh_missing: int = int(ctx.get("niagara_mesh_missing", -1))
+	var mesh_renderers: int = int(ctx.get("niagara_mesh_renderers", -1))
 	print("NIAGARA_PROBE files=", files.size(), " authored=", records.size(),
 		" active=", spawned, " skipped=", skipped, " systems=", systems, " nodes=", nodes,
 		" sprites=", sprites, " mesh(inst/sys/miss)=", mesh_instances, "/", mesh_systems, "/", mesh_missing,
@@ -184,9 +204,17 @@ func _run() -> void:
 	)
 	# H-H02: every authored placement is retained (spawned), not just the
 	# bAutoActivate subset; the old 1,048-active pin encoded the drop.
+	# A10: mesh systems instance once per resolved mesh renderer, so the
+	# retained-instance count scales by that factor (placements x factor).
+	var factor_cache: Dictionary = {}
+	for sys_f: String in EXPECTED_PLACEMENTS.keys():
+		factor_cache[sys_f] = _resolved_mesh_factor(ll, sys_f)
+	var expected_spawned: int = 0
+	for sys_e: String in EXPECTED_PLACEMENTS.keys():
+		expected_spawned += int(EXPECTED_PLACEMENTS[sys_e]) * int(factor_cache[sys_e])
 	_check(
-		spawned == EXPECTED_AUTHORED,
-		"retained instances %d != %d" % [spawned, EXPECTED_AUTHORED],
+		spawned == expected_spawned,
+		"retained instances %d != %d" % [spawned, expected_spawned],
 	)
 	_check(active_instances == EXPECTED_ACTIVE_TOTAL,
 		"authored-active instances %d != %d" % [active_instances, EXPECTED_ACTIVE_TOTAL])
@@ -205,6 +233,12 @@ func _run() -> void:
 			mesh_instances,
 			mesh_missing,
 		])
+	_check(
+		mesh_renderers >= mesh_systems and mesh_renderers > 0,
+		"every spawned mesh system accounts its resolved renderers (renderers=%d systems=%d)" % [
+			mesh_renderers,
+			mesh_systems,
+		])
 	_check(systems == EXPECTED_SYSTEMS, "systems %d != %d" % [systems, EXPECTED_SYSTEMS])
 	_check(params_applied > 0, "no decoded parameter set reached a placement")
 
@@ -217,6 +251,11 @@ func _run() -> void:
 		if not cname.begins_with("LevelNiagara_"):
 			continue
 		var rest: String = cname.substr("LevelNiagara_".length())
+		# A10: multi-renderer systems suffix chunks _r<N>; strip it so the
+		# (system, cell) parse below stays exact.
+		var rpos: int = rest.rfind("_r")
+		if rpos > 0 and rest.substr(rpos + 2).is_valid_int():
+			rest = rest.substr(0, rpos)
 		var bits: PackedStringArray = rest.rsplit("_", true, 2)
 		if bits.size() != 3:
 			continue
@@ -231,8 +270,10 @@ func _run() -> void:
 	for sys: String in EXPECTED_PLACEMENTS.keys():
 		var got: int = int(per_system.get(sys, 0))
 		_check(
-			got == int(EXPECTED_PLACEMENTS[sys]),
-			"instance count %s=%d expected %d" % [sys, got, EXPECTED_PLACEMENTS[sys]],
+			got == int(EXPECTED_PLACEMENTS[sys]) * int(factor_cache.get(sys, 1)),
+			"instance count %s=%d expected %d" % [
+				sys, got, int(EXPECTED_PLACEMENTS[sys]) * int(factor_cache.get(sys, 1)),
+			],
 		)
 	var extra: Array[String] = []
 	for sys: String in per_system.keys():
@@ -253,7 +294,14 @@ func _run() -> void:
 			int(floor(float(pos[2]) / EXPECTED_CHUNK_SIZE)),
 		]
 		cells[sys + "/" + cell] = true
-	_check(nodes == cells.size(), "chunk nodes %d != independent %d" % [nodes, cells.size()])
+	var cells_per_sys: Dictionary = {}
+	for cell_key_v: Variant in cells.keys():
+		var cell_sys: String = str(cell_key_v).get_slice("/", 0)
+		cells_per_sys[cell_sys] = int(cells_per_sys.get(cell_sys, 0)) + 1
+	var expected_nodes: int = 0
+	for cell_sys2: String in cells_per_sys.keys():
+		expected_nodes += int(cells_per_sys[cell_sys2]) * int(factor_cache.get(cell_sys2, 1))
+	_check(nodes == expected_nodes, "chunk nodes %d != independent %d" % [nodes, expected_nodes])
 	var node_sum: int = 0
 	for k: String in per_system_nodes.keys():
 		node_sum += int(per_system_nodes[k])
@@ -502,8 +550,19 @@ func _run() -> void:
 				" nodes=", gh_nodes, " visible=", int(gh_near.get("visible", -1)))
 			# H-H02: 1,134 authored placements retained; 219 authored-active
 			# instances (915 event-gated) start on, the rest is switched off.
-			_check(int(gh_ctx.get("niagara_spawned", 0)) == 1134,
-				"Guildhall_Gameplay retained %d != 1134" % int(gh_ctx.get("niagara_spawned", 0)))
+			# A10: retained instances scale by resolved mesh-renderer factor.
+			var gh_counts: Dictionary = {}
+			for r_gh: Variant in gh_recs:
+				var gh_sys: String = String((r_gh as Dictionary).get("asset", "")).get_file()
+				gh_counts[gh_sys] = int(gh_counts.get(gh_sys, 0)) + 1
+			var gh_expected: int = 0
+			for gh_sys2: String in gh_counts.keys():
+				var gh_factor: int = int(factor_cache.get(gh_sys2, 0))
+				if gh_factor <= 0:
+					gh_factor = _resolved_mesh_factor(ll, gh_sys2)
+				gh_expected += int(gh_counts[gh_sys2]) * gh_factor
+			_check(int(gh_ctx.get("niagara_spawned", 0)) == gh_expected,
+				"Guildhall_Gameplay retained %d != %d" % [int(gh_ctx.get("niagara_spawned", 0)), gh_expected])
 			_check(int(gh_ctx.get("niagara_active_instances", 0)) == 219,
 				"Guildhall_Gameplay active instances %d != 219" % int(gh_ctx.get("niagara_active_instances", 0)))
 			_check(int(gh_near.get("visible", 0)) > 0 and int(gh_near.get("visible", 0)) < gh_nodes,

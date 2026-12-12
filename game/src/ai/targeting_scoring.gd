@@ -20,34 +20,52 @@ extends RefCounted
 ##     passed (score >= 0.5). Any unresolved input makes `matches` false and
 ##     is listed in `unresolved` -- never silently true. This is the closer
 ##     shape: feed facts from knowledge/perception and the registry answers.
-##   * Facts keys (all optional; missing = unresolved unless noted):
-##       distance_cm (float), target_tags (Array[String]),
-##       visible (bool)           -> MatchesVisibility
-##       trait_ok (bool)          -> HasTrait
+##   * STILL_UNVERIFIED: the combine law (min of consideration scores, then
+##     >= 0.5 to match) has no native body in evidence -- no decompiled
+##     scorer was found (dossier cycle6 reap-ai-re.md §d.5.3; cf.
+##     drowsy_evaluator.gd, whose product law is likewise unverified).
+##     It is kept as a labelled skeleton law, not claimed shipped.
+##   * Facts keys (all optional; missing = unresolved, never a default):
+##       distance_cm (float)      -> Distance (authored MaxDistance)
+##       target_tags (Array[String]) -> MatchesTagQuery / CheckUtilityTargetingGroup
 ##       attitude_ok (bool)       -> IsAttitude (input = attitude matches)
-##       alertness_ok (bool)      -> AlertnessMatches
-##       accessible_zone (bool)   -> IsInAccessibleZone
-##       has_path (bool)          -> HasPathToTarget
-##       slot_available (bool)    -> SmartObjectHasSlotAvailable
-##       clue_interactable (bool) -> IsClueInteractableByTarget
-##       line_of_sight (bool)     -> LineTraceToTarget
-##       detection_ok (bool)      -> DetectionMatches
 ##       knowledge_ok (bool)      -> HasIndividualKnowledgeOfTarget
-##       is_current_target (bool) -> IgnoreIfCurrentTarget evaluation
+##     attitude_ok / knowledge_ok are fed by guard_bindings from the real
+##     per-guard stores (individual_attitudes.gd / individual_knowledge.gd)
+##     when the caller passes attitude_target+attitude_expected /
+##     knowledge_target+knowledge_tag facts; otherwise they stay unresolved.
+##   * CUT (cycle6 REAP-AI, no producer/store behind them -- dossier §d.5/§d.5.2):
+##     fact-seam branches for visible (MatchesVisibility), trait_ok, alertness_ok,
+##     accessible_zone, has_path, slot_available (SmartObjectHasSlotAvailable),
+##     clue_interactable, line_of_sight, detection_ok were deleted: in shipping
+##     code nothing ever supplied those facts. Re-adding a branch requires a
+##     real producer wired beside it.
+##   * CUT (cycle6): the `IgnoreIfCurrentTarget` skip (evaluation_condition
+##     string match -> resolution score 1.0) was deleted: its semantics were
+##     inferred from the enum name with no native body. `is_current_target`
+##     is no longer a fact seam; a consideration carrying that condition now
+##     resolves through its input kind like any other, or stays unresolved.
+##   * FIXED (cycle6): MatchesTagQuery used to auto-resolve FALSE when
+##     `target_tags` was absent (fabricated from missing data, §d.5.1).
+##     It now requires facts.has("target_tags") like CheckUtilityTargetingGroup;
+##     absent facts -> unresolved.
 ##   * TagQuery inputs are evaluated from the authored TagQuery stream
 ##     (opcode 1=ANY, 2=ALL, 3=NONE over TagDictionary, token stream
 ##     [0,1,op,idx...,0]) against `target_tags` only when the DA's input
 ##     carries a TagDictionary; CheckUtilityTargetingGroup with no
 ##     TagDictionary in facts stays unresolved (targeting-group membership
 ##     is not tracked -- STILL_UNVERIFIED, needs the group registry).
-##   * EvaluationCondition IgnoreIfCurrentTarget skips evaluation (passes)
-##     when facts.is_current_target is true; otherwise it resolves normally.
+##   * STILL_UNVERIFIED: TagQuery opcode semantics (1=ANY / 2=ALL / 3=NONE):
+##     the decode below is data-backed (authored token streams), but no
+##     native matcher body was found to confirm the opcode meanings
+##     (dossier §d.5.4). Kept as decode, not claimed as shipped semantics.
 ##   * Distances are authored cm (MaxDistance in the input properties).
 ##
-## This module does NOT mutate anything and is not yet fed by the shadow
-## bindings at tree level (guard_bindings.targeting_score delegates here;
-## Add/Track Targeting Groups remain vacuous because observe() supplies no
-## facts -- that is the ST-cutover closer, out of scope this wave).
+## This module does NOT mutate anything. guard_bindings.targeting_score()
+## delegates here and fills attitude_ok/knowledge_ok from its per-guard
+## stores when target facts are supplied; at tree level Add/Track Targeting
+## Groups remain honestly UNSET (no targeting-group registry, #442) --
+## observe() still supplies no facts by itself.
 
 ## Steam: TATStateTreeTargetingConsiderationsAsset targeting_considerations
 ## (tools/parse_state_tree.py sweep; game/data/generated/gameplay/guard_behavior.json)
@@ -129,6 +147,9 @@ static func response(curve_name: String, value: bool) -> float:
 
 ## Steam: TATStateTreeTargetingConsiderationInput_* TagQuery QueryTokenStream
 ## (extracted/json/AI/StateTrees/Targeting/)
+## STILL_UNVERIFIED: opcode meanings 1=ANY / 2=ALL / 3=NONE (OP_* consts
+## above) -- decode is data-backed, matcher semantics have no native body
+## in evidence (dossier §d.5.4).
 static func tag_query_matches(query: Dictionary, target_tags: Array) -> bool:
 	var dict_arr: Array = []
 	var td: Variant = query.get("TagDictionary", null)
@@ -187,6 +208,9 @@ func score(da_name: String, facts: Dictionary) -> Dictionary:
 			var inp: Dictionary = inp_v as Dictionary
 			inputs_by_name[str(inp.get("name", ""))] = inp
 	var target_tags: Array = facts.get("target_tags", []) as Array
+	# STILL_UNVERIFIED combine law (min + >=0.5 threshold below): product law
+	# in drowsy_evaluator.gd is likewise unverified; no native scorer body
+	# is evidenced (dossier §d.5.3). Kept as labelled skeleton, see header.
 	var score_min: float = 1.0
 	var any_enabled: bool = false
 	var unresolved: Array = []
@@ -219,51 +243,17 @@ func score(da_name: String, facts: Dictionary) -> Dictionary:
 			"resolved": false,
 			"score": -1.0,
 		}
-		if str(cons.get("evaluation_condition", "")).find("IgnoreIfCurrentTarget") >= 0 \
-				and bool(facts.get("is_current_target", false)):
-			entry["resolved"] = true
-			entry["score"] = 1.0
-			entry["skipped"] = true
-			per.append(entry)
-			continue
 		var resolved: bool = false
 		var input_value: bool = false
 		if kind.find("Distance") >= 0 and facts.has("distance_cm"):
 			input_value = float(facts["distance_cm"]) <= float(props.get("MaxDistance", 0.0))
 			resolved = true
-		elif kind.find("MatchesTagQuery") >= 0:
+		elif kind.find("MatchesTagQuery") >= 0 and facts.has("target_tags"):
 			var q: Dictionary = props.get("TagQuery", {}) as Dictionary
 			input_value = tag_query_matches(q, target_tags)
 			resolved = true
-		elif kind.find("MatchesVisibility") >= 0 and facts.has("visible"):
-			input_value = bool(facts["visible"])
-			resolved = true
-		elif kind.find("HasTrait") >= 0 and facts.has("trait_ok"):
-			input_value = bool(facts["trait_ok"])
-			resolved = true
 		elif kind.find("IsAttitude") >= 0 and facts.has("attitude_ok"):
 			input_value = bool(facts["attitude_ok"])
-			resolved = true
-		elif kind.find("AlertnessMatches") >= 0 and facts.has("alertness_ok"):
-			input_value = bool(facts["alertness_ok"])
-			resolved = true
-		elif kind.find("AccessibleZone") >= 0 and facts.has("accessible_zone"):
-			input_value = bool(facts["accessible_zone"])
-			resolved = true
-		elif kind.find("HasPathToTarget") >= 0 and facts.has("has_path"):
-			input_value = bool(facts["has_path"])
-			resolved = true
-		elif kind.find("SmartObjectHasSlotAvailable") >= 0 and facts.has("slot_available"):
-			input_value = bool(facts["slot_available"])
-			resolved = true
-		elif kind.find("IsClueInteractableByTarget") >= 0 and facts.has("clue_interactable"):
-			input_value = bool(facts["clue_interactable"])
-			resolved = true
-		elif kind.find("LineTraceToTarget") >= 0 and facts.has("line_of_sight"):
-			input_value = bool(facts["line_of_sight"])
-			resolved = true
-		elif kind.find("DetectionMatches") >= 0 and facts.has("detection_ok"):
-			input_value = bool(facts["detection_ok"])
 			resolved = true
 		elif kind.find("HasIndividualKnowledgeOfTarget") >= 0 and facts.has("knowledge_ok"):
 			input_value = bool(facts["knowledge_ok"])
@@ -287,5 +277,6 @@ func score(da_name: String, facts: Dictionary) -> Dictionary:
 	out["score"] = score_min if any_enabled else 0.0
 	out["unresolved"] = unresolved
 	out["per_consideration"] = per
+	# STILL_UNVERIFIED: min-combine + 0.5 threshold, no native body (header).
 	out["matches"] = any_enabled and unresolved.is_empty() and score_min >= 0.5
 	return out

@@ -53,8 +53,10 @@ const ROW_KEYS: Array[String] = ["status", "instances", "covered", "blind", "not
 ##   Root -> Set Focus (Set Focus (Actor)) -> VO Line (Request Voice Line)
 ##        -> Delay (Delay Task) -> Succeeded (OnStateCompleted, to_kind Succeeded)
 ## `Set Focus (Actor)` and `Request Voice Line` are deliberate PORT GAPs: the
-## port has no focus subsystem and its VO is FSM-tag driven, so both are
-## immediately SUCCEEDED vacuously (`VACUOUS_TASKS` in `guard_bindings.gd`).
+## port has no focus subsystem and its VO is FSM-tag driven. Cycle6 reap:
+## both are now honestly UNSET at runtime (`VACUOUS_TASKS` in
+## `guard_bindings.gd` returns {} at enter, recorded as task_block) -- the
+## former immediate vacuous SUCCEEDED was cut as fabricated success.
 ## Only the literal `Delay Task` has a port effect. The tree therefore proves
 ## the coverage algebra (every instance has a handler) and nothing about
 ## behaviour. Removing the gap would need a focus subsystem, which 3B.1 does
@@ -66,7 +68,7 @@ const VACUOUS_TREES: Dictionary = {
 		"payload_states": ["Root", "Set Focus", "VO Line", "Delay"],
 		"tasks": ["Set Focus (Actor)", "Request Voice Line", "Delay Task"],
 		"vacuous_tasks": ["Set Focus (Actor)", "Request Voice Line"],
-		"why": "structurally covered but behaviourally vacuous: 2 of its 3 tasks are PORT GAPs (no focus subsystem, no tree-driven VO) that complete immediately and the leaf exits through a literal Delay Task; it proves the coverage algebra, not guard behaviour",
+		"why": "structurally covered but behaviourally vacuous: 2 of its 3 tasks are PORT GAPs (no focus subsystem, no tree-driven VO) that are honestly UNSET at runtime (cycle6 reap -- formerly fake immediate SUCCEEDED); it proves the coverage algebra, not guard behaviour",
 	},
 }
 

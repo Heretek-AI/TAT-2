@@ -27,6 +27,21 @@ extends Node3D
 ## Niagara laser beam renderer (HL-1; the fallback is security_beam.gd) and the
 ## point light in BP_Detector_LightBeam (authored 0.01 lm / 0.35 m, i.e. a
 ## sub-centimetre glow that is not visible at foyer distances).
+##
+## REAP-WORLD world dispositions (reap-world-re.md §a/§c/§d):
+## - Ivy: shipped ivy is a static bake (SM_IvyNaniteA-E; 83 BP_IvyNanite*
+##   actors + 19 SM actors + Old Manor ISM components), AMainIvyGen has
+##   0 placed instances (generator unused). This file has no data-driven
+##   placement path consuming extracted placements (every repair keys on
+##   hardcoded authored POI records or scene suffix scans for specific
+##   foyer items), so no ivy consumer is invented here; producer/loader
+##   consumption of the static bake belongs to the core-mass lane.
+## - HairStrands: engine-enabled-no-port (0 GroomAsset files, 0
+##   HairStrand/Groom symbols in TAT.hpp; static skeletal hair cards
+##   only). Nothing to port.
+## - VirtualHeightfieldMesh: engine-enabled-no-port (0 extracted
+##   heightfield assets, 0 placed actors, 0 TAT.hpp references).
+##   Nothing to port.
 
 const BULB_SUFFIX: String = "SM_LightBeam_Bulb"
 ## Authored bulb material (mesh_materials slot 0 for SM_LightBeam_Bulb).

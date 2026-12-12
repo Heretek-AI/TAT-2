@@ -142,6 +142,7 @@ const COMBAT_ROLE_RANGED: String = ReactionRoles.ROLE_RANGED
 ## guards do not scan eight bodies every physics frame.
 const BODY_SCAN_INTERVAL_S: float = 0.5
 const GUARD_BODY_GROUP: String = "guard_bodies"
+
 ## C3-2 (cycle3_fairy_civilian.md): break/gramophone authored tags live in
 ## the central HearingData.PORT_TAG_TO_STIM (single owner); the guard-local
 ## AUTHORED_EMITTER_TAGS duplicate is DELETED and the empty-stim re-resolve
@@ -154,6 +155,8 @@ const GUARD_BODY_GROUP: String = "guard_bodies"
 ## downed guard. One owner so the mint site and both release sites agree.
 static func _downed_body_event_id(body: Object) -> int:
 	return 0x40000000 + (body.get_instance_id() % 0x3fffffff)
+
+
 ## Direct pickpocket reach is the player's single interaction predicate
 ## (TATInteractionTargeterComponent.MaxInteractionRange 175 cm, capsule-centre
 ## origin). The fallback applies only to a scripted/QA actor that is not the
@@ -330,6 +333,18 @@ var last_heard_radius_m: float = -1.0
 ## post-investigation search out for longer.
 var last_investigation_kind: String = ""
 var investigation_search_seconds: float = 4.0
+
+## Steam: ST_Subtree_GeneralInvestigateStim / ST_Guard InitialInvestigation
+## @extracted/json/AI/StateTrees (QueryConfig Donut.InnerRadius=100cm,
+## OuterRadius=400cm, RunMode=RandomBest25Pct). SEARCH goals are drawn from
+## this shipped donut band (radius in [100,400] cm) instead of the invented
+## 4 m ring. The EQS evaluator (graphs/eqs.gd) classifies the shipped
+## AIDependentDonut UNRESOLVED and generated data drops 2/13 queries, so the
+## band is bound here as data; nav-projection + RandomBest25Pct selection
+## remain STILL_UNVERIFIED (closer: decode AIDependentDonut production).
+const SEARCH_DONUT_INNER_M := 1.0 # 100 cm, shipped Donut.InnerRadius
+const SEARCH_DONUT_OUTER_M := 4.0 # 400 cm, shipped Donut.OuterRadius
+
 ## Authored range modifiers active on this listener. The port authors no
 ## gameplay tag for Status.Nervous, so this stays empty until a system pushes
 ## one; the plumbing is asserted by test_hearing_ranges.
@@ -1944,12 +1959,16 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 			spd = get_state_speed()
 		Alertness.SEARCH:
 			# Fan out around the last known position instead of freezing on it.
+			# Goal drawn from the shipped EQS donut band [100,400] cm around
+			# investigate_pos (SEARCH_DONUT_* above; replaces the invented 4 m ring).
 			_search_goal_timer -= delta
 			if (_search_goal_timer <= 0.0
 					or _search_goal == Vector3.ZERO
 					or global_position.distance_to(_search_goal) < 1.2):
 				var ang: float = fmod(search_scan_phase * 2.3 + float(get_instance_id() % 29), TAU)
-				_search_goal = investigate_pos + Vector3(cos(ang) * 4.0, 0.0, sin(ang) * 4.0)
+				var frac: float = fmod(search_scan_phase * 1.7 + float(get_instance_id() % 13), 1.0)
+				var rad: float = SEARCH_DONUT_INNER_M + frac * (SEARCH_DONUT_OUTER_M - SEARCH_DONUT_INNER_M)
+				_search_goal = investigate_pos + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
 				_search_goal_timer = 2.5
 			target = _search_goal
 			spd = patrol_speed * 1.15 # retained search-hustle factor on the real Neutral base

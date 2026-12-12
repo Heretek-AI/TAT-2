@@ -6,16 +6,16 @@ reloadable = false
 
 [libraries]
 
-linux.debug.x86_64 = "res://bin/linux/libtatcore.linux.template_debug.x86_64.so"
-linux.release.x86_64 = "res://bin/linux/libtatcore.linux.template_release.x86_64.so"
-linux.debug.arm64 = "res://bin/linux/libtatcore.linux.template_debug.arm64.so"
-linux.release.arm64 = "res://bin/linux/libtatcore.linux.template_release.arm64.so"
+linux.debug.x86_64 = "./bin/linux/libtatcore.linux.template_debug.x86_64.single.so"
+linux.release.x86_64 = "./bin/linux/libtatcore.linux.template_release.x86_64.single.so"
+linux.debug.arm64 = "./bin/linux/libtatcore.linux.template_debug.arm64.single.so"
+linux.release.arm64 = "./bin/linux/libtatcore.linux.template_release.arm64.single.so"
 
-windows.debug.x86_64 = "res://bin/windows/tatcore.windows.template_debug.x86_64.dll"
-windows.release.x86_64 = "res://bin/windows/tatcore.windows.template_release.x86_64.dll"
+windows.debug.x86_64 = "./bin/windows/tatcore.windows.template_debug.x86_64.single.dll"
+windows.release.x86_64 = "./bin/windows/tatcore.windows.template_release.x86_64.single.dll"
 
-macos.debug = "res://bin/macos/libtatcore.macos.template_debug.framework"
-macos.release = "res://bin/macos/libtatcore.macos.template_release.framework"
+macos.debug = "./bin/macos/libtatcore.macos.template_debug.single.framework"
+macos.release = "./bin/macos/libtatcore.macos.template_release.single.framework"
 
-android.debug.arm64 = "res://bin/android/libtatcore.android.template_debug.arm64.so"
-android.release.arm64 = "res://bin/android/libtatcore.android.template_release.arm64.so"
+android.debug.arm64 = "./bin/android/libtatcore.android.template_debug.arm64.single.so"
+android.release.arm64 = "./bin/android/libtatcore.android.template_release.arm64.single.so"

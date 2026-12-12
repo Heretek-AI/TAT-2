@@ -2,7 +2,7 @@
 extends EditorPlugin
 
 const AUTOLOAD_NAME = "PlaytestServer"
-const AUTOLOAD_PATH = "res://addons/godot_playtest/playtest_server.gd"
+const AUTOLOAD_PATH = "res://addons/godot_ai_playtest/playtest_server.gd"
 
 
 func _enter_tree() -> void:

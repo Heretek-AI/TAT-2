@@ -5,8 +5,7 @@ extends Node3D
 ## Authored (BP_PickpocketFairy_FollowActor CDO, verified):
 ##   FairySpeed 450 cm/s, FairyLifeDuration 20.0 s,
 ##   MaximumFacingAngleToBlock 30 deg, DelayedStartTime 0.2 s,
-##   Minor Loot Chance 1.0 / Major Loot Chance 6.0 (roll thresholds;
-##   percent-vs-weight semantics STILL_UNVERIFIED -- see N1 note below),
+##   Minor Loot Chance 1.0 / Major Loot Chance 6.0 (relative weights),
 ##   DefaultPickpocketFailureMode DropOnGroundBySource,
 ##   PlayFairyChase loop while chasing.
 ## The fairy is a PERSISTENT follow actor: it chases the mark, steals
@@ -28,20 +27,18 @@ const FAIRY_SPEED_M_S: float = 4.5  # 450 cm/s authored
 const FAIRY_LIFE_S: float = 20.0  # authored
 const BLOCK_ANGLE_DEG: float = 30.0  # authored MaximumFacingAngleToBlock
 const DELAYED_START_S: float = 0.2  # authored DelayedStartTime
-const MINOR_LOOT_CHANCE: float = 1.0  # authored roll threshold (semantics STILL_UNVERIFIED)
-# 05-38 / N1 STILL_UNVERIFIED (coordinator Ghidra batch n1_loot.txt +
-# n1_native.txt): percent-vs-weight semantics live only in the native
-# UTATLootInventoryComponent::GetRandomLootItem roll body (TAT.hpp:10829;
-# string VA 0x1481bf868 -- 0x1481bec68 is IsLargeCarry; pointer-table exec
-# candidate @0x1450952f0 unread). The batch decompiled exec stubs
-# @0x144f46920/@0x144f46ad0 -> FUN_144f38f20, but FUN_144f38f20 is the
-# pickup-apply/commit path (chance-gated item commit), NOT the random
-# roll; the roll body is still unrecovered. The relative-weight walk in
-# _pick_loot_type() below is therefore a labelled port fallback, kept
-# unchanged (do not flip on current evidence).
+const MINOR_LOOT_CHANCE: float = 1.0  # authored relative weight
+# 05-38 / N1 RESOLVED (cycle5 N1_NATIVE.md): the native
+# UTATLootInventoryComponent::GetRandomLootItem body @0x145079700
+# (TAT.hpp:10829; exec stub @0x1450952f0; loot string VA 0x1481bf868 --
+# 0x1481bec68 is IsLargeCarry) treats the two chances as RELATIVE WEIGHTS:
+# absent tier weight forced 0, total = sum of clamped weights, tier picked
+# by cumulative walk on rand01*total, then a uniform index inside the tier.
+# NOT percent-vs-100 rolls. Single-slot fold below (ported pocket holds
+# one item) keeps the tier test in _pick_loot_type() -- see its comment.
 # Owner values ARE proven: fairy CDO Major 6.0 (GA Major 3.0 is dead --
 # 0 GetRandomLootItem calls in GA bytecode).
-const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (semantics STILL_UNVERIFIED)
+const MAJOR_LOOT_CHANCE: float = 6.0  # authored relative weight
 
 var mark: Node3D = null
 var thief: Node = null
@@ -157,7 +154,7 @@ func _arrive() -> void:
 	# stmt24 @892 TryPickpocketKey, whose FindRandomItemOfCategory
 	# (Item.Key, params tag+stackId only -- NO chance arg) transfers the
 	# key deterministically. So: loot pockets roll the authored chances
-	# (Minor 1.0 / Major 6.0 thresholds; percent-vs-weight STILL_UNVERIFIED, see header),
+	# (Minor 1.0 / Major 6.0 relative weights, N1 native @0x145079700),
 
 	# a failed loot roll falls through to the key try, and key pockets
 	# never roll at all. Port single-slot pocket fold: kind dispatch --
@@ -184,9 +181,9 @@ func _arrive() -> void:
 		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
 	# Non-guard marks keep the direct-child loot proxy path below. The roll
-	# is the labelled port-fallback walk in _pick_loot_type (Minor 1.0 /
-	# Major 6.0 thresholds; N1 semantics STILL_UNVERIFIED, see header);
-	# the proxy's own tier is the only present tier.
+	# is the N1 native relative-weight walk (Minor 1.0 / Major 6.0 weights,
+	# single-slot fold -- see _pick_loot_type); the proxy's own tier is the
+	# only present tier.
 	# C3-1: a failed proxy roll transfers NOTHING and drops NOTHING --
 	# the pre-fix DropOnGroundBySource detach-on-fail was invented (UE
 	# uses that mode only as the AuthorityMoveLootToOtherInventory
@@ -206,19 +203,17 @@ func _arrive() -> void:
 	queue_free()
 
 
-## STILL_UNVERIFIED (N1): UTATLootInventoryComponent::GetRandomLootItem
-## roll body unrecovered (TAT.hpp:10829; string VA 0x1481bf868). Exec
-## stubs @0x144f46920/@0x144f46ad0 -> FUN_144f38f20 are pickup-apply per
-## coordinator Ghidra batch (n1_loot.txt/n1_native.txt), NOT this roll;
-## pointer-table candidate @0x1450952f0 remains unread.
-## Port fallback (labelled, unchanged): absent tier weight forced 0,
-## total = sum of clamped weights, tier by cumulative walk on
-## randf*total. The port pocket holds ONE item, so the two-tier table
-## collapses to the present tier only: minor_present / major_present
-## come from the pocket's authored type (never cash value), the walk
-## consumes exactly one randf, and the pick is the sole item. Empty
-## pocket / both weights 0 -> no pick. Returns 0 = none, 1 = MinorLoot,
-## 2 = MajorLoot (ETATLootType).
+## Steam: UTATLootInventoryComponent::GetRandomLootItem native @0x145079700
+## (exec stub @0x1450952f0; TAT.hpp:10829)
+## Native semantics (N1_NATIVE.md): absent tier weight forced 0, total =
+## sum of clamped weights, tier by cumulative walk on rand01*total, then a
+## uniform index inside the tier. The port pocket holds ONE item, so the
+## two-tier table collapses to the present tier only: minor_present /
+## major_present come from the pocket's authored type (never cash value),
+## the walk consumes exactly one randf (rand01), and the pick is the sole
+## item (uniform index over count 1). Empty pocket / both weights 0 ->
+## no pick (native returns falsey with outType 0 / outIndex -1). Returns
+## 0 = none, 1 = MinorLoot, 2 = MajorLoot (ETATLootType).
 static func _pick_loot_type(minor_present: bool, major_present: bool) -> int:
 	var w_minor: float = MINOR_LOOT_CHANCE if minor_present else 0.0
 	var w_major: float = MAJOR_LOOT_CHANCE if major_present else 0.0
@@ -228,7 +223,7 @@ static func _pick_loot_type(minor_present: bool, major_present: bool) -> int:
 	if total <= 0.0:
 		return 0
 	var roll: float = randf() * total
-	# Fallback walk admits the first entry with roll <= cumulative; with
+	# Native walk admits the first entry with roll <= cumulative; with
 	# w_minor == 0 that admits a zero roll into the absent tier, so guard
 	# each tier on its own weight instead of the bare cumulative test.
 	if w_minor > 0.0 and roll <= w_minor:
@@ -259,8 +254,8 @@ func _try_loot_leg() -> bool:
 		or loot_type.ends_with("majorloot")
 	)
 	# Single-slot fold: only the pocket's own tier is present in the bag
-	# (absent tier weight 0 -- port fallback, N1 STILL_UNVERIFIED).
-	# Untyped pockets fail closed to the minor tier, as before.
+	# (absent tier weight 0 -- N1 native). Untyped pockets fail closed to
+	# the minor tier, as before.
 	var picked: int = _pick_loot_type(not is_major_pocket, is_major_pocket)
 	if picked != 0:
 		# PR#459 #54: propagate the actual transfer result — a refused lift

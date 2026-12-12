@@ -95,6 +95,21 @@ latest mtime = its own census/extract_report). Post-copy state:
   `smoke_out/` empty — functions.tsv/strings.txt/imports.txt not yet written.
   Monitor consumes them read-only when they land; process left untouched.
 
+## New data landed 2026-12-12 21:42 EST (Soruce native pipeline)
+
+- `05_native_ghidra/dump_test_launcher/`: COMPLETE — `functions.tsv` (471
+  functions), `strings.txt` (2633), `imports.txt` (93), `decompiled.c`
+  (20,388 lines / 549.7K) via `DumpAll.java` with decompile.
+- `05_native_ghidra/dump_shipping/` + `dump_launcher/`: EMPTY at sweep;
+  `[shipping] import+analyze+DumpAll start 21:42:19` per
+  `ghidra_fresh_pipeline.log` — analysis in progress (FreshProject
+  `TATFresh`), not stalled. DoorProject 12.1.2→12.2 upgrade path was
+  terminated by owner decision (see Soruce README); fresh 12.2 analysis
+  is the live one.
+- `README.md` at Soruce root documents full provenance (SHA-verified
+  bit-copy, census 12,560/12,560, REA timeout/OOM notes, Ghidra fix).
+- `extracted/` unchanged since 20:57 sweep (counts identical).
+
 ## Recommended actions (remaining)
 
 1. Copy the 9 real-content JSONs (Cloth×7, Camera×1, Ranking×1) +

@@ -68,10 +68,12 @@ const BEAM_MI_PATH: String = "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightB
 ## Landscape layer name -> extracted albedo texture. Missing layers are skipped
 ## (the shader normalizes the remaining weights) instead of binding a guessed
 ## texture. Puddle/GroundWet have no recovered ground albedo yet.
+## Steam: M_Landscape ReferencedTextures (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
+## GroundA dirt is T_GroundDirtC_D there (x4); T_GroundDirtA_D is absent (x0).
 const LANDSCAPE_LAYER_TEX: Dictionary = {
 	"CobbleA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/FloorExterior/T_RoadBricksA_D.png",
 	"CobbleB": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/FloorExterior/T_GroundCobbleA_D.png",
-	"GroundA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtA_D.png",
+	"GroundA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtC_D.png",
 	"GrassA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Grass/T_GrassA_DA.png",
 	"RockTileA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/RockTile/T_RockTile_D.png",
 }
@@ -3590,6 +3592,26 @@ func _new_accumulator() -> Dictionary:
 			# Authored-tag index for SceneElement overrides (#11). Kept parallel
 			# to the legacy Vector3 arrays so no consumer changes shape.
 			"scene_element_spawns": [] as Array,
+			# T07-01 (Wave-2): the producer's `spawn_elements` records that the
+			# marker loop never noted (quest spawners are actors-only; doors
+			# outside the swinging-door branch). Deduplicated by name+pos key
+			# against the marker notes so nothing spawns twice.
+			"spawn_elements_consumed": [] as Array,
+			"spawn_elements_total": 0,
+			"spawn_elements_duplicate": 0,
+			# T07-01: authored `actors[].lockdown_binds` (478 shipped), routed
+			# per actor name with target+function verbatim. Turret device nodes
+			# resolve their own locks by name; the loader never drops a bind.
+			"lockdown_binds": [] as Array,
+			"lockdown_binds_by_actor": {} as Dictionary,
+			# T07-01: `sky_atmospheres` (2 shipped) + `map_boundaries` (13),
+			# collected verbatim like sky_lights/fog_volumes.
+			"sky_atmospheres": [] as Array,
+			"map_boundaries": [] as Array,
+			# T07-01: actor-consumption report (see actor_consumption_report):
+			# every actors[] class is counted as marker-handled, producer-
+			# handled (devices/clues), loader-handled, or REPORTED-DROPPED.
+			"actor_consumption_report": {} as Dictionary,
 			"smart_objects": [] as Array,
 			"loot_spawns": [] as Array[Vector3],
 			"minor_loot_spawns": [] as Array,
@@ -4554,6 +4576,228 @@ func _note_scene_element(result: Dictionary, kind: String, mk: Dictionary, p: Ve
 	arr.append(rec)
 
 
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Dedupe key for one authored spawn element: name + rounded Godot-metre pos.
+## The producer emits the same spawner as a marker record AND (for actors with
+## an element tag) a spawn_elements record, so name+pos is the identity the
+## loader notes once.
+static func spawn_element_key(rec: Dictionary) -> String:
+	var name_v: String = str(rec.get("name", ""))
+	var pos_s: String = _sv_pos_key(rec.get("pos", [0.0, 0.0, 0.0]))
+	return name_v + "|" + pos_s
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Consume the producer's `spawn_elements[]` records (3,389 shipped / 22 files)
+## that the marker loop never noted. A record whose name+pos already arrived
+## via `_note_scene_element` is counted duplicate, never re-noted (no double
+## spawn). The remainder (actors-only quest spawners, component doors) is
+## appended verbatim to `scene_element_spawns` so SceneVariant overrides and
+## the SpawnGroup clamp see the full authored index. Returns the number of
+## *new* records consumed from this file's array.
+func _consume_spawn_elements(result: Dictionary, data_dict: Dictionary) -> int:
+	var elements_v: Variant = data_dict.get("spawn_elements", [])
+	if not (elements_v is Array):
+		return 0
+	result["spawn_elements_total"] = int(result.get("spawn_elements_total", 0)) + (elements_v as Array).size()
+	var seen: Dictionary = {}
+	for noted_v: Variant in (result.get("scene_element_spawns", []) as Array):
+		if noted_v is Dictionary:
+			seen[spawn_element_key(noted_v as Dictionary)] = true
+	var consumed: Array = result.get("spawn_elements_consumed", []) as Array
+	var noted: Array = result.get("scene_element_spawns", []) as Array
+	var fresh: int = 0
+	for el_v: Variant in elements_v as Array:
+		if not (el_v is Dictionary):
+			continue
+		var el: Dictionary = el_v as Dictionary
+		var key: String = spawn_element_key(el)
+		if seen.has(key):
+			result["spawn_elements_duplicate"] = int(result.get("spawn_elements_duplicate", 0)) + 1
+			continue
+		seen[key] = true
+		var rec: Dictionary = {
+			"kind": str(el.get("kind", "")),
+			"name": str(el.get("name", "")),
+			"class": str(el.get("class", "")),
+			"pos": el.get("pos", [0.0, 0.0, 0.0]),
+			"element_tag": str(el.get("element_tag", "")),
+			"spawn_group": str(el.get("spawn_group", "")),
+			"source": str(el.get("source", "")),
+		}
+		if el.has("require_variant"):
+			rec["require_variant"] = str(el.get("require_variant", ""))
+		if el.has("spawn_type"):
+			rec["spawn_type"] = str(el.get("spawn_type", ""))
+		if el.has("spawn_chance_percent"):
+			rec["spawn_chance_percent"] = float(el.get("spawn_chance_percent"))
+		consumed.append(rec)
+		noted.append(rec)
+		fresh += 1
+	result["spawn_elements_consumed"] = consumed
+	result["scene_element_spawns"] = noted
+	return fresh
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Clamp `entries` to the authored SpawnGroup interval [min,max] for `tag`.
+## Deterministic truncation (head of the authored order — the producer order
+## is file order, stable across loads). When the interval is empty/unset
+## (max==0 in the shipped payload means “no authored bound”, e.g. the bare
+## MinorLoot/MajorLoot groups) every entry passes: the shipped Min/Max of 0/0
+## must never zero a map. Returns {kept, dropped, min, max}.
+static func clamp_entries_to_spawn_group(entries: Array, tag: String, groups: Array) -> Dictionary:
+	var want: String = tag.strip_edges().to_lower()
+	for g_v: Variant in groups:
+		if not (g_v is Dictionary):
+			continue
+		var g: Dictionary = g_v as Dictionary
+		if str(g.get("tag", "")).strip_edges().to_lower() == want:
+			var mn: int = int(g.get("min", 0))
+			var mx: int = int(g.get("max", 0))
+			if mx <= 0:
+				return { "kept": entries.size(), "dropped": 0, "min": mn, "max": mx }
+			var keep_n: int = clampi(entries.size(), mini(mn, mx), mx)
+			return { "kept": keep_n, "dropped": entries.size() - keep_n, "min": mn, "max": mx }
+	return { "kept": entries.size(), "dropped": 0, "min": -1, "max": -1 }
+
+
+## Steam: BP_SecurityTurret_C lockdown delegate binds (extracted actors[].lockdown_binds, 478 shipped)
+## Route one actor's authored lockdown binds into the load result: a flat
+## verbatim list plus a per-actor-name index. The turret device resolves its
+## own bind by actor name at spawn; until then the bind is carried, counted,
+## never dropped. Returns the number of binds routed from this record.
+func _route_lockdown_binds(result: Dictionary, a_rec: Dictionary) -> int:
+	var binds_v: Variant = a_rec.get("lockdown_binds", null)
+	if not (binds_v is Array) or (binds_v as Array).is_empty():
+		return 0
+	var actor_name: String = str(a_rec.get("name", ""))
+	var flat: Array = result.get("lockdown_binds", []) as Array
+	var by_actor: Dictionary = result.get("lockdown_binds_by_actor", {}) as Dictionary
+	var mine: Array = by_actor.get(actor_name, []) as Array
+	var n: int = 0
+	for b_v: Variant in binds_v as Array:
+		if not (b_v is Dictionary):
+			continue
+		var b: Dictionary = (b_v as Dictionary).duplicate(true)
+		b["actor"] = actor_name
+		b["actor_class"] = str(a_rec.get("class", ""))
+		flat.append(b)
+		mine.append(b)
+		n += 1
+	result["lockdown_binds"] = flat
+	by_actor[actor_name] = mine
+	result["lockdown_binds_by_actor"] = by_actor
+	return n
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Census one file's actors against what this load already handles, so no
+## actor class is dropped silently any more. `handled_by` precedence:
+## loader (TestDecoArea/SafeRoom branches) > marker (same name is a marker)
+## > producer (devices_runtime/clues/audio keep the record — counted, with the
+## device/clue/audio family named) > dropped (REPORTED here, one push_warning
+## per load from the probe/report consumer, never silent).
+## Pure data in/out; callable from probes without a map load.
+static func actor_consumption_report(
+	data_dict: Dictionary,
+	marker_names: Dictionary,
+	producer_classes: Dictionary = {},
+) -> Dictionary:
+	var actors_v: Variant = data_dict.get("actors", [])
+	var total: int = 0
+	var by_class: Dictionary = {}
+	var handled: Dictionary = { "loader": 0, "marker": 0, "producer": 0, "dropped": 0 }
+	var dropped_by_class: Dictionary = {}
+	if actors_v is Array:
+		for a_v: Variant in actors_v as Array:
+			if not (a_v is Dictionary):
+				continue
+			var a: Dictionary = a_v as Dictionary
+			var cls: String = str(a.get("class", ""))
+			var nm: String = str(a.get("name", ""))
+			total += 1
+			by_class[cls] = int(by_class.get(cls, 0)) + 1
+			if cls == "BP_TestDecoArea_Interactable_C" or cls.find("TATSafeRoom") >= 0:
+				handled["loader"] = int(handled["loader"]) + 1
+			elif marker_names.has(nm):
+				handled["marker"] = int(handled["marker"]) + 1
+			elif producer_classes.has(cls):
+				handled["producer"] = int(handled["producer"]) + 1
+			else:
+				handled["dropped"] = int(handled["dropped"]) + 1
+				dropped_by_class[cls] = int(dropped_by_class.get(cls, 0)) + 1
+	return {
+		"actors_total": total,
+		"actors_distinct_classes": by_class.size(),
+		"by_class": by_class,
+		"handled": handled,
+		"dropped_records": int(handled.get("dropped", 0)),
+		"dropped_classes": dropped_by_class,
+		"dropped_class_count": dropped_by_class.size(),
+	}
+
+
+## Producer actor classes (devices_runtime.json device classes + clue/audio
+## producers' classes) cached per process: an actors[] class in this set is
+## consumed by its producer pipeline, so the loader report counts it
+## `producer` instead of `dropped`. Missing files degrade to the hardcoded
+## clue/audio class stems below — never an empty set that would mis-report
+## every device actor as dropped.
+static var _producer_classes_cache: Dictionary = {}
+
+
+static func _producer_actor_classes() -> Dictionary:
+	if not _producer_classes_cache.is_empty():
+		return _producer_classes_cache
+	var out: Dictionary = {}
+	# Device producers (parse_devices.py -> devices_runtime.json).
+	if FileAccess.file_exists("res://data/generated/gameplay/devices_runtime.json"):
+		var f: FileAccess = FileAccess.open("res://data/generated/gameplay/devices_runtime.json", FileAccess.READ)
+		if f != null:
+			var parsed: Variant = JSON.parse_string(f.get_as_text())
+			f.close()
+			if parsed is Dictionary:
+				var maps_v: Variant = (parsed as Dictionary).get("maps", {})
+				if maps_v is Dictionary:
+					for map_v: Variant in (maps_v as Dictionary).values():
+						if map_v is Dictionary:
+							for dev_v: Variant in ((map_v as Dictionary).get("devices", []) as Array):
+								if dev_v is Dictionary:
+									out[str((dev_v as Dictionary).get("class", ""))] = true
+	out["TATReadableClueSpawner"] = true
+	out["BP_Readable_ClueSpawner_TestLevel_C"] = true
+	out["BP_Readable_ClueSpawner_Guildhall_C"] = true
+	out["BP_ReadableClueSpawner_Horiz_Rare_C"] = true
+	out["BP_AmbientAudioTrigger_C"] = true
+	out["TATAudioRoomComponent"] = true
+	out["BP_TATCCAudioEmitter_C"] = true
+	_producer_classes_cache = out
+	return out
+
+
+## Merge one file's actor report into the load-level accumulator report
+## (in place on `dst`). Counts add; dropped classes union with summed records.
+static func _merge_actor_report(dst: Dictionary, src: Dictionary) -> void:
+	if src.is_empty():
+		return
+	dst["actors_total"] = int(dst.get("actors_total", 0)) + int(src.get("actors_total", 0))
+	var handled_dst: Dictionary = dst.get("handled", {}) as Dictionary
+	var handled_src: Dictionary = src.get("handled", {}) as Dictionary
+	for k: String in ["loader", "marker", "producer", "dropped"]:
+		handled_dst[k] = int(handled_dst.get(k, 0)) + int(handled_src.get(k, 0))
+	dst["handled"] = handled_dst
+	dst["actors_distinct_classes"] = maxi(int(dst.get("actors_distinct_classes", 0)), int(src.get("actors_distinct_classes", 0)))
+	var dropped_dst: Dictionary = dst.get("dropped_classes", {}) as Dictionary
+	var dropped_src: Dictionary = src.get("dropped_classes", {}) as Dictionary
+	for cls_v: Variant in dropped_src.keys():
+		var cls: String = str(cls_v)
+		dropped_dst[cls] = int(dropped_dst.get(cls, 0)) + int(dropped_src.get(cls, 0))
+	dst["dropped_classes"] = dropped_dst
+	dst["dropped_class_count"] = dropped_dst.size()
+	dst["dropped_records"] = int(handled_dst.get("dropped", 0))
+
+
 ## Parses one .tatlevel.json into the accumulator. Meshes from skybox/periphery
 ## sublevels go into the non-colliding batch table so they never spawn physics.
 ## Authored-light acceptance rule, shared by the loader and the T07 render probe
@@ -5007,6 +5251,9 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if not (a_var is Dictionary):
 			continue
 		var a_rec: Dictionary = a_var as Dictionary
+		# T07-01: lockdown delegate binds ride this loop for EVERY actor
+		# class (they live on turret actors the branches below skip).
+		_route_lockdown_binds(result, a_rec)
 		# Sprint Wave-3 W2 (audit 03 P1): the four major deco areas
 		# (BP_TestDecoArea_Interactable_C_0..3) live ONLY in actors (36
 		# records); the markers loop below never sees them, so
@@ -5237,6 +5484,22 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		var dsr: Array = result["door_spawn_records"]
 		dsr.append(clean_rec)
 
+	# T07-01: consume the producer's spawn_elements[] (3,389 shipped). The
+	# marker loop above already noted the overlapping records; the dedupe
+	# inside counts those and appends only the remainder (quest/component
+	# doors the marker branches never see).
+	_consume_spawn_elements(result, data_dict)
+	# T07-01: actor-consumption census for this file, merged into the load
+	# report by _merge_actor_report. Marker names are this file's set.
+	var file_marker_names: Dictionary = {}
+	for mk2_v: Variant in (data_dict.get("markers", []) as Array):
+		if mk2_v is Dictionary:
+			file_marker_names[str((mk2_v as Dictionary).get("name", ""))] = true
+	var producer_classes: Dictionary = _producer_actor_classes()
+	var file_report: Dictionary = actor_consumption_report(data_dict, file_marker_names, producer_classes)
+	_merge_actor_report(result.get("actor_consumption_report", {}) as Dictionary, file_report)
+	result["actor_consumption_report"] = (result.get("actor_consumption_report", {}) as Dictionary)
+
 	# Level-component arrays: collected verbatim, validated at build time.
 	for d in data_dict.get("decals", []):
 		if d is Dictionary:
@@ -5276,6 +5539,21 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 	for pp in data_dict.get("patrol_paths", []):
 		if pp is Dictionary:
 			(result["patrol_paths"] as Array).append(pp)
+
+	# T07-01: sky_atmospheres (2 shipped) collected verbatim like sky_lights;
+	# the atmosphere owner (WeatherProfile) stays the single writer — the
+	# records are carried + counted, never applied behind its back.
+	# Steam: USkyAtmosphereComponent (TAT.hpp:6940)
+	for sa in data_dict.get("sky_atmospheres", []):
+		if sa is Dictionary:
+			(result["sky_atmospheres"] as Array).append(sa)
+	# T07-01: map_boundaries (13 shipped TATWorldMapBoundary_0..8) collected
+	# verbatim; MapBoundaries.parse stays the HUD reader, the loader result
+	# now carries the same rows so a probe can count them per load.
+	# Steam: ATATWorldMapBoundary (TAT.hpp:7005)
+	for mb in data_dict.get("map_boundaries", []):
+		if mb is Dictionary:
+			(result["map_boundaries"] as Array).append(mb)
 
 
 ## True for the editor's untextured test primitives only:
@@ -8674,8 +8952,33 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["patrol_paths"] = result.get("patrol_paths", [])
 	result["patrol_path_count"] = (result["patrol_paths"] as Array).size()
 	result["sky_light"] = ctx.get("sky_light", {})
+	result["sky_atmospheres"] = result.get("sky_atmospheres", [])
+	result["sky_atmosphere_count"] = (result["sky_atmospheres"] as Array).size()
+	result["map_boundaries"] = result.get("map_boundaries", [])
+	result["map_boundary_count"] = (result["map_boundaries"] as Array).size()
 	result["fog_volume"] = ctx.get("fog_volume", {})
 	result["post_process"] = ctx.get("post_process", {})
+	# T07-01 census line: one loud line per load makes a dropped actor class
+	# impossible to miss (the 409/477 shipped baseline pre-report).
+	var actor_report: Dictionary = result.get("actor_consumption_report", {}) as Dictionary
+	if not actor_report.is_empty():
+		var handled_f: Dictionary = actor_report.get("handled", {}) as Dictionary
+		print(
+			"ACTOR_CONSUMPTION total=%d loader=%d marker=%d producer=%d dropped=%d dropped_classes=%d spawn_elements=%d fresh=%d dup=%d lockdown=%d sky_atmospheres=%d map_boundaries=%d" % [
+				int(actor_report.get("actors_total", 0)),
+				int(handled_f.get("loader", 0)),
+				int(handled_f.get("marker", 0)),
+				int(handled_f.get("producer", 0)),
+				int(handled_f.get("dropped", 0)),
+				int(actor_report.get("dropped_class_count", 0)),
+				int(result.get("spawn_elements_total", 0)),
+				(result.get("spawn_elements_consumed", []) as Array).size(),
+				int(result.get("spawn_elements_duplicate", 0)),
+				(result.get("lockdown_binds", []) as Array).size(),
+				int(result.get("sky_atmosphere_count", 0)),
+				int(result.get("map_boundary_count", 0)),
+			]
+		)
 	# W1p structural prototype accounting. Defaults are zero/off; the census
 	# line is the only always-on artifact.
 	result["light_budget"] = int(ctx.get("light_budget", 0))
@@ -11047,7 +11350,8 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 	if ground_norm == null:
 		ground_norm = _load_tex("res://assets/ue/Raw/MaterialLibrary/Legacy/T_CobbleStoneA_N.png")
 	if ground_alb == null:
-		ground_alb = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtA_D.png")
+		# Steam: M_Landscape ReferencedTextures (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
+		ground_alb = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtC_D.png")
 	if ground_alb != null:
 		mat.albedo_texture = ground_alb
 	if ground_norm != null:

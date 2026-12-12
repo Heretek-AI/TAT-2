@@ -5671,6 +5671,13 @@ func _spawn_loot_and_quest(stats: Dictionary, anchor: Vector3) -> void:
 		for off in [Vector3(4, 0.8, -6), Vector3(-6, 0.8, -8), Vector3(10, 0.8, -14), Vector3(-10, 0.8, -16), Vector3(0, 0.8, -22), Vector3(8, 0.8, 4)]:
 			minor.append({ "pos": anchor + (off as Vector3), "rotation": Vector3.ZERO, "class": "BP_MissionSpawner_MinorLoot_C", "source_file": "" })
 	var mid: String = str(_active_mission_row.get("id", ""))
+	# T07-06: enforce the authored kind-level SpawnGroup interval on the item
+	# wave (MinorLoot/MajorLoot groups author 0/0 = unbounded, so shipped
+	# maps pass through; location groups bound per-room counts in data).
+	# Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+	var groups: Array = GameData.get_spawn_data_groups(str(GameState.active_map_id))
+	minor = _clamp_to_spawn_group(minor, "MapVariation.SpawnGroup.MinorLoot", groups)
+	major = _clamp_to_spawn_group(major, "MapVariation.SpawnGroup.MajorLoot", groups)
 	_spawn_loot_entries(minor, "minor")
 	_spawn_loot_entries(major, "major")
 	var quest_count: int = _spawn_quest_items()
@@ -6560,20 +6567,69 @@ func _load_spawner_tables() -> void:
 			spawner_meshes[k2] = by_kind[k2]
 
 
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Clamp a spawn list to the authored [min,max] for `tag` (deterministic head
+## truncation in authored order). max==0 or an unknown tag = unbounded (the
+## shipped payload authors 0/0 for unbound groups; never zero a map on it).
+func _clamp_to_spawn_group(entries: Array, tag: String, groups: Array) -> Array:
+	var want: String = tag.strip_edges().to_lower()
+	for g_v: Variant in groups:
+		if not (g_v is Dictionary):
+			continue
+		var g: Dictionary = g_v as Dictionary
+		if str(g.get("tag", "")).strip_edges().to_lower() == want:
+			var mx: int = int(g.get("max", 0))
+			if mx <= 0 or entries.size() <= mx:
+				return entries
+			var kept: Array = []
+			kept.resize(mx)
+			for i: int in range(mx):
+				kept[i] = entries[i]
+			print(
+				"TAT-2 spawn_group clamp: tag=",
+				str(g.get("tag", "")),
+				" authored=",
+				entries.size(),
+				" kept=",
+				mx,
+				" dropped=",
+				entries.size() - mx,
+			)
+			return kept
+	return entries
+
+
 func _spawn_spawner_content(stats: Dictionary) -> void:
 	_load_spawner_tables()
+	# T07-06: authored SpawnGroup items bound (Throwables GH 75-100/OM 125-150,
+	# HealthPickup 4-5, AmmoRefill unbounded 0/0 shipped). Previously every
+	# marker spawned (GH 133 throwables, OM 385).
+	# Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+	var groups: Array = GameData.get_spawn_data_groups(str(GameState.active_map_id))
 	var n_throw := _spawn_pickups(
-		stats.get("throwable_spawns", []),
+		_clamp_to_spawn_group(
+			stats.get("throwable_spawns", []) as Array,
+			"MapVariation.SpawnGroup.Throwables",
+			groups,
+		),
 		WorldPickupScript.Kind.THROWABLE,
 		spawner_meshes.get("throwable", []),
 	)
 	var n_ammo := _spawn_pickups(
-		stats.get("ammo_spawns", []),
+		_clamp_to_spawn_group(
+			stats.get("ammo_spawns", []) as Array,
+			"MapVariation.SpawnGroup.AmmoRefill",
+			groups,
+		),
 		WorldPickupScript.Kind.AMMO,
 		spawner_meshes.get("ammo", []),
 	)
 	var n_hp := _spawn_pickups(
-		stats.get("health_spawns", []),
+		_clamp_to_spawn_group(
+			stats.get("health_spawns", []) as Array,
+			"MapVariation.SpawnGroup.HealthPickup",
+			groups,
+		),
 		WorldPickupScript.Kind.HEALTH,
 		spawner_meshes.get("health", []),
 	)

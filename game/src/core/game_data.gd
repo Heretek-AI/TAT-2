@@ -144,6 +144,8 @@ var icon_unimported_rows: Array[String] = []
 var _surface_loudness: Dictionary = {}
 var _surface_loudness_loaded: bool = false
 var _civilian_meshes: Array[Dictionary] = []
+var _spawn_data: Dictionary = {}
+var _spawn_data_loaded: bool = false
 
 
 func _ready() -> void:
@@ -1608,6 +1610,50 @@ func get_civilian_meshes() -> Array[Dictionary]:
 		for rec: Dictionary in CIVILIAN_MESH_FALLBACK:
 			_civilian_meshes.append(rec.duplicate(true))
 	return _civilian_meshes
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Authored SpawnData groups for a map id (spawners.json `spawn_data`):
+## [{tag, min, max, modifiers}] verbatim from DA_<Map>_SpawnData. Empty when
+## the map/file is unknown — callers treat empty as "no authored bound".
+func get_spawn_data_groups(map_id: String) -> Array[Dictionary]:
+	if not _spawn_data_loaded:
+		_spawn_data_loaded = true
+		var data: Variant = _load_json("res://data/generated/gameplay/spawners.json")
+		if data is Dictionary:
+			var sd_v: Variant = (data as Dictionary).get("spawn_data", {})
+			if sd_v is Dictionary:
+				_spawn_data = sd_v as Dictionary
+	var key: String = ""
+	match map_id.strip_edges().to_lower():
+		"guildhall":
+			key = "DA_Guildhall_SpawnData"
+		"old_manor":
+			key = "DA_OldManor_SpawnData"
+		"ftue":
+			key = "DA_FTUE_SpawnData"
+	var out: Array[Dictionary] = []
+	if key == "":
+		return out
+	var entry_v: Variant = _spawn_data.get(key, null)
+	if entry_v is Dictionary:
+		for g_v: Variant in ((entry_v as Dictionary).get("spawn_groups", []) as Array):
+			if g_v is Dictionary:
+				out.append((g_v as Dictionary).duplicate(true))
+	return out
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## The authored interval for one SpawnGroup tag on a map, or {} when the tag
+## is not authored there. max==0 means "no authored bound" (the shipped
+## bare MinorLoot/MajorLoot groups author 0/0) — see clamp logic in
+## level_loader.clamp_entries_to_spawn_group.
+func get_spawn_group_interval(map_id: String, tag: String) -> Dictionary:
+	var want: String = tag.strip_edges().to_lower()
+	for g: Dictionary in get_spawn_data_groups(map_id):
+		if str(g.get("tag", "")).strip_edges().to_lower() == want:
+			return { "tag": str(g.get("tag", "")), "min": int(g.get("min", 0)), "max": int(g.get("max", 0)) }
+	return {}
 
 
 ## Authored pickup clue for a DT_LootInfo_Quest row or loot tag.

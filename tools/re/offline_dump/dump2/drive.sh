@@ -70,6 +70,7 @@ GDB_CTRAVEL_URL="${GDB_CTRAVEL_URL:-/Game/Maps/FTUE/FTUE_P}"
 GDB_TRAVEL_WORLD_AT="${GDB_TRAVEL_WORLD_AT:-}"
 GDB_TW_PKG="${GDB_TW_PKG:-/Game/Maps/FTUE/FTUE_P}"
 GDB_TW_ASSET="${GDB_TW_ASSET:-FTUE_P}"
+GDB_FNAME_TRAVEL_AT="${GDB_FNAME_TRAVEL_AT:-}"
 GDB_UFN_NAME="${GDB_UFN_NAME:-GetFtueState}"
 LIST_UFN_AT="${LIST_UFN_AT:-}"
 LIST_UFN_SUBSTR="${LIST_UFN_SUBSTR:-}"
@@ -726,6 +727,33 @@ print(r[0]['addr'] if r else '')" 2>/dev/null)
         "$EXE_PID" "$mgr" "$tu" "$cu" "$GDB_TW_PKG" "$GDB_TW_ASSET" 0 \
         >"$OUT/gdbtravelworld.log" 2>&1 || true
       say "gdb-travel-world rc=$? $(grep -E 'fnames|parms built|travel_world_done|error' "$OUT/gdbtravelworld.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 GDB_FNAME_TRAVEL_AT: construct FNames via FUN_141137140, then travel.
+  if [[ -n "$GDB_FNAME_TRAVEL_AT" && -z "${fired_ft:-}" && $now -ge $GDB_FNAME_TRAVEL_AT ]]; then
+    fired_ft=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object TATTravelMgr >"$OUT/ft_mgr.json" 2>"$OUT/ft_mgr.log" || true
+    mgr=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/ft_mgr.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "ServerInitiateTravelToWorld" >"$OUT/ft_ufn.json" 2>"$OUT/ft_ufn.log" || true
+    tu=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/ft_ufn.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    say "gdb-fname-travel mgr=${mgr:-?} ufn=${tu:-?} pkg=$GDB_TW_PKG asset=$GDB_TW_ASSET"
+    if [[ -n "$mgr" && -n "$tu" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_fname_travel.sh" \
+        "$EXE_PID" "$mgr" "$tu" 0x141137140 "$GDB_TW_PKG" "$GDB_TW_ASSET" 0 \
+        >"$OUT/gdbfnametravel.log" 2>&1 || true
+      say "gdb-fname-travel rc=$? $(grep -E 'fnames|travel_world_done|error|signaled' "$OUT/gdbfnametravel.log" | tr '\n' ' ')"
     fi
   fi
   # dump2 GDB_CTRAVEL_AT: ProcessEvent APlayerController::ClientTravel.

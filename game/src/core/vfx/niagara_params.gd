@@ -85,7 +85,7 @@ const PARAM_STATUS: Dictionary = {
 	},
 	"SpriteSize": {
 		"use": "read-size",
-		"reason": "PORT_DECISION: single float read as UE centimetres like Scale (fairy fleet 40 -> 0.40 m); absolute size when Scale is absent",
+		"reason": "STILL_UNVERIFIED: single float read as UE centimetres like Scale (fairy fleet 40 -> 0.40 m); absolute size when Scale is absent",
 	},
 	"TimeOffset": {
 		"use": "read-note",

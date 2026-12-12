@@ -18,15 +18,15 @@ extends RefCounted
 ##   the FLAT branch sets Overall from the instance vars (stmts 72-75).
 ##   What the M_Sky graph does with Overall inside the material is
 ##   TERMINAL STILL_UNVERIFIED (04-50). Godot applies overall_color
-##   unconditionally below as a labelled PORT_DECISION approximation --
+##   unconditionally below as a labelled STILL_UNVERIFIED approximation --
 ##   it is NOT an authored-equivalence claim.
 ##   Missing horizon falls back to sky.background_color, then to the authored
-##   zenith darkened x0.55 (PORT_DECISION cross-fade, authored-derived;
+##   zenith darkened x0.55 (STILL_UNVERIFIED cross-fade, authored-derived;
 ##   multiplied by overall_color when present), then to sky.overall_color
 ##   returned UNMULTIPLIED (that colour already is the multiplier, so
 ##   multiplying again would square it), then FAIL-CLOSED to black
 ##   Color(0,0,0) + counted warning (04-9[fallback]). Missing zenith falls
-##   back to the authored horizon darkened x0.6 (PORT_DECISION cross-fade,
+##   back to the authored horizon darkened x0.6 (STILL_UNVERIFIED cross-fade,
 ##   authored-derived; multiplied by overall_color when present), then to
 ##   sky.overall_color returned UNMULTIPLIED, then FAIL-CLOSED to black +
 ##   counted warning. FALLBACK_HORIZON/FALLBACK_ZENITH are DEPRECATED-INERT
@@ -36,7 +36,7 @@ extends RefCounted
 ##   sky.overall_color is UE M_Sky's Overall Color parameter (e.g.
 ##   midnight_clear 0.001), so the authored HDR horizon [1.9796, 2.5866, 3.0]
 ##   becomes a legitimately very dark night gradient and is not re-brightened.
-##   PORT_DECISION fallback only when a preset has no authored overall_color:
+##   STILL_UNVERIFIED fallback only when a preset has no authored overall_color:
 ##   the HDR colour is normalised by its max channel (not divided by 255)
 ##   before upload, because the cooked M_Sky curve cannot be recovered.
 ##   In-range values pass through unchanged on that fallback path.
@@ -67,7 +67,7 @@ extends RefCounted
 ##   clamp(cloud_opacity * 0.18, 0, 0.55). This is an APPROXIMATE term, not the
 ##   cooked volumetric cloud material, and its tint follows the authored
 ##   `Overall Color` multiplier (cloud_color * sky.overall_color when present)
-##   under the same labelled PORT_DECISION application as the gradient
+##   under the same labelled STILL_UNVERIFIED application as the gradient
 ##   (04-9[overall]: BP never multiplies by Overall; graph use
 ##   STILL_UNVERIFIED). No cloud texture is invented.
 ##   tat_sky.gdshader uses ONE moonlit cloud colour for both the FBM wisps and
@@ -339,7 +339,7 @@ static func _branch_sky_color(c: Color, preset: Dictionary, overall: Variant) ->
 
 
 ## Horizon gradient color with the documented fallback chain. The x0.55
-## zenith cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## zenith cross-fade is a STILL_UNVERIFIED stand-in but stays authored-derived
 ## (it only ever reads the preset's own authored zenith). When the preset
 ## authors no horizon/background/zenith/overall colour at all, this FAILS
 ## CLOSED to black + counted warning (04-9[fallback]) instead of returning
@@ -363,7 +363,7 @@ static func horizon_color_of(preset: Dictionary) -> Color:
 
 
 ## Zenith gradient color with the documented fallback chain. The x0.6
-## horizon cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## horizon cross-fade is a STILL_UNVERIFIED stand-in but stays authored-derived
 ## (it only ever reads the preset's own authored horizon). When the preset
 ## authors no zenith/horizon/background/overall colour at all, this FAILS
 ## CLOSED to black + counted warning (04-9[fallback]) instead of returning

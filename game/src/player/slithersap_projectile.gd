@@ -24,7 +24,7 @@ const MIN_EXPLOSION_VELOCITY_M_S: float = 5.0  # 500 cm/s authored
 # eligible impact, so this const is intentionally unused (05-24).
 const EXPLOSION_DELAY_S: float = 0.0  # authored
 const PUDDLE_RADIUS_M: float = 2.0  # authored 200 cm (slip_puddle owns it)
-# 05-24 PORT_DECISION: an unfused (below-threshold) settled projectile
+# 05-24 STILL_UNVERIFIED: an unfused (below-threshold) settled projectile
 # silently despawns after this long instead of persisting forever.
 const SETTLE_DESPAWN_S: float = 2.0
 
@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	if not _detonated:
 		_pre_collision_speed = linear_velocity.length()
 	# 05-24: a settled (unfused) projectile must not persist forever --
-	# silently despawn after SETTLE_DESPAWN_S (PORT_DECISION).
+	# silently despawn after SETTLE_DESPAWN_S (STILL_UNVERIFIED).
 	if _settled and not _detonated:
 		_settle_age_s += delta
 		if _settle_age_s >= SETTLE_DESPAWN_S:

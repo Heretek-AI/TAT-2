@@ -176,7 +176,7 @@ const LOBBY_STAGE_EXCLUDE_TOKENS: Array[String] = []
 ## (2,2) engine-minimum floor) plus SSIL enabled reproduces the
 ## godotengine/godot#86631 RenderingDevice error cascade, so both _build_all
 ## and _ensure_stage_size treat this as a floor that is never shrunk.
-## PORT_DECISION: 1280x720 render floor (no such pin in BPUI_MissionLobby;
+## STILL_UNVERIFIED: 1280x720 render floor (no such pin in BPUI_MissionLobby;
 ## the SubViewport stretches to the window above this floor).
 const STAGE_VIEWPORT_SIZE: Vector2i = Vector2i(1280, 720)
 ## Authored 6-tick lobby countdown (AU4 plays exactly 6 one-second ticks).

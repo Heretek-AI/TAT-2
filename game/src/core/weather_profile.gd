@@ -183,7 +183,7 @@ const FOG_ENERGY_COMP_MAX := 8.0
 ## divided up to 13.4x and hit the 8.0 ceiling, veiling the attic in flat blue.
 ## Keep the 0.003 density but cap the Den compensation at 2.0.
 const DEN_FOG_ENERGY_COMP_MAX := 2.0
-## Den fog-energy targets in `apply_environment` (PORT_DECISION pinned
+## Den fog-energy targets in `apply_environment` (STILL_UNVERIFIED pinned
 ## tuning; no capture ref exists in repo). Low-density vs high-density Den
 ## branches seek these fog-energy levels via `_clamped_fog_compensation`.
 const DEN_FOG_ENERGY_TARGET_LOW := 0.06
@@ -355,7 +355,7 @@ static func fallback_active_total() -> int:
 	return _fallback_active_total
 
 
-## PORT_DECISION "single-owner fallback; mission_controller must delegate here
+## STILL_UNVERIFIED "single-owner fallback; mission_controller must delegate here
 ## (integrator swap)" — replicates EXACTLY the values in
 ## mission_controller.gd `_apply_fallback_environment` (kept byte-identical
 ## until the integrator swaps the call site; do not edit mission_controller here).
@@ -1288,7 +1288,7 @@ static func apply_environment(
 			# Gate ALSO on authored fog.volumetric_enabled == true (null/false
 			# -> skip block + counted note). Albedo/anisotropy/emission are
 			# consumed 1:1 from authored fields; density/length formulas have
-			# no authored Godot mapping and stay PORT_DECISION.
+			# no authored Godot mapping and stay STILL_UNVERIFIED.
 			var fog_sec: Dictionary = _section(preset, "fog")
 			var vol_enabled_raw: Variant = fog_sec.get("volumetric_enabled")
 			if vol_enabled_raw == true:
@@ -1319,9 +1319,9 @@ static func apply_environment(
 					env.volumetric_fog_anisotropy = clampf(float(aniso_v), -1.0, 1.0)
 				else:
 					_invalid_note(preset, "fog.volumetric_scattering_distribution", aniso_raw)
-					# PORT_DECISION fallback (authored value absent/invalid).
+					# STILL_UNVERIFIED fallback (authored value absent/invalid).
 					env.volumetric_fog_anisotropy = 0.35
-				# PORT_DECISION: length/density formulas (no authored Godot mapping).
+				# STILL_UNVERIFIED: length/density formulas (no authored Godot mapping).
 				env.volumetric_fog_length = 60.0 if is_indoor_den else maxf(vol_dist_m * 2.5, 120.0)
 				env.volumetric_fog_density = clampf(
 					0.0035 * vol_ext + (0.002 if is_low_d else 0.0),

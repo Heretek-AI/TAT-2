@@ -300,3 +300,28 @@ listed 44 zeros; discarded). `.godot/` cache excluded.
 | T10-08 weather | KEEP + PORT-MISSING | wire StealthScore MPC rate/filter; fix stale :20-22 header |
 | T10-09 court | 63 downgrades | mass relabel to STILL_UNVERIFIED with closers above (Wave 2) |
 | T10-10 dead code | 0 dead, 2 test-only (+bridge dormant) | wire-or-delete blendspace_evaluator/umg_layout_builder; audit: 56 live FAILs need owner APPROVED_BY after regen |
+
+## T10-09 Wave-2 EXECUTION (2026-12-12, branch `cycle5-w2-t10`)
+
+Court executed: **67 `PORT_DECISION` → `STILL_UNVERIFIED`** (integer lines per T10-09 table incl.
+guard_ai:149 and the weather/mission single-owner pair 04-32) **+ 6 `"PORT DECISION:"` →
+`"STILL_UNVERIFIED:"` notes** (`input_actions.gd` PORT_DECISIONS rows 353,358,369,374,379,385) —
+73 token swaps, 26 files, closers/rationale preserved verbatim. Reflow only at
+`niagara_library.gd:24-26` (+3 chars crossed gdstyle 100-col limit; comment re-wrapped, 0
+behaviour). MECHANISM 10 untouched, byte-identical to HEAD: `input_actions` 12,249,290,343,690,730,767;
+`input_context:80`; `guard_ai:237` (historical downgrade note); `hud:2531` (negation).
+Census: `grep -rn PORT_DECISION game/src` **77 lines/27 files → 10 lines/4 files** (before from
+`git grep HEAD`, after live; independent auditor recomputed both).
+
+Proofs (auditor, verbatim quoted): per-line token proof `new == old.replace(...)` PASS on all
+73 lines (`MECHANISM lines touched: NONE`); token-stream identity mod token+`##` markers after
+reflow PASS on 26/26 files; `git diff -w --stat` = `26 files, 75+/74−` (reflow +1/−1).
+No `game/src` code branches on the literal token (grep 0); changed string payloads are data
+rows (`PARAM_STATUS`/`RENDERER_FALLBACK`/`UNUSED_MONTAGE_FAMILIES`/input notes) — one test
+consumer (`test_r1_niagara_status.gd:187`) survives via its `"budget"` fallback arm.
+gdstyle (25 touched `.gd`): **1887 → 1887 warnings, 0 errors, exit 0** both sides (auditor
+caught the transient +1; reflow closed it). Compile: **not verified in this tree** — auditor
+run exit 1 `scripts checked: 687, broken: 303` from missing `game/.godot` import (env
+cascade hits untouched files too); see coordinator note. Tests under `game/tests` still
+assert the old literal in ~8 exploratory checks — quarantined evidence per Wave-2 directive,
+not gating; a literal-sweep of tests is Wave-3 hygiene.

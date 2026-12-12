@@ -37,14 +37,14 @@ signal noise_record_emitted(record: Dictionary)
 ## honest authored row (guard_alert, smoke, ...; see HearingData.LEGACY_TAGS)
 ## resolve to an empty stim and stay on the legacy loudness path.
 ##
-## PORT_DECISION decoupling (06-51, closure TERMINAL): for authored tags the
+## STILL_UNVERIFIED decoupling (06-51, closure TERMINAL): for authored tags the
 ## emitter loudness is discarded for range purposes (the stim row's MaxRange
 ## governs; loudness only feeds the record's legacy fields), while legacy tags
 ## keep emitter loudness capped by the sense range. `FTATHearingEventStimSettings`
 ## (`TAT.hpp:1292-1304`) has no Loudness field; loudness reaches the native sense
 ## via `ClientHearingStimTriggered(stimTag, Loudness)` (`TAT.hpp:13010`) and its
 ## in-range decay law is in undumped native code — do not invent a curve here.
-## PORT_DECISION step model (06-60, closure TERMINAL): consumers apply a pure
+## STILL_UNVERIFIED step model (06-60, closure TERMINAL): consumers apply a pure
 ## step (full effect inside the effective radius, ignored outside); Inner/Outer
 ## investigation ranges govern the investigation target, not audibility. The
 ## record therefore carries no distance-decayed strength.

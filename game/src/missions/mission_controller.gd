@@ -368,7 +368,7 @@ func _on_coop_connection_lost() -> void:
 	# and opens the briefing over the result screen. Normal (post-startup)
 	# disconnect settlement is unchanged.
 	_start_cancelled = true
-	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 PORT_DECISION)")
+	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 STILL_UNVERIFIED)")
 	_finish_run("capture")
 
 
@@ -1139,7 +1139,7 @@ func _build_foyer_dressing() -> void:
 
 ## Previous hand-tuned night look. Used as the base under real weather data
 ## and as the full fallback when a map has no weather preset.
-## Single owner (04-32 PORT_DECISION): delegates to
+## Single owner (04-32 STILL_UNVERIFIED): delegates to
 ## WeatherProfile.apply_fallback_environment — values byte-identical there.
 func _apply_fallback_environment(e: Environment) -> void:
 	WeatherProfile.apply_fallback_environment(e)
@@ -1605,7 +1605,7 @@ func _apply_run_clock(map_id: String) -> Dictionary:
 		)
 		endgame_source = "fallback"
 		push_warning(
-			"[mission_controller] endgame window: PORT_DECISION 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=",
+			"[mission_controller] endgame window: STILL_UNVERIFIED 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=",
 			map_id,
 			" mission=",
 			mid,
@@ -3066,7 +3066,7 @@ func _spawn_ponder_vista() -> void:
 	root.name = "PonderVista"
 	_ponder_cam.add_child(root)
 	_ponder_vista = root
-	# PORT_DECISION (M4 #10 fallback, engine-bridge render fallback — no gameplay
+	# STILL_UNVERIFIED (M4 #10 fallback, engine-bridge render fallback — no gameplay
 	# value claim): camera-space diorama, only when no
 	# world-space DenWindowVista was staged. Render only the diorama while
 	# pondering: the room/ceiling is layer 1 and would otherwise occlude
@@ -3357,7 +3357,7 @@ func toggle_telescope_ponder() -> void:
 		# window staging succeeded), the authored world stays visible —
 		# the KF017 view is real rooftops + the west-facing BP_CoolThing_C
 		# cheese, not a camera-space diorama. The diorama is now a
-		# fallback only (PORT_DECISION, labelled below).
+		# fallback only (STILL_UNVERIFIED, labelled below).
 		var world_vista_ok: bool = get_node_or_null("DenWindowVista") != null
 		if world_vista_ok:
 			_ponder_cam.cull_mask = 0xfffff

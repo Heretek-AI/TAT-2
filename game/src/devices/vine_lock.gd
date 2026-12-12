@@ -38,7 +38,7 @@ extends Node3D
 ##     `Play_Obj_WardZone_Ended` cue (`ward_end`),
 ##   * contact shatter: the player pressing into the active barrier for
 ##     IMPACT_DWELL_SECONDS breaks it. The shipped trigger is Kismet and not
-##     recoverable, so the dwell is a PORT_DECISION, labelled HL-3.
+##     recoverable, so the dwell is a STILL_UNVERIFIED, labelled HL-3.
 
 signal sealed(source: Node)
 signal shattered(source: Node)
@@ -60,7 +60,7 @@ const BLOCKER_CENTRE_Y_M: float = 1.68
 ## Authored MI_DoorWard_OneSided_Green Color vector, dump Hex 66FF00: the
 ## (0.1334, 1.0, 0.0) tuple is UE-linear (0.40 sRGB -> ~0.133 linear, H-M01).
 const VINE_COLOR: Color = Color(0.1334, 1.0, 0.0, 1.0)
-## PORT_DECISION (HL-3): contact dwell for the unrecoverable Kismet shatter.
+## STILL_UNVERIFIED (HL-3): contact dwell for the unrecoverable Kismet shatter.
 const IMPACT_DWELL_SECONDS: float = 0.35
 const WARD_BLOCKER_LAYER: int = 16
 const PLAYER_LAYER: int = 2

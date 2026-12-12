@@ -74,7 +74,7 @@ const LIGHT_ROW_STIM_TAGS: Array[String] = [
 ## a COMBAT event is never pruned while its claims are non-empty (DT Combat
 ## `EndEventWhenNoConditionalRolesAssigned=false`); empty combat events expire
 ## at grace+1 s (target-loss age, since release keeps opened_ms — 06-32).
-## PORT_DECISION (CR457 #39 adjudication, C2-06-3/06-04): downed-body events
+## STILL_UNVERIFIED (CR457 #39 adjudication, C2-06-3/06-04): downed-body events
 ## ("vision.guard_downed", synthetic id per body in guard_ai) are RETAINED
 ## by prune until release_body_event() — expiring them on the hearing grace
 ## would reopen the per-body cap for a late witness reusing the same

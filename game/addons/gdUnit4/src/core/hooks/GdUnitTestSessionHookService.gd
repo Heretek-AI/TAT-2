@@ -10,6 +10,7 @@ var enigne_hooks: Array[GdUnitTestSessionHook] = []:
 var _save_settings: bool = false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func instance() -> GdUnitTestSessionHookService:
 	return GdUnitSingleton.instance(
 		"GdUnitTestSessionHookService",
@@ -26,6 +27,7 @@ static func instance() -> GdUnitTestSessionHookService:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func contains_hook(current: GdUnitTestSessionHook, other: GdUnitTestSessionHook) -> bool:
 	return current.get_script().resource_path == other.get_script().resource_path
 
@@ -37,6 +39,7 @@ func find_custom(hook: GdUnitTestSessionHook) -> int:
 	return -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func load_hook(hook_resourc_path: String) -> GdUnitResult:
 	if not FileAccess.file_exists(hook_resourc_path):
 		return GdUnitResult.error("The hook '%s' not exists." % hook_resourc_path)
@@ -47,6 +50,7 @@ func load_hook(hook_resourc_path: String) -> GdUnitResult:
 	return GdUnitResult.success(script.new())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func enable_hook(hook: GdUnitTestSessionHook, enabled: bool) -> void:
 	_enable_hook(hook, enabled)
 	GdUnitSignals.instance().gdunit_message.emit("Session hook '{name}' {enabled}.".format({
@@ -56,6 +60,7 @@ func enable_hook(hook: GdUnitTestSessionHook, enabled: bool) -> void:
 	save_hock_setttings()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func register(hook: GdUnitTestSessionHook, enabled: bool = true) -> GdUnitResult:
 	if find_custom(hook) != -1:
 		return GdUnitResult.error("A hook instance of '%s' is already registered." % hook.get_script().resource_path)
@@ -68,6 +73,7 @@ func register(hook: GdUnitTestSessionHook, enabled: bool = true) -> GdUnitResult
 	return GdUnitResult.success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func unregister(hook: GdUnitTestSessionHook) -> GdUnitResult:
 	var hook_index := find_custom(hook)
 	if hook_index == -1:
@@ -78,6 +84,7 @@ func unregister(hook: GdUnitTestSessionHook) -> GdUnitResult:
 	return GdUnitResult.success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func move_before(hook: GdUnitTestSessionHook, before: GdUnitTestSessionHook) -> void:
 	var before_index := find_custom(before)
 	var hook_index := find_custom(hook)
@@ -91,6 +98,7 @@ func move_before(hook: GdUnitTestSessionHook, before: GdUnitTestSessionHook) -> 
 	save_hock_setttings()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func move_after(hook: GdUnitTestSessionHook, after: GdUnitTestSessionHook) -> void:
 	var after_index := find_custom(after)
 	var hook_index := find_custom(hook)
@@ -104,6 +112,7 @@ func move_after(hook: GdUnitTestSessionHook, after: GdUnitTestSessionHook) -> vo
 	save_hock_setttings()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute_startup(session: GdUnitTestSession) -> GdUnitResult:
 	return await execute("startup", session)
 
@@ -112,6 +121,7 @@ func execute_shutdown(session: GdUnitTestSession) -> GdUnitResult:
 	return await execute("shutdown", session, true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(hook_func: String, session: GdUnitTestSession, reverse := false) -> GdUnitResult:
 	var failed_hook_calls: Array[GdUnitResult] = []
 
@@ -137,6 +147,7 @@ func execute(hook_func: String, session: GdUnitTestSession, reverse := false) ->
 	return GdUnitResult.error("\n".join(errors))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func save_hock_setttings() -> void:
 	if not _save_settings:
 		return
@@ -149,6 +160,7 @@ func save_hock_setttings() -> void:
 	GdUnitSettings.set_session_hooks(hooks_to_save)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func load_hook_settings() -> void:
 	var hooks_resource_paths := GdUnitSettings.get_session_hooks()
 	if hooks_resource_paths.is_empty():
@@ -182,6 +194,7 @@ func load_hook_settings() -> void:
 			continue
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_enabled(hook: GdUnitTestSessionHook) -> bool:
 	if hook.has_meta("enabled"):
 		return hook.get_meta("enabled")

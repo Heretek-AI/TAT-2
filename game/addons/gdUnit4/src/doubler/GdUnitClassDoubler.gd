@@ -24,6 +24,7 @@ const EXLCUDE_SCENE_FUNCTIONS = [
 const EXCLUDE_FUNCTIONS = ["new", "free", "get_instance_id", "get_tree"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func check_leaked_instances() -> void:
 	## we check that all registered spy/mock instances are removed from the engine meta data
 	for key in Engine.get_meta_list():
@@ -38,6 +39,7 @@ static func check_leaked_instances() -> void:
 
 # loads the doubler template
 # class_info = { "class_name": <>, "class_path" : <>}
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_template(template: String, class_info: Dictionary) -> PackedStringArray:
 	var clazz_name: String = class_info.get("class_name")
 	# Replace template class_name DoubledClass<class> with source class name
@@ -47,10 +49,14 @@ static func load_template(template: String, class_info: Dictionary) -> PackedStr
 	var lines := GdScriptParser.to_unix_format(source_code).split("\n")
 	@warning_ignore("return_value_discarded")
 	lines.insert(1, extends_clazz(class_info))
-	lines.insert(0, "@warning_ignore_start('unsafe_call_argument', 'shadowed_variable', 'untyped_declaration', 'native_method_override', 'int_as_enum_without_cast')")
+	lines.insert(
+		0,
+		"@warning_ignore_start('unsafe_call_argument', 'shadowed_variable', 'untyped_declaration', 'native_method_override', 'int_as_enum_without_cast')",
+	)
 	return lines
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func extends_clazz(class_info: Dictionary) -> String:
 	var clazz_name: String = class_info.get("class_name")
 	var clazz_path: PackedStringArray = class_info.get("class_path", [])
@@ -63,7 +69,14 @@ static func extends_clazz(class_info: Dictionary) -> String:
 
 
 # double all functions of given instance
-static func double_functions(instance: Object, clazz_name: String, clazz_path: PackedStringArray, func_doubler: GdFunctionDoubler, exclude_functions: Array) -> PackedStringArray:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func double_functions(
+	instance: Object,
+	clazz_name: String,
+	clazz_path: PackedStringArray,
+	func_doubler: GdFunctionDoubler,
+	exclude_functions: Array,
+) -> PackedStringArray:
 	var doubled_source := PackedStringArray()
 	var parser := GdScriptParser.new()
 	var exclude_override_functions := EXCLUDE_VIRTUAL_FUNCTIONS + EXCLUDE_FUNCTIONS + exclude_functions
@@ -80,7 +93,8 @@ static func double_functions(instance: Object, clazz_name: String, clazz_path: P
 			if instance != null and not instance.has_method(func_descriptor.name()):
 				#prints("no virtual func implemented",clazz_name, func_descriptor.name() )
 				continue
-			if functions.has(func_descriptor.name()) or exclude_override_functions.has(func_descriptor.name()):
+			if (functions.has(func_descriptor.name())
+					or exclude_override_functions.has(func_descriptor.name())):
 				continue
 			doubled_source += func_doubler.double(func_descriptor)
 			functions.append(func_descriptor.name())
@@ -92,7 +106,8 @@ static func double_functions(instance: Object, clazz_name: String, clazz_path: P
 		# exclude private core functions
 		if func_descriptor.is_private():
 			continue
-		if functions.has(func_descriptor.name()) or exclude_override_functions.has(func_descriptor.name()):
+		if (functions.has(func_descriptor.name())
+				or exclude_override_functions.has(func_descriptor.name())):
 			continue
 		# GD-110: Hotfix do not double invalid engine functions
 		if is_invalid_method_descriptior(method):
@@ -108,6 +123,7 @@ static func double_functions(instance: Object, clazz_name: String, clazz_path: P
 
 
 # GD-110
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_invalid_method_descriptior(method: Dictionary) -> bool:
 	var return_info: Dictionary = method["return"]
 	var type: int = return_info["type"]
@@ -115,7 +131,9 @@ static func is_invalid_method_descriptior(method: Dictionary) -> bool:
 	var clazz_name: String = return_info["class_name"]
 	# is method returning a type int with a given 'class_name' we have an enum
 	# and the PROPERTY_USAGE_CLASS_IS_ENUM must be set
-	if type == TYPE_INT and not clazz_name.is_empty() and not (usage & PROPERTY_USAGE_CLASS_IS_ENUM):
+	if (type == TYPE_INT
+			and not clazz_name.is_empty()
+			and not (usage & PROPERTY_USAGE_CLASS_IS_ENUM)):
 		return true
 	if clazz_name == "Variant.Type":
 		return true

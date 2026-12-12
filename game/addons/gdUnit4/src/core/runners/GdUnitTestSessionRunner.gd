@@ -40,13 +40,21 @@ var report_base_path: String = GdUnitFileAccess.current_dir() + "reports":
 ## Current session report path
 var report_path: String:
 	get:
-		return "%s/%s%d" % [report_base_path, GdUnitConstants.REPORT_DIR_PREFIX, current_report_history_index]
+		return "%s/%s%d" % [
+			report_base_path,
+			GdUnitConstants.REPORT_DIR_PREFIX,
+			current_report_history_index,
+		]
 
-## Current report history index, if max_report_history > 1 we scan for the next index over the existing reports
+## Current report history index, if max_report_history > 1 we scan for the next index over the
+## existing reports
 var current_report_history_index: int:
 	get:
 		if max_report_history > 1:
-			return GdUnitFileAccess.find_last_path_index(report_base_path, GdUnitConstants.REPORT_DIR_PREFIX) + 1
+			return GdUnitFileAccess.find_last_path_index(
+				report_base_path,
+				GdUnitConstants.REPORT_DIR_PREFIX,
+			) + 1
 		return 1
 
 ## Controls how many report historys will be hold
@@ -71,6 +79,7 @@ var _test_session: GdUnitTestSession
 var _is_editor_debug_run: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	_is_editor_debug_run = OS.get_cmdline_args().has("--scene")
 	if _is_editor_debug_run:
@@ -86,6 +95,7 @@ func _init() -> void:
 
 
 # Called when the node enters the scene tree for the first time.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	if Engine.get_version_info().hex < 0x40700:
 		printerr("The GdUnit4 plugin requires Godot version 4.7 or higher to run.")
@@ -97,12 +107,16 @@ func _ready() -> void:
 	_state = INIT
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and Engine.has_meta(GDUNIT_RUNNER) and Engine.get_meta(GDUNIT_RUNNER) == self:
+	if (what == NOTIFICATION_PREDELETE
+			and Engine.has_meta(GDUNIT_RUNNER)
+			and Engine.get_meta(GDUNIT_RUNNER) == self):
 		Engine.remove_meta(GDUNIT_RUNNER)
 
 
 ## Main test runner loop. Is called every frame to manage the test execution.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process(_delta: float) -> void:
 	match _state:
 		INIT:
@@ -132,6 +146,7 @@ func _process(_delta: float) -> void:
 
 
 ## Used by the inheriting runners to initialize test execution
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func init_runner() -> void:
 	await get_tree().process_frame
 
@@ -145,6 +160,7 @@ func cleanup_report_history() -> int:
 
 ## Returns the exit code when the test run is finished.[br]
 ## Abstract method to be implemented by the inheriting runners.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_exit_code() -> int:
 	return RETURN_SUCCESS
 
@@ -162,6 +178,7 @@ func quit(_code: int) -> void:
 	await get_tree().physics_frame
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func prints_warning(message: String) -> void:
 	prints(message)
 
@@ -177,5 +194,6 @@ func _on_gdunit_event(_event: GdUnitEvent) -> void:
 ## Used to handle test events from C# tests.
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func PublishEvent(data: Dictionary) -> void:  # gdstyle:ignore=naming/function-name-snake-case
 	_on_gdunit_event(GdUnitEvent.new().deserialize(data))

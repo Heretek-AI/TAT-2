@@ -16,11 +16,13 @@ var _parameter_names := ""
 var _parameter_specs: Array[ParameterSpec] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(args: Array[GdFunctionArgument]) -> void:
 	_build_parameter_specs(args)
 
 
-## Builds [member _parameter_specs] and [member _parameter_names] from the test function descriptors.
+## Builds [member _parameter_specs] and [member _parameter_names] from the test function
+## descriptors.
 func _build_parameter_specs(args: Array[GdFunctionArgument]) -> void:
 	var parameter_names: PackedStringArray = []
 	for param_index in args.size():
@@ -37,6 +39,7 @@ func _build_parameter_specs(args: Array[GdFunctionArgument]) -> void:
 
 ## Validates [param parameters] against the parameter specs.
 ## Returns an error result when the count or any type does not match the test function signature.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func validate(parameters: Array, index: int) -> GdUnitResult:
 	if _parameter_specs.is_empty() and parameters.is_empty():
 		return GdUnitResult.success("ok")
@@ -84,6 +87,7 @@ func validate(parameters: Array, index: int) -> GdUnitResult:
 ## [code]_test_parameters[/code] default value on the next invocation.
 ## Duplicates [param parameters] first when it is read-only (e.g. a GDScript class constant).
 ## Also coerces untyped [Array] values to typed arrays
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _finalize_parameter_set(parameters: Array) -> Array:
 	# need an untyped copy, else appending EMPTY_SET below fails on a typed Array.
 	if parameters.is_read_only() or parameters.is_typed():
@@ -131,12 +135,19 @@ class ParameterSpec:
 	var type: int
 	## Value type hint, for typed arrays or dictionaries
 	var value_type_hint: int
-	## [code]true[/code] when this parameter is [code]_test_parameters[/code] — internal, not a user-supplied test input.
+	## [code]true[/code] when this parameter is [code]_test_parameters[/code] — internal, not a
+	## user-supplied test input.
 	var is_parameter_set: bool
 	## Human-readable representation used in validation error messages.
 	var declaration: String
 
-	func _init(p_index: int, p_type: int, p_is_parameter_set: bool, p_declaration: String, p_value_type_hint: int) -> void:
+	func _init(
+		p_index: int,
+		p_type: int,
+		p_is_parameter_set: bool,
+		p_declaration: String,
+		p_value_type_hint: int,
+	) -> void:
 		index = p_index
 		type = p_type
 		value_type_hint = p_value_type_hint

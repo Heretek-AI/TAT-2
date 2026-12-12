@@ -19,13 +19,20 @@ var _report_writer: GdUnitReportWriter
 var _report_converter: Callable
 
 
-func _init(report_writer: GdUnitReportWriter, hook_name: String, hook_description: String, report_converter: Callable) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	report_writer: GdUnitReportWriter,
+	hook_name: String,
+	hook_description: String,
+	report_converter: Callable,
+) -> void:
 	super(hook_name, hook_description)
 	_reporter = GdUnitTestReporter.new()
 	_report_writer = report_writer
 	_report_converter = report_converter
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func startup(session: GdUnitTestSession) -> GdUnitResult:
 	test_session = session
 	_report_summary = GdUnitReportSummary.new(_report_converter)
@@ -34,6 +41,7 @@ func startup(session: GdUnitTestSession) -> GdUnitResult:
 	return GdUnitResult.success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func shutdown(session: GdUnitTestSession) -> GdUnitResult:
 	var report_path := _report_writer.write(session.report_path, _report_summary)
 	session.send_message("Open {0} Report at: {1}".format([_report_writer.output_format(), GdUnitFileAccess.as_file_uri(report_path)]))
@@ -45,7 +53,11 @@ func _on_test_event(event: GdUnitEvent) -> void:
 	match event.type():
 		GdUnitEvent.TESTSUITE_BEFORE:
 			_reporter.init_statistics()
-			_report_summary.add_testsuite_report(event.resource_path(), event.suite_name(), event.total_count())
+			_report_summary.add_testsuite_report(
+				event.resource_path(),
+				event.suite_name(),
+				event.total_count(),
+			)
 		GdUnitEvent.TESTSUITE_AFTER:
 			var statistics := _reporter.build_test_suite_statisitcs(event)
 			_report_summary.update_testsuite_counters(

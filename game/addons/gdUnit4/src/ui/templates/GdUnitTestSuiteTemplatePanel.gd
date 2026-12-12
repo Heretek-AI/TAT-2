@@ -1,8 +1,23 @@
 @tool
 extends MarginContainer
 
-var gd_key_words: PackedStringArray = ["extends", "class_name", "const", "var", "onready", "func", "void", "pass"]
-var gdunit_key_words: PackedStringArray = ["GdUnitTestSuite", "before", "after", "before_test", "after_test"]
+var gd_key_words: PackedStringArray = [
+	"extends",
+	"class_name",
+	"const",
+	"var",
+	"onready",
+	"func",
+	"void",
+	"pass",
+]
+var gdunit_key_words: PackedStringArray = [
+	"GdUnitTestSuite",
+	"before",
+	"after",
+	"before_test",
+	"after_test",
+]
 var _selected_template: int
 
 @onready var _template_editor: CodeEdit = $VBoxContainer/EdiorLayout/Editor
@@ -13,6 +28,7 @@ var _selected_template: int
 @onready var _show_tags: PopupPanel = $Tags
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	setup_editor_colors()
 	setup_fonts()
@@ -21,6 +37,7 @@ func _ready() -> void:
 	setup_tags_help()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == EditorSettings.NOTIFICATION_EDITOR_SETTINGS_CHANGED:
 		setup_fonts()
@@ -30,9 +47,18 @@ func setup_editor_colors() -> void:
 	if not Engine.is_editor_hint():
 		return
 
-	var background_color := get_editor_color("text_editor/theme/highlighting/background_color", Color(0.1155, 0.132, 0.1595, 1))
-	var text_color := get_editor_color("text_editor/theme/highlighting/text_color", Color(0.8025, 0.81, 0.8225, 1))
-	var selection_color := get_editor_color("text_editor/theme/highlighting/selection_color", Color(0.44, 0.73, 0.98, 0.4))
+	var background_color := get_editor_color(
+		"text_editor/theme/highlighting/background_color",
+		Color(0.1155, 0.132, 0.1595, 1),
+	)
+	var text_color := get_editor_color(
+		"text_editor/theme/highlighting/text_color",
+		Color(0.8025, 0.81, 0.8225, 1),
+	)
+	var selection_color := get_editor_color(
+		"text_editor/theme/highlighting/selection_color",
+		Color(0.44, 0.73, 0.98, 0.4),
+	)
 
 	for e: CodeEdit in [_template_editor, _tags_editor]:
 		var editor: CodeEdit = e
@@ -43,17 +69,42 @@ func setup_editor_colors() -> void:
 		setup_highlighter(editor)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func setup_highlighter(editor: CodeEdit) -> void:
 	var highlighter := CodeHighlighter.new()
 	editor.set_syntax_highlighter(highlighter)
-	var number_color := get_editor_color("text_editor/theme/highlighting/number_color", Color(0.63, 1, 0.88, 1))
-	var symbol_color := get_editor_color("text_editor/theme/highlighting/symbol_color", Color(0.67, 0.79, 1, 1))
-	var function_color := get_editor_color("text_editor/theme/highlighting/function_color", Color(0.34, 0.7, 1, 1))
-	var member_variable_color := get_editor_color("text_editor/theme/highlighting/member_variable_color", Color(0.736, 0.88, 1, 1))
-	var comment_color := get_editor_color("text_editor/theme/highlighting/comment_color", Color(0.8025, 0.81, 0.8225, 0.5))
-	var keyword_color := get_editor_color("text_editor/theme/highlighting/keyword_color", Color(1, 0.44, 0.52, 1))
-	var base_type_color := get_editor_color("text_editor/theme/highlighting/base_type_color", Color(0.26, 1, 0.76, 1))
-	var annotation_color := get_editor_color("text_editor/theme/highlighting/gdscript/annotation_color", Color(1, 0.7, 0.45, 1))
+	var number_color := get_editor_color(
+		"text_editor/theme/highlighting/number_color",
+		Color(0.63, 1, 0.88, 1),
+	)
+	var symbol_color := get_editor_color(
+		"text_editor/theme/highlighting/symbol_color",
+		Color(0.67, 0.79, 1, 1),
+	)
+	var function_color := get_editor_color(
+		"text_editor/theme/highlighting/function_color",
+		Color(0.34, 0.7, 1, 1),
+	)
+	var member_variable_color := get_editor_color(
+		"text_editor/theme/highlighting/member_variable_color",
+		Color(0.736, 0.88, 1, 1),
+	)
+	var comment_color := get_editor_color(
+		"text_editor/theme/highlighting/comment_color",
+		Color(0.8025, 0.81, 0.8225, 0.5),
+	)
+	var keyword_color := get_editor_color(
+		"text_editor/theme/highlighting/keyword_color",
+		Color(1, 0.44, 0.52, 1),
+	)
+	var base_type_color := get_editor_color(
+		"text_editor/theme/highlighting/base_type_color",
+		Color(0.26, 1, 0.76, 1),
+	)
+	var annotation_color := get_editor_color(
+		"text_editor/theme/highlighting/gdscript/annotation_color",
+		Color(1, 0.7, 0.45, 1),
+	)
 
 	highlighter.clear_color_regions()
 	highlighter.clear_keyword_colors()
@@ -75,6 +126,7 @@ func setup_highlighter(editor: CodeEdit) -> void:
 
 ## Using this function to avoid null references to colors on inital Godot installations.
 ## For more details show https://github.com/MikeSchulze/gdUnit4/issues/533
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_editor_color(property_name: String, default: Color) -> Color:
 	var settings := EditorInterface.get_editor_settings()
 	return settings.get_setting(property_name) if settings.has_setting(property_name) else default
@@ -89,6 +141,7 @@ func setup_fonts() -> void:
 		_title_bar.custom_minimum_size.y = font_size + 16
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func setup_supported_types() -> void:
 	_selected_type.clear()
 	_selected_type.add_item("GD - GDScript", GdUnitTestSuiteTemplate.TEMPLATE_ID_GD)
@@ -99,6 +152,7 @@ func setup_tags_help() -> void:
 	_tags_editor.set_text(GdUnitTestSuiteTemplate.load_tags(_selected_template))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func load_template(template_id: int) -> void:
 	_selected_template = template_id
 	_template_editor.set_text(GdUnitTestSuiteTemplate.load_template(template_id))
@@ -110,15 +164,17 @@ func _on_restore_pressed() -> void:
 	_save_button.disabled = true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_save_pressed() -> void:
 	GdUnitTestSuiteTemplate.save_template(_selected_template, _template_editor.get_text())
 	_save_button.disabled = true
 
 
 func _on_tags_pressed() -> void:
-	_show_tags.popup_centered_ratio(.5)
+	_show_tags.popup_centered_ratio(0.5)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_editor_text_changed() -> void:
 	_save_button.disabled = false
 

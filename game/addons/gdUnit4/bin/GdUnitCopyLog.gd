@@ -42,6 +42,7 @@ var _current_report_path: String
 var _debug_cmd_args := PackedStringArray()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	set_report_directory(GdUnitFileAccess.current_dir() + "reports")
 	set_current_report_path()
@@ -74,14 +75,20 @@ func _process(_delta: float) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_current_report_path() -> void:
 	# scan for latest report directory
 	var iteration := GdUnitFileAccess.find_last_path_index(
 		_report_root_path, GdUnitConstants.REPORT_DIR_PREFIX
 	)
-	_current_report_path = "%s/%s%d" % [_report_root_path, GdUnitConstants.REPORT_DIR_PREFIX, iteration]
+	_current_report_path = "%s/%s%d" % [
+		_report_root_path,
+		GdUnitConstants.REPORT_DIR_PREFIX,
+		iteration,
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_report_directory(path: String) -> void:
 	_report_root_path = path
 
@@ -90,6 +97,7 @@ func get_log_report_html() -> String:
 	return _current_report_path + "/godot_report_log.html"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reports_available() -> bool:
 	return DirAccess.dir_exists_absolute(_report_root_path)
 
@@ -105,6 +113,7 @@ func scan_latest_godot_log() -> String:
 	return files_sorted.back()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func read_log_file_content(log_file: String) -> GdUnitResult:
 	var file := FileAccess.open(log_file, FileAccess.READ)
 	if file == null:
@@ -126,6 +135,7 @@ func read_log_file_content(log_file: String) -> GdUnitResult:
 	return GdUnitResult.success(content)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func write_report(content: String, godot_log_file: String) -> GdUnitResult:
 	var file := FileAccess.open(get_log_report_html(), FileAccess.WRITE)
 	if file == null:
@@ -139,6 +149,7 @@ func write_report(content: String, godot_log_file: String) -> GdUnitResult:
 	return GdUnitResult.success(file)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _update_index_html(godot_log_file: String) -> void:
 	var index_path := "%s/index.html" % _current_report_path
 	var index_file := FileAccess.open(index_path, FileAccess.READ_WRITE)
@@ -156,6 +167,7 @@ func _update_index_html(godot_log_file: String) -> void:
 	index_file.store_string(content)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_cmdline_args() -> PackedStringArray:
 	if _debug_cmd_args.is_empty():
 		return OS.get_cmdline_args()

@@ -12,17 +12,23 @@ const CONTEXT_MENU_EXPAND_ALL = 5
 var command_handler: GdUnitCommandHandler
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	if not Engine.is_editor_hint():
 		return
 	command_handler = GdUnitCommandHandler.instance()
 	_setup_item(CONTEXT_MENU_RUN_ID, "Run Tests", GdUnitCommandInspectorRunTests.ID)
 	_setup_item(CONTEXT_MENU_DEBUG_ID, "Debug Tests", GdUnitCommandInspectorDebugTests.ID)
-	_setup_item(CONTEXT_MENU_RERUN_UNTIL_ID, "Run Tests Until Fail", GdUnitCommandInspectorRerunTestsUntilFailure.ID)
+	_setup_item(
+		CONTEXT_MENU_RERUN_UNTIL_ID,
+		"Run Tests Until Fail",
+		GdUnitCommandInspectorRerunTestsUntilFailure.ID,
+	)
 	_setup_item(CONTEXT_MENU_EXPAND_ALL, "Expand All", GdUnitCommandInspectorTreeExpand.ID)
 	_setup_item(CONTEXT_MENU_COLLAPSE_ALL, "Collapse All", GdUnitCommandInspectorTreeCollapse.ID)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _setup_item(item_id: int, item_name: String, command_id: String) -> void:
 	set_item_text(item_id, item_name)
 	set_item_icon(item_id, command_handler.command_icon(command_id))
@@ -35,18 +41,24 @@ func disable_items() -> void:
 	set_item_disabled(CONTEXT_MENU_RERUN_UNTIL_ID, true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func enable_items() -> void:
 	set_item_disabled(CONTEXT_MENU_RUN_ID, false)
 	set_item_disabled(CONTEXT_MENU_DEBUG_ID, false)
 	set_item_disabled(CONTEXT_MENU_RERUN_UNTIL_ID, false)
 
 
-func _on_tree_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int, source: Tree) -> void:
+func _on_tree_item_mouse_selected(
+	mouse_position: Vector2,
+	mouse_button_index: int,
+	source: Tree,
+) -> void:
 	if mouse_button_index == MOUSE_BUTTON_RIGHT:
 		position = source.get_screen_position() + mouse_position
 		popup()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_index_pressed(index: int) -> void:
 	match index:
 		CONTEXT_MENU_RUN_ID:

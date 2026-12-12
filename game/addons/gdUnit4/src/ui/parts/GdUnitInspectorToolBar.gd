@@ -15,6 +15,7 @@ var command_handler: GdUnitCommandHandler
 @onready var _button_stop: Button = %stop
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	command_handler = GdUnitCommandHandler.instance()
 	inspector = get_parent().get_parent().find_child("MainPanel", false, false)
@@ -30,6 +31,7 @@ func _ready() -> void:
 	_init_buttons()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init_buttons() -> void:
 	_init_button(_button_run_overall, GdUnitCommandRunTestsOverall.ID)
 	_init_button(_button_run, GdUnitCommandInspectorRunTests.ID)
@@ -44,6 +46,7 @@ func _init_buttons() -> void:
 	_button_run_debug.disabled = true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init_button(button: Button, comand_id: String) -> void:
 	button.set_meta("GdUnitCommand", comand_id)
 	button.icon = command_handler.command_icon(comand_id)
@@ -52,6 +55,7 @@ func _init_button(button: Button, comand_id: String) -> void:
 		button.visible = GdUnitSettings.is_inspector_toolbar_button_show()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_inspector_selected(item: TreeItem) -> void:
 	var button_disabled := item == null
 	_button_run.disabled = button_disabled
@@ -70,6 +74,7 @@ func _on_gdunit_event(event: GdUnitEvent) -> void:
 		_button_stop.disabled = true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_button_pressed(source: BaseButton) -> void:
 	var command_id: String = source.get_meta("GdUnitCommand")
 	await command_handler.command_execute(command_id)
@@ -81,14 +86,16 @@ func _on_wiki_pressed() -> void:
 		push_error("Can't open GdUnit4 documentaion page: %s" % error_string(status))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_tool_pressed() -> void:
 	var settings_dlg: Window = EditorInterface.get_base_control().find_child("GdUnitSettingsDialog", false, false)
 	if settings_dlg == null:
 		settings_dlg = preload("res://addons/gdUnit4/src/ui/settings/GdUnitSettingsDialog.tscn").instantiate()
 		EditorInterface.get_base_control().add_child(settings_dlg, true)
-	settings_dlg.popup_centered_ratio(.60)
+	settings_dlg.popup_centered_ratio(0.60)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_settings_changed(property: GdUnitProperty) -> void:
 	# needs to wait a frame to be command handler notified first for settings changes
 	await get_tree().process_frame

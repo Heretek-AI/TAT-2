@@ -5,6 +5,7 @@ var _default_options: Array[CmdOption]
 var _advanced_options: Array[CmdOption]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_options: Array[CmdOption] = [], p_advanced_options: Array[CmdOption] = []) -> void:
 	# default help options
 	_default_options = p_options
@@ -15,6 +16,7 @@ func default_options() -> Array[CmdOption]:
 	return _default_options
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func advanced_options() -> Array[CmdOption]:
 	return _advanced_options
 
@@ -23,6 +25,7 @@ func options() -> Array[CmdOption]:
 	return default_options() + advanced_options()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_option(cmd: String) -> CmdOption:
 	for option in options():
 		if Array(option.commands()).has(cmd):

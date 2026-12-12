@@ -3,6 +3,7 @@ extends GdUnitStringAssert
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -12,6 +13,7 @@ func _init(current: Variant) -> void:
 		report_error("GdUnitStringAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -23,6 +25,7 @@ func current_value() -> Variant:
 	return _base.current_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitStringAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_success()
@@ -35,6 +38,7 @@ func report_error(error: String) -> GdUnitStringAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitStringAssert:
 	@warning_ignore("return_value_discarded")
 	_base.override_failure_message(message)
@@ -47,6 +51,7 @@ func append_failure_message(message: String) -> GdUnitStringAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitStringAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -59,6 +64,7 @@ func is_not_null() -> GdUnitStringAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitStringAssert:
 	return _is_equal(expected, true, GdAssertMessages.error_equal)
 
@@ -67,6 +73,7 @@ func is_equal_ignoring_case(expected: Variant) -> GdUnitStringAssert:
 	return _is_equal(expected, false, GdAssertMessages.error_equal_ignoring_case)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _is_equal(expected: Variant, case_sensitive: bool, message_cb: Callable) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore_start("unsafe_call_argument")
@@ -86,6 +93,7 @@ func _is_equal(expected: Variant, case_sensitive: bool, message_cb: Callable) ->
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_equal(expected: Variant) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	if GdObjects.equals(current, expected):
@@ -100,6 +108,7 @@ func is_not_equal_ignoring_case(expected: Variant) -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_empty() -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -108,6 +117,7 @@ func is_empty() -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_empty() -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -116,6 +126,7 @@ func is_not_empty() -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains(expected: String) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -124,6 +135,7 @@ func contains(expected: String) -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func not_contains(expected: String) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -132,6 +144,7 @@ func not_contains(expected: String) -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_ignoring_case(expected: String) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -140,6 +153,7 @@ func contains_ignoring_case(expected: String) -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func not_contains_ignoring_case(expected: String) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -148,6 +162,7 @@ func not_contains_ignoring_case(expected: String) -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func starts_with(expected: String) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -156,6 +171,7 @@ func starts_with(expected: String) -> GdUnitStringAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func ends_with(expected: String) -> GdUnitStringAssert:
 	var current: Variant = current_value()
 	if current == null:
@@ -168,7 +184,11 @@ func ends_with(expected: String) -> GdUnitStringAssert:
 	return report_success()
 
 
-func has_length(expected: int, comparator := Comparator.EQUAL) -> GdUnitStringAssert:  # gdstyle:ignore=quality/max-returns
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func has_length(
+	expected: int,
+	comparator := Comparator.EQUAL,
+) -> GdUnitStringAssert:  # gdstyle:ignore=quality/max-returns
 	var current: Variant = current_value()
 	if current == null:
 		return report_error(GdAssertMessages.error_has_length(current, expected, comparator))
@@ -194,6 +214,7 @@ func has_length(expected: int, comparator := Comparator.EQUAL) -> GdUnitStringAs
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_bbcode(value: String) -> bool:
 	var rtl := RichTextLabel.new()
 	rtl.bbcode_enabled = true

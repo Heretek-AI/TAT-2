@@ -7,6 +7,7 @@ var _client_id: int
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	var result := _server.start()
 	if result.is_error():
@@ -19,6 +20,7 @@ func _ready() -> void:
 	_server.rpc_data.connect(_receive_rpc_data)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_client_connected(client_id: int) -> void:
 	_client_id = client_id
 	GdUnitSignals.instance().gdunit_client_connected.emit(client_id)
@@ -28,6 +30,7 @@ func _on_client_disconnected(client_id: int) -> void:
 	GdUnitSignals.instance().gdunit_client_disconnected.emit(client_id)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _receive_rpc_data(p_rpc: RPC) -> void:
 	if p_rpc is RPCMessage:
 		var rpc_message: RPCMessage = p_rpc

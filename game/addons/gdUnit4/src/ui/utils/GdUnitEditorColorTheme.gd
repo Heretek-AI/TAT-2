@@ -28,6 +28,7 @@ static var state_skipped := Color.WEB_GRAY
 static var state_orphan := Color.DARK_GOLDENROD
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	setup()
 
@@ -37,6 +38,7 @@ func _notification(what: int) -> void:
 		setup()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func setup() -> void:
 	if not Engine.is_editor_hint() or not Engine.has_singleton("EditorInterface"):
 		return
@@ -45,15 +47,36 @@ static func setup() -> void:
 	var editor_interface: Object = Engine.get_singleton("EditorInterface")
 	var settings: Object = editor_interface.call("get_editor_settings")
 	text_color = settings.call("get_setting", "text_editor/theme/highlighting/text_color")
-	folder_color = settings.call("get_setting", "text_editor/theme/highlighting/member_variable_color")
-	function_definition_color = settings.call("get_setting", "text_editor/theme/highlighting/gdscript/function_definition_color")
-	engine_type_color = settings.call("get_setting", "text_editor/theme/highlighting/engine_type_color")
+	folder_color = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/member_variable_color",
+	)
+	function_definition_color = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/gdscript/function_definition_color",
+	)
+	engine_type_color = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/engine_type_color",
+	)
 	value_color = settings.call("get_setting", "text_editor/theme/highlighting/function_color")
 	# init test state colors
 	state_initial = text_color
 	state_success = settings.call("get_setting", "editors/animation/onion_layers_future_color")
-	state_warning = settings.call("get_setting", "text_editor/theme/highlighting/comment_markers/warning_color")
-	state_flaky = settings.call("get_setting", "text_editor/theme/highlighting/gdscript/node_reference_color")
-	state_failure = settings.call("get_setting", "text_editor/theme/highlighting/comment_markers/critical_color")
+	state_warning = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/comment_markers/warning_color",
+	)
+	state_flaky = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/gdscript/node_reference_color",
+	)
+	state_failure = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/comment_markers/critical_color",
+	)
 	state_error = settings.call("get_setting", "editors/2d/smart_snapping_line_color")
-	state_orphan = settings.call("get_setting", "text_editor/theme/highlighting/string_placeholder_color")
+	state_orphan = settings.call(
+		"get_setting",
+		"text_editor/theme/highlighting/string_placeholder_color",
+	)

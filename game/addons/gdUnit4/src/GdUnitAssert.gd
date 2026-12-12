@@ -20,7 +20,8 @@ extends RefCounted
 
 
 ## Overrides the default failure message by given custom message.[br]
-## This function allows you to replace the automatically generated failure message with a more specific
+## This function allows you to replace the automatically generated failure message with a more
+## specific
 ## or user-friendly message that better describes the test failure context.[br]
 ## Usage:
 ##     [codeblock]

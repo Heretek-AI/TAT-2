@@ -14,7 +14,8 @@ var test_name: String
 ##  The class name of the test suite containing this test case.
 var suite_name: String
 ## The fully qualified name of the test case following C# namespace pattern:
-## Constructed from the folder path (where folders are dot-separated), the test suite name, and the test case name.
+## Constructed from the folder path (where folders are dot-separated), the test suite name, and the
+## test case name.
 ## All parts are joined by dots: {folder1.folder2.folder3}.{suite_name}.{test_name}
 var fully_qualified_name: String
 var display_name: String
@@ -40,6 +41,7 @@ var line_number: int = -1
 var metadata: Dictionary = {}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func from_dict(dict: Dictionary) -> GdUnitTestCase:
 	var test := GdUnitTestCase.new()
 	test.guid = GdUnitGUID.new(str(dict["guid"]))
@@ -56,6 +58,7 @@ static func from_dict(dict: Dictionary) -> GdUnitTestCase:
 	return test
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_dict(test: GdUnitTestCase) -> Dictionary:
 	return {
 		"guid": test.guid._guid,
@@ -72,6 +75,7 @@ static func to_dict(test: GdUnitTestCase) -> Dictionary:
 	}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func from(
 	_suite_resource_path: String,
 	_source_file: String,
@@ -83,8 +87,14 @@ static func from(
 	if _source_file == null or _source_file.is_empty():
 		prints(_test_name)
 
-	assert(_test_name != null and not _test_name.is_empty(), "Precondition: The parameter 'test_name' is not set")
-	assert(_source_file != null and not _source_file.is_empty(), "Precondition: The parameter 'source_file' is not set")
+	assert(
+		_test_name != null and not _test_name.is_empty(),
+		"Precondition: The parameter 'test_name' is not set",
+	)
+	assert(
+		_source_file != null and not _source_file.is_empty(),
+		"Precondition: The parameter 'source_file' is not set",
+	)
 
 	var test := GdUnitTestCase.new()
 	test.suite_resource_path = _suite_resource_path
@@ -98,18 +108,28 @@ static func from(
 	return test
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _build_suite_name() -> void:
 	suite_name = source_file.get_file().get_basename()
-	assert(suite_name != null and not suite_name.is_empty(), "Precondition: The parameter 'suite_name' can't be resolved")
+	assert(
+		suite_name != null and not suite_name.is_empty(),
+		"Precondition: The parameter 'suite_name' can't be resolved",
+	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _build_display_name(_test_parameters: String) -> void:
 	if attribute_index == -1:
 		display_name = test_name
 	else:
-		display_name = "%s:%d (%s)" % [test_name, attribute_index, _test_parameters.trim_prefix("[").trim_suffix("]").replace('"', "'")]
+		display_name = "%s:%d (%s)" % [
+			test_name,
+			attribute_index,
+			_test_parameters.trim_prefix("[").trim_suffix("]").replace('"', "'"),
+		]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _build_fully_qualified_name(_resource_path: String) -> void:
 	var name_space := _resource_path.trim_prefix("res://").trim_suffix(".gd").trim_suffix(".cs").replace("/", ".")
 

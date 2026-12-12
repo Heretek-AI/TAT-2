@@ -16,13 +16,19 @@ var _is_disposed := false
 var _func_state: Variant
 
 
-func _init(test_case: GdUnitTestCase, attribute: TestCaseAttribute, parameter_resolver: GdParameterSetResolver) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	test_case: GdUnitTestCase,
+	attribute: TestCaseAttribute,
+	parameter_resolver: GdParameterSetResolver,
+) -> void:
 	set_name(test_case.test_name)
 	_test_case = test_case
 	_attribute = attribute
 	_parameter_resolver = parameter_resolver
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(p_test_parameter := Array(), p_iteration := 0) -> void:
 	_failure_received(false)
 	_current_iteration = p_iteration - 1
@@ -40,6 +46,7 @@ func execute(p_test_parameter := Array(), p_iteration := 0) -> void:
 	await completed
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute_parameterized() -> void:
 	_failure_received(false)
 	set_timeout()
@@ -51,6 +58,7 @@ func execute_parameterized() -> void:
 	await _execute_test_case(test_name(), test_parameters)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _resolve_test_paramaters(index: int) -> Array:
 	var parameter_set := _parameter_resolver.get_parameters(get_parent(), index)
 	if parameter_set.is_empty():
@@ -62,6 +70,7 @@ func _resolve_test_paramaters(index: int) -> Array:
 	return parameter_set
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func dispose() -> void:
 	if _is_disposed:
 		return
@@ -73,14 +82,17 @@ func dispose() -> void:
 
 
 @warning_ignore("shadowed_variable_base_class", "redundant_await")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute_test_case(name: String, test_parameter: Array) -> void:
-	# save the function state like GDScriptFunctionState to dispose at test timeout to prevent orphan state
+	# save the function state like GDScriptFunctionState to dispose at test timeout to prevent
+	# orphan state
 	_func_state = get_parent().callv(name, test_parameter)
 	await _func_state
 	# We need to call deferred the signal `completed` otherwise the current thread is blocked
 	test_completed.call_deferred()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_completed() -> void:
 	completed.emit()
 
@@ -91,6 +103,7 @@ func update_fuzzers(input_values: Array, iteration: int) -> void:
 			fuzzer._iteration_index = iteration + 1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_timeout() -> void:
 	if is_instance_valid(_timer):
 		return
@@ -106,6 +119,7 @@ func set_timeout() -> void:
 	_timer.start()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func do_interrupt() -> void:
 	_interupted = true
 	# We need to dispose manually the function state here
@@ -114,13 +128,22 @@ func do_interrupt() -> void:
 		var execution_context := GdUnitExecutionContext.current()
 		if is_fuzzed():
 			execution_context.add_report(GdUnitReport.new()\
-				.create(GdUnitReport.INTERUPTED, line_number(), GdAssertMessages.fuzzer_interuped(_current_iteration, "timedout")))
+				.create(
+					GdUnitReport.INTERUPTED,
+					line_number(),
+					GdAssertMessages.fuzzer_interuped(_current_iteration, "timedout"),
+				))
 		else:
 			execution_context.add_report(GdUnitReport.new()\
-				.create(GdUnitReport.INTERUPTED, line_number(), GdAssertMessages.test_timeout(_attribute.timeout)))
+				.create(
+					GdUnitReport.INTERUPTED,
+					line_number(),
+					GdAssertMessages.test_timeout(_attribute.timeout),
+				))
 	test_completed.call_deferred()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func do_terminate() -> void:
 	_terminated = true
 	# We need to dispose manually the function state here
@@ -131,6 +154,7 @@ func do_terminate() -> void:
 	test_completed.call_deferred()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _set_failure_handler() -> void:
 	if not GdUnitSignals.instance().gdunit_set_test_failed.is_connected(_failure_received):
 		@warning_ignore("return_value_discarded")
@@ -142,6 +166,7 @@ func _remove_failure_handler() -> void:
 		GdUnitSignals.instance().gdunit_set_test_failed.disconnect(_failure_received)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _failure_received(is_failed: bool) -> void:
 	# is already failed?
 	if _failed:
@@ -150,6 +175,7 @@ func _failure_received(is_failed: bool) -> void:
 	Engine.set_meta("GD_TEST_FAILURE", is_failed)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stop_timer() -> void:
 	# finish outstanding timeouts
 	if is_instance_valid(_timer):
@@ -158,6 +184,7 @@ func stop_timer() -> void:
 		_timer = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func expect_to_interupt() -> void:
 	_expect_to_interupt = true
 
@@ -166,6 +193,7 @@ func is_interupted() -> bool:
 	return _interupted
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_expect_interupted() -> bool:
 	return _expect_to_interupt
 
@@ -174,6 +202,7 @@ func is_terminated() -> bool:
 	return _terminated
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_parameterized() -> bool:
 	return _parameter_resolver != null
 
@@ -182,6 +211,7 @@ func is_skipped() -> bool:
 	return _attribute.is_skipped
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func skip_info() -> String:
 	return _attribute.skip_reason
 
@@ -190,6 +220,7 @@ func id() -> GdUnitGUID:
 	return _test_case.guid
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_name() -> String:
 	return _test_case.test_name
 
@@ -198,6 +229,7 @@ func line_number() -> int:
 	return _test_case.line_number
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func iterations() -> int:
 	return _attribute.fuzzer_iterations
 
@@ -206,6 +238,7 @@ func seed_value() -> int:
 	return _attribute.test_seed
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_fuzzed() -> bool:
 	return not _attribute.fuzzers.is_empty()
 
@@ -214,6 +247,7 @@ func fuzzer_arguments() -> Array[GdFunctionArgument]:
 	return _attribute.fuzzers
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func script_path() -> String:
 	return _test_case.source_file
 
@@ -222,6 +256,7 @@ func ResourcePath() -> String:  # gdstyle:ignore=naming/function-name-snake-case
 	return _test_case.source_file
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func generate_seed() -> void:
 	if _attribute.test_seed != -1:
 		seed(_attribute.test_seed)
@@ -232,5 +267,6 @@ func do_skip(skipped: bool, reason: String = "") -> void:
 	_attribute.skip_reason = reason
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return "%s :%d (%dms)" % [get_name(), _test_case.line_number, _attribute.timeout]

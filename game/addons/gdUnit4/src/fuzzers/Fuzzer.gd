@@ -31,7 +31,6 @@ var _iteration_index := 0
 ## Maximum number of iterations to run for this fuzzer.
 var _iteration_limit := ITERATION_DEFAULT_COUNT
 
-
 ## Generates the next fuzz value.[br]
 ##
 ## This abstract method must be implemented by derived classes to provide
@@ -44,7 +43,10 @@ var _iteration_limit := ITERATION_DEFAULT_COUNT
 ## [/codeblock]
 ##
 ## @returns The next generated fuzz value. The type depends on the specific fuzzer implementation.
+
+
 @abstract
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_value() -> Variant
 
 
@@ -60,6 +62,7 @@ func next_value() -> Variant
 ## [/codeblock]
 ##
 ## @returns The current iteration index, starting from 0.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func iteration_index() -> int:
 	return _iteration_index
 
@@ -76,5 +79,6 @@ func iteration_index() -> int:
 ## [/codeblock]
 ##
 ## @returns The maximum number of iterations to be executed.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func iteration_limit() -> int:
 	return _iteration_limit

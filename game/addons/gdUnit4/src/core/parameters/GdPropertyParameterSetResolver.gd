@@ -5,6 +5,7 @@ var _parameters: Array[Array]
 var _property_name: String
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(instance: Node, property_name: String, args: Array[GdFunctionArgument] = []) -> void:
 	super(args)
 	_parameters = _resolve_property(instance, property_name)
@@ -15,13 +16,15 @@ func get_max_index() -> int:
 	return _parameters.size()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_parameters(instance: Node, index: int) -> Array:
 	return _resolve_property(instance, _property_name)[index]
 
 
 func _resolve_property(instance: Node, property_name: String) -> Array[Array]:
 	var result: Variant = instance.get(property_name)
-	# A dotted name like `Preloaded.CONSTANT` or `ClassName.CONSTANT` refers to a constant of another script
+	# A dotted name like `Preloaded.CONSTANT` or `ClassName.CONSTANT` refers to a constant of
+	# another script
 	if result == null and property_name.contains("."):
 		result = _resolve_property_path(instance, property_name)
 
@@ -43,6 +46,7 @@ func _resolve_property(instance: Node, property_name: String) -> Array[Array]:
 	return parameter_set
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _resolve_property_path(instance: Node, property_name: String) -> Variant:
 	var result: Variant = instance.get_indexed(property_name.replace(".", ":"))
 	var clazz_name := property_name.get_slice(".", 0)

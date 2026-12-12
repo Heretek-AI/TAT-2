@@ -15,12 +15,28 @@ var _token_tabulator := SkippableToken.new("\t")
 var _token_new_line := SkippableToken.new("\n")
 var _token_comment := SkippableToken.new("#")
 var _token_annotation := SkippableToken.new("@")
-var _token_class_name := RegExToken.new("class_name", GdUnitTools.to_regex("(class_name)\\s+([\\w\\p{L}\\p{N}_]+) (extends[a-zA-Z]+:)|(class_name)\\s+([\\w\\p{L}\\p{N}_]+)"), 5)
-var _token_inner_class := TokenInnerClass.new("class", GdUnitTools.to_regex("(class)\\s+(\\w\\p{L}\\p{N}_]+) (extends[a-zA-Z]+:)|(class)\\s+([\\w\\p{L}\\p{N}_]+)"), 5)
+var _token_class_name := RegExToken.new(
+	"class_name",
+	GdUnitTools.to_regex("(class_name)\\s+([\\w\\p{L}\\p{N}_]+) (extends[a-zA-Z]+:)|(class_name)\\s+([\\w\\p{L}\\p{N}_]+)"),
+	5,
+)
+var _token_inner_class := TokenInnerClass.new(
+	"class",
+	GdUnitTools.to_regex("(class)\\s+(\\w\\p{L}\\p{N}_]+) (extends[a-zA-Z]+:)|(class)\\s+([\\w\\p{L}\\p{N}_]+)"),
+	5,
+)
 var _token_extends := RegExToken.new("extends", GdUnitTools.to_regex("extends\\s+"))
 var _token_enum := RegExToken.new("enum", GdUnitTools.to_regex("enum\\s+"))
-var _token_function_static_declaration := RegExToken.new("static func", GdUnitTools.to_regex("^static\\s+func\\s+([\\w\\p{L}\\p{N}_]+)"), 1)
-var _token_function_declaration := RegExToken.new("func", GdUnitTools.to_regex("^func\\s+([\\w\\p{L}\\p{N}_]+)"), 1)
+var _token_function_static_declaration := RegExToken.new(
+	"static func",
+	GdUnitTools.to_regex("^static\\s+func\\s+([\\w\\p{L}\\p{N}_]+)"),
+	1,
+)
+var _token_function_declaration := RegExToken.new(
+	"func",
+	GdUnitTools.to_regex("^func\\s+([\\w\\p{L}\\p{N}_]+)"),
+	1,
+)
 var _token_function := Token.new(".")
 var _token_function_return_type := Token.new("->")
 var _token_argument_asignment := Token.new("=")
@@ -80,6 +96,7 @@ var _script_constants := {}
 var _is_awaiting := GdUnitTools.to_regex("\\bawait\\s+(?![^\"]*\"[^\"]*$)(?!.*#.*await)")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_unix_format(input: String) -> String:
 	return input.replace("\r\n", "\n")
 
@@ -295,6 +312,7 @@ class TokenInnerClass extends RegExToken:
 		return "TokenInnerClass{%s}" % [value()]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_token(input: String, current_index: int) -> Token:
 	for t in _tokens:
 		if t.match(input, current_index):
@@ -315,6 +333,7 @@ func next_token(input: String, current_index: int, ignore_tokens: Array[Token] =
 	return token
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func tokenize_value(input: String, current: int, token: Token, ignore_dots := false) -> Token:
 	var next := 0
 	var current_token := ""
@@ -338,6 +357,7 @@ func tokenize_value(input: String, current: int, token: Token, ignore_dots := fa
 
 
 # const ALLOWED_CHARACTERS := "0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\""
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_allowed_character(input: String) -> bool:  # gdstyle:ignore=quality/max-returns
 	var code_point := input.unicode_at(0)
 	# Unicode
@@ -362,6 +382,7 @@ func is_allowed_character(input: String) -> bool:  # gdstyle:ignore=quality/max-
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func parse_return_token(input: String) -> Variable:
 	var index := input.rfind(_token_function_return_type._token)
 	if index == -1:
@@ -376,7 +397,11 @@ func parse_return_token(input: String) -> Variable:
 	return token
 
 
-func get_function_descriptors(script: GDScript, included_functions: PackedStringArray = []) -> Array[GdFunctionDescriptor]:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func get_function_descriptors(
+	script: GDScript,
+	included_functions: PackedStringArray = [],
+) -> Array[GdFunctionDescriptor]:
 	var fds: Array[GdFunctionDescriptor] = []
 	for method_descriptor in script.get_script_method_list():
 		var func_name: String = method_descriptor["name"]
@@ -394,6 +419,7 @@ func get_function_descriptors(script: GDScript, included_functions: PackedString
 	return fds
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_getter_or_setter(func_name: String) -> bool:
 	return func_name.begins_with("@") and (func_name.ends_with("getter") or func_name.ends_with("setter"))
 
@@ -524,8 +550,10 @@ func _parse_function_arguments(input: String) -> Array[Dictionary]:
 
 
 ## Finds the index of the next [param quote_char] in [param input] starting at [param start],
-## skipping backslash-escaped characters (e.g. [code]\"[/code]) so escaped quotes do not end the string.
+## skipping backslash-escaped characters (e.g. [code]\"[/code]) so escaped quotes do not end the
+## string.
 ## Returns -1 when no unescaped quote is found.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_unescaped_quote(input: String, quote_char: String, start: int) -> int:
 	var index := start
 	while index < input.length():
@@ -539,6 +567,7 @@ func _find_unescaped_quote(input: String, quote_char: String, start: int) -> int
 	return -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _parse_end_function(input: String, remove_trailing_char := false) -> String:
 	# find end of function
 	var current_index := 0
@@ -593,6 +622,7 @@ func _parse_end_function(input: String, remove_trailing_char := false) -> String
 	return input.substr(0, current_index)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func extract_inner_class(source_rows: PackedStringArray, clazz_name: String) -> PackedStringArray:
 	for row_index in source_rows.size():
 		var input := source_rows[row_index]
@@ -607,6 +637,7 @@ func extract_inner_class(source_rows: PackedStringArray, clazz_name: String) -> 
 	return PackedStringArray()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func extract_func_signature(rows: PackedStringArray, index: int) -> String:
 	var signature := ""
 
@@ -622,6 +653,7 @@ func extract_func_signature(rows: PackedStringArray, index: int) -> String:
 	return ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_class_name(script: GDScript) -> String:
 	var source_code := GdScriptParser.to_unix_format(script.source_code)
 	var source_rows := source_code.split("\n")
@@ -635,6 +667,7 @@ func get_class_name(script: GDScript) -> String:
 	return GdObjects.to_pascal_case(script.resource_path.get_basename().get_file())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func parse_func_name(input: String) -> String:
 	if _token_function_declaration.match(input, 0):
 		return _token_function_declaration.value()
@@ -646,6 +679,7 @@ func parse_func_name(input: String) -> String:
 
 ## Enriches the function descriptor by line number and argument default values
 ## - enrich all function descriptors form current script up to all inherited scrips
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _enrich_function_descriptor(script: GDScript, fds: Array[GdFunctionDescriptor]) -> void:
 	var enriched_functions := {}  # Use Dictionary for O(1) lookup instead of PackedStringArray
 	var script_to_scan := script
@@ -691,7 +725,8 @@ func _enrich_function_descriptor(script: GDScript, fds: Array[GdFunctionDescript
 			fd.enrich_file_info(script_to_scan.resource_path, func_begin_line, func_end_line)
 			fd._is_coroutine = is_func_coroutine(rows, row_idx)
 			# enrich return class name if not set
-			if fd.return_type() == TYPE_OBJECT and fd._return_class in ["", "Resource", "RefCounted"]:
+			if (fd.return_type() == TYPE_OBJECT
+					and fd._return_class in ["", "Resource", "RefCounted"]):
 				var var_token := parse_return_token(func_signature)
 				if var_token != _token_not_match and var_token.type() == TYPE_OBJECT:
 					fd._return_class = _patch_inner_class_names(var_token.plain_value(), "")
@@ -699,6 +734,7 @@ func _enrich_function_descriptor(script: GDScript, fds: Array[GdFunctionDescript
 		script_to_scan = script_to_scan.get_base_script()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _parse_func_end_line(rows: PackedStringArray, func_row_index: int) -> int:
 	var last_non_empty := func_row_index
 	for row_index in range(func_row_index, rows.size()):
@@ -713,6 +749,7 @@ func _parse_func_end_line(rows: PackedStringArray, func_row_index: int) -> int:
 	return last_non_empty + 1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_func_coroutine(rows: PackedStringArray, index: int) -> bool:
 	var is_coroutine := false
 	for row_idx in range(index + 1, rows.size()):
@@ -729,6 +766,7 @@ func is_func_coroutine(rows: PackedStringArray, index: int) -> bool:
 	return is_coroutine
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_inner_class(clazz_path: PackedStringArray) -> bool:
 	return clazz_path.size() > 1
 
@@ -737,6 +775,7 @@ func is_func_end(row: String) -> bool:
 	return row.strip_edges(false, true).ends_with(":")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _patch_inner_class_names(clazz: String, clazz_name: String = "") -> String:
 	var inner_clazz_name := clazz.split(".")[0]
 	if _scanned_inner_classes.has(inner_clazz_name):
@@ -748,6 +787,7 @@ func _patch_inner_class_names(clazz: String, clazz_name: String = "") -> String:
 	return clazz
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _prescan_script(script: GDScript) -> void:
 	_script_constants = script.get_script_constant_map()
 	for key: String in _script_constants.keys():
@@ -757,6 +797,7 @@ func _prescan_script(script: GDScript) -> void:
 			_scanned_inner_classes.append(key)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func parse(clazz_name: String, clazz_path: PackedStringArray) -> GdUnitResult:
 	if clazz_path.is_empty():
 		return GdUnitResult.error("Invalid script path '%s'" % clazz_path)
@@ -776,6 +817,7 @@ func parse(clazz_name: String, clazz_path: PackedStringArray) -> GdUnitResult:
 	return GdUnitResult.success(gd_class)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _load_inner_class(script: GDScript, inner_clazz: String) -> String:
 	var source_rows := GdScriptParser.to_unix_format(script.source_code).split("\n")
 	# extract all inner class names

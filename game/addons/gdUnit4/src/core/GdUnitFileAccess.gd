@@ -4,6 +4,7 @@ extends RefCounted
 const GDUNIT_TEMP := "user://tmp"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func current_dir() -> String:
 	return ProjectSettings.globalize_path("res://")
 
@@ -13,7 +14,12 @@ static func clear_tmp() -> void:
 
 
 # Creates a new file under
-static func create_temp_file(relative_path: String, file_name: String, mode := FileAccess.WRITE) -> FileAccess:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func create_temp_file(
+	relative_path: String,
+	file_name: String,
+	mode := FileAccess.WRITE,
+) -> FileAccess:
 	var file_path := create_temp_dir(relative_path) + "/" + file_name
 	var file := FileAccess.open(file_path, mode)
 	if file == null:
@@ -21,6 +27,7 @@ static func create_temp_file(relative_path: String, file_name: String, mode := F
 	return file
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func temp_dir() -> String:
 	if not DirAccess.dir_exists_absolute(GDUNIT_TEMP):
 		@warning_ignore("return_value_discarded")
@@ -36,6 +43,7 @@ static func create_temp_dir(folder_name: String) -> String:
 	return new_folder
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func copy_file(from_file: String, to_dir: String) -> GdUnitResult:
 	var dir := DirAccess.open(to_dir)
 	if dir != null:
@@ -48,6 +56,7 @@ static func copy_file(from_file: String, to_dir: String) -> GdUnitResult:
 	return GdUnitResult.error("Directory not found: " + to_dir)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func copy_directory(from_dir: String, to_dir: String, recursive: bool = false) -> bool:
 	if not DirAccess.dir_exists_absolute(from_dir):
 		push_error("Source directory not found '%s'" % from_dir)
@@ -88,6 +97,7 @@ static func copy_directory(from_dir: String, to_dir: String, recursive: bool = f
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func delete_directory(path: String, only_content := false) -> void:
 	var dir := DirAccess.open(path)
 	if dir != null:
@@ -114,6 +124,7 @@ static func delete_directory(path: String, only_content := false) -> void:
 				push_error("Delete %s failed: %s" % [dir_path, error_string(err)])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func delete_path_index_lower_equals_than(path: String, prefix: String, index: int) -> int:
 	var dir := DirAccess.open(path)
 	if dir == null:
@@ -136,6 +147,7 @@ static func delete_path_index_lower_equals_than(path: String, prefix: String, in
 
 # scans given path for sub directories by given prefix and returns the highest index numer
 # e.g. <prefix_%d>
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func find_last_path_index(path: String, prefix: String) -> int:
 	var dir := DirAccess.open(path)
 	if dir == null:
@@ -155,6 +167,7 @@ static func find_last_path_index(path: String, prefix: String) -> int:
 	return last_iteration
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func as_resource_path(value: String) -> String:
 	if value.begins_with("res://"):
 		return value
@@ -173,6 +186,7 @@ static func as_file_uri(path: String) -> String:
 	return "file://" + absolute_path.uri_encode().replace("%2F", "/").replace("%3A", ":")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func scan_dir(path: String) -> PackedStringArray:
 	var dir := DirAccess.open(path)
 	if dir == null or not dir.dir_exists(path):
@@ -191,6 +205,7 @@ static func scan_dir(path: String) -> PackedStringArray:
 	return content
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func resource_as_array(resource_path: String) -> PackedStringArray:
 	var file := FileAccess.open(resource_path, FileAccess.READ)
 	if file == null:
@@ -203,6 +218,7 @@ static func resource_as_array(resource_path: String) -> PackedStringArray:
 	return file_content
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func resource_as_string(resource_path: String) -> String:
 	var file := FileAccess.open(resource_path, FileAccess.READ)
 	if file == null:
@@ -211,6 +227,7 @@ static func resource_as_string(resource_path: String) -> String:
 	return file.get_as_text()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func extract_zip(zip_package: String, dest_path: String) -> GdUnitResult:
 	var zip: ZIPReader = ZIPReader.new()
 	var err := zip.open(zip_package)

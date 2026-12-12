@@ -2,34 +2,41 @@
 # Based on "An O(ND) Difference Algorithm and Its Variations" by Eugene W. Myers
 #
 # The diff is not returned as an edit script, it is described as a list of changed regions (hunks).
-# Text outside of the hunks is common to both values. This keeps the memory linear and the diff cheap
+# Text outside of the hunks is common to both values. This keeps the memory linear and the diff
+# cheap
 # to visualize, see GdAssertMessages.colored_diff().
 class_name GdDiffTool
 extends RefCounted
 
-## Lower bound for the edit cost a single search accepts before it settles for the furthest reaching path (xdiff XDL_MAX_COST_MIN).
-## The diff is minimal as long as the cost stays below this limit, otherwise it is only a good approximation.
+## Lower bound for the edit cost a single search accepts before it settles for the furthest reaching
+## path (xdiff XDL_MAX_COST_MIN).
+## The diff is minimal as long as the cost stays below this limit, otherwise it is only a good
+## approximation.
 const MIN_COST_LIMIT := 256
 ## Limits the work (visited diagonals and compared characters) spent on a whole diff.
-## Once exhausted, the remaining regions are reported as completely changed instead of refining them further.
+## Once exhausted, the remaining regions are reported as completely changed instead of refining them
+## further.
 const MAX_WORK := 4_000_000
 const _LINE_MAX := 1 << 30
 
 
 ## Compares both values and returns the changed regions in ascending order.
 ## Text between the hunks is equal. Returns an empty array when both values are equal.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func diff(current: String, expected: String) -> Array[Hunk]:
 	var cur_chars: PackedInt32Array = current.to_utf32_buffer().to_int32_array()
 	var exp_chars: PackedInt32Array = expected.to_utf32_buffer().to_int32_array()
 	var hunks: Array[Hunk] = []
 
-	# cut off the common prefix and suffix, the search only needs to look at the characters in between
+	# cut off the common prefix and suffix, the search only needs to look at the characters in
+	# between
 	var min_size: int = mini(cur_chars.size(), exp_chars.size())
 	var prefix: int = 0
 	while prefix < min_size and cur_chars[prefix] == exp_chars[prefix]:
 		prefix += 1
 	var suffix: int = 0
-	while suffix < min_size - prefix and cur_chars[cur_chars.size() - 1 - suffix] == exp_chars[exp_chars.size() - 1 - suffix]:
+	while (suffix < min_size - prefix
+			and cur_chars[cur_chars.size() - 1 - suffix] == exp_chars[exp_chars.size() - 1 - suffix]):
 		suffix += 1
 	var cur_len: int = cur_chars.size() - prefix - suffix
 	var exp_len: int = exp_chars.size() - prefix - suffix
@@ -39,11 +46,15 @@ static func diff(current: String, expected: String) -> Array[Hunk]:
 		hunks.append(Hunk.new(prefix, cur_len, prefix, exp_len))
 		return hunks
 
-	var search := MyersSearch.new(cur_chars.slice(prefix, prefix + cur_len), exp_chars.slice(prefix, prefix + exp_len))
+	var search := MyersSearch.new(
+		cur_chars.slice(prefix, prefix + cur_len),
+		exp_chars.slice(prefix, prefix + exp_len),
+	)
 	search.run()
 	var changed_cur: PackedByteArray = search.changed_a
 	var changed_exp: PackedByteArray = search.changed_b
-	# group the marked characters to hunks, the unchanged characters of both values are paired in sequence
+	# group the marked characters to hunks, the unchanged characters of both values are paired in
+	# sequence
 	var i1: int = 0
 	var i2: int = 0
 	while i1 < cur_len or i2 < exp_len:
@@ -64,6 +75,7 @@ static func diff(current: String, expected: String) -> Array[Hunk]:
 
 
 # prototype
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func longest_common_subsequence(text1: String, text2: String) -> PackedStringArray:
 	var text1_words := text1.split(" ")
 	var text2_words := text2.split(" ")
@@ -99,7 +111,14 @@ static func longest_common_subsequence(text1: String, text2: String) -> PackedSt
 	return lcs_result_list
 
 
-static func mark_text_differences(text1: String, text2: String, lcs_list: PackedStringArray, insert_color: Color, delete_color: Color) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func mark_text_differences(
+	text1: String,
+	text2: String,
+	lcs_list: PackedStringArray,
+	insert_color: Color,
+	delete_color: Color,
+) -> String:
 	var string_buffer := ""
 	if text1 == null and lcs_list == null:
 		return string_buffer
@@ -139,9 +158,11 @@ static func mark_text_differences(text1: String, text2: String, lcs_list: Packed
 	return string_buffer
 
 
-## A changed region. The characters of `current` in [current_start, current_start + current_len) are replaced
+## A changed region. The characters of `current` in [current_start, current_start + current_len) are
+## replaced
 ## by the characters of `expected` in [expected_start, expected_start + expected_len).
-## A hunk is a pure removal (`expected_len == 0`), a pure insertion (`current_len == 0`) or a replacement.
+## A hunk is a pure removal (`expected_len == 0`), a pure insertion (`current_len == 0`) or a
+## replacement.
 class Hunk:
 	var current_start: int
 	var current_len: int
@@ -155,11 +176,17 @@ class Hunk:
 		expected_len = exp_len
 
 	func _to_string() -> String:
-		return "Hunk(current: %d+%d, expected: %d+%d)" % [current_start, current_len, expected_start, expected_len]
+		return "Hunk(current: %d+%d, expected: %d+%d)" % [
+			current_start,
+			current_len,
+			expected_start,
+			expected_len,
+		]
 
 
 ## Marks the characters of two sequences which are not part of the longest common subsequence.
-## Port of the xdiff split/recursion (xdl_split, xdl_recs_cmp) without the snake heuristic and the discard of unmatched records.
+## Port of the xdiff split/recursion (xdl_split, xdl_recs_cmp) without the snake heuristic and the
+## discard of unmatched records.
 class MyersSearch:
 	var changed_a: PackedByteArray = PackedByteArray()
 	var changed_b: PackedByteArray = PackedByteArray()
@@ -217,7 +244,8 @@ class MyersSearch:
 					boxes.push_back(Vector4i(split.x, lim1, split.y, lim2))
 					boxes.push_back(Vector4i(off1, split.x, off2, split.y))
 
-	# Finds a point on the optimal path by searching from both ends of the box at the same time (middle snake).
+	# Finds a point on the optimal path by searching from both ends of the box at the same time
+	# (middle snake).
 	# Returns (-1, -1) when the work budget is exhausted.
 	func _split(off1: int, lim1: int, off2: int, lim2: int) -> Vector2i:
 		var a: PackedInt32Array = _a
@@ -308,7 +336,16 @@ class MyersSearch:
 		return Vector2i(-1, -1)
 
 	# The edit cost limit is reached, settle for the furthest reaching forward or backward path.
-	func _furthest_reaching(off1: int, lim1: int, off2: int, lim2: int, fmin: int, fmax: int, bmin: int, bmax: int) -> Vector2i:
+	func _furthest_reaching(
+		off1: int,
+		lim1: int,
+		off2: int,
+		lim2: int,
+		fmin: int,
+		fmax: int,
+		bmin: int,
+		bmax: int,
+	) -> Vector2i:
 		var o: int = _kv_offset
 		var forward_best: int = -1
 		var forward_best_i1: int = -1

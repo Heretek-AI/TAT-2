@@ -5,6 +5,7 @@ const GdUnitTools := preload("res://addons/gdUnit4/src/core/GdUnitTools.gd")
 const MOCK_TEMPLATE: GDScript = preload("res://addons/gdUnit4/src/mocking/GdUnitMockImpl.gd")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_push_errors() -> bool:
 	return GdUnitSettings.is_report_push_errors()
 
@@ -35,6 +36,7 @@ static func build(clazz: Variant, mock_mode: String, debug_write := false) -> Va
 	return register_auto_free(mock_instance)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_instance(clazz: Variant) -> Object:
 	match typeof(clazz):
 		TYPE_OBJECT:
@@ -59,6 +61,7 @@ static func create_instance(clazz: Variant) -> Object:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func mock_on_scene(scene: PackedScene, debug_write: bool) -> Variant:
 	var push_errors := is_push_errors()
 	if not scene.can_instantiate():
@@ -76,7 +79,12 @@ static func mock_on_scene(scene: PackedScene, debug_write: bool) -> Variant:
 		return null
 
 	var script_path := scene_script.get_path()
-	var mock := mock_on_script(scene_instance, script_path, GdUnitClassDoubler.EXLCUDE_SCENE_FUNCTIONS, debug_write)
+	var mock := mock_on_script(
+		scene_instance,
+		script_path,
+		GdUnitClassDoubler.EXLCUDE_SCENE_FUNCTIONS,
+		debug_write,
+	)
 	if mock == null:
 		return null
 	scene_instance.set_script(mock)
@@ -85,6 +93,7 @@ static func mock_on_scene(scene: PackedScene, debug_write: bool) -> Variant:
 	return register_auto_free(scene_instance)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_class_info(clazz: Variant) -> Dictionary:
 	var clazz_name: String = GdObjects.extract_class_name(clazz).value()
 	var clazz_path := GdObjects.extract_class_path(clazz)
@@ -94,7 +103,13 @@ static func get_class_info(clazz: Variant) -> Dictionary:
 	}
 
 
-static func mock_on_script(instance: Object, clazz: Variant, function_excludes: PackedStringArray, debug_write: bool) -> GDScript:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func mock_on_script(
+	instance: Object,
+	clazz: Variant,
+	function_excludes: PackedStringArray,
+	debug_write: bool,
+) -> GDScript:
 	var function_doubler := GdUnitMockFunctionDoubler.new()
 	var class_info := get_class_info(clazz)
 	var clazz_name: String = class_info.get("class_name")
@@ -126,7 +141,11 @@ static func mock_on_script(instance: Object, clazz: Variant, function_excludes: 
 	return mock
 
 
-static func is_mockable(clazz: Variant, push_errors: bool = false) -> bool:  # gdstyle:ignore=quality/max-returns
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func is_mockable(
+	clazz: Variant,
+	push_errors: bool = false,
+) -> bool:  # gdstyle:ignore=quality/max-returns
 	var clazz_type := typeof(clazz)
 	if clazz_type != TYPE_OBJECT and clazz_type != TYPE_STRING:
 		push_error("Invalid clazz type is used")
@@ -181,5 +200,6 @@ static func is_mockable(clazz: Variant, push_errors: bool = false) -> bool:  # g
 	return GdObjects.is_script(resource) or GdObjects.is_scene(resource)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func register_auto_free(obj: Variant) -> Variant:
 	return GdUnitExecutionContext.current().register_auto_free(obj)

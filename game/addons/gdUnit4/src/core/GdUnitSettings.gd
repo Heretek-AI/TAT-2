@@ -97,25 +97,67 @@ const HELP_TEST_LOOKUP_FOLDER := "Subfolder where test suites are located (or em
 static var _property_help: Dictionary[String, String] = {}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func setup() -> void:
-	create_property_if_need(UPDATE_NOTIFICATION_ENABLED, true, "Show notification if new gdUnit4 version is found")
+	create_property_if_need(
+		UPDATE_NOTIFICATION_ENABLED,
+		true,
+		"Show notification if new gdUnit4 version is found",
+	)
 	# test settings
-	create_property_if_need(SERVER_TIMEOUT, DEFAULT_SERVER_TIMEOUT, "Server connection timeout in minutes")
-	create_property_if_need(TEST_TIMEOUT, DEFAULT_TEST_TIMEOUT, "Test case runtime timeout in seconds")
+	create_property_if_need(
+		SERVER_TIMEOUT,
+		DEFAULT_SERVER_TIMEOUT,
+		"Server connection timeout in minutes",
+	)
+	create_property_if_need(
+		TEST_TIMEOUT,
+		DEFAULT_TEST_TIMEOUT,
+		"Test case runtime timeout in seconds",
+	)
 	create_property_if_need(TEST_LOOKUP_FOLDER, DEFAULT_TEST_LOOKUP_FOLDER, HELP_TEST_LOOKUP_FOLDER)
-	create_property_if_need(TEST_SUITE_NAMING_CONVENTION, NamingConventions.AUTO_DETECT, "Naming convention to use when generating testsuites", NamingConventions.keys())
-	create_property_if_need(TEST_DISCOVER_ENABLED, false, "Automatically detect new tests in test lookup folders at runtime")
-	create_property_if_need(TEST_FLAKY_CHECK, false, "Rerun tests on failure and mark them as FLAKY")
-	create_property_if_need(TEST_FLAKY_MAX_RETRIES, 3, "Sets the number of retries for rerunning a flaky test")
-	create_property_if_need(TEST_RERUN_UNTIL_FAILURE_RETRIES, 10, "The number of reruns until the test fails.")
-	create_property_if_need(TEST_PROJECT_SETTINGS_AUTO_SAVE, true, "Save and restore your project settings around each test execution")
+	create_property_if_need(
+		TEST_SUITE_NAMING_CONVENTION,
+		NamingConventions.AUTO_DETECT,
+		"Naming convention to use when generating testsuites",
+		NamingConventions.keys(),
+	)
+	create_property_if_need(
+		TEST_DISCOVER_ENABLED,
+		false,
+		"Automatically detect new tests in test lookup folders at runtime",
+	)
+	create_property_if_need(
+		TEST_FLAKY_CHECK,
+		false,
+		"Rerun tests on failure and mark them as FLAKY",
+	)
+	create_property_if_need(
+		TEST_FLAKY_MAX_RETRIES,
+		3,
+		"Sets the number of retries for rerunning a flaky test",
+	)
+	create_property_if_need(
+		TEST_RERUN_UNTIL_FAILURE_RETRIES,
+		10,
+		"The number of reruns until the test fails.",
+	)
+	create_property_if_need(
+		TEST_PROJECT_SETTINGS_AUTO_SAVE,
+		true,
+		"Save and restore your project settings around each test execution",
+	)
 	# report settings
 	create_property_if_need(REPORT_PUSH_ERRORS, false, "Report push_error() as failure")
 	create_property_if_need(REPORT_SCRIPT_ERRORS, true, "Report script errors as failure")
 	create_property_if_need(REPORT_ORPHANS, true, "Report orphaned nodes after tests finish")
 	create_property_if_need(REPORT_ASSERT_ERRORS, true, "Report assertion failures as errors")
 	create_property_if_need(REPORT_ASSERT_WARNINGS, true, "Report assertion failures as warnings")
-	create_property_if_need(REPORT_ASSERT_STRICT_NUMBER_TYPE_COMPARE, true, "Compare number values strictly by type (real vs int)")
+	create_property_if_need(
+		REPORT_ASSERT_STRICT_NUMBER_TYPE_COMPARE,
+		true,
+		"Compare number values strictly by type (real vs int)",
+	)
 	# inspector
 	create_property_if_need(INSPECTOR_NODE_COLLAPSE, true,
 		"Close testsuite node after a successful test run.")
@@ -125,11 +167,16 @@ static func setup() -> void:
 		"Inspector panel sorting mode", GdUnitInspectorTreeConstants.SortMode.keys())
 	create_property_if_need(INSPECTOR_TOOLBAR_BUTTON_RUN_OVERALL, false,
 		"Show 'Run overall Tests' button in the inspector toolbar")
-	create_property_if_need(TEMPLATE_TS_GD, GdUnitTestSuiteTemplate.default_gd_template(), "Test suite template to use")
+	create_property_if_need(
+		TEMPLATE_TS_GD,
+		GdUnitTestSuiteTemplate.default_gd_template(),
+		"Test suite template to use",
+	)
 	create_shortcut_properties_if_need()
 	create_property_if_need(SESSION_HOOKS, {} as Dictionary[String, bool])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_shortcut_properties_if_need() -> void:
 	# inspector
 	create_property_if_need(SHORTCUT_INSPECTOR_RERUN_TEST,
@@ -166,6 +213,7 @@ static func create_shortcut_properties_if_need() -> void:
 		"Run all test suites in the selected folder or file (Debug)")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_property_if_need(
 		property_name: String,
 		default_value: Variant,
@@ -181,7 +229,12 @@ static func create_property_if_need(
 	set_property_help(property_name, help_text)
 
 
-static func set_property_info(property_name: String, value: Variant, value_set: PackedStringArray) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func set_property_info(
+	property_name: String,
+	value: Variant,
+	value_set: PackedStringArray,
+) -> void:
 	var info := {
 		"name": property_name,
 		"type": typeof(value),
@@ -194,6 +247,7 @@ static func set_property_info(property_name: String, value: Variant, value_set: 
 	ProjectSettings.add_property_info(info)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func set_property_help(property_name: String, help_text: String) -> void:
 	_property_help[property_name] = help_text
 
@@ -204,6 +258,7 @@ static func get_setting(name: String, default: Variant) -> Variant:
 	return default
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_update_notification_enabled() -> bool:
 	if ProjectSettings.has_setting(UPDATE_NOTIFICATION_ENABLED):
 		return ProjectSettings.get_setting(UPDATE_NOTIFICATION_ENABLED)
@@ -215,6 +270,7 @@ static func set_update_notification(enable: bool) -> void:
 	_save_settings()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_log_path() -> String:
 	return ProjectSettings.get_setting(STDOUT_WITE_TO_FILE)
 
@@ -225,6 +281,7 @@ static func set_log_path(path: String) -> void:
 	_save_settings()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_session_hooks() -> Dictionary[String, bool]:
 	var property := get_property(SESSION_HOOKS)
 	if property == null:
@@ -233,6 +290,7 @@ static func get_session_hooks() -> Dictionary[String, bool]:
 	return hooks
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func set_session_hooks(hooks: Dictionary[String, bool]) -> void:
 	var property := get_property(SESSION_HOOKS)
 	property.set_value(hooks)
@@ -245,6 +303,7 @@ static func set_inspector_tree_sort_mode(sort_mode: GdUnitInspectorTreeConstants
 	update_property(property)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_inspector_tree_sort_mode() -> GdUnitInspectorTreeConstants.SortMode:
 	var property := get_property(INSPECTOR_TREE_SORT_MODE)
 	return property.value() if property != null else GdUnitInspectorTreeConstants.SortMode.UNSORTED
@@ -256,6 +315,7 @@ static func set_inspector_tree_view_mode(tree_view_mode: GdUnitInspectorTreeCons
 	update_property(property)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_inspector_tree_view_mode() -> GdUnitInspectorTreeConstants.TreeViewMode:
 	var property := get_property(INSPECTOR_TREE_VIEW_MODE)
 	return property.value() if property != null else GdUnitInspectorTreeConstants.TreeViewMode.TREE
@@ -267,6 +327,7 @@ static func server_timeout() -> int:
 
 
 # the configured test case timeout in ms
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func test_timeout() -> int:
 	return get_setting(TEST_TIMEOUT, DEFAULT_TEST_TIMEOUT) * 1000
 
@@ -276,6 +337,7 @@ static func test_root_folder() -> String:
 	return get_setting(TEST_LOOKUP_FOLDER, DEFAULT_TEST_LOOKUP_FOLDER)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_verbose_assert_warnings() -> bool:
 	return get_setting(REPORT_ASSERT_WARNINGS, true)
 
@@ -284,6 +346,7 @@ static func is_verbose_assert_errors() -> bool:
 	return get_setting(REPORT_ASSERT_ERRORS, true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_verbose_orphans() -> bool:
 	return get_setting(REPORT_ORPHANS, true)
 
@@ -292,6 +355,7 @@ static func is_strict_number_type_compare() -> bool:
 	return get_setting(REPORT_ASSERT_STRICT_NUMBER_TYPE_COMPARE, true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_report_push_errors() -> bool:
 	return get_setting(REPORT_PUSH_ERRORS, false)
 
@@ -300,6 +364,7 @@ static func is_report_script_errors() -> bool:
 	return get_setting(REPORT_SCRIPT_ERRORS, true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_inspector_node_collapse() -> bool:
 	return get_setting(INSPECTOR_NODE_COLLAPSE, true)
 
@@ -308,6 +373,7 @@ static func is_inspector_toolbar_button_show() -> bool:
 	return get_setting(INSPECTOR_TOOLBAR_BUTTON_RUN_OVERALL, true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_test_discover_enabled() -> bool:
 	return get_setting(TEST_DISCOVER_ENABLED, false)
 
@@ -320,6 +386,7 @@ static func is_test_flaky_check_enabled() -> bool:
 ## around each test suite, and sets back the settings [code]before()[/code] left behind after
 ## every test case attempt. When disabled, use [method GdUnitTestSuite.snapshot_project_settings]
 ## and [method GdUnitTestSuite.restore_project_settings] to snapshot settings on demand.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_project_settings_auto_save() -> bool:
 	return get_setting(TEST_PROJECT_SETTINGS_AUTO_SAVE, true)
 
@@ -328,6 +395,7 @@ static func is_feature_enabled(feature: String) -> bool:
 	return get_setting(feature, false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_flaky_max_retries() -> int:
 	return get_setting(TEST_FLAKY_MAX_RETRIES, 3)
 
@@ -336,6 +404,7 @@ static func get_rerun_max_retries() -> int:
 	return get_setting(TEST_RERUN_UNTIL_FAILURE_RETRIES, 10)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func set_test_discover_enabled(enable: bool) -> void:
 	var property := get_property(TEST_DISCOVER_ENABLED)
 	property.set_value(enable)
@@ -346,6 +415,7 @@ static func is_log_enabled() -> bool:
 	return ProjectSettings.get_setting(STDOUT_ENABLE_TO_FILE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func validate_is_inferred_declaration_enabled() -> GdUnitResult:
 	if ProjectSettings.get_setting(GDSCRIPT_WARNINGS_INFERRED_DECLARATION) == GdScriptWarningMode.IGNORE:
 		return GdUnitResult.success()
@@ -365,6 +435,7 @@ static func validate_is_inferred_declaration_enabled() -> GdUnitResult:
 	return GdUnitResult.success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func list_settings(category: String) -> Array[GdUnitProperty]:
 	var settings: Array[GdUnitProperty] = []
 	for property in ProjectSettings.get_property_list():
@@ -374,6 +445,7 @@ static func list_settings(category: String) -> Array[GdUnitProperty]:
 	return settings
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func update_property(property: GdUnitProperty) -> Variant:
 	var current_value: Variant = ProjectSettings.get_setting(property.name())
 	if current_value != property.value():
@@ -386,6 +458,7 @@ static func update_property(property: GdUnitProperty) -> Variant:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func reset_property(property: GdUnitProperty) -> void:
 	ProjectSettings.set_setting(property.name(), property.default())
 	GdUnitSignals.instance().gdunit_settings_changed.emit(property)
@@ -399,6 +472,7 @@ static func validate_property_value(property: GdUnitProperty) -> Variant:
 		_: return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func validate_lookup_folder(value: String) -> Variant:
 	if value.is_empty() or value == "/":
 		return null
@@ -409,6 +483,7 @@ static func validate_lookup_folder(value: String) -> Variant:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func save_property(name: String, value: Variant) -> void:
 	ProjectSettings.set_setting(name, value)
 	_save_settings()
@@ -418,6 +493,7 @@ static func _is_test_session_running() -> bool:
 	return Engine.has_meta(GDUNIT_RUNNER)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _save_settings() -> void:
 	if _is_test_session_running():
 		return
@@ -427,6 +503,7 @@ static func _save_settings() -> void:
 		return
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func has_property(name: String) -> bool:
 	return ProjectSettings.get_property_list().any(func(property: Dictionary) -> bool: return property["name"] == name)
 
@@ -439,6 +516,7 @@ static func get_property(name: String) -> GdUnitProperty:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func build_property(property_name: String, property: Dictionary) -> GdUnitProperty:
 	var value: Variant = ProjectSettings.get_setting(property_name)
 	var value_type: int = property["type"]
@@ -449,7 +527,14 @@ static func build_property(property_name: String, property: Dictionary) -> GdUni
 	return GdUnitProperty.new(property_name, value_type, value, default, help_text, value_set)
 
 
-static func migrate_property(old_property: String, new_property: String, default_value: Variant, help: String, converter := Callable()) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func migrate_property(
+	old_property: String,
+	new_property: String,
+	default_value: Variant,
+	help: String,
+	converter := Callable(),
+) -> void:
 	var property := get_property(old_property)
 	if property == null:
 		prints("Migration not possible, property '%s' not found" % old_property)

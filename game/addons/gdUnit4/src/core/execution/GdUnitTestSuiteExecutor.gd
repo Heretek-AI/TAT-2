@@ -9,6 +9,7 @@ var _debug_mode: bool
 var _terminated := false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(debug_mode: bool = false) -> void:
 	_execute_stage.set_debug_mode(debug_mode)
 	_debug_mode = debug_mode
@@ -20,6 +21,7 @@ func _on_testsession_terminated() -> void:
 	GdUnitThreadManager.interrupt()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func run_and_wait(tests: Array[GdUnitTestCase]) -> void:
 	if not _debug_mode:
 		GdUnitSignals.instance().gdunit_event.emit(GdUnitInit.new())
@@ -40,7 +42,11 @@ func run_and_wait(tests: Array[GdUnitTestCase]) -> void:
 		var suite_tests: Array[GdUnitTestCase] = Array(grouped_by_suites[suite_path], TYPE_OBJECT, "RefCounted", GdUnitTestCase)
 		var script := GdUnitTestSuiteScanner.load_with_disabled_warnings(suite_path)
 		if script.get_class() == "GDScript":
-			var context := GdUnitExecutionContext.new(suite_path, null, GdUnitSettings.is_project_settings_auto_save())
+			var context := GdUnitExecutionContext.new(
+				suite_path,
+				null,
+				GdUnitSettings.is_project_settings_auto_save(),
+			)
 			GdUnitThreadManager.get_current_context().set_execution_context(context)
 			var test_suite := scanner.load_suite(script as GDScript, suite_tests)
 			context.test_suite = test_suite
@@ -53,5 +59,6 @@ func run_and_wait(tests: Array[GdUnitTestCase]) -> void:
 		GdUnitSignals.instance().gdunit_event.emit(GdUnitStop.new())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func fail_fast(enabled: bool) -> void:
 	_execute_stage.fail_fast(enabled)

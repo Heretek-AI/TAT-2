@@ -21,6 +21,7 @@ const ATTR_TYPE := "type"
 const HEADER := '<?xml version="1.0" encoding="UTF-8" ?>\n'
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func output_format() -> String:
 	return "XML"
 
@@ -36,6 +37,7 @@ func write(report_path: String, report: GdUnitReportSummary) -> String:
 	return result_file
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_junit_report(report_path: String, report: GdUnitReportSummary) -> String:
 	var iso8601_datetime := Time.get_date_string_from_system()
 	var test_suites := XmlElement.new("testsuites")\
@@ -52,6 +54,7 @@ func build_junit_report(report_path: String, report: GdUnitReportSummary) -> Str
 	return HEADER + as_string
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_test_suites(summary: GdUnitReportSummary) -> Array:
 	var test_suites: Array[XmlElement] = []
 	for index in summary.get_reports().size():
@@ -73,11 +76,12 @@ func build_test_suites(summary: GdUnitReportSummary) -> Array:
 	return test_suites
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_test_cases(suite_report: GdUnitTestSuiteReport) -> Array:
 	var test_cases: Array[XmlElement] = []
 	for index in suite_report.get_reports().size():
 		var report: GdUnitTestCaseReport = suite_report.get_reports()[index]
-		test_cases.append( XmlElement.new("testcase")\
+		test_cases.append(XmlElement.new("testcase")\
 			.attribute(ATTR_NAME, JUnitXmlReportWriter.encode_xml(report.name()))\
 			.attribute(ATTR_CLASSNAME, report.suite_name())\
 			.attribute(ATTR_TIME, JUnitXmlReportWriter.to_time(report.duration()))\
@@ -85,27 +89,38 @@ func build_test_cases(suite_report: GdUnitTestSuiteReport) -> Array:
 	return test_cases
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_reports(test_report: GdUnitTestCaseReport) -> Array:
 	var failure_reports: Array[XmlElement] = []
 
 	for report: GdUnitReport in test_report.get_test_reports():
 		if report.is_failure():
 			failure_reports.append(XmlElement.new("failure")\
-				.attribute(ATTR_MESSAGE, "FAILED: %s:%d" % [test_report.get_resource_path(), report.line_number()])\
+				.attribute(
+					ATTR_MESSAGE,
+					"FAILED: %s:%d" % [test_report.get_resource_path(), report.line_number()],
+				)\
 				.attribute(ATTR_TYPE, JUnitXmlReportWriter.to_type(report.type()))\
 				.text(failure_message(report)))
 		elif report.is_error():
 			failure_reports.append(XmlElement.new("error")\
-				.attribute(ATTR_MESSAGE, "ERROR: %s:%d" % [test_report.get_resource_path(), report.line_number()])\
+				.attribute(
+					ATTR_MESSAGE,
+					"ERROR: %s:%d" % [test_report.get_resource_path(), report.line_number()],
+				)\
 				.attribute(ATTR_TYPE, JUnitXmlReportWriter.to_type(report.type()))\
 				.text(failure_message(report)))
 		elif report.is_skipped():
 			failure_reports.append(XmlElement.new("skipped")\
-				.attribute(ATTR_MESSAGE, "SKIPPED: %s:%d" % [test_report.get_resource_path(), report.line_number()])\
+				.attribute(
+					ATTR_MESSAGE,
+					"SKIPPED: %s:%d" % [test_report.get_resource_path(), report.line_number()],
+				)\
 				.text(convert_rtf_to_text(report.message())))
 	return failure_reports
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func failure_message(report: GdUnitReport) -> String:
 	var stack_trace := "" if report.stack_trace() == null else report.stack_trace().print_stack_trace()
 	return "%s\n%s" % [convert_rtf_to_text(report.message()), stack_trace]
@@ -115,6 +130,7 @@ func convert_rtf_to_text(bbcode: String) -> String:
 	return GdUnitTools.richtext_normalize(bbcode)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_type(type: int) -> String:  # gdstyle:ignore=quality/max-returns
 	match type:
 		GdUnitReport.SUCCESS:
@@ -134,6 +150,7 @@ static func to_type(type: int) -> String:  # gdstyle:ignore=quality/max-returns
 	return "UNKNOWN"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_time(duration: int) -> String:
 	return "%4.03f" % (duration / 1000.0)
 

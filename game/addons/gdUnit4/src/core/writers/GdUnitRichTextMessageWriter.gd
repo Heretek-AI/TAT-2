@@ -23,6 +23,7 @@ var _current_pos := 0
 ## Creates a new message writer for the given [RichTextLabel].[br]
 ## [br]
 ## [param output] The [RichTextLabel] used for output.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(output: RichTextLabel) -> void:
 	_output = output
 	_report_formatter = GdUnitReportPanel.new()
@@ -37,6 +38,7 @@ func _init(output: RichTextLabel) -> void:
 ## [br]
 ## [param message] The text to format.[br]
 ## [param flags] The text style flags to apply.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _apply_flags(message: String, flags: int) -> String:
 	if flags & BOLD:
 		message = "[b]%s[/b]" % message
@@ -51,6 +53,7 @@ func _apply_flags(message: String, flags: int) -> String:
 ## [br]
 ## [param stack_trace] The stack trace to print.[br]
 ## [param _indent] The indentation level.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_stack_trace(stack_trace: GdUnitStackTrace, _indent: int) -> void:
 	_report_formatter.add_stack_trace(_output, stack_trace)
 
@@ -61,6 +64,7 @@ func _print_stack_trace(stack_trace: GdUnitStackTrace, _indent: int) -> void:
 ## [param _color] The color to use.[br]
 ## [param _indent] The indentation level.[br]
 ## [param flags] The text style flags to apply.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_message(message: String, _color: Color, _indent: int, flags: int) -> void:
 	_output.push_color(_color)
 	message = _apply_flags(message, flags)
@@ -75,6 +79,7 @@ func _print_message(message: String, _color: Color, _indent: int, flags: int) ->
 ## [param _color] The color to use.[br]
 ## [param _indent] The indentation level.[br]
 ## [param flags] The text style flags to apply.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _println_message(message: String, _color: Color, _indent: int, flags: int) -> void:
 	_print_message(message, _color, _indent, flags)
 	_output.newline()
@@ -89,7 +94,15 @@ func _println_message(message: String, _color: Color, _indent: int, flags: int) 
 ## [param _effect] The text effect to apply (e.g. wave).[br]
 ## [param _align] The text alignment (left or right).[br]
 ## [param flags] The text style flags to apply.
-func _print_at(message: String, cursor_pos: int, _color: Color, _effect: GdUnitMessageWriter.Effect, _align: Align, flags: int) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _print_at(
+	message: String,
+	cursor_pos: int,
+	_color: Color,
+	_effect: GdUnitMessageWriter.Effect,
+	_align: Align,
+	flags: int,
+) -> void:
 	if _align == Align.RIGHT:
 		cursor_pos = cursor_pos - message.length()
 
@@ -114,6 +127,7 @@ func _print_at(message: String, cursor_pos: int, _color: Color, _effect: GdUnitM
 
 
 ## Clears all written content from the [RichTextLabel].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clear() -> void:
 	_output.clear()
 	_current_pos = 0

@@ -15,6 +15,7 @@ var _fail_fast := false
 ##  -> before() [br]
 ##  -> run all test cases [br]
 ##  -> after() [br]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute(context: GdUnitExecutionContext) -> void:
 	if context.test_suite.__is_skipped:
 		await fire_test_suite_skipped(context)
@@ -25,7 +26,8 @@ func _execute(context: GdUnitExecutionContext) -> void:
 		GdUnitMemoryObserver.guard_instance(context.test_suite.__awaiter)
 		await _stage_before.execute(context)
 
-		# settings as left by before(), restored after every test case so tests can't leak changes into each other
+		# settings as left by before(), restored after every test case so tests can't leak changes
+		# into each other
 		var before_hook_settings_snapshot := context.create_settings_snapshot()
 
 		for test_case_index in context.test_suite.get_child_count():
@@ -33,14 +35,20 @@ func _execute(context: GdUnitExecutionContext) -> void:
 			var test_case := context.test_suite.get_child(test_case_index) as GdUnitTestCaseImpl
 			if not is_instance_valid(test_case):
 				continue
-			var test_case_context := GdUnitExecutionContext.of_test_case(context, test_case, before_hook_settings_snapshot)
+			var test_case_context := GdUnitExecutionContext.of_test_case(
+				context,
+				test_case,
+				before_hook_settings_snapshot,
+			)
 			await _stage_test.execute(test_case_context)
 			# stop on first error or if fail fast is enabled
 			if test_case.is_terminated() or (_fail_fast and not test_case_context.is_success()):
 				break
 			if test_case.is_interupted():
-				# it needs to go this hard way to kill the outstanding awaits of a test case when the test timed out
-				# we delete the current test suite where is execute the current test case to kill the function state
+				# it needs to go this hard way to kill the outstanding awaits of a test case when
+				# the test timed out
+				# we delete the current test suite where is execute the current test case to kill
+				# the function state
 				# and replace it by a clone without function state
 				context.test_suite = await clone_test_suite(context.test_suite)
 		await _stage_after.execute(context)
@@ -50,6 +58,7 @@ func _execute(context: GdUnitExecutionContext) -> void:
 
 
 # clones a test suite and moves the test cases to new instance
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clone_test_suite(test_suite: GdUnitTestSuite) -> GdUnitTestSuite:
 	await (Engine.get_main_loop() as SceneTree).process_frame
 	dispose_timers(test_suite)
@@ -70,6 +79,7 @@ func clone_test_suite(test_suite: GdUnitTestSuite) -> GdUnitTestSuite:
 	return suite_copy
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func dispose_timers(test_suite: GdUnitTestSuite) -> void:
 	GdUnitTools.release_timers()
 	for child in test_suite.get_children():
@@ -79,6 +89,7 @@ func dispose_timers(test_suite: GdUnitTestSuite) -> void:
 			child.free()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func copy_properties(source: Object, target: Object) -> void:
 	if not source is GdUnitTestCaseImpl and not source is GdUnitTestSuite:
 		return
@@ -89,6 +100,7 @@ func copy_properties(source: Object, target: Object) -> void:
 		target.set(property_name, source.get(property_name))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func fire_test_suite_skipped(context: GdUnitExecutionContext) -> void:
 	var test_suite := context.test_suite
 	var skip_count := test_suite.get_child_count()
@@ -122,6 +134,7 @@ func fire_test_suite_skipped(context: GdUnitExecutionContext) -> void:
 	await (Engine.get_main_loop() as SceneTree).process_frame
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func fire_test_skipped(context: GdUnitExecutionContext, skip_count := 1) -> void:
 	var test_case := context.test_case
 	var statistics := {
@@ -136,10 +149,15 @@ func fire_test_skipped(context: GdUnitExecutionContext, skip_count := 1) -> void
 		GdUnitEvent.SKIPPED_COUNT: skip_count,
 	}
 	var report := GdUnitReport.new() \
-		.create(GdUnitReport.SKIPPED, test_case.line_number(), GdAssertMessages.test_skipped("Skipped from the entire test suite"))
+		.create(
+			GdUnitReport.SKIPPED,
+			test_case.line_number(),
+			GdAssertMessages.test_skipped("Skipped from the entire test suite"),
+		)
 	fire_event(GdUnitEvent.new().test_after(test_case.id(), test_case.test_name(), statistics, [report]))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_debug_mode(debug_mode: bool = false) -> void:
 	super.set_debug_mode(debug_mode)
 	_stage_before.set_debug_mode(debug_mode)

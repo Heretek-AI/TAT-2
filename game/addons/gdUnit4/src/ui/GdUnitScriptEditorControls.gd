@@ -11,6 +11,7 @@ const FILE_SAVE_ALL := 4
 # Saves the given script and closes if requested by <close=true>
 # The script is saved when is opened in the editor.
 # The script is closed when <close> is set to true.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func save_and_close_script(script_path: String, close := false) -> bool:
 	if not Engine.is_editor_hint():
 		return false
@@ -29,6 +30,7 @@ static func save_and_close_script(script_path: String, close := false) -> bool:
 
 
 # Saves all opened script
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func save_all_open_script() -> void:
 	run_file_command(FILE_SAVE_ALL)
 
@@ -40,7 +42,9 @@ static func close_open_editor_scripts() -> void:
 # Edits the given script.
 # The script is openend in the current editor and selected in the file system dock.
 # The line and column on which to open the script can also be specified.
-# The script will be open with the user-configured editor for the script's language which may be an external editor.
+# The script will be open with the user-configured editor for the script's language which may be an
+# external editor.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func edit_script(script_path: String, line_number := -1) -> void:
 	if Engine.is_editor_hint():
 		# scan() is required — update_file() alone does not refresh the dock for newly created files
@@ -54,6 +58,7 @@ static func edit_script(script_path: String, line_number := -1) -> void:
 		EditorInterface.edit_script(script, line_number)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func run_file_command(command_id: int) -> void:
 	if not Engine.is_editor_hint():
 		return

@@ -20,5 +20,6 @@ extends Fuzzer
 ## This method is called automatically during fuzz testing iterations.[br]
 ##
 ## @returns A randomly generated boolean value ([code]true[/code] or [code]false[/code]).
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_value() -> bool:
 	return randi() % 2

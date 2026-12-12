@@ -20,6 +20,7 @@ var _current_value: Variant
 var _error: GdUnitError
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func from_error(p_type: int, error: GdUnitError) -> GdUnitReport:
 	_type = p_type
 	_line_number = error._line_number
@@ -28,6 +29,7 @@ func from_error(p_type: int, error: GdUnitError) -> GdUnitReport:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func create(p_type: int, p_line_number: int, p_message: String) -> GdUnitReport:
 	_type = p_type
 	_line_number = p_line_number
@@ -40,6 +42,7 @@ func with_current_value(value: Variant) -> GdUnitReport:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func type() -> int:
 	return _type
 
@@ -48,6 +51,7 @@ func line_number() -> int:
 	return _line_number
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func message() -> String:
 	return _message
 
@@ -56,6 +60,7 @@ func is_skipped() -> bool:
 	return _type == SKIPPED
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_warning() -> bool:
 	return _type == WARN
 
@@ -64,6 +69,7 @@ func is_failure() -> bool:
 	return _type == FAILURE
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_error() -> bool:
 	return _type == TERMINATED or _type == INTERUPTED or _type == ABORT
 
@@ -72,6 +78,7 @@ func is_orphan() -> bool:
 	return _type == ORPHAN
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stack_trace() -> GdUnitStackTrace:
 	if _error == null:
 		return null
@@ -84,6 +91,7 @@ func _to_string() -> String:
 	return "[color=green]line [/color][color=aqua]%d:[/color] %s" % [_line_number, _message]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func serialize() -> Dictionary:
 	var serialized := {
 		"type": _type,
@@ -96,6 +104,7 @@ func serialize() -> Dictionary:
 	return serialized
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func deserialize(serialized: Dictionary) -> GdUnitReport:
 	_type = serialized["type"]
 	_line_number = serialized["line_number"]

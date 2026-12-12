@@ -22,11 +22,13 @@ extends SceneTree
 const Baker: GDScript = preload("res://addons/tat2_review/review_baker.gd")
 
 
+## Port-only: headless review-bake driver entry, no shipped counterpart.
 func _initialize() -> void:
 	var args: Dictionary = _parse_args(OS.get_cmdline_user_args())
 	call_deferred("_run", args)
 
 
+## Port-only: headless review-bake driver (via LevelLoader), no shipped counterpart.
 func _run(args: Dictionary) -> void:
 	var map_id: String = str(args.get("map", "guildhall"))
 	var out_dir: String = str(args.get("out", "res://scenes/review/" + map_id))
@@ -68,6 +70,7 @@ func _run(args: Dictionary) -> void:
 	quit(0)
 
 
+## Port-only: headless review-bake driver helper, no shipped counterpart.
 func _parse_args(raw: PackedStringArray) -> Dictionary:
 	var out: Dictionary = {
 		"map": "guildhall",

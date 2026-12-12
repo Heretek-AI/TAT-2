@@ -9,6 +9,7 @@ enum {
 const GdUnitTools := preload("res://addons/gdUnit4/src/core/GdUnitTools.gd")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_test_suite(resource_path: String, script_type := GD_SUITE) -> Node:
 	match script_type:
 		GD_SUITE:
@@ -19,6 +20,7 @@ static func load_test_suite(resource_path: String, script_type := GD_SUITE) -> N
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_tests(resource_path: String) -> Dictionary:
 	var script := GdUnitTestSuiteScanner.load_with_disabled_warnings(resource_path)
 	var discovered_tests := {}
@@ -29,6 +31,7 @@ static func load_tests(resource_path: String) -> Dictionary:
 	return discovered_tests
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_test_suite_gd(resource_path: String) -> GdUnitTestSuite:
 	var script: GDScript = GdUnitTestSuiteScanner.load_with_disabled_warnings(resource_path)
 	var discovered_tests: Array[GdUnitTestCase] = []
@@ -39,6 +42,7 @@ static func load_test_suite_gd(resource_path: String) -> GdUnitTestSuite:
 	return GdUnitTestSuiteScanner.new().load_suite(script, discovered_tests)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_test_suite_cs(resource_path: String) -> Node:
 	if not GdUnit4CSharpApiLoader.is_api_loaded():
 		return null
@@ -49,6 +53,7 @@ static func load_test_suite_cs(resource_path: String) -> Node:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_cs_script(resource_path: String, debug_write := false) -> Script:
 	if not GdUnit4CSharpApiLoader.is_api_loaded():
 		return null
@@ -61,7 +66,12 @@ static func load_cs_script(resource_path: String, debug_write := false) -> Scrip
 		DirAccess.remove_absolute(script_resource_path)
 		var err := ResourceSaver.save(script, script_resource_path)
 		if err != OK:
-			print_debug("Can't save debug resource", script_resource_path, "Error:", error_string(err))
+			print_debug(
+				"Can't save debug resource",
+				script_resource_path,
+				"Error:",
+				error_string(err),
+			)
 		script.take_over_path(script_resource_path)
 	else:
 		script.take_over_path(resource_path)

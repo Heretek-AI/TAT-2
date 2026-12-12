@@ -9,7 +9,8 @@ extends Fuzzer
 ## The fuzzer uses a pattern syntax to define allowed characters:[br]
 ## - Single characters: [code]abc[/code] allows 'a', 'b', 'c'[br]
 ## - Ranges: [code]a-z[/code] allows lowercase letters[br]
-## - Special patterns: [code]\\w[/code] (word chars), [code]\\p{L}[/code] (letters), [code]\\p{N}[/code] (numbers)[br]
+## - Special patterns: [code]\\w[/code] (word chars), [code]\\p{L}[/code] (letters),
+##   [code]\\p{N}[/code] (numbers)[br]
 ##
 ## [b]Usage example:[/b]
 ## [codeblock]
@@ -24,7 +25,8 @@ extends Fuzzer
 ##     assert_str(password).has_length(8, Comparator.GREATER_EQUAL).has_length(32, Comparator.LESS_EQUAL)
 ## [/codeblock]
 
-## Default character set pattern including word characters, letters, numbers, and common symbols.[br]
+## Default character set pattern including word characters, letters, numbers, and common
+## symbols.[br]
 ## Includes: word characters (\\w), Unicode letters (\\p{L}), Unicode numbers (\\p{N}),
 ## and the characters: +, -, _, '
 const DEFAULT_CHARSET = "\\w\\p{L}\\p{N}+-_'"
@@ -37,6 +39,7 @@ var _max_length: int
 var _charset: PackedInt32Array
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(min_length: int, max_length: int, pattern: String = DEFAULT_CHARSET) -> void:
 	_min_length = min_length
 	_max_length = max_length + 1  # +1 for inclusive
@@ -64,6 +67,7 @@ func _init(min_length: int, max_length: int, pattern: String = DEFAULT_CHARSET) 
 ## [/codeblock]
 ##
 ## @returns A random string matching the configured constraints.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_value() -> String:
 	var value := PackedInt32Array()
 	var max_char := len(_charset)
@@ -74,6 +78,7 @@ func next_value() -> String:
 	return value.to_byte_array().get_string_from_utf32()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _extract_charset(pattern: String) -> PackedInt32Array:
 	var reg := RegEx.new()
 	if reg.compile(pattern) != OK:
@@ -105,6 +110,7 @@ static func _extract_charset(pattern: String) -> PackedInt32Array:
 	return charset
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _build_chars(from: int, to: int) -> PackedInt32Array:
 	var characters := PackedInt32Array()
 	for character in range(from + 1, to + 1):

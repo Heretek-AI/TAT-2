@@ -19,6 +19,7 @@ var _status_indent := 86
 var _detailed: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(writer: GdUnitMessageWriter, detailed := false) -> void:
 	_writer = writer
 	_writer.clear()
@@ -27,6 +28,7 @@ func _init(writer: GdUnitMessageWriter, detailed := false) -> void:
 		_status_indent = 20
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clear() -> void:
 	_writer.clear()
 
@@ -38,9 +40,18 @@ func on_gdunit_event(event: GdUnitEvent) -> void:
 
 		GdUnitEvent.STOP:
 			_print_summary()
-			println_message(build_executed_test_suite_msg(processed_suite_count(), processed_suite_count()), Color.DARK_SALMON)
-			println_message(build_executed_test_case_msg(total_test_count(), total_skipped_count()), Color.DARK_SALMON)
-			println_message("Total execution time: %s" % LocalTime.elapsed(elapsed_time()), Color.DARK_SALMON)
+			println_message(
+				build_executed_test_suite_msg(processed_suite_count(), processed_suite_count()),
+				Color.DARK_SALMON,
+			)
+			println_message(
+				build_executed_test_case_msg(total_test_count(), total_skipped_count()),
+				Color.DARK_SALMON,
+			)
+			println_message(
+				"Total execution time: %s" % LocalTime.elapsed(elapsed_time()),
+				Color.DARK_SALMON,
+			)
 			# We need finally to set the wave effect to enable the animations
 			_writer.effect(GdUnitMessageWriter.Effect.WAVE).print_at("", 0)
 
@@ -82,6 +93,7 @@ func on_gdunit_event(event: GdUnitEvent) -> void:
 				println_message("")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_test_path(test: GdUnitTestCase, uid: GdUnitGUID) -> void:
 	if test == null:
 		prints_warning("Can't print full test info, the test by uid: '%s' was not discovered." % uid)
@@ -95,8 +107,10 @@ func _print_test_path(test: GdUnitTestCase, uid: GdUnitGUID) -> void:
 
 
 ## Prints the status of a test or a test suite.[br]
-## A suite event only carries its own hook results, so the suite status is taken from the collected `statistics`.
+## A suite event only carries its own hook results, so the suite status is taken from the collected
+## `statistics`.
 ## For test events the `statistics` are not used and can be empty.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_status(event: GdUnitEvent, statistics: Dictionary) -> void:
 	@warning_ignore("unsafe_cast")
 	var is_failed := (event.is_failed()
@@ -132,6 +146,7 @@ func _print_status(event: GdUnitEvent, statistics: Dictionary) -> void:
 	println_message(" %s" % LocalTime.elapsed(event.elapsed_time()), Color.CORNFLOWER_BLUE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_failure_report(reports: Array[GdUnitReport]) -> void:
 	if reports.is_empty():
 		return
@@ -160,6 +175,7 @@ func _print_failure_report(reports: Array[GdUnitReport]) -> void:
 		println_message("")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_statistics(statistics: Dictionary) -> void:
 	print_message("Statistics:", Color.DODGER_BLUE)
 	print_message(" %d test cases | %d errors | %d failures | %d flaky | %d skipped | %d orphans |" % \
@@ -171,6 +187,7 @@ func _print_statistics(statistics: Dictionary) -> void:
 		statistics["orphan_nodes"]])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_summary() -> void:
 	print_message("Overall Summary:", Color.DODGER_BLUE)
 	_writer \
@@ -184,18 +201,29 @@ func _print_summary() -> void:
 		])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_executed_test_suite_msg(executed_count: int, total_count: int) -> String:
 	if executed_count == total_count:
 		return "Executed test suites: (%d/%d)" % [executed_count, total_count]
-	return "Executed test suites: (%d/%d), %d skipped" % [executed_count, total_count, (total_count - executed_count)]
+	return "Executed test suites: (%d/%d), %d skipped" % [
+		executed_count,
+		total_count,
+		(total_count - executed_count),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_executed_test_case_msg(total_count: int, p_skipped_count: int) -> String:
 	if p_skipped_count == 0:
 		return "Executed test cases : (%d/%d)" % [total_count, total_count]
-	return "Executed test cases : (%d/%d), %d skipped" % [total_count - p_skipped_count, total_count, p_skipped_count]
+	return "Executed test cases : (%d/%d), %d skipped" % [
+		total_count - p_skipped_count,
+		total_count,
+		p_skipped_count,
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func print_message(message: String, color: Color = GdUnitEditorColorTheme.text_color) -> void:
 	_writer.color(color).print_message(message)
 
@@ -204,6 +232,7 @@ func println_message(message: String, color: Color = GdUnitEditorColorTheme.text
 	_writer.color(color).println_message(message)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func prints_warning(message: String) -> void:
 	_writer.prints_warning(message)
 
@@ -212,6 +241,7 @@ func prints_error(message: String) -> void:
 	_writer.prints_error(message)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func total_test_count() -> int:
 	return _reporter.total_test_count()
 
@@ -220,6 +250,7 @@ func total_error_count() -> int:
 	return _reporter.total_error_count()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func total_failure_count() -> int:
 	return _reporter.total_failure_count()
 
@@ -228,6 +259,7 @@ func total_flaky_count() -> int:
 	return _reporter.total_flaky_count()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func total_skipped_count() -> int:
 	return _reporter.total_skipped_count()
 
@@ -236,6 +268,7 @@ func total_orphan_count() -> int:
 	return _reporter.total_orphan_count()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func processed_suite_count() -> int:
 	return _reporter.processed_suite_count()
 

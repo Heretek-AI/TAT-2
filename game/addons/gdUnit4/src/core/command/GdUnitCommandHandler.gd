@@ -6,6 +6,7 @@ var _running_command: GdUnitBaseCommand = null
 var _wait_time := 0.0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	GdUnitSignals.instance().gdunit_event.connect(_on_event)
 	GdUnitSignals.instance().gdunit_client_disconnected.connect(_on_client_disconnected)
@@ -31,6 +32,7 @@ func _init() -> void:
 		timer.timeout.connect(cmd_discover_tests)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for command: GdUnitBaseCommand in _commnand_mappings.values():
@@ -40,21 +42,27 @@ func _notification(what: int) -> void:
 		_commnand_mappings.clear()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process(delta: float) -> void:
 	_wait_time += delta
 	if _wait_time < 0.500:
 		return
 	_wait_time = 0
 
-	# Do stop test execution when the user has stoped the test runner manually by hit the Godot editor stop button
+	# Do stop test execution when the user has stoped the test runner manually by hit the Godot
+	# editor stop button
 	if is_debug_command_running() and not EditorInterface.is_playing_scene():
 		if GdUnitSettings.is_verbose_assert_warnings():
 			print_debug("Test Runner scene was stopped manually, force stopping the current test run!")
 		command_execute(GdUnitCommandStopTestSession.ID)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func instance() -> GdUnitCommandHandler:
-	return GdUnitSingleton.instance("GdUnitCommandHandler", func() -> GdUnitCommandHandler: return GdUnitCommandHandler.new())
+	return GdUnitSingleton.instance(
+		"GdUnitCommandHandler",
+		func() -> GdUnitCommandHandler: return GdUnitCommandHandler.new(),
+	)
 
 
 func is_debug_command_running() -> bool:
@@ -65,6 +73,7 @@ func is_debug_command_running() -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func command_icon(command_id: String) -> Texture2D:
 	if not _commnand_mappings.has(command_id):
 		push_error("GdUnitCommandHandler:command_icon(): No command id '%s' is registered." % command_id)
@@ -73,6 +82,7 @@ func command_icon(command_id: String) -> Texture2D:
 	return _commnand_mappings[command_id].icon
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func command_shortcut(command_id: String) -> Shortcut:
 	if not _commnand_mappings.has(command_id):
 		push_error("GdUnitCommandHandler:command_shortcut(): No command id '%s' is registered." % command_id)
@@ -81,6 +91,7 @@ func command_shortcut(command_id: String) -> Shortcut:
 	return _commnand_mappings[command_id].shortcut
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func command_execute(...parameters: Array) -> void:
 	if parameters.is_empty():
 		push_error("Invalid arguments used on CommandHandler:execute()! Expecting [<command_id, args...>]")
@@ -105,6 +116,7 @@ func command_execute(...parameters: Array) -> void:
 	await _running_command.callv("execute", parameters)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _register_command(command: GdUnitBaseCommand) -> void:
 	# first verify the command is not already registerd
 	if _commnand_mappings.has(command.id):
@@ -117,6 +129,7 @@ func _register_command(command: GdUnitBaseCommand) -> void:
 		EditorInterface.get_command_palette().add_command(command.id, "GdUnit4/" + command.id, command.execute, command.shortcut.get_as_text() if command.shortcut else "None")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cmd_discover_tests() -> void:
 	await GdUnitTestDiscoverer.run()
 
@@ -133,6 +146,7 @@ func _on_event(event: GdUnitEvent) -> void:
 		command_execute(GdUnitCommandStopTestSession.ID)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_settings_changed(property: GdUnitProperty) -> void:
 	for command: GdUnitBaseCommand in _commnand_mappings.values():
 		command.update_shortcut()
@@ -146,6 +160,7 @@ func _on_settings_changed(property: GdUnitProperty) -> void:
 # ###############################################################################
 # Network stuff
 # ###############################################################################
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_client_disconnected(_client_id: int) -> void:
 	if (_running_command != null
 		and _running_command.id != GdUnitCommandInspectorRerunTestsUntilFailure.ID):

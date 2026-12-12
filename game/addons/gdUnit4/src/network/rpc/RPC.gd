@@ -4,6 +4,7 @@ extends RefCounted
 var _data: Dictionary = {}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(obj: Object = null) -> void:
 	if obj != null:
 		if obj.has_method("serialize"):
@@ -12,6 +13,7 @@ func _init(obj: Object = null) -> void:
 			_data = inst_to_dict(obj)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_data() -> Object:
 	return dict_to_inst(_data)
 
@@ -21,6 +23,7 @@ func serialize() -> String:
 
 
 # using untyped version see comments below
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func deserialize(json_value: String) -> Object:
 	var json := JSON.new()
 	var err := json.parse(json_value)

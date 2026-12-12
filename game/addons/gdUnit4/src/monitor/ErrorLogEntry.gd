@@ -15,6 +15,7 @@ var _message: String
 var _stack_trace: GdUnitStackTrace
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(type: Type, line: int, message: String, stack_trace: GdUnitStackTrace) -> void:
 	_type = type
 	_line = line
@@ -26,13 +27,28 @@ func _to_string() -> String:
 	return _message
 
 
-static func of_push_warning(line: int, message: String, stack_trace: GdUnitStackTrace) -> ErrorLogEntry:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func of_push_warning(
+	line: int,
+	message: String,
+	stack_trace: GdUnitStackTrace,
+) -> ErrorLogEntry:
 	return ErrorLogEntry.new(Type.PUSH_WARNING, line, message, stack_trace)
 
 
-static func of_push_error(line: int, message: String, stack_trace: GdUnitStackTrace) -> ErrorLogEntry:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func of_push_error(
+	line: int,
+	message: String,
+	stack_trace: GdUnitStackTrace,
+) -> ErrorLogEntry:
 	return ErrorLogEntry.new(Type.PUSH_ERROR, line, message, stack_trace)
 
 
-static func of_script_error(line: int, message: String, stack_trace: GdUnitStackTrace) -> ErrorLogEntry:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func of_script_error(
+	line: int,
+	message: String,
+	stack_trace: GdUnitStackTrace,
+) -> ErrorLogEntry:
 	return ErrorLogEntry.new(Type.SCRIPT_ERROR, line, message, stack_trace)

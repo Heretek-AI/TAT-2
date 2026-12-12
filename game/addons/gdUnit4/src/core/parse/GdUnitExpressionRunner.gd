@@ -12,6 +12,7 @@ func __run_expression() -> Variant:
 var constructor_args_regex := RegEx.create_from_string("new\\((?<args>.*)\\)")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(src_script: GDScript, value: Variant) -> Variant:
 	if typeof(value) != TYPE_STRING:
 		return value
@@ -21,10 +22,14 @@ func execute(src_script: GDScript, value: Variant) -> Variant:
 	for key: String in parameter_map.keys():
 		var parameter_value: Variant = parameter_map[key]
 		# check we need to construct from inner class
-		# we need to use the original class instance from the script_constant_map otherwise we run into a runtime error
+		# we need to use the original class instance from the script_constant_map otherwise we run
+		# into a runtime error
 		if expression.begins_with(key + ".new") and parameter_value is GDScript:
 			var object: GDScript = parameter_value
-			var args := build_constructor_arguments(parameter_map, expression.substr(expression.find("new")))
+			var args := build_constructor_arguments(
+				parameter_map,
+				expression.substr(expression.find("new")),
+			)
 			if args.is_empty():
 				return object.new()
 			return object.callv("new", args)
@@ -45,6 +50,7 @@ func execute(src_script: GDScript, value: Variant) -> Variant:
 	return result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_constructor_arguments(parameter_map: Dictionary, expression: String) -> Array[Variant]:
 	var result := constructor_args_regex.search(expression)
 	var extracted_arguments := result.get_string("args").strip_edges()
@@ -71,6 +77,7 @@ func build_constructor_arguments(parameter_map: Dictionary, expression: String) 
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func to_fuzzer(src_script: GDScript, expression: String) -> Fuzzer:
 	@warning_ignore("unsafe_cast")
 	return execute(src_script, expression) as Fuzzer

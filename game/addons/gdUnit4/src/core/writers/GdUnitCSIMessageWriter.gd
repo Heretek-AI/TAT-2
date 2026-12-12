@@ -34,6 +34,7 @@ var _tag_regex: RegEx
 ## [br]
 ## [param flags] The style flags to apply (BOLD, ITALIC, UNDERLINE).[br]
 ## Returns the corresponding CSI codes.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _apply_style_flags(flags: int) -> String:
 	var style_codes := ""
 	if flags & BOLD:
@@ -46,6 +47,7 @@ func _apply_style_flags(flags: int) -> String:
 
 
 ## Converts a color string (named or hex) to a Color object
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _parse_color(color_str: String) -> Color:
 	return Color.from_string(color_str.strip_edges().to_lower(), Color.WHITE)
 
@@ -56,6 +58,7 @@ func _color_to_csi_fg(c: Color) -> String:
 
 
 ## Generates CSI color code for background color
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _color_to_csi_bg(c: Color) -> String:
 	return "[48;2;%d;%d;%dm" % [c.r8 * c.a, c.g8 * c.a, c.b8 * c.a]
 
@@ -67,6 +70,7 @@ func _init_regex_patterns() -> void:
 		_tag_regex.compile(r"\[/?(?:color|bgcolor|b|i|u)(?:=[^\]]+)?\]")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _extract_color_from_tag(tag: String, tag_assign: String) -> Color:
 	var tag_assign_length := tag_assign.length()
 	var color_value := tag.substr(tag_assign_length, tag.length() - tag_assign_length - 1)
@@ -146,6 +150,7 @@ func _bbcode_tags_to_csi_codes(message: String) -> String:
 ## [br]
 ## [param stack_trace] The stack trace to print.[br]
 ## [param _indent] The indentation level.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_stack_trace(stack_trace: GdUnitStackTrace, _indent: int) -> void:
 	_print_message(stack_trace.print_stack_trace(), Color.LIGHT_BLUE, _indent, 0)
 
@@ -160,6 +165,7 @@ func _print_message(_message: String, _color: Color, _indent: int, _flags: int) 
 
 
 ## Implementation of line-ending message output with formatting.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _println_message(_message: String, _color: Color, _indent: int, _flags: int) -> void:
 	_print_message(_message, _color, _indent, _flags)
 	prints()
@@ -167,7 +173,14 @@ func _println_message(_message: String, _color: Color, _indent: int, _flags: int
 
 
 ## Implementation of positioned message output with formatting.
-func _print_at(_message: String, cursor_pos: int, _color: Color, _effect: GdUnitMessageWriter.Effect, _align: Align, _flags: int) -> void:
+func _print_at(
+	_message: String,
+	cursor_pos: int,
+	_color: Color,
+	_effect: GdUnitMessageWriter.Effect,
+	_align: Align,
+	_flags: int,
+) -> void:
 	if _align == Align.RIGHT:
 		cursor_pos = cursor_pos - _message.length()
 
@@ -182,6 +195,7 @@ func _print_at(_message: String, cursor_pos: int, _color: Color, _effect: GdUnit
 
 
 ## Writes a line break and returns self for chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func new_line() -> GdUnitCSIMessageWriter:
 	prints()
 	return self
@@ -196,6 +210,7 @@ func save_cursor() -> GdUnitCSIMessageWriter:
 
 ## Restores previously saved cursor position.[br]
 ## Returns self for chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func restore_cursor() -> GdUnitCSIMessageWriter:
 	printraw("[u")
 	return self
@@ -209,7 +224,10 @@ func clear() -> void:
 
 ## Debug method to display the available color table.[br]
 ## Shows both 6x6x6 color cube and RGB color modes.
+
+
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print_color_table() -> void:
 	color(Color.ANTIQUE_WHITE).println_message("Color Table 6x6x6")
 	_debug_show_color_codes = true

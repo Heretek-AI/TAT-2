@@ -102,11 +102,17 @@ const BREADCRUMP_PATH_LINK = "${breadcrumb_path_link}"
 const BUILD_DATE = "${buid_date}"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func current_date() -> String:
 	return Time.get_datetime_string_from_system(true, true)
 
 
-static func build(template: String, report: GdUnitReportSummary, report_link: String, breadcrumb_path_link := "") -> String:
+static func build(
+	template: String,
+	report: GdUnitReportSummary,
+	report_link: String,
+	breadcrumb_path_link := "",
+) -> String:
 	return template\
 		.replace(PATH, get_report_path(report))\
 		.replace(BREADCRUMP_PATH_LINK, breadcrumb_path_link)\
@@ -119,19 +125,42 @@ static func build(template: String, report: GdUnitReportSummary, report_link: St
 		.replace(SKIPPED_COUNT, str(report.skipped_count()))\
 		.replace(ORPHAN_COUNT, str(report.orphan_count()))\
 		.replace(DURATION, LocalTime.elapsed(report.duration()))\
-		.replace(SUCCESS_PERCENT, report.calculate_succes_rate(report.test_count(), report.error_count(), report.failure_count()))\
+		.replace(
+			SUCCESS_PERCENT,
+			report.calculate_succes_rate(
+				report.test_count(),
+				report.error_count(),
+				report.failure_count(),
+			),
+		)\
 		.replace(REPORT_STATE, report.report_state().to_lower())\
 		.replace(REPORT_STATE_LABEL, report.report_state())\
-		.replace(QUICK_STATE_SKIPPED, calculate_percentage(report.test_count(), report.skipped_count()))\
-		.replace(QUICK_STATE_PASSED, calculate_percentage(report.test_count(), report.success_count()))\
-		.replace(QUICK_STATE_FLAKY, calculate_percentage(report.test_count(), report.flaky_count()))\
-		.replace(QUICK_STATE_ERROR, calculate_percentage(report.test_count(), report.error_count()))\
-		.replace(QUICK_STATE_FAILED, calculate_percentage(report.test_count(), report.failure_count()))\
+		.replace(
+			QUICK_STATE_SKIPPED,
+			calculate_percentage(report.test_count(), report.skipped_count()),
+		)\
+		.replace(
+			QUICK_STATE_PASSED,
+			calculate_percentage(report.test_count(), report.success_count()),
+		)\
+		.replace(
+			QUICK_STATE_FLAKY,
+			calculate_percentage(report.test_count(), report.flaky_count()),
+		)\
+		.replace(
+			QUICK_STATE_ERROR,
+			calculate_percentage(report.test_count(), report.error_count()),
+		)\
+		.replace(
+			QUICK_STATE_FAILED,
+			calculate_percentage(report.test_count(), report.failure_count()),
+		)\
 		.replace(QUICK_STATE_WARNING, calculate_percentage(report.test_count(), 0))\
 		.replace(REPORT_LINK, report_link)\
 		.replace(BUILD_DATE, current_date())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_template(template_name: String) -> String:
 	return FileAccess.open(template_name, FileAccess.READ).get_as_text()
 
@@ -140,6 +169,7 @@ static func normalize_path(path: String) -> String:
 	return path.replace("/", ".").replace(" ", "_")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_suite_output_path(report_dir: String, path: String, name: String) -> String:
 	return "%s/test_suites/%s.%s.html" % [report_dir, normalize_path(path), name]
 
@@ -148,6 +178,7 @@ static func create_path_output_path(report_dir: String, path: String) -> String:
 	return "%s/path/%s.html" % [report_dir, normalize_path(path)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func write_html_file(output_path: String, content: String) -> void:
 	var dir := output_path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir):
@@ -156,6 +187,7 @@ static func write_html_file(output_path: String, content: String) -> void:
 	FileAccess.open(output_path, FileAccess.WRITE).store_string(content)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_path_as_link(report: GdUnitReportSummary) -> String:
 	return "../path/%s.html" % normalize_path(report.path())
 
@@ -167,6 +199,7 @@ static func get_report_path(report: GdUnitReportSummary) -> String:
 	return path
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func calculate_percentage(p_test_count: int, count: int) -> String:
 	if count <= 0:
 		return "0%"
@@ -177,6 +210,7 @@ static func create_suite_record(report_link: String, report: GdUnitTestSuiteRepo
 	return GdUnitHtmlPatterns.build(GdUnitHtmlPatterns.TABLE_RECORD_TESTSUITE, report, report_link)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_test_failure_report(_report_dir: String, report: GdUnitTestCaseReport) -> String:
 	return GdUnitHtmlPatterns.TABLE_RECORD_TESTCASE\
 		.replace(GdUnitHtmlPatterns.REPORT_STATE, report.report_state().to_lower())\
@@ -185,13 +219,20 @@ static func create_test_failure_report(_report_dir: String, report: GdUnitTestCa
 		.replace(GdUnitHtmlPatterns.SKIPPED_COUNT, str(report.skipped_count()))\
 		.replace(GdUnitHtmlPatterns.ORPHAN_COUNT, str(report.orphan_count()))\
 		.replace(GdUnitHtmlPatterns.DURATION, LocalTime.elapsed(report._duration))\
-		.replace(GdUnitHtmlPatterns.FAILURE_REPORT, GdUnitHtmlEncoder.encode(report.failure_report()))
+		.replace(
+			GdUnitHtmlPatterns.FAILURE_REPORT,
+			GdUnitHtmlEncoder.encode(report.failure_report()),
+		)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_suite_failure_report(report: GdUnitTestSuiteReport) -> String:
 	return GdUnitHtmlPatterns.TABLE_REPORT_TESTSUITE\
 		.replace(GdUnitHtmlPatterns.REPORT_STATE, report.report_state().to_lower())\
 		.replace(GdUnitHtmlPatterns.REPORT_STATE_LABEL, report.report_state())\
 		.replace(GdUnitHtmlPatterns.ORPHAN_COUNT, str(report.orphan_count()))\
 		.replace(GdUnitHtmlPatterns.DURATION, LocalTime.elapsed(report._duration))\
-		.replace(GdUnitHtmlPatterns.FAILURE_REPORT, GdUnitHtmlEncoder.encode(report.failure_report()))
+		.replace(
+			GdUnitHtmlPatterns.FAILURE_REPORT,
+			GdUnitHtmlEncoder.encode(report.failure_report()),
+		)

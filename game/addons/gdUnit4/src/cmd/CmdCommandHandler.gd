@@ -6,11 +6,13 @@ const CB_MULTI_ARGS = 1
 const NO_CB := Callable()
 
 var _cmd_options: CmdOptions
-# holds the command callbacks by key:<cmd_name>:String and value: [<cb single arg>, <cb multible args>]:Array
+# holds the command callbacks by key:<cmd_name>:String and value: [<cb single arg>, <cb multible
+# args>]:Array
 # Dictionary[String, Array[Callback]
 var _command_cbs: Dictionary
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(cmd_options: CmdOptions) -> void:
 	_cmd_options = cmd_options
 
@@ -37,7 +39,9 @@ func register_cb(cmd_name: String, cb: Callable) -> CmdCommandHandler:
 
 
 # register a callback function for given command
-# cb a funcref to a function with a variable number of arguments but expects all parameters to be passed via a single Array.
+# cb a funcref to a function with a variable number of arguments but expects all parameters to be
+# passed via a single Array.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func register_cbv(cmd_name: String, cb: Callable) -> CmdCommandHandler:
 	var registered_cb: Array = _command_cbs.get(cmd_name, [NO_CB, NO_CB])
 	if registered_cb[CB_MULTI_ARGS]:
@@ -56,6 +60,7 @@ func register_cbv(cmd_name: String, cb: Callable) -> CmdCommandHandler:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _validate() -> GdUnitResult:
 	var errors := PackedStringArray()
 	# Dictionary[StringName, String]
@@ -85,6 +90,7 @@ func _validate() -> GdUnitResult:
 	return GdUnitResult.error("\n".join(errors))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(commands: Array[CmdCommand]) -> GdUnitResult:
 	var result := _validate()
 	if result.is_error():
@@ -110,6 +116,7 @@ func execute(commands: Array[CmdCommand]) -> GdUnitResult:
 	return GdUnitResult.success(true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _validate_cb_signature(cb: Callable, arg_type: int) -> bool:
 	for m in cb.get_object().get_method_list():
 		if m["name"] == cb.get_method():
@@ -118,6 +125,7 @@ func _validate_cb_signature(cb: Callable, arg_type: int) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _validate_func_arguments(arguments: Array, arg_type: int) -> bool:
 	# validate we have a single argument
 	if arguments.size() > 1:

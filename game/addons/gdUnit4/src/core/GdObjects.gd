@@ -141,6 +141,7 @@ const NOTIFICATION_AS_STRING_MAPPINGS := {
 
 
 # prototype of better object to dictionary
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func obj2dict(obj: Object, hashed_objects := Dictionary()) -> Dictionary:
 	if obj == null:
 		return {}
@@ -194,11 +195,23 @@ static func obj2dict(obj: Object, hashed_objects := Dictionary()) -> Dictionary:
 	return { "%s" % clazz_name: dict }
 
 
-static func equals(obj_a: Variant, obj_b: Variant, case_sensitive: bool = true, compare_mode: CompareMode = CompareMode.PARAMETER_DEEP_TEST) -> bool:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func equals(
+	obj_a: Variant,
+	obj_b: Variant,
+	case_sensitive: bool = true,
+	compare_mode: CompareMode = CompareMode.PARAMETER_DEEP_TEST,
+) -> bool:
 	return _equals(obj_a, obj_b, case_sensitive, compare_mode, [], 0)
 
 
-static func equals_sorted(obj_a: Array[Variant], obj_b: Array[Variant], case_sensitive: bool = true, compare_mode: CompareMode = CompareMode.PARAMETER_DEEP_TEST) -> bool:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func equals_sorted(
+	obj_a: Array[Variant],
+	obj_b: Array[Variant],
+	case_sensitive: bool = true,
+	compare_mode: CompareMode = CompareMode.PARAMETER_DEEP_TEST,
+) -> bool:
 	var a: Array[Variant] = obj_a.duplicate()
 	var b: Array[Variant] = obj_b.duplicate()
 	a.sort()
@@ -206,7 +219,15 @@ static func equals_sorted(obj_a: Array[Variant], obj_b: Array[Variant], case_sen
 	return equals(a, b, case_sensitive, compare_mode)
 
 
-static func _equals(obj_a: Variant, obj_b: Variant, case_sensitive: bool, compare_mode: CompareMode, deep_stack: Array, stack_depth: int) -> bool:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func _equals(
+	obj_a: Variant,
+	obj_b: Variant,
+	case_sensitive: bool,
+	compare_mode: CompareMode,
+	deep_stack: Array,
+	stack_depth: int,
+) -> bool:
 	var type_a := typeof(obj_a)
 	var type_b := typeof(obj_b)
 	if stack_depth > 32:
@@ -261,7 +282,14 @@ static func _equals(obj_a: Variant, obj_b: Variant, case_sensitive: bool, compar
 				return false
 			@warning_ignore("unsafe_method_access")
 			for index: int in obj_a.size():
-				if not _equals(obj_a[index], obj_b[index], case_sensitive, compare_mode, deep_stack, stack_depth):
+				if not _equals(
+					obj_a[index],
+					obj_b[index],
+					case_sensitive,
+					compare_mode,
+					deep_stack,
+					stack_depth,
+				):
 					return false
 			return true
 
@@ -275,7 +303,14 @@ static func _equals(obj_a: Variant, obj_b: Variant, case_sensitive: bool, compar
 				var value_a: Variant = obj_a[key] if obj_a.has(key) else null
 				@warning_ignore("unsafe_method_access")
 				var value_b: Variant = obj_b[key] if obj_b.has(key) else null
-				if not _equals(value_a, value_b, case_sensitive, compare_mode, deep_stack, stack_depth):
+				if not _equals(
+					value_a,
+					value_b,
+					case_sensitive,
+					compare_mode,
+					deep_stack,
+					stack_depth,
+				):
 					return false
 			return true
 
@@ -288,6 +323,7 @@ static func _equals(obj_a: Variant, obj_b: Variant, case_sensitive: bool, compar
 
 
 @warning_ignore("shadowed_variable_base_class")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func notification_as_string(instance: Variant, notification: int) -> String:
 	var error := "Unknown notification: '%s' at instance:  %s" % [notification, instance]
 	if instance is Node and NOTIFICATION_AS_STRING_MAPPINGS[TYPE_NODE].has(notification):
@@ -297,6 +333,7 @@ static func notification_as_string(instance: Variant, notification: int) -> Stri
 	return NOTIFICATION_AS_STRING_MAPPINGS[TYPE_OBJECT].get(notification, error)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func string_to_type(value: String) -> int:
 	for type: int in TYPE_AS_STRING_MAPPINGS.keys():
 		if TYPE_AS_STRING_MAPPINGS.get(type) == value:
@@ -311,6 +348,7 @@ static func to_camel_case(value: String) -> String:
 	return p
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_pascal_case(value: String) -> String:
 	return value.capitalize().replace(" ", "")
 
@@ -326,6 +364,7 @@ static func to_snake_case(value: String) -> String:
 	return "".join(result)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_snake_case(value: String) -> bool:
 	for ch in value:
 		if ch == "_":
@@ -335,6 +374,7 @@ static func is_snake_case(value: String) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func type_as_string(type: int) -> String:
 	if type < TYPE_MAX:
 		return type_string(type)
@@ -345,6 +385,7 @@ static func typeof_as_string(value: Variant) -> String:
 	return TYPE_AS_STRING_MAPPINGS.get(typeof(value), "Unknown type")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func all_types() -> PackedInt32Array:
 	return PackedInt32Array(TYPE_AS_STRING_MAPPINGS.keys())
 
@@ -354,6 +395,7 @@ static func string_as_typeof(type_name: String) -> int:
 	return type if type != null else TYPE_VARIANT
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_primitive_type(value: Variant) -> bool:
 	return typeof(value) in [TYPE_BOOL, TYPE_STRING, TYPE_STRING_NAME, TYPE_INT, TYPE_FLOAT]
 
@@ -370,6 +412,7 @@ static func _is_type_equivalent(type_a: int, type_b: int) -> bool:
 		or type_a == type_b)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_engine_type(value: Variant) -> bool:
 	if value is GDScript or value is ScriptExtension:
 		return false
@@ -379,6 +422,7 @@ static func is_engine_type(value: Variant) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_type(value: Variant) -> bool:
 	# is an build-in type
 	if typeof(value) != TYPE_OBJECT:
@@ -393,6 +437,7 @@ static func is_type(value: Variant) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _is_same(left: Variant, right: Variant) -> bool:
 	var left_type := -1 if left == null else typeof(left)
 	var right_type := -1 if right == null else typeof(right)
@@ -406,6 +451,7 @@ static func _is_same(left: Variant, right: Variant) -> bool:
 	return equals(left, right)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_object(value: Variant) -> bool:
 	return typeof(value) == TYPE_OBJECT
 
@@ -414,6 +460,7 @@ static func is_script(value: Variant) -> bool:
 	return is_object(value) and value is Script
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_native_class(value: Variant) -> bool:
 	return is_object(value) and is_engine_type(value)
 
@@ -422,6 +469,7 @@ static func is_scene(value: Variant) -> bool:
 	return is_object(value) and value is PackedScene
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_scene_resource_path(value: Variant) -> bool:
 	@warning_ignore("unsafe_cast")
 	return value is String and (value as String).ends_with(".tscn")
@@ -437,6 +485,7 @@ static func is_singleton(value: Variant) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_instance(value: Variant) -> bool:
 	if not is_instance_valid(value) or is_native_class(value):
 		return false
@@ -450,6 +499,7 @@ static func is_instance(value: Variant) -> bool:
 
 
 # only object form type Node and attached filename
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_instance_scene(instance: Variant) -> bool:
 	if instance is Node:
 		var node: Node = instance
@@ -464,6 +514,7 @@ static func can_be_instantiate(obj: Variant) -> bool:
 	return (obj as Object).has_method("new")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func create_instance(clazz: Variant) -> GdUnitResult:
 	match typeof(clazz):
 		TYPE_OBJECT:
@@ -491,6 +542,7 @@ static func create_instance(clazz: Variant) -> GdUnitResult:
 
 
 ## We do dispose 'GDScriptFunctionState' in a kacky style because the class is not visible anymore
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func dispose_function_state(func_state: Variant) -> void:
 	if func_state != null and str(func_state).contains("GDScriptFunctionState"):
 		@warning_ignore("unsafe_method_access")
@@ -516,7 +568,8 @@ static func extract_class_path(clazz: Variant) -> PackedStringArray:
 		if not script.resource_path.is_empty():
 			clazz_path.append(script.resource_path)
 			return clazz_path
-		# if not found we go the expensive way and extract the path form the script by creating an instance
+		# if not found we go the expensive way and extract the path form the script by creating an
+		# instance
 		var arg_list := build_function_default_arguments(script, "_init")
 		var instance: Object = script.callv("new", arg_list)
 		var clazz_info := inst_to_dict(instance)
@@ -532,6 +585,7 @@ static func extract_class_path(clazz: Variant) -> PackedStringArray:
 	return clazz_path
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func extract_class_name_from_class_path(clazz_path: PackedStringArray) -> String:
 	var base_clazz := clazz_path[0]
 	# return original class name if engine class
@@ -543,6 +597,7 @@ static func extract_class_name_from_class_path(clazz_path: PackedStringArray) ->
 	return clazz_name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func extract_class_name(clazz: Variant) -> GdUnitResult:
 	if clazz == null:
 		return GdUnitResult.error("Can't extract class name form a null value.")
@@ -585,7 +640,11 @@ static func extract_class_name(clazz: Variant) -> GdUnitResult:
 	return result
 
 
-static func extract_inner_clazz_names(clazz_name: String, script_path: PackedStringArray) -> PackedStringArray:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func extract_inner_clazz_names(
+	clazz_name: String,
+	script_path: PackedStringArray,
+) -> PackedStringArray:
 	var inner_classes := PackedStringArray()
 
 	if ClassDB.class_exists(clazz_name):
@@ -601,6 +660,7 @@ static func extract_inner_clazz_names(clazz_name: String, script_path: PackedStr
 	return inner_classes
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func extract_class_functions(clazz_name: String, script_path: PackedStringArray) -> Array:
 	if ClassDB.class_exists(clazz_name) and ClassDB.class_get_method_list(clazz_name):
 		return ClassDB.class_get_method_list(clazz_name)
@@ -625,6 +685,7 @@ static func extract_class_functions(clazz_name: String, script_path: PackedStrin
 # scans all registert script classes for given <clazz_name>
 # if the class is public in the global space than return true otherwise false
 # public class means the script class is defined by 'class_name <name>'
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_public_script_class(clazz_name: String) -> bool:
 	var script_classes: Array[Dictionary] = ProjectSettings.get_global_class_list()
 	for class_info in script_classes:
@@ -634,6 +695,7 @@ static func is_public_script_class(clazz_name: String) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func build_function_default_arguments(script: GDScript, func_name: String) -> Array:
 	var arg_list := Array()
 	for func_sig in script.get_script_method_list():
@@ -647,6 +709,7 @@ static func build_function_default_arguments(script: GDScript, func_name: String
 	return arg_list
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func default_value_by_type(type: int) -> Variant:
 	assert(type < TYPE_MAX)
 	assert(type >= 0)
@@ -692,6 +755,7 @@ static func default_value_by_type(type: int) -> Variant:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func find_nodes_by_class(root: Node, cls: String, recursive: bool = false) -> Array[Node]:
 	if not recursive:
 		return _find_nodes_by_class_no_rec(root, cls)
@@ -706,6 +770,7 @@ static func _find_nodes_by_class_no_rec(parent: Node, cls: String) -> Array[Node
 	return result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _find_nodes_by_class(root: Node, cls: String) -> Array[Node]:
 	var result: Array[Node] = []
 	var stack: Array[Node] = [root]

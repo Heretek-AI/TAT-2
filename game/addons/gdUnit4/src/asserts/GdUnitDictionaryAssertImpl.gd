@@ -3,6 +3,7 @@ extends GdUnitDictionaryAssert
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -12,6 +13,7 @@ func _init(current: Variant) -> void:
 		report_error("GdUnitDictionaryAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -25,6 +27,7 @@ func report_success() -> GdUnitDictionaryAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_error(error: String) -> GdUnitDictionaryAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_error(error)
@@ -37,6 +40,7 @@ func override_failure_message(message: String) -> GdUnitDictionaryAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func append_failure_message(message: String) -> GdUnitDictionaryAssert:
 	@warning_ignore("return_value_discarded")
 	_base.append_failure_message(message)
@@ -47,6 +51,7 @@ func current_value() -> Variant:
 	return _base.current_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitDictionaryAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -59,6 +64,7 @@ func is_not_null() -> GdUnitDictionaryAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	if current == null:
@@ -70,6 +76,7 @@ func is_equal(expected: Variant) -> GdUnitDictionaryAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_equal(expected: Variant) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	if GdObjects.equals(current, expected):
@@ -78,6 +85,7 @@ func is_not_equal(expected: Variant) -> GdUnitDictionaryAssert:
 
 
 @warning_ignore("unused_parameter", "shadowed_global_identifier")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_same(expected: Variant) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	if current == null:
@@ -90,6 +98,7 @@ func is_same(expected: Variant) -> GdUnitDictionaryAssert:
 
 
 @warning_ignore("unused_parameter", "shadowed_global_identifier")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_same(expected: Variant) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	if is_same(current, expected):
@@ -105,6 +114,7 @@ func is_empty() -> GdUnitDictionaryAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_empty() -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -113,6 +123,7 @@ func is_not_empty() -> GdUnitDictionaryAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_size(expected: int) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	if current == null:
@@ -123,6 +134,7 @@ func has_size(expected: int) -> GdUnitDictionaryAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _contains_keys(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	var expected_value: Array = _extract_variadic_value(expected)
@@ -138,7 +150,12 @@ func _contains_keys(expected: Array, compare_mode: GdObjects.CompareMode) -> GdU
 	return report_success()
 
 
-func _contains_key_value(key: Variant, value: Variant, compare_mode: GdObjects.CompareMode) -> GdUnitDictionaryAssert:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _contains_key_value(
+	key: Variant,
+	value: Variant,
+	compare_mode: GdObjects.CompareMode,
+) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	var expected := [key]
 	if current == null:
@@ -152,7 +169,11 @@ func _contains_key_value(key: Variant, value: Variant, compare_mode: GdObjects.C
 	return report_success()
 
 
-func _not_contains_keys(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitDictionaryAssert:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _not_contains_keys(
+	expected: Array,
+	compare_mode: GdObjects.CompareMode,
+) -> GdUnitDictionaryAssert:
 	var current: Variant = current_value()
 	var expected_value: Array = _extract_variadic_value(expected)
 	if current == null:
@@ -164,6 +185,7 @@ func _not_contains_keys(expected: Array, compare_mode: GdObjects.CompareMode) ->
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_keys(...expected: Array) -> GdUnitDictionaryAssert:
 	return _contains_keys(expected, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
@@ -172,6 +194,7 @@ func contains_key_value(key: Variant, value: Variant) -> GdUnitDictionaryAssert:
 	return _contains_key_value(key, value, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func not_contains_keys(...expected: Array) -> GdUnitDictionaryAssert:
 	return _not_contains_keys(expected, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
@@ -180,6 +203,7 @@ func contains_same_keys(expected: Array) -> GdUnitDictionaryAssert:
 	return _contains_keys(expected, GdObjects.CompareMode.OBJECT_REFERENCE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_same_key_value(key: Variant, value: Variant) -> GdUnitDictionaryAssert:
 	return _contains_key_value(key, value, GdObjects.CompareMode.OBJECT_REFERENCE)
 
@@ -188,7 +212,13 @@ func not_contains_same_keys(...expected: Array) -> GdUnitDictionaryAssert:
 	return _not_contains_keys(expected, GdObjects.CompareMode.OBJECT_REFERENCE)
 
 
-func _filter_by_key(element: Variant, values: Array, compare_mode: GdObjects.CompareMode, is_not: bool = false) -> bool:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _filter_by_key(
+	element: Variant,
+	values: Array,
+	compare_mode: GdObjects.CompareMode,
+	is_not: bool = false,
+) -> bool:
 	for key: Variant in values:
 		if GdObjects.equals(key, element, true, compare_mode):
 			return is_not
@@ -196,6 +226,7 @@ func _filter_by_key(element: Variant, values: Array, compare_mode: GdObjects.Com
 
 
 ## Small helper to support the old expected arguments as single array and variadic arguments
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _extract_variadic_value(values: Variant) -> Variant:
 	@warning_ignore("unsafe_method_access")
 	if values != null and values.size() == 1 and GdArrayTools.is_array_type(values[0]):

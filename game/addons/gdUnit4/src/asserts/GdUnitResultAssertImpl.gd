@@ -3,6 +3,7 @@ extends GdUnitResultAssert
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -12,6 +13,7 @@ func _init(current: Variant) -> void:
 		report_error("GdUnitResultAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -23,6 +25,7 @@ func validate_value_type(value: Variant) -> bool:
 	return value == null or value is GdUnitResult
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func current_value() -> GdUnitResult:
 	return _base.current_value()
 
@@ -33,6 +36,7 @@ func report_success() -> GdUnitResultAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_error(error: String) -> GdUnitResultAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_error(error)
@@ -45,6 +49,7 @@ func override_failure_message(message: String) -> GdUnitResultAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func append_failure_message(message: String) -> GdUnitResultAssert:
 	@warning_ignore("return_value_discarded")
 	_base.append_failure_message(message)
@@ -57,6 +62,7 @@ func is_null() -> GdUnitResultAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_null() -> GdUnitResultAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_not_null()
@@ -67,6 +73,7 @@ func is_equal(expected: Variant) -> GdUnitResultAssert:
 	return is_value(expected)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_equal(expected: Variant) -> GdUnitResultAssert:
 	var result := current_value()
 	var value: Variant = null if result == null else result.value()
@@ -75,6 +82,7 @@ func is_not_equal(expected: Variant) -> GdUnitResultAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_empty() -> GdUnitResultAssert:
 	var result := current_value()
 	if result == null or not result.is_empty():
@@ -89,6 +97,7 @@ func is_success() -> GdUnitResultAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_warning() -> GdUnitResultAssert:
 	var result := current_value()
 	if result == null or not result.is_warn():
@@ -103,6 +112,7 @@ func is_error() -> GdUnitResultAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_message(expected: String) -> GdUnitResultAssert:
 	var result := current_value()
 	if result == null:
@@ -116,6 +126,7 @@ func contains_message(expected: String) -> GdUnitResultAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_value(expected: Variant) -> GdUnitResultAssert:
 	var result := current_value()
 	var value: Variant = null if result == null else result.value()

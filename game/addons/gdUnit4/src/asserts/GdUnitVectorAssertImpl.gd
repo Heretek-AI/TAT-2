@@ -5,6 +5,7 @@ var _current_type: int
 var _type_check: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant, type_check := true) -> void:
 	_type_check = type_check
 	_base = GdUnitAssertImpl.new(current)
@@ -16,6 +17,7 @@ func _init(current: Variant, type_check := true) -> void:
 	_current_type = typeof(current)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -37,6 +39,7 @@ func _validate_value_type(value: Variant) -> bool:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _validate_is_vector_type(value: Variant) -> bool:
 	var type := typeof(value)
 	if type == _current_type or _current_type == TYPE_NIL:
@@ -46,6 +49,7 @@ func _validate_is_vector_type(value: Variant) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func current_value() -> Variant:
 	return _base.current_value()
 
@@ -56,6 +60,7 @@ func report_success() -> GdUnitVectorAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_error(error: String) -> GdUnitVectorAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_error(error)
@@ -68,6 +73,7 @@ func override_failure_message(message: String) -> GdUnitVectorAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func append_failure_message(message: String) -> GdUnitVectorAssert:
 	@warning_ignore("return_value_discarded")
 	_base.append_failure_message(message)
@@ -80,6 +86,7 @@ func is_null() -> GdUnitVectorAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_null() -> GdUnitVectorAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_not_null()
@@ -94,6 +101,7 @@ func is_equal(expected: Variant) -> GdUnitVectorAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_equal(expected: Variant) -> GdUnitVectorAssert:
 	if _type_check and not _validate_is_vector_type(expected):
 		return self
@@ -103,6 +111,7 @@ func is_not_equal(expected: Variant) -> GdUnitVectorAssert:
 
 
 @warning_ignore("shadowed_global_identifier")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal_approx(expected: Variant, approx: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(expected) or not _validate_is_vector_type(approx):
 		return self
@@ -114,6 +123,7 @@ func is_equal_approx(expected: Variant, approx: Variant) -> GdUnitVectorAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _is_equal_approx(current: Variant, from: Variant, to: Variant) -> bool:
 	match typeof(current):
 		TYPE_VECTOR2, TYPE_VECTOR2I:
@@ -130,6 +140,7 @@ func _is_equal_approx(current: Variant, from: Variant, to: Variant) -> bool:
 			return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_less(expected: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(expected):
 		return self
@@ -139,6 +150,7 @@ func is_less(expected: Variant) -> GdUnitVectorAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_less_equal(expected: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(expected):
 		return self
@@ -148,6 +160,7 @@ func is_less_equal(expected: Variant) -> GdUnitVectorAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_greater(expected: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(expected):
 		return self
@@ -157,6 +170,7 @@ func is_greater(expected: Variant) -> GdUnitVectorAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_greater_equal(expected: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(expected):
 		return self
@@ -166,6 +180,7 @@ func is_greater_equal(expected: Variant) -> GdUnitVectorAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_between(from: Variant, to: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(from) or not _validate_is_vector_type(to):
 		return self
@@ -175,6 +190,7 @@ func is_between(from: Variant, to: Variant) -> GdUnitVectorAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_between(from: Variant, to: Variant) -> GdUnitVectorAssert:
 	if not _validate_is_vector_type(from) or not _validate_is_vector_type(to):
 		return self

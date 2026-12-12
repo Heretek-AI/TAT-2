@@ -6,6 +6,7 @@ var _func_names: PackedStringArray
 var _args: Array
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(func_name: String, p_args: Array) -> void:
 	_func_names = func_name.split(".")
 	_args = p_args
@@ -15,6 +16,7 @@ func func_names() -> PackedStringArray:
 	return _func_names
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func args() -> Array:
 	return _args
 
@@ -29,6 +31,7 @@ func args() -> Array:
 #
 # if the value not a Object or not accesible be `func_name` the value is converted to `"n.a."`
 # expecing null values
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func extract_value(value: Variant) -> Variant:
 	if value == null:
 		return null
@@ -49,8 +52,10 @@ func extract_value(value: Variant) -> Variant:
 	return value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _call_func(value: Variant, func_name: String) -> Variant:
-	# for array types we need to call explicit by function name, using funcref is only supported for Objects
+	# for array types we need to call explicit by function name, using funcref is only supported for
+	# Objects
 	# TODO extend to all array functions
 	if GdArrayTools.is_array_type(value) and func_name == "empty":
 		@warning_ignore("unsafe_cast")

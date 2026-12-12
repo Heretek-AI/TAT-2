@@ -4,6 +4,7 @@ extends GdUnitArgumentMatcher
 var _clazz: Object
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(clazz: Object) -> void:
 	_clazz = clazz
 
@@ -17,6 +18,7 @@ func is_match(value: Variant) -> bool:
 	return is_instance_of(value, _clazz)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	if (_clazz as Object).is_class("GDScriptNativeClass"):
 		@warning_ignore("unsafe_method_access")

@@ -6,6 +6,7 @@ var _is_debug: bool
 var _is_fail_fast: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_id: String, p_shortcut: GdUnitShortcut.ShortCut) -> void:
 	super(p_id, p_shortcut)
 	_is_fail_fast = false
@@ -19,10 +20,11 @@ func _do_stop() -> void:
 
 	GdUnitSignals.instance().gdunit_test_session_terminate.emit()
 	# Give the API time to commit terminate to the client
-	await get_tree().create_timer(.5).timeout
+	await get_tree().create_timer(0.5).timeout
 
 	if _is_debug:
-		# In debug mode the runner is a played scene, not a spawned process, so there is no PID to kill.
+		# In debug mode the runner is a played scene, not a spawned process, so there is no PID to
+		# kill.
 		if EditorInterface.is_playing_scene():
 			EditorInterface.stop_playing_scene()
 	elif _is_valid_runner_process(_current_runner_process_id):
@@ -34,6 +36,7 @@ func _do_stop() -> void:
 	GdUnitSignals.instance().gdunit_event.emit(GdUnitSessionClose.new())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _is_valid_runner_process(pid: int) -> bool:
 	return pid > 0 and OS.is_process_running(pid)
 
@@ -57,6 +60,7 @@ static func _is_valid_runner_process(pid: int) -> bool:
 ## 2. Searches for the pause button by matching its icon[br]
 ## 3. Unpresses the button if it's currently pressed (paused state)[br]
 ## 4. Manually triggers the button's connected callbacks to resume execution[br]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func force_pause_scene() -> bool:
 	var nodes := EditorInterface.get_base_control().find_children("*", "EditorRunBar", true, false)
 	if nodes.size() != 1:
@@ -83,6 +87,7 @@ static func force_pause_scene() -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(...parameters: Array) -> void:
 	is_running = true
 	var tests_to_execute: Array[GdUnitTestCase] = parameters[0]
@@ -102,6 +107,7 @@ func execute(...parameters: Array) -> void:
 		_current_runner_process_id = OS.create_process(OS.get_executable_path(), arguments, false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _prepare_test_session(tests_to_execute: Array[GdUnitTestCase]) -> void:
 	var server_port: int = Engine.get_meta("gdunit_server_port")
 	var result := GdUnitRunnerConfig.new() \

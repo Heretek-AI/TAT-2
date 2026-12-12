@@ -22,6 +22,7 @@ var _from: float = 0
 var _to: float = 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(from: float, to: float) -> void:
 	assert(from <= to, "Invalid range!")
 	_from = from
@@ -34,5 +35,6 @@ func _init(from: float, to: float) -> void:
 ## [member _to] (inclusive). Each call produces a new random value.[br]
 ##
 ## @returns A random float value within the specified range.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_value() -> float:
 	return randf_range(_from, _to)

@@ -1,7 +1,8 @@
 @abstract class_name IGdUnitExecutionStage
 extends RefCounted
 ## The interface of execution stage.[br]
-## An execution stage is defined as an encapsulated task that can execute 1-n substages covered by its own execution context.[br]
+## An execution stage is defined as an encapsulated task that can execute 1-n substages covered by
+## its own execution context.[br]
 ## Execution stage are always called synchronously.
 
 var _debug_mode := false
@@ -13,6 +14,7 @@ var _debug_mode := false
 ##    # waits for 100ms
 ##    await MyExecutionStage.new().execute(<GdUnitExecutionContext>)
 ## [/codeblock][br]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(context: GdUnitExecutionContext) -> void:
 	GdUnitThreadManager.get_current_context().set_execution_context(context)
 	@warning_ignore("redundant_await")
@@ -29,6 +31,7 @@ func fire_event(event: GdUnitEvent) -> void:
 
 ## Internal testing stuff.[br]
 ## Sets the executor into debug mode to emit `GdUnitEvent` via signal `gdunit_event_debug`
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_debug_mode(debug_mode: bool) -> void:
 	_debug_mode = debug_mode
 

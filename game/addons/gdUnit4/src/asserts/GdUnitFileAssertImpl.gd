@@ -5,6 +5,7 @@ const GdUnitTools := preload("res://addons/gdUnit4/src/core/GdUnitTools.gd")
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -14,6 +15,7 @@ func _init(current: Variant) -> void:
 		report_error("GdUnitFileAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -25,6 +27,7 @@ func current_value() -> String:
 	return _base.current_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitFileAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_success()
@@ -37,6 +40,7 @@ func report_error(error: String) -> GdUnitFileAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitFileAssert:
 	@warning_ignore("return_value_discarded")
 	_base.override_failure_message(message)
@@ -49,6 +53,7 @@ func append_failure_message(message: String) -> GdUnitFileAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitFileAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -61,6 +66,7 @@ func is_not_null() -> GdUnitFileAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitFileAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_equal(expected)
@@ -73,6 +79,7 @@ func is_not_equal(expected: Variant) -> GdUnitFileAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_file() -> GdUnitFileAssert:
 	var current := current_value()
 	if FileAccess.open(current, FileAccess.READ) == null:
@@ -87,6 +94,7 @@ func exists() -> GdUnitFileAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_script() -> GdUnitFileAssert:
 	var current := current_value()
 	if FileAccess.open(current, FileAccess.READ) == null:
@@ -98,6 +106,7 @@ func is_script() -> GdUnitFileAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_exactly(expected_rows: Array) -> GdUnitFileAssert:
 	var current := current_value()
 	if FileAccess.open(current, FileAccess.READ) == null:

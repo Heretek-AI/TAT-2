@@ -13,6 +13,7 @@ extends "res://addons/gdUnit4/src/core/runners/GdUnitTestSessionRunner.gd"
 @onready var _version_label: Control = %Version
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super()
 	# We set the default max report history to 1
@@ -42,6 +43,7 @@ func _ready() -> void:
 ## Stops the test execution.[br]
 ## [br]
 ## [param message] The error message describing the failure.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_connection_failed(message: String) -> void:
 	prints("_on_connection_failed", message)
 	_state = STOP
@@ -50,6 +52,7 @@ func _on_connection_failed(message: String) -> void:
 ## Initializes the test runner.[br]
 ## Waits for TCP client connection and then scans for test suites.[br]
 ## Reports the number of found test suites via TCP message.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func init_runner() -> void:
 	# wait until client is connected to the GdUnitServer
 	if _client.is_client_connected():
@@ -59,6 +62,7 @@ func init_runner() -> void:
 
 ## Initializes the GdUnit framework.[br]
 ## Sends initial message about number of test suites.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func gdunit_init() -> void:
 	#enable_manuall_polling()
 	_test_cases = _runner_config.test_cases()
@@ -68,6 +72,7 @@ func gdunit_init() -> void:
 ## Sends a message via TCP to the GdUnit server.[br]
 ## [br]
 ## [param message] The message to send.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_send_message(message: String) -> void:
 	_client.send(RPCMessage.of(message))
 

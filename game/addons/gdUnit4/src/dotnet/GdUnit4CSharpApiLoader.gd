@@ -3,7 +3,8 @@ class_name GdUnit4CSharpApiLoader
 extends RefCounted
 ## GdUnit4CSharpApiLoader
 ##
-## A bridge class that handles communication between GDScript and C# for the GdUnit4 testing framework.
+## A bridge class that handles communication between GDScript and C# for the GdUnit4 testing
+## framework.
 ## This loader acts as a compatibility layer to safely access the .NET API and ensure that calls
 ## only proceed when the .NET environment is properly configured and available.
 ## [br]
@@ -22,6 +23,7 @@ static var _test_event_listener := TestEventListener.new()
 
 ## Returns an instance of the GdUnit4CSharpApi wrapper.[br]
 ## @return Script: The loaded C# wrapper or null if .NET is not supported
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func instance() -> Script:
 	if not GdUnit4CSharpApiLoader.is_api_loaded():
 		return null
@@ -31,6 +33,7 @@ static func instance() -> Script:
 
 ## Returns or creates a single instance of the API [br]
 ## This improves performance by reusing the same object
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func api_instance() -> RefCounted:
 	if _api_instance == null and is_api_loaded():
 		@warning_ignore("unsafe_method_access")
@@ -44,6 +47,7 @@ static func is_engine_version_supported(engine_version: int = Engine.get_version
 
 ## Checks if the .NET environment is properly configured and available.[br]
 ## @return bool: True if .NET is fully supported and the assembly is found
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_api_loaded() -> bool:
 	# If the wrapper is already loaded we don't need to check again
 	if _gdunit4_net_wrapper != null:
@@ -65,6 +69,7 @@ static func is_api_loaded() -> bool:
 
 ## Returns the version of the GdUnit4 .NET assembly.[br]
 ## @return String: The version string or "unknown" if .NET is not supported
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func version() -> String:
 	if not GdUnit4CSharpApiLoader.is_api_loaded():
 		return "unknown"
@@ -78,6 +83,7 @@ static func discover_tests(source_script: Script) -> Array[GdUnitTestCase]:
 	return Array(tests.map(GdUnitTestCase.from_dict), TYPE_OBJECT, "RefCounted", GdUnitTestCase)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func execute(tests: Array[GdUnitTestCase]) -> void:
 	var net_api := api_instance()
 	if net_api == null:
@@ -90,7 +96,12 @@ static func execute(tests: Array[GdUnitTestCase]) -> void:
 	await net_api.ExecutionCompleted
 
 
-static func create_test_suite(source_path: String, line_number: int, test_suite_path: String) -> GdUnitResult:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func create_test_suite(
+	source_path: String,
+	line_number: int,
+	test_suite_path: String,
+) -> GdUnitResult:
 	if not GdUnit4CSharpApiLoader.is_api_loaded():
 		return GdUnitResult.error("Can't create test suite. No .NET support found.")
 	@warning_ignore("unsafe_method_access")
@@ -100,6 +111,7 @@ static func create_test_suite(source_path: String, line_number: int, test_suite_
 	return GdUnitResult.success(result)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_csharp_file(resource_path: String) -> bool:
 	var ext := resource_path.get_extension()
 	return ext == "cs" and GdUnit4CSharpApiLoader.is_api_loaded()

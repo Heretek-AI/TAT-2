@@ -13,8 +13,10 @@ extends RefCounted
 ## [b][u]Key Features[/u][/b][br]
 ## - [i][b]Test Case Management[/b][/i]: Maintains a collection of test cases to be executed[br]
 ## - [i][b]Event Broadcasting[/b][/i]: Forwards GdUnit events to session-specific listeners[br]
-## - [i][b]Message Communication[/b][/i]: Provides a channel for sending messages during test execution[br]
-## - [i][b]Hook Integration[/b][/i]: Passed to test session hooks for startup and shutdown operations[br]
+## - [i][b]Message Communication[/b][/i]: Provides a channel for sending messages during test
+##   execution[br]
+## - [i][b]Hook Integration[/b][/i]: Passed to test session hooks for startup and shutdown
+##   operations[br]
 ## [br]
 ## [b][u]Usage in Test Hooks[/u][/b]
 ## [codeblock]
@@ -57,7 +59,8 @@ extends RefCounted
 @warning_ignore("unused_signal")
 signal test_event(event: GdUnitEvent)
 
-## [b][color=red]@readonly: The report path should not be modified after session creation![/color][/b][br]
+## [b][color=red]@readonly: The report path should not be modified after session
+## creation![/color][/b][br]
 ## The file system path where test reports for this session will be generated.[br]
 ## [br]
 ## [i]This property provides centralized access to the report output location,
@@ -111,6 +114,7 @@ var _test_cases_by_id: Dictionary[String, GdUnitTestCase] = {}
 ## and forwards all events to the session's test_event signal. This allows
 ## session-specific components to listen for test events without managing
 ## global signal connections.[/i]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(test_cases: Array[GdUnitTestCase], session_report_path: String) -> void:
 	for test in test_cases:
 		_test_cases_by_id[test.guid._guid] = test
@@ -121,6 +125,7 @@ func _init(test_cases: Array[GdUnitTestCase], session_report_path: String) -> vo
 
 
 ## Returns the number of test cases to be executed in this session.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_count() -> int:
 	return _test_cases_by_id.size()
 
@@ -129,6 +134,7 @@ func test_count() -> int:
 ## [br]
 ## [param id] The GUID of the test to find[br]
 ## Returns the matching test case or null if not found.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func find_test_by_id(id: GdUnitGUID) -> GdUnitTestCase:
 	return _test_cases_by_id.get(id._guid)
 
@@ -161,5 +167,6 @@ func find_test_by_id(id: GdUnitGUID) -> GdUnitTestCase:
 ## ```
 ## [/codeblock]
 ## [param message] The message text to send through the GdUnit messaging system
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func send_message(message: String) -> void:
 	GdUnitSignals.instance().gdunit_message.emit(message)

@@ -15,6 +15,7 @@ const SIGNAL_BLACK_LIST = []  # ["tree_exiting", "tree_exited", "child_exiting_t
 var _collected_signals: Dictionary = {}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clear() -> void:
 	for emitter: Object in _collected_signals.keys():
 		if is_instance_valid(emitter):
@@ -23,18 +24,21 @@ func clear() -> void:
 
 # connect to all possible signals defined by the emitter
 # prepares the signal collection to store received signals and arguments
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func register_emitter(emitter: Object, force_recreate := false) -> void:
 	if is_instance_valid(emitter):
 		# check emitter is already registerd
 		if _collected_signals.has(emitter):
 			if not force_recreate:
 				return
-			# If the flag recreate is set to true, emitters that are already registered must be deregistered before recreating,
+			# If the flag recreate is set to true, emitters that are already registered must be
+			# deregistered before recreating,
 			# otherwise signals that have already been collected will be evaluated.
 			unregister_emitter(emitter)
 
 		_collected_signals[emitter] = Dictionary()
-		# connect to 'tree_exiting' of the emitter to finally release all acquired resources/connections.
+		# connect to 'tree_exiting' of the emitter to finally release all acquired
+		# resources/connections.
 		if emitter is Node and not (emitter as Node).tree_exiting.is_connected(unregister_emitter):
 			(emitter as Node).tree_exiting.connect(unregister_emitter.bind(emitter))
 		# connect to all signals of the emitter we want to collect
@@ -46,13 +50,17 @@ func register_emitter(emitter: Object, force_recreate := false) -> void:
 			if SIGNAL_BLACK_LIST.find(signal_name) != -1:
 				continue
 			if not emitter.is_connected(signal_name, _on_signal_emmited):
-				var err := emitter.connect(signal_name, _on_signal_emmited.bind(emitter, signal_name))
+				var err := emitter.connect(
+					signal_name,
+					_on_signal_emmited.bind(emitter, signal_name),
+				)
 				if err != OK:
 					push_error("Can't connect to signal %s on %s. Error: %s" % [signal_name, emitter, error_string(err)])
 
 
 # unregister all acquired resources/connections, otherwise it ends up in orphans
 # is called when the emitter is removed from the parent
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func unregister_emitter(emitter: Object) -> void:
 	if is_instance_valid(emitter):
 		for signal_def in emitter.get_signal_list():
@@ -63,7 +71,9 @@ func unregister_emitter(emitter: Object) -> void:
 		_collected_signals.erase(emitter)
 
 
-# receives the signal from the emitter with all emitted signal arguments and additional the emitter and signal_name as last two arguements
+# receives the signal from the emitter with all emitted signal arguments and additional the emitter
+# and signal_name as last two arguements
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_signal_emmited(  # gdstyle:ignore=quality/max-parameters
 	arg0: Variant = NO_ARG,
 	arg1: Variant = NO_ARG,
@@ -77,7 +87,10 @@ func _on_signal_emmited(  # gdstyle:ignore=quality/max-parameters
 	arg9: Variant = NO_ARG,
 	arg10: Variant = NO_ARG,
 	arg11: Variant = NO_ARG) -> void:
-	var signal_args: Array = GdArrayTools.filter_value([arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11], NO_ARG)
+	var signal_args: Array = GdArrayTools.filter_value(
+		[arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11],
+		NO_ARG,
+	)
 	# extract the emitter and signal_name from the last two arguments (see line 61 where is added)
 	var signal_name: String = signal_args.pop_back()
 	var emitter: Object = signal_args.pop_back()
@@ -87,6 +100,7 @@ func _on_signal_emmited(  # gdstyle:ignore=quality/max-parameters
 		(_collected_signals[emitter][signal_name] as Array).append(signal_args)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reset_received_signals(emitter: Object, signal_name: String, signal_args: Array) -> void:
 	#_debug_signal_list("before claer");
 	if _collected_signals.has(emitter):
@@ -94,7 +108,8 @@ func reset_received_signals(emitter: Object, signal_name: String, signal_args: A
 		if signals_by_emitter.has(signal_name):
 			var received_args: Array = _collected_signals[emitter][signal_name]
 			# We iterate backwarts over to received_args to remove matching args.
-			# This will avoid array corruption see comment on `erase` otherwise we need a timeconsuming duplicate before
+			# This will avoid array corruption see comment on `erase` otherwise we need a
+			# timeconsuming duplicate before
 			for arg_pos: int in range(received_args.size() - 1, -1, -1):
 				var arg: Variant = received_args[arg_pos]
 				if GdObjects.equals(arg, signal_args):
@@ -102,6 +117,7 @@ func reset_received_signals(emitter: Object, signal_name: String, signal_args: A
 	#_debug_signal_list("after claer");
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_signal_collecting(emitter: Object, signal_name: String) -> bool:
 	@warning_ignore("unsafe_cast")
 	return _collected_signals.has(emitter) and (_collected_signals[emitter] as Dictionary).has(signal_name)
@@ -118,6 +134,7 @@ func match(emitter: Object, signal_name: String, args: Array) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _debug_signal_list(message: String) -> void:
 	prints("-----", message, "-------")
 	prints("senders {")

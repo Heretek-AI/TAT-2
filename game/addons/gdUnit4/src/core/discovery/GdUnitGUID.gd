@@ -11,6 +11,7 @@ var _guid: String
 
 ## Creates a new GUID instance.
 ## If no GUID is provided, generates a new one using Godot's ResourceUID system.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(from_guid: String = "") -> void:
 	if from_guid.is_empty():
 		_guid = _generate_guid()
@@ -20,6 +21,7 @@ func _init(from_guid: String = "") -> void:
 
 ## Compares this GUID with another for equality.
 ## Returns true if both GUIDs represent the same unique identifier.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func equals(other: GdUnitGUID) -> bool:
 	return other._guid == _guid
 
@@ -41,5 +43,6 @@ static func _generate_guid() -> String:
 	return bytes.hex_encode().insert(8, "-").insert(16, "-").insert(24, "-")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return _guid

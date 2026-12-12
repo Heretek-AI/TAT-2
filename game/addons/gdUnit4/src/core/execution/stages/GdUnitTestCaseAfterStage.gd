@@ -6,6 +6,7 @@ extends IGdUnitExecutionStage
 var _call_stage: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(call_stage := true) -> void:
 	_call_stage = call_stage
 

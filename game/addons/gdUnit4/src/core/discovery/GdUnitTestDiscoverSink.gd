@@ -9,5 +9,6 @@ extends RefCounted
 ## Emits a discovered test case through the GdUnitSignals system.[br]
 ## Sends the test case to all listeners connected to the gdunit_test_discovered signal.[br]
 ## [member test_case] The discovered test case to be broadcast to all connected listeners.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func discover(test_case: GdUnitTestCase) -> void:
 	GdUnitSignals.instance().gdunit_test_discover_added.emit(test_case)

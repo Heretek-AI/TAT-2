@@ -2,7 +2,8 @@ class_name GdBuiltinConstants
 extends RefCounted
 
 ## Built-in Variant types that expose named constants via static member access (e.g. `Vector2.ONE`,
-## `Color.RED`). This gate is what keeps resolution silent: only tokens whose type is listed here are
+## `Color.RED`). This gate is what keeps resolution silent: only tokens whose type is listed here
+## are
 ## compiled, so arbitrary `Identifier.UPPER` matches (enum refs, text) never reach the parser.
 ## New builtin types are rare, so this list changes far less often than the constants themselves.
 const CONSTANT_BEARING_TYPES: PackedStringArray = [
@@ -28,6 +29,7 @@ static var _variant_types: Dictionary[String, int] = {}
 ## Resolves a dotted constant token (e.g. `Vector2.ONE`) to its runtime value, compiling it once and
 ## caching the result process-wide. Returns true when the token is a known constant of a supported
 ## builtin type; its value is then available via [method value_of].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_known_constant(type_name: String, token: String) -> bool:
 	if _resolved_values.has(token):
 		return true
@@ -45,6 +47,7 @@ static func is_known_constant(type_name: String, token: String) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func value_of(token: String) -> Variant:
 	return _resolved_values[token]
 
@@ -56,7 +59,9 @@ static func to_ordinal_value(value: String) -> int:
 	return _variant_types.get(value, TYPE_NIL)
 
 
-## Returns the `TYPE_*` constant name of a built-in type name (e.g. `int` to `TYPE_INT`), or an empty string.
+## Returns the `TYPE_*` constant name of a built-in type name (e.g. `int` to `TYPE_INT`), or an
+## empty string.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_constant_name(type_name: String) -> String:
 	if _variant_types.is_empty():
 		_build_variant_type_mapping()
@@ -67,13 +72,16 @@ static func to_constant_name(type_name: String) -> String:
 	return ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _build_variant_type_mapping() -> void:
 	for ordinal_value in range(TYPE_MAX):
 		var ordinal_name := type_string(ordinal_value)
 		var type_name := "TYPE"
 
 		# Handle complex type names
-		if ordinal_name.contains("Packed") or ordinal_name.contains("StringName") or ordinal_name.contains("NodePath"):
+		if (ordinal_name.contains("Packed")
+				or ordinal_name.contains("StringName")
+				or ordinal_name.contains("NodePath")):
 			for index in range(ordinal_name.length()):
 				var character := ordinal_name[index]
 				if character == character.to_upper() and not character.is_valid_int():

@@ -2,6 +2,7 @@
 extends GdUnitCommandTestSession
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_id: String, p_shortcut: GdUnitShortcut.ShortCut) -> void:
 	super(p_id, p_shortcut)
 
@@ -24,6 +25,7 @@ func execute_tests(with_debug: bool) -> void:
 	super.execute(tests_to_execute, with_debug)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _collect_tests(script: Script, tests: PackedStringArray) -> Array[GdUnitTestCase]:
 	# Update test discovery
 	var tests_to_execute: Array[GdUnitTestCase] = []
@@ -40,6 +42,7 @@ func _collect_tests(script: Script, tests: PackedStringArray) -> Array[GdUnitTes
 	return tests_to_execute
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _is_active_script_editor() -> bool:
 	return EditorInterface.get_script_editor().get_current_editor() != null
 
@@ -48,5 +51,6 @@ func _active_base_editor() -> TextEdit:
 	return EditorInterface.get_script_editor().get_current_editor().get_base_editor()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _active_script() -> Script:
 	return EditorInterface.get_script_editor().get_current_script()

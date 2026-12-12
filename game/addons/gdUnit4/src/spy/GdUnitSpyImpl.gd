@@ -7,6 +7,7 @@ var __spy_state := GdUnitSpyDoublerState.new()
 var __verifier_instance := GdUnitObjectInteractionsVerifier.new()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and Engine.has_meta(__INSTANCE_ID):
 		Engine.remove_meta(__INSTANCE_ID)
@@ -17,6 +18,7 @@ func __init(__excluded_methods := PackedStringArray()) -> void:
 	__spy_state.excluded_methods = __excluded_methods
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __doubler_state() -> GdUnitSpyDoublerState:
 	if Engine.has_meta(__INSTANCE_ID):
 		return Engine.get_meta(__INSTANCE_ID).__spy_state
@@ -27,6 +29,7 @@ func __init_doubler() -> void:
 	Engine.set_meta(__INSTANCE_ID, self)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __get_verifier() -> GdUnitObjectInteractionsVerifier:
 	# not yet initialized, happens when a base class field initializer calls an overridden
 	# function before the spy's `_init()` had a chance to run `__init_doubler()`
@@ -35,6 +38,7 @@ static func __get_verifier() -> GdUnitObjectInteractionsVerifier:
 	return Engine.get_meta(__INSTANCE_ID).__verifier_instance
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __do_call_real_func(__func_name: String) -> bool:
 	@warning_ignore("unsafe_method_access")
 	return not __doubler_state().excluded_methods.has(__func_name)

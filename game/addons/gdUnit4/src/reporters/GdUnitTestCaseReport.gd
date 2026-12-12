@@ -5,13 +5,20 @@ var _suite_name: String
 var _failure_reports: Array[GdUnitReport] = []
 
 
-func _init(p_resource_path: String, p_suite_name: String, p_test_name: String, text_formatter: Callable) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	p_resource_path: String,
+	p_suite_name: String,
+	p_test_name: String,
+	text_formatter: Callable,
+) -> void:
 	_resource_path = p_resource_path
 	_suite_name = p_suite_name
 	_name = p_test_name
 	_text_formatter = text_formatter
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func suite_name() -> String:
 	return _suite_name
 
@@ -25,6 +32,7 @@ func failure_report() -> String:
 	return report_message
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_testcase_reports(reports: Array[GdUnitReport]) -> void:
 	_failure_reports.append_array(reports)
 
@@ -44,5 +52,6 @@ func set_testcase_counters(
 	_duration = p_duration
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_test_reports() -> Array[GdUnitReport]:
 	return _failure_reports

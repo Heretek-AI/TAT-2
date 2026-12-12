@@ -19,6 +19,7 @@ var _current_version := GdUnit4Version.current()
 @onready var _update_progress: GdUnitUpdateProgress = %update_banner
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	_update_button.set_disabled(false)
 	_md_reader.set_http_client(_update_client)
@@ -30,6 +31,7 @@ func _ready() -> void:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func request_releases() -> bool:
 	if _debug_mode:
 		_update_progress._debug_mode = _debug_mode
@@ -56,6 +58,7 @@ func request_releases() -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _colored(p_message: String, color: Color) -> String:
 	return "[color=#%s]%s[/color]" % [color.to_html(), p_message]
 
@@ -66,6 +69,7 @@ func message_h4(p_message: String, color: Color, clear := true) -> void:
 	_content.append_text("[font_size=16]%s[/font_size]" % _colored(p_message, color))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func message(p_message: String, color: Color) -> void:
 	_content.clear()
 	_content.append_text(_colored(p_message, color))
@@ -76,6 +80,7 @@ func _process(_delta: float) -> void:
 		_content.queue_redraw()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func show_update() -> void:
 	if not GdUnitSettings.is_update_notification_enabled():
 		_header.text = "No update is available."
@@ -93,8 +98,11 @@ func show_update() -> void:
 
 	var content: String
 	if _debug_mode:
-		await get_tree().create_timer(.2).timeout
-		var template := FileAccess.open("res://addons/gdUnit4/test/update/resources/http_response_releases.txt", FileAccess.READ).get_as_text()
+		await get_tree().create_timer(0.2).timeout
+		var template := FileAccess.open(
+			"res://addons/gdUnit4/test/update/resources/http_response_releases.txt",
+			FileAccess.READ,
+		).get_as_text()
 		content = await _md_reader.to_bbcode(template)
 	else:
 		var response: GdUnitUpdateClient.HttpResponse = await _update_client.request_releases()
@@ -111,19 +119,26 @@ func show_update() -> void:
 	_update_button.set_disabled(false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func extract_zip_url(response: GdUnitUpdateClient.HttpResponse) -> String:
 	var body: Array = response.response()
 	return body[0]["zipball_url"]
 
 
-func extract_releases(response: GdUnitUpdateClient.HttpResponse, current_version: GdUnit4Version) -> String:
+func extract_releases(
+	response: GdUnitUpdateClient.HttpResponse,
+	current_version: GdUnit4Version,
+) -> String:
 	await get_tree().process_frame
 	var result := ""
 	for release: Dictionary in response.response():
 		var release_version := str(release["tag_name"])
 		if GdUnit4Version.parse(release_version).equals(current_version):
 			break
-		var release_description := _colored("<h1>GdUnit Release %s</h1>" % release_version, Color.CORNFLOWER_BLUE)
+		var release_description := _colored(
+			"<h1>GdUnit Release %s</h1>" % release_version,
+			Color.CORNFLOWER_BLUE,
+		)
 		release_description += "\n"
 		release_description += release["body"]
 		release_description += "\n\n"
@@ -131,6 +146,7 @@ func extract_releases(response: GdUnitUpdateClient.HttpResponse, current_version
 	return result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func rescan() -> void:
 	if Engine.is_editor_hint():
 		if OS.is_stdout_verbose():
@@ -145,6 +161,7 @@ func rescan() -> void:
 	await get_tree().create_timer(1).timeout
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func progress_bar(p_progress: int) -> void:
 	if p_progress < 0:
 		p_progress = 0
@@ -154,6 +171,7 @@ func progress_bar(p_progress: int) -> void:
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_update_pressed() -> void:
 	_update_button.set_disabled(true)
 	# close all opend scripts before start the update
@@ -161,15 +179,25 @@ func _on_update_pressed() -> void:
 		GdUnitScriptEditorControls.close_open_editor_scripts()
 	# copy update source to a temp because the update is deleting the whole gdUnit folder
 	DirAccess.make_dir_absolute("res://addons/.gdunit_update")
-	DirAccess.copy_absolute("res://addons/gdUnit4/src/update/GdUnitUpdate.tscn", "res://addons/.gdunit_update/GdUnitUpdate.tscn")
-	DirAccess.copy_absolute("res://addons/gdUnit4/src/update/GdUnitUpdate.gd", "res://addons/.gdunit_update/GdUnitUpdate.gd")
-	var source := FileAccess.open("res://addons/gdUnit4/src/update/GdUnitUpdate.tscn", FileAccess.READ)
+	DirAccess.copy_absolute(
+		"res://addons/gdUnit4/src/update/GdUnitUpdate.tscn",
+		"res://addons/.gdunit_update/GdUnitUpdate.tscn",
+	)
+	DirAccess.copy_absolute(
+		"res://addons/gdUnit4/src/update/GdUnitUpdate.gd",
+		"res://addons/.gdunit_update/GdUnitUpdate.gd",
+	)
+	var source := FileAccess.open(
+		"res://addons/gdUnit4/src/update/GdUnitUpdate.tscn",
+		FileAccess.READ,
+	)
 	var content := source.get_as_text().replace("res://addons/gdUnit4/src/update/GdUnitUpdate.gd", "res://addons/.gdunit_update/GdUnitUpdate.gd")
 	var dest := FileAccess.open("res://addons/.gdunit_update/GdUnitUpdate.tscn", FileAccess.WRITE)
 	dest.store_string(content)
 	_update_progress.set_visible(true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_show_next_toggled(enabled: bool) -> void:
 	GdUnitSettings.set_update_notification(enabled)
 
@@ -178,6 +206,7 @@ func _on_cancel_pressed() -> void:
 	hide()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_content_meta_clicked(meta: String) -> void:
 	var properties: Dictionary = str_to_var(meta)
 	if properties.has("url"):
@@ -192,6 +221,7 @@ func _on_content_meta_hover_started(meta: String) -> void:
 
 
 @warning_ignore("unused_parameter")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_content_meta_hover_ended(_meta: String) -> void:
 	_content.set_tooltip_text("")
 

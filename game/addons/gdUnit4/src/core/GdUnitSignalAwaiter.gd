@@ -11,6 +11,7 @@ var _time_left: float = 0
 var _timeout_millis: int
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(timeout_millis: int, wait_on_idle_frame := false) -> void:
 	_timeout_millis = timeout_millis
 	_wait_on_idle_frame = wait_on_idle_frame
@@ -27,10 +28,14 @@ func _on_signal_emmited(
 	arg7: Variant = NO_ARG,
 	arg8: Variant = NO_ARG,
 	arg9: Variant = NO_ARG) -> void:
-	var signal_args: Variant = GdArrayTools.filter_value([arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9], NO_ARG)
+	var signal_args: Variant = GdArrayTools.filter_value(
+		[arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9],
+		NO_ARG,
+	)
 	signal_emitted.emit(signal_args)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_interrupted() -> bool:
 	return _interrupted
 
@@ -39,6 +44,7 @@ func elapsed_time() -> float:
 	return _time_left
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func on_signal(source: Object, signal_name: String, expected_signal_args: Array) -> Variant:
 	# register checked signal to wait for
 	@warning_ignore("return_value_discarded")
@@ -76,6 +82,7 @@ func on_signal(source: Object, signal_name: String, expected_signal_args: Array)
 	return value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _do_interrupt() -> void:
 	_interrupted = true
 	signal_emitted.emit(null)

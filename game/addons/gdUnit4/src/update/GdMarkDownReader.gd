@@ -32,9 +32,15 @@ var md_replace_patterns := [
 	[regex("(?m)^(.+)--{2,}$"), HEADER_RULE % FONT_H2],
 	# html headers
 	[regex("<h1>((.*?\\R?)+)<\\/h1>"), (HEADER_RULE + HORIZONTAL_RULE) % FONT_H1],
-	[regex("<h1[ ]*align[ ]*=[ ]*\"center\">((.*?\\R?)+)<\\/h1>"), (HEADER_CENTERED_RULE + HORIZONTAL_RULE) % FONT_H1],
+	[
+		regex("<h1[ ]*align[ ]*=[ ]*\"center\">((.*?\\R?)+)<\\/h1>"),
+		(HEADER_CENTERED_RULE + HORIZONTAL_RULE) % FONT_H1,
+	],
 	[regex("<h2>((.*?\\R?)+)<\\/h2>"), (HEADER_RULE + HORIZONTAL_RULE) % FONT_H2],
-	[regex("<h2[ ]*align[ ]*=[ ]*\"center\">((.*?\\R?)+)<\\/h2>"), (HEADER_CENTERED_RULE + HORIZONTAL_RULE) % FONT_H1],
+	[
+		regex("<h2[ ]*align[ ]*=[ ]*\"center\">((.*?\\R?)+)<\\/h2>"),
+		(HEADER_CENTERED_RULE + HORIZONTAL_RULE) % FONT_H1,
+	],
 	[regex("<h3>((.*?\\R?)+)<\\/h3>"), HEADER_RULE % FONT_H3],
 	[regex("<h3[ ]*align[ ]*=[ ]*\"center\">((.*?\\R?)+)<\\/h3>"), HEADER_CENTERED_RULE % FONT_H3],
 	[regex("<h4>((.*?\\R?)+)<\\/h4>"), HEADER_RULE % FONT_H4],
@@ -51,13 +57,19 @@ var md_replace_patterns := [
 	# extract images with path and optional tool tip
 	[regex("!\\[(.*?)\\]\\((.*?)(( )+(.*?))?\\)"), process_image],
 	# links
-	[regex("([!]|)\\[(.+)\\]\\(([^ ]+?)\\)"),  "[url={\"url\":\"$3\"}]$2[/url]"],
+	[regex("([!]|)\\[(.+)\\]\\(([^ ]+?)\\)"), "[url={\"url\":\"$3\"}]$2[/url]"],
 	# links with tool tip
-	[regex("([!]|)\\[(.+)\\]\\(([^ ]+?)( \"(.+)\")?\\)"),  "[url={\"url\":\"$3\", \"tool_tip\":\"$5\"}]$2[/url]"],
+	[
+		regex("([!]|)\\[(.+)\\]\\(([^ ]+?)( \"(.+)\")?\\)"),
+		"[url={\"url\":\"$3\", \"tool_tip\":\"$5\"}]$2[/url]",
+	],
 	# links to github, as shorted link
 	[regex("(https://github.*/?/(\\S+))"), '[url={"url":"$1", "tool_tip":"$1"}]#$2[/url]'],
 	# embeded text
-	[regex("(?m)^[ ]{0,3}>(.*?)$"), "[img=50x14]res://addons/gdUnit4/src/update/assets/embedded.png[/img][i]$1[/i]"],
+	[
+		regex("(?m)^[ ]{0,3}>(.*?)$"),
+		"[img=50x14]res://addons/gdUnit4/src/update/assets/embedded.png[/img][i]$1[/i]",
+	],
 	# italic + bold font
 	[regex("[_]{3}(.*?)[_]{3}"), "[i][b]$1[/b][/i]"],
 	[regex("[\\*]{3}(.*?)[\\*]{3}"), "[i][b]$1[/b][/i]"],
@@ -94,6 +106,7 @@ var _on_table_tag := false
 var _client: GdUnitUpdateClient
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func regex(pattern: String) -> RegEx:
 	var pattern_regex := RegEx.new()
 	var err := pattern_regex.compile(pattern)
@@ -103,6 +116,7 @@ static func regex(pattern: String) -> RegEx:
 	return pattern_regex
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	@warning_ignore("return_value_discarded")
 	_img_replace_regex.compile("\\[img\\]((.*?))\\[/img\\]")
@@ -113,6 +127,7 @@ func set_http_client(client: GdUnitUpdateClient) -> void:
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		# finally remove_at the downloaded images
@@ -121,6 +136,7 @@ func _notification(what: int) -> void:
 			DirAccess.remove_absolute(image + ".import")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func list_replace(indent: int) -> String:
 	var replace_pattern := "[img=12x12]res://addons/gdUnit4/src/update/assets/dot2.png[/img]" if indent % 2 else "[img=12x12]res://addons/gdUnit4/src/update/assets/dot1.png[/img]"
 	replace_pattern += " $1"
@@ -130,6 +146,7 @@ func list_replace(indent: int) -> String:
 	return replace_pattern
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func code_block(replace: String, border: bool = false) -> String:
 	if border:
 		return """
@@ -140,6 +157,7 @@ func code_block(replace: String, border: bool = false) -> String:
 	return "[code][bgcolor=DARK_SLATE_GRAY][color=GRAY][font_size=16]%s[/font_size][/color][/bgcolor][/code]" % replace
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func convert_text(input: String) -> String:
 	input = process_tables(input)
 
@@ -155,6 +173,7 @@ func convert_text(input: String) -> String:
 	return input
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func convert_code_block(input: String) -> String:
 	for pattern: Array in code_block_patterns:
 		var pattern_regex: RegEx = pattern[0]
@@ -168,6 +187,7 @@ func convert_code_block(input: String) -> String:
 	return input
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func to_bbcode(input: String) -> String:
 	var re := regex("(?m)```[\\s\\S]*?```")
 	var current_pos := 0
@@ -188,6 +208,7 @@ func to_bbcode(input: String) -> String:
 	return as_bbcode
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func process_tables(input: String) -> String:
 	var bbcode := PackedStringArray()
 	var lines: Array[String] = Array(input.split("\n") as Array, TYPE_STRING, "", null)
@@ -275,6 +296,7 @@ class GdUnitMDReaderTable:
 			return line
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func parse_table(lines: Array) -> PackedStringArray:
 	var line: String = lines[0]
 	var table := GdUnitMDReaderTable.new(line.count("|") + 1)
@@ -285,6 +307,7 @@ func parse_table(lines: Array) -> PackedStringArray:
 	return table.to_bbcode()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_table(line: String) -> bool:
 	return line.find("|") != -1
 
@@ -294,6 +317,7 @@ func open_table(line: String) -> String:
 	return "[table=%d]" % (line.count("|") + 1)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func close_table() -> String:
 	_on_table_tag = false
 	return "[/table]"
@@ -308,6 +332,7 @@ func extract_cells(line: String, bold := false) -> String:
 	return cells
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func process_image_references(p_regex: RegEx, p_input: String) -> String:
 	#return p_input
 
@@ -340,6 +365,7 @@ func process_image_references(p_regex: RegEx, p_input: String) -> String:
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func process_image(p_regex: RegEx, p_input: String) -> String:
 	#return p_input
 	var to_replace := PackedStringArray()
@@ -349,7 +375,8 @@ func process_image(p_regex: RegEx, p_input: String) -> String:
 	if matches.is_empty():
 		return p_input
 	for reg_match in matches:
-		# grap the parts to replace and store temporay because a direct replace will distort the offsets
+		# grap the parts to replace and store temporay because a direct replace will distort the
+		# offsets
 		to_replace.append(p_input.substr(reg_match.get_start(0), reg_match.get_end(0)))
 		# grap optional tool tips
 		tool_tips.append(reg_match.get_string(5))
@@ -360,6 +387,7 @@ func process_image(p_regex: RegEx, p_input: String) -> String:
 	return await _process_external_image_resources(p_input)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process_external_image_resources(input: String) -> String:
 	@warning_ignore("return_value_discarded")
 	DirAccess.make_dir_recursive_absolute(IMAGE_DOWNLOAD_FOLDER)

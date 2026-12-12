@@ -1,5 +1,6 @@
 ## The execution context
-## It contains all the necessary information about the executed stage, such as memory observers, reports, orphan monitor
+## It contains all the necessary information about the executed stage, such as memory observers,
+## reports, orphan monitor
 class_name GdUnitExecutionContext
 
 enum GcOrphansCheck {
@@ -45,7 +46,12 @@ var _settings_snapshot: GdUnitProjectSettingsSnapshot = null
 var _project_settings_auto_save := false
 
 
-func _init(name: StringName, parent_context: GdUnitExecutionContext = null, project_settings_auto_save_enabled := false) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	name: StringName,
+	parent_context: GdUnitExecutionContext = null,
+	project_settings_auto_save_enabled := false,
+) -> void:
 	_name = name
 	_parent_context = parent_context
 	_timer = LocalTime.now()
@@ -64,6 +70,7 @@ func _init(name: StringName, parent_context: GdUnitExecutionContext = null, proj
 		parent_context._sub_context.append(self)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func dispose() -> void:
 	if _parent_context == null:
 		error_monitor.dispose()
@@ -79,6 +86,7 @@ func dispose() -> void:
 	dispose_sub_contexts()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func dispose_sub_contexts() -> void:
 	for context in _sub_context:
 		context.dispose()
@@ -89,6 +97,7 @@ func last_sub_context() -> GdUnitExecutionContext:
 	return null if _sub_context.is_empty() else _sub_context[-1]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func terminate() -> void:
 	if test_case:
 		test_case.do_terminate()
@@ -98,6 +107,7 @@ static func current() -> GdUnitExecutionContext:
 	return GdUnitThreadManager.get_current_context().get_execution_context()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func of(pe: GdUnitExecutionContext) -> GdUnitExecutionContext:
 	var context := GdUnitExecutionContext.new(pe._test_case_name, pe)
 	context._test_case_name = pe._test_case_name
@@ -105,7 +115,11 @@ static func of(pe: GdUnitExecutionContext) -> GdUnitExecutionContext:
 	return context
 
 
-static func of_test_case(pe: GdUnitExecutionContext, p_test_case: GdUnitTestCaseImpl, settings_snapshot: GdUnitProjectSettingsSnapshot = null) -> GdUnitExecutionContext:
+static func of_test_case(
+	pe: GdUnitExecutionContext,
+	p_test_case: GdUnitTestCaseImpl,
+	settings_snapshot: GdUnitProjectSettingsSnapshot = null,
+) -> GdUnitExecutionContext:
 	assert(p_test_case, "test_case is null")
 	var context := GdUnitExecutionContext.new(p_test_case.test_name(), pe)
 	context.test_case = p_test_case
@@ -113,6 +127,7 @@ static func of_test_case(pe: GdUnitExecutionContext, p_test_case: GdUnitTestCase
 	return context
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_test_suite_path() -> String:
 	return test_suite.get_script().resource_path
 
@@ -121,6 +136,7 @@ func get_test_suite_name() -> StringName:
 	return test_suite.get_name()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_test_case_name() -> StringName:
 	if _test_case_name.is_empty():
 		return test_case._test_case.display_name
@@ -133,6 +149,7 @@ func snapshot_project_settings(force := false) -> void:
 		_settings_snapshot.save()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func restore_project_settings() -> void:
 	if _settings_snapshot != null:
 		_settings_snapshot.restore()
@@ -146,6 +163,7 @@ func create_settings_snapshot() -> GdUnitProjectSettingsSnapshot:
 	return snapshot
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func error_monitor_start() -> void:
 	error_monitor.start()
 
@@ -157,6 +175,7 @@ func error_monitor_stop() -> void:
 			_report_collector.push_back(error_report)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func orphan_monitor_start() -> void:
 	_orphan_monitor.start()
 
@@ -165,6 +184,7 @@ func orphan_monitor_collect() -> void:
 	_orphan_monitor.collect()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func orphan_monitor_stop() -> void:
 	_orphan_monitor.stop()
 
@@ -174,6 +194,7 @@ func add_report(report: GdUnitReport) -> GdUnitReport:
 	return report
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reports() -> Array[GdUnitReport]:
 	return _report_collector.reports()
 
@@ -182,6 +203,7 @@ func set_error(error: GdUnitError) -> void:
 	_last_error = error
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func last_error() -> GdUnitError:
 	if _last_error != null:
 		return _last_error
@@ -193,12 +215,15 @@ func last_error() -> GdUnitError:
 	return last_report._error if last_report != null else _last_error
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func collect_reports(recursive: bool) -> Array[GdUnitReport]:
 	if not recursive:
 		return reports()
 
-	# we combine the reports of test_before(), test_after() and test() to be reported by `fire_test_ended`
-	# we strictly need to copy the reports before adding sub context reports to avoid manipulation of the current context
+	# we combine the reports of test_before(), test_after() and test() to be reported by
+	# `fire_test_ended`
+	# we strictly need to copy the reports before adding sub context reports to avoid manipulation
+	# of the current context
 	var current_reports := reports().duplicate()
 	for sub_context in _sub_context:
 		current_reports.append_array(sub_context.collect_reports(true))
@@ -206,6 +231,7 @@ func collect_reports(recursive: bool) -> Array[GdUnitReport]:
 	return current_reports
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func calculate_statistics(test_reports: Array[GdUnitReport]) -> Dictionary:
 	var failed_count := GdUnitTestReportCollector.count_failures(test_reports)
 	var error_count := GdUnitTestReportCollector.count_errors(test_reports)
@@ -217,7 +243,8 @@ func calculate_statistics(test_reports: Array[GdUnitReport]) -> Dictionary:
 	var retries := 1 if _parent_context == null else _sub_context.size()
 	# Mark as flaky if it is successful, but errors were counted
 	var is_flaky := retries > 1 and not is_failed
-	# In the case of a flakiness test, we do not report an error counter, as an unreliable test is considered successful
+	# In the case of a flakiness test, we do not report an error counter, as an unreliable test is
+	# considered successful
 	# after a certain number of repetitions.
 	if is_flaky:
 		failed_count = 0
@@ -237,6 +264,7 @@ func calculate_statistics(test_reports: Array[GdUnitReport]) -> Dictionary:
 	}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_success() -> bool:
 	if _sub_context.is_empty():
 		return not _report_collector.has_failures()
@@ -247,6 +275,7 @@ func is_success() -> bool:
 	return _sub_context[-1].is_success() and not _report_collector.has_failures()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_skipped() -> bool:
 	return (
 		_sub_context.any(func(c: GdUnitExecutionContext) -> bool:
@@ -255,6 +284,7 @@ func is_skipped() -> bool:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_interupted() -> bool:
 	return false if test_case == null else test_case.is_interupted()
 
@@ -263,6 +293,7 @@ func sum(accum: int, number: int) -> int:
 	return accum + number
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func retry_execution() -> bool:
 	var retry := _test_execution_iteration < 1 if not _flaky_test_check else _test_execution_iteration < _flaky_test_retries
 	if retry:
@@ -275,6 +306,7 @@ func register_auto_free(obj: Variant) -> Variant:
 
 
 ## Runs the gdunit garbage collector to free registered object and handle orphan node reporting
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func gc(gc_orphan_check: GcOrphansCheck = GcOrphansCheck.NONE) -> void:
 	# unreference last used assert form the test to prevent memory leaks
 	GdUnitThreadManager.get_current_context().clear_assert()
@@ -307,18 +339,27 @@ func gc(gc_orphan_check: GcOrphansCheck = GcOrphansCheck.NONE) -> void:
 			)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_ophans(line_number: int, additonal_info := "") -> void:
 	var orphan_infos := _orphan_monitor.detected_orphans()
 	if orphan_infos.is_empty():
 		var orphans_count := _orphan_monitor.orphans_count()
 		if orphans_count > 0:
 			reports().push_back(GdUnitReport.new() \
-					.create(GdUnitReport.ORPHAN, line_number, GdAssertMessages.orphan_warning(orphans_count, additonal_info))
+					.create(
+						GdUnitReport.ORPHAN,
+						line_number,
+						GdAssertMessages.orphan_warning(orphans_count, additonal_info),
+					)
 					.with_current_value(orphans_count))
 	else:
 		reports() \
 			.push_back(GdUnitReport.new()\
-			.create(GdUnitReport.ORPHAN, line_number, GdAssertMessages.orphan_detected(orphan_infos.size())) \
+			.create(
+				GdUnitReport.ORPHAN,
+				line_number,
+				GdAssertMessages.orphan_detected(orphan_infos.size()),
+			) \
 			.with_current_value(orphan_infos.size()))
 
 		for orphan_info in orphan_infos:

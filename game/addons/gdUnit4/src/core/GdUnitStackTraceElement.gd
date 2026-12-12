@@ -11,14 +11,18 @@ var _line: int
 var _function: String
 
 
-## Creates a new stack trace element from the given [param source] path, [param line] number, and [param function] name.
+## Creates a new stack trace element from the given [param source] path, [param line] number, and
+## [param function] name.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(source: String, line: int, function: String) -> void:
 	_source = source
 	_line = line
 	_function = function
 
 
-## Creates a [GdUnitStackTraceElement] from a dictionary with keys [code]source[/code], [code]line[/code], and [code]function[/code].
+## Creates a [GdUnitStackTraceElement] from a dictionary with keys [code]source[/code],
+## [code]line[/code], and [code]function[/code].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func of(data: Dictionary) -> GdUnitStackTraceElement:
 	var source: String = data["source"]
 	var line: int = data["line"]
@@ -27,5 +31,6 @@ static func of(data: Dictionary) -> GdUnitStackTraceElement:
 
 
 ## Returns a human-readable representation in the form [code]basename.function(file:line)[/code].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return "%s.%s(%s:%d)" % [_source.get_basename(), _function, _source.get_file(), _line]

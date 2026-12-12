@@ -3,6 +3,7 @@ extends GdUnitBoolAssert
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -12,6 +13,7 @@ func _init(current: Variant) -> void:
 		report_error("GdUnitBoolAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -23,6 +25,7 @@ func current_value() -> Variant:
 	return _base.current_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitBoolAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_success()
@@ -35,6 +38,7 @@ func report_error(error: String) -> GdUnitBoolAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitBoolAssert:
 	@warning_ignore("return_value_discarded")
 	_base.override_failure_message(message)
@@ -47,6 +51,7 @@ func append_failure_message(message: String) -> GdUnitBoolAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitBoolAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -59,6 +64,7 @@ func is_not_null() -> GdUnitBoolAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitBoolAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_equal(expected)
@@ -71,6 +77,7 @@ func is_not_equal(expected: Variant) -> GdUnitBoolAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_true() -> GdUnitBoolAssert:
 	if current_value() != true:
 		return report_error(GdAssertMessages.error_is_true(current_value()))

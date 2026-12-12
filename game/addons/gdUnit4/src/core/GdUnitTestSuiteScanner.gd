@@ -24,6 +24,7 @@ var _expression_runner := GdUnitExpressionRunner.new()
 var _regex_extends_clazz_name := RegEx.create_from_string("extends[\\s]+([\\S]+)")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func prescan_testsuite_classes() -> void:
 	# scan and cache extends GdUnitTestSuite by class name an resource paths
 	var script_classes: Array[Dictionary] = ProjectSettings.get_global_class_list()
@@ -38,6 +39,7 @@ func prescan_testsuite_classes() -> void:
 			_excluded_resources.append(resource_path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func scan(resource_path: String) -> Array[Script]:
 	prescan_testsuite_classes()
 	# if single testsuite requested
@@ -49,6 +51,7 @@ func scan(resource_path: String) -> Array[Script]:
 	return scan_directory(resource_path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func scan_directory(resource_path: String) -> Array[Script]:
 	prescan_testsuite_classes()
 	# We use the global cache to fast scan for test suites.
@@ -64,6 +67,7 @@ func scan_directory(resource_path: String) -> Array[Script]:
 	return _scan_test_suites_scripts(base_dir, [])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _scan_test_suites_scripts(dir: DirAccess, collected_suites: Array[Script]) -> Array[Script]:
 		# Skip excluded directories
 	if dir.file_exists(".gdignore"):
@@ -92,11 +96,15 @@ func _scan_test_suites_scripts(dir: DirAccess, collected_suites: Array[Script]) 
 			if test_suite:
 				collected_suites.append(test_suite)
 			if OS.is_stdout_verbose() and time.elapsed_since_ms() > 300:
-				push_warning("Scanning of test-suite '%s' took more than 300ms: " % resource_path, time.elapsed_since())
+				push_warning(
+					"Scanning of test-suite '%s' took more than 300ms: " % resource_path,
+					time.elapsed_since(),
+				)
 		file_name = dir.get_next()
 	return collected_suites
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _file(dir: DirAccess, file_name: String) -> String:
 	var current_dir := dir.get_current_dir()
 	if current_dir.ends_with("/"):
@@ -115,7 +123,8 @@ func _load_is_test_suite(resource_path: String) -> Script:
 	if _included_resources.has(resource_path):
 		return GdUnitTestSuiteScanner.load_with_disabled_warnings(resource_path)
 
-	# Otherwise we need to scan manual, we need to exclude classes where direct extends form Godot classes
+	# Otherwise we need to scan manual, we need to exclude classes where direct extends form Godot
+	# classes
 	# the resource loader can fail to load e.g. plugin classes with do preload other scripts
 	#var extends_from := get_extends_classname(resource_path)
 	# If not extends is defined or extends from a Godot class
@@ -128,6 +137,7 @@ func _load_is_test_suite(resource_path: String) -> Script:
 	return script
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func load_suite(script: GDScript, tests: Array[GdUnitTestCase]) -> GdUnitTestSuite:
 	var test_suite: GdUnitTestSuite = script.new()
 	var first_test: GdUnitTestCase = tests.front()
@@ -161,6 +171,7 @@ func load_suite(script: GDScript, tests: Array[GdUnitTestCase]) -> GdUnitTestSui
 	return test_suite
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _build_test_attribute(script: GDScript, fd: GdFunctionDescriptor) -> TestCaseAttribute:
 	var collected_unknown_aruments := PackedStringArray()
 	var seen_config_arguments := PackedStringArray()
@@ -210,6 +221,7 @@ func _build_test_attribute(script: GDScript, fd: GdFunctionDescriptor) -> TestCa
 
 # We load the test suites with disabled unsafe_method_access to avoid spamming loading errors
 # `unsafe_method_access` will happen when using `assert_that`
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_with_disabled_warnings(resource_path: String) -> Script:
 	# grap current level
 	var unsafe_method_access: Variant = ProjectSettings.get_setting("debug/gdscript/warnings/unsafe_method_access")
@@ -220,10 +232,14 @@ static func load_with_disabled_warnings(resource_path: String) -> Script:
 	var script: Script = ResourceLoader.load(resource_path)
 
 	# restore
-	ProjectSettings.set_setting("debug/gdscript/warnings/unsafe_method_access", unsafe_method_access)
+	ProjectSettings.set_setting(
+		"debug/gdscript/warnings/unsafe_method_access",
+		unsafe_method_access,
+	)
 	return script
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_test_suite(script: Script) -> bool:
 	if script is GDScript:
 		var stack := [script]
@@ -239,6 +255,7 @@ static func is_test_suite(script: Script) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _is_script_format_supported(resource_path: String) -> bool:
 	var ext := resource_path.get_extension()
 	return ext == "gd" or (ext == "cs" and ClassDB.class_exists("CSharpScript"))
@@ -248,7 +265,12 @@ static func parse_test_suite_name(script: Script) -> String:
 	return script.resource_path.get_file().replace(".gd", "")
 
 
-func _handle_test_suite_arguments(test_suite: GdUnitTestSuite, script: GDScript, fd: GdFunctionDescriptor) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _handle_test_suite_arguments(
+	test_suite: GdUnitTestSuite,
+	script: GDScript,
+	fd: GdFunctionDescriptor,
+) -> void:
 	for arg in fd.args():
 		# We allow underscore as prefix to prevent unused argument warnings
 		match arg.name().trim_prefix("_"):
@@ -265,6 +287,7 @@ func _handle_test_suite_arguments(test_suite: GdUnitTestSuite, script: GDScript,
 
 
 # converts given file name by configured naming convention
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _to_naming_convention(file_name: String) -> String:
 	var nc: int = GdUnitSettings.get_setting(GdUnitSettings.TEST_SUITE_NAMING_CONVENTION, 0)
 	match nc:
@@ -280,7 +303,11 @@ static func _to_naming_convention(file_name: String) -> String:
 	return "-<Unexpected>-"
 
 
-static func resolve_test_suite_path(source_script_path: String, test_root_folder: String = "test") -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func resolve_test_suite_path(
+	source_script_path: String,
+	test_root_folder: String = "test",
+) -> String:
 	var file_name := source_script_path.get_basename().get_file()
 	var suite_name := _to_naming_convention(file_name)
 	if test_root_folder.is_empty() or test_root_folder == "/":
@@ -310,6 +337,7 @@ static func resolve_test_suite_path(source_script_path: String, test_root_folder
 	return normalize_path(test_suite_path).replace(file_name, suite_name)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func normalize_path(path: String) -> String:
 	return path.replace("///", "/")
 
@@ -328,6 +356,7 @@ static func create_test_suite(test_suite_path: String, source_path: String) -> G
 	return GdUnitResult.success(test_suite_path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_test_case_line_number(resource_path: String, func_name: String) -> int:
 	var file := FileAccess.open(resource_path, FileAccess.READ)
 	if file != null:
@@ -344,6 +373,7 @@ static func get_test_case_line_number(resource_path: String, func_name: String) 
 	return -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_extends_classname(resource_path: String) -> String:
 	var file := FileAccess.open(resource_path, FileAccess.READ)
 	if file != null:
@@ -361,6 +391,7 @@ func get_extends_classname(resource_path: String) -> String:
 	return ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func add_test_case(resource_path: String, func_name: String) -> GdUnitResult:
 	var script := load_with_disabled_warnings(resource_path)
 	# count all exiting lines and add two as space to add new test case
@@ -384,6 +415,7 @@ static func add_test_case(resource_path: String, func_name: String) -> GdUnitRes
 	return GdUnitResult.success({ "path": resource_path, "line": line_number })
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func count_lines(script: Script) -> int:
 	return script.source_code.split("\n").size()
 
@@ -392,6 +424,7 @@ static func test_suite_exists(test_suite_path: String) -> bool:
 	return FileAccess.file_exists(test_suite_path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func test_case_exists(test_suite_path: String, func_name: String) -> bool:
 	if not test_suite_exists(test_suite_path):
 		return false
@@ -402,7 +435,12 @@ static func test_case_exists(test_suite_path: String, func_name: String) -> bool
 	return false
 
 
-static func create_test_case(test_suite_path: String, func_name: String, source_script_path: String) -> GdUnitResult:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func create_test_case(
+	test_suite_path: String,
+	func_name: String,
+	source_script_path: String,
+) -> GdUnitResult:
 	if test_case_exists(test_suite_path, func_name):
 		var line_number := get_test_case_line_number(test_suite_path, func_name)
 		return GdUnitResult.success({ "path": test_suite_path, "line": line_number })

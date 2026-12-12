@@ -59,6 +59,7 @@ var _values: Array = []
 ## [br]
 ## [b]Parameters:[/b]
 ## - [code]...args[/code]: Variable number of values to store.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(...args: Array) -> void:
 	_values = args
 
@@ -70,6 +71,7 @@ func _init(...args: Array) -> void:
 ## [br]
 ## [b]Returns:[/b]
 ## An [Array] containing all values stored in the tuple.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func values() -> Array:
 	return _values
 
@@ -82,5 +84,6 @@ func values() -> Array:
 ## [br]
 ## [b]Returns:[/b]
 ## A [String] in the format "tuple([value1, value2, ...])"
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return "tuple(%s)" % str(_values)

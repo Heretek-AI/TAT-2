@@ -6,7 +6,11 @@ const SPY_TEMPLATE: GDScript = preload("res://addons/gdUnit4/src/spy/GdUnitSpyIm
 const EXCLUDE_PROPERTIES_TO_COPY = ["script", "type"]
 
 
-static func build(to_spy: Variant, debug_write := false) -> Variant:  # gdstyle:ignore=quality/max-returns
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func build(
+	to_spy: Variant,
+	debug_write := false,
+) -> Variant:  # gdstyle:ignore=quality/max-returns
 	if GdObjects.is_singleton(to_spy):
 		@warning_ignore("unsafe_cast")
 		push_error("Spy on a Singleton is not allowed! '%s'" % (to_spy as Object).get_class())
@@ -40,7 +44,8 @@ static func build(to_spy: Variant, debug_write := false) -> Variant:  # gdstyle:
 		return null
 	var spy_instance: Object = spy.new()
 	@warning_ignore("unsafe_method_access")
-	# we do not call the original implementation for _ready and all input function, this is actualy done by the engine
+	# we do not call the original implementation for _ready and all input function, this is actualy
+	# done by the engine
 	spy_instance.__init(["_input", "_gui_input", "_input_event", "_unhandled_input"])
 	@warning_ignore("unsafe_cast")
 	copy_properties(to_spy as Object, spy_instance)
@@ -49,6 +54,7 @@ static func build(to_spy: Variant, debug_write := false) -> Variant:  # gdstyle:
 	return register_auto_free(spy_instance)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_class_info(clazz: Variant) -> Dictionary:
 	var clazz_path := GdObjects.extract_class_path(clazz)
 	var clazz_name: String = GdObjects.extract_class_name(clazz).value()
@@ -58,7 +64,12 @@ static func get_class_info(clazz: Variant) -> Dictionary:
 	}
 
 
-static func spy_on_script(instance: Variant, function_excludes: PackedStringArray, debug_write: bool) -> GDScript:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func spy_on_script(
+	instance: Variant,
+	function_excludes: PackedStringArray,
+	debug_write: bool,
+) -> GDScript:
 	if GdArrayTools.is_array_type(instance):
 		if GdUnitSettings.is_verbose_assert_errors():
 			push_error("Can't build spy checked type '%s'! Spy checked Container Built-In Type not supported!" % type_string(typeof(instance)))
@@ -79,7 +90,13 @@ static func spy_on_script(instance: Variant, function_excludes: PackedStringArra
 	@warning_ignore("unsafe_cast")
 	var lines := load_template(spy_template, class_info)
 	@warning_ignore("unsafe_cast")
-	lines += double_functions(instance as Object, clazz_name, clazz_path, GdUnitSpyFunctionDoubler.new(), function_excludes)
+	lines += double_functions(
+		instance as Object,
+		clazz_name,
+		clazz_path,
+		GdUnitSpyFunctionDoubler.new(),
+		function_excludes,
+	)
 	# We disable warning/errors for inferred_declaration
 	lines.insert(0, '@warning_ignore_start("inferred_declaration")')
 	lines.append('@warning_ignore_restore("inferred_declaration")')
@@ -101,6 +118,7 @@ static func spy_on_script(instance: Variant, function_excludes: PackedStringArra
 	return spy
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func spy_on_scene(scene: Node, debug_write: bool) -> Object:
 	if scene.get_script() == null:
 		if GdUnitSettings.is_verbose_assert_errors():
@@ -133,6 +151,7 @@ static func spy_on_scene(scene: Node, debug_write: bool) -> Object:
 	return register_auto_free(scene)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func copy_properties(source: Object, dest: Object) -> void:
 	for property in source.get_property_list():
 		var property_name: String = property["name"]
@@ -149,5 +168,6 @@ static func copy_properties(source: Object, dest: Object) -> void:
 		dest.set(property_name, property_value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func register_auto_free(obj: Variant) -> Variant:
 	return GdUnitExecutionContext.current().register_auto_free(obj)

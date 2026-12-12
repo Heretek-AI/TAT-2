@@ -11,6 +11,7 @@
 extends SceneTree
 
 
+## Port-only: repo compile-check driver (check-fast), no shipped counterpart.
 func _initialize() -> void:
 	var own_path: String = get_script().resource_path
 	var broken := 0
@@ -27,6 +28,7 @@ func _initialize() -> void:
 	quit(1 if broken > 0 else 0)
 
 
+## Port-only: repo compile-check driver helper, no shipped counterpart.
 func gd_files(dir: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	if FileAccess.file_exists(dir.path_join(".gdignore")):

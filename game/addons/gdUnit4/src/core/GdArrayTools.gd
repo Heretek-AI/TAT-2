@@ -18,6 +18,7 @@ const ARRAY_TYPES := [
 ]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_array_type(value: Variant) -> bool:
 	return is_type_array(typeof(value))
 
@@ -28,6 +29,7 @@ static func is_type_array(type: int) -> bool:
 
 ## Filters an array by given value[br]
 ## If the given value not an array it returns null, will remove all occurence of given value.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func filter_value(array: Variant, value: Variant) -> Variant:
 	if not is_array_type(array):
 		return null
@@ -46,6 +48,7 @@ static func filter_value(array: Variant, value: Variant) -> Variant:
 
 ## Groups an array by a custom key selector
 ## The function should take an item and return the group key
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func group_by(array: Array, key_selector: Callable) -> Dictionary:
 	var result := {}
 
@@ -58,6 +61,7 @@ static func group_by(array: Array, key_selector: Callable) -> Dictionary:
 
 
 ## Erases a value from given array by using equals(l,r) to find the element to erase
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func erase_value(array: Array, value: Variant) -> void:
 	for element: Variant in array:
 		if GdObjects.equals(element, value):
@@ -67,6 +71,7 @@ static func erase_value(array: Array, value: Variant) -> void:
 ## Scans for the array build in type on a untyped array[br]
 ## Returns the buildin type by scan all values and returns the type if all values has the same type.
 ## If the values has different types TYPE_VARIANT is returend
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func scan_typed(array: Array) -> int:
 	if array.is_empty():
 		return TYPE_NIL
@@ -90,6 +95,7 @@ static func scan_typed(array: Array) -> int:
 ## 		# will result in PackedString(["a", "b"])
 ## 		GdArrayTools.as_string(PackedColorArray(Color.RED, COLOR.GREEN))
 ## 	[/codeblock]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func as_string(elements: Variant, encode_value := true) -> String:
 	var delemiter := ", "
 	if elements == null:
@@ -110,6 +116,7 @@ static func as_string(elements: Variant, encode_value := true) -> String:
 	return prefix + "[" + formatted + "]"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func has_same_content(current: Array, other: Array) -> bool:
 	if current.size() != other.size(): return false
 	for element: Variant in current:
@@ -118,6 +125,7 @@ static func has_same_content(current: Array, other: Array) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _typeof_as_string(value: Variant) -> String:
 	var type := typeof(value)
 	# for untyped array we retun empty string

@@ -5,6 +5,7 @@ var _statistics := {}
 var _summary := {}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func init_summary() -> void:
 	_summary["suite_count"] = 0
 	_summary["total_count"] = 0
@@ -16,6 +17,7 @@ func init_summary() -> void:
 	_summary["elapsed_time"] = 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func init_statistics() -> void:
 	_statistics.clear()
 
@@ -30,6 +32,7 @@ func add_test_statistics(event: GdUnitEvent) -> void:
 	}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_test_suite_statisitcs(event: GdUnitEvent) -> Dictionary:
 	var statistic := {
 		"total_count": _statistics.size(),
@@ -55,6 +58,7 @@ func build_test_suite_statisitcs(event: GdUnitEvent) -> Dictionary:
 	return statistic
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_value(acc: int, value: Dictionary, key: String) -> int:
 	return acc + value[key]
 
@@ -63,6 +67,7 @@ func processed_suite_count() -> int:
 	return _summary["suite_count"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func total_test_count() -> int:
 	return _summary["total_count"]
 
@@ -71,6 +76,7 @@ func total_flaky_count() -> int:
 	return _summary["flaky_count"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func total_error_count() -> int:
 	return _summary["error_count"]
 
@@ -79,6 +85,7 @@ func total_failure_count() -> int:
 	return _summary["failed_count"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func total_skipped_count() -> int:
 	return _summary["skipped_count"]
 
@@ -87,6 +94,7 @@ func total_orphan_count() -> int:
 	return _summary["orphan_nodes"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func elapsed_time() -> int:
 	return _summary["elapsed_time"]
 
@@ -95,6 +103,7 @@ func error_count(statistics: Dictionary) -> int:
 	return statistics["error_count"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func failed_count(statistics: Dictionary) -> int:
 	return statistics["failed_count"]
 
@@ -103,6 +112,7 @@ func orphan_nodes(statistics: Dictionary) -> int:
 	return statistics["orphan_nodes"]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func skipped_count(statistics: Dictionary) -> int:
 	return statistics["skipped_count"]
 

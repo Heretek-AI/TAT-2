@@ -35,7 +35,8 @@ extends GdUnitAssert
 @abstract func is_false() -> GdUnitFuncAssert
 
 
-## Sets the timeout in ms to wait the function returnd the expected value, if the time over a failure is emitted.[br]
+## Sets the timeout in ms to wait the function returnd the expected value, if the time over a
+## failure is emitted.[br]
 ## e.g.[br]
 ## do wait until 5s the function `is_state` is returns 10 [br]
 ## [code]assert_func(instance, "is_state").wait_until(5000).is_equal(10)[/code]

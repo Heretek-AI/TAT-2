@@ -55,6 +55,7 @@ const SETTINGS_MAPPING: Dictionary[ShortCut, String] = {
 }
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func as_property(sortcut: ShortCut) -> String:
 	return SETTINGS_MAPPING[sortcut]
 

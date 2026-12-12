@@ -5,6 +5,7 @@ extends RefCounted
 var _reports: Array[GdUnitReport] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _filter_is_error(report: GdUnitReport) -> bool:
 	return report.is_error()
 
@@ -13,6 +14,7 @@ static func _filter_is_failure(report: GdUnitReport) -> bool:
 	return report.is_failure()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _filter_is_warning(report: GdUnitReport) -> bool:
 	return report.is_warning()
 
@@ -21,6 +23,7 @@ static func _filter_is_skipped(report: GdUnitReport) -> bool:
 	return report.is_skipped()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _filter_is_orphan(report: GdUnitReport) -> bool:
 	return report.is_orphan()
 
@@ -29,6 +32,7 @@ static func count_failures(test_reports: Array[GdUnitReport]) -> int:
 	return test_reports.filter(_filter_is_failure).size()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func count_errors(test_reports: Array[GdUnitReport]) -> int:
 	return test_reports.filter(_filter_is_error).size()
 
@@ -37,6 +41,7 @@ static func count_warnings(test_reports: Array[GdUnitReport]) -> int:
 	return test_reports.filter(_filter_is_warning).size()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func count_skipped(test_reports: Array[GdUnitReport]) -> int:
 	return test_reports.filter(_filter_is_skipped).size()
 
@@ -52,6 +57,7 @@ static func count_orphans(test_reports: Array[GdUnitReport]) -> int:
 	return orphans
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_failures() -> bool:
 	return _reports.any(_filter_is_failure)
 
@@ -60,6 +66,7 @@ func has_errors() -> bool:
 	return _reports.any(_filter_is_error)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_warnings() -> bool:
 	return _reports.any(_filter_is_warning)
 
@@ -68,6 +75,7 @@ func has_skipped() -> bool:
 	return _reports.any(_filter_is_skipped)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reports() -> Array[GdUnitReport]:
 	return _reports
 

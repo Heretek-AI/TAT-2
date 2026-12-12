@@ -4,6 +4,7 @@ extends SceneTree
 var _cli_runner: GdUnitTestCIRunner
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _initialize() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 	_cli_runner = GdUnitTestCIRunner.new()

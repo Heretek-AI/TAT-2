@@ -14,6 +14,7 @@ var _selected_row: Control = null
 @onready var _error_msg_popup: AcceptDialog = %error_msg_popup
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	selected_style.set_border_color(Color.DODGER_BLUE)
 	selected_style.set_border_width_all(2)
@@ -29,6 +30,7 @@ func _ready() -> void:
 		_select_row(_hooks_list.get_child(0))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _update_focus_relations() -> void:
 	var row_count := _hooks_list.get_child_count()
 	for hook_index in row_count:
@@ -41,6 +43,7 @@ func _update_focus_relations() -> void:
 		current_hook.set_focus_next(next_hook.get_path())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _create_hook_row(hook: GdUnitTestSessionHook) -> Control:
 	var is_system := _is_system_hook(hook)
 	var panel: Panel = _hook_row_template.duplicate()
@@ -52,7 +55,9 @@ func _create_hook_row(hook: GdUnitTestSessionHook) -> Control:
 	panel.gui_input.connect(
 		func(event: InputEvent) -> void:
 			@warning_ignore("unsafe_property_access")
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if (event is InputEventMouseButton
+					and event.pressed
+					and event.button_index == MOUSE_BUTTON_LEFT):
 				_select_row(panel)
 				panel.accept_event()
 	)
@@ -81,6 +86,7 @@ func _create_hook_row(hook: GdUnitTestSessionHook) -> Control:
 	return panel
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _select_row(row: Node) -> void:
 	if _selected_row == row:
 		return
@@ -99,6 +105,7 @@ func _select_row(row: Node) -> void:
 	_update_hook_description()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _update_hook_description() -> void:
 	if _selected_row == null:
 		_hook_description.text = "[i]Select a hook to view its description[/i]"
@@ -130,6 +137,7 @@ func _update_hook_buttons() -> void:
 	_btn_delete.disabled = false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_hook(row: Control) -> GdUnitTestSessionHook:
 	return row.get_meta("hook")
 
@@ -140,6 +148,7 @@ static func _is_system_hook(hook: GdUnitTestSessionHook) -> bool:
 	return hook.get_meta("SYSTEM_HOOK", false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_add_hook_pressed() -> void:
 	_select_hook_dlg.show()
 
@@ -149,6 +158,7 @@ func _on_select_hook_dlg_file_selected(path: String) -> void:
 	_on_select_hook_dlg_confirmed()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_select_hook_dlg_confirmed() -> void:
 	_select_hook_dlg.hide()
 	var result := GdUnitTestSessionHookService.instance().load_hook(_select_hook_dlg.get_current_path())
@@ -169,6 +179,7 @@ func _on_select_hook_dlg_confirmed() -> void:
 	_select_row(row)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_delete_hook_pressed() -> void:
 	if _selected_row == null:
 		return
@@ -181,6 +192,7 @@ func _on_btn_delete_hook_pressed() -> void:
 	_select_row(_hooks_list.find_next_valid_focus())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_move_up_pressed() -> void:
 	if _selected_row == null:
 		return
@@ -194,6 +206,7 @@ func _on_btn_move_up_pressed() -> void:
 	_update_hook_buttons()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_move_down_pressed() -> void:
 	if _selected_row == null:
 		return

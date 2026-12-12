@@ -24,6 +24,7 @@ var _from: Vector3
 var _to: Vector3
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(from: Vector3, to: Vector3) -> void:
 	assert(from <= to, "Invalid range!")
 	_from = from
@@ -40,6 +41,7 @@ func _init(from: Vector3, to: Vector3) -> void:
 ## The distribution is uniform over the 3D box volume defined by the bounds.[br]
 ##
 ## @returns A random Vector3 within the specified range.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_value() -> Vector3:
 	var x := randf_range(_from.x, _to.x)
 	var y := randf_range(_from.y, _to.y)

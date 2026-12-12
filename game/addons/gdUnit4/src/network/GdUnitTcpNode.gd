@@ -11,6 +11,7 @@ const MAX_PACKET_SIZE := 2 * 1024 * 1024
 var _packets := _new_packet_peer()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _new_packet_peer() -> PacketPeerStream:
 	var packet_peer := PacketPeerStream.new()
 	packet_peer.input_buffer_max_size = MAX_PACKET_SIZE
@@ -26,6 +27,7 @@ func rpc_send(stream: StreamPeerTCP, data: RPC) -> void:
 		push_error("'rpc_send:' Can't put_packet(), error: %s" % error_string(status_code))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func receive_packages(stream: StreamPeerTCP, rpc_cb: Callable = noop) -> Array[RPC]:
 	var received_packages: Array[RPC] = []
 	if stream.get_status() != StreamPeerTCP.STATUS_CONNECTED:
@@ -51,5 +53,6 @@ func receive_packages(stream: StreamPeerTCP, rpc_cb: Callable = noop) -> Array[R
 	return received_packages
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func noop(_rpc_data: RPC) -> void:
 	pass

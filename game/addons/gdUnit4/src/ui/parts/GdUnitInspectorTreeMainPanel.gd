@@ -42,6 +42,7 @@ var _run_test_recovery := true
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		var base_control := EditorInterface.get_base_control()
@@ -59,6 +60,7 @@ func _ready() -> void:
 		GdUnitTestDiscoverer.restore_last_session()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == EditorSettings.NOTIFICATION_EDITOR_SETTINGS_CHANGED:
 		_init_icons()
@@ -72,6 +74,7 @@ func _process(_delta: float) -> void:
 
 
 ## Used for debugging purposes only
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func print_tree_item_ids(parent: TreeItem) -> TreeItem:
 	for child in parent.get_children():
 		if child.has_meta(META_TEST_CASE):
@@ -84,6 +87,7 @@ func print_tree_item_ids(parent: TreeItem) -> TreeItem:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_tree_item(parent: TreeItem, item_name: String) -> TreeItem:
 	for child in parent.get_children():
 		if child.get_meta(META_GDUNIT_NAME) == item_name:
@@ -103,7 +107,12 @@ func _find_tree_item_by_id(parent: TreeItem, id: GdUnitGUID) -> TreeItem:
 	return null
 
 
-func _find_tree_item_by_test_suite(parent: TreeItem, suite_path: String, suite_name: String) -> TreeItem:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _find_tree_item_by_test_suite(
+	parent: TreeItem,
+	suite_path: String,
+	suite_name: String,
+) -> TreeItem:
 	for child in parent.get_children():
 		if child.get_meta(META_GDUNIT_TYPE) == GdUnitType.TEST_SUITE:
 			var test_case: GdUnitTestCase = child.get_meta(META_TEST_CASE)
@@ -116,6 +125,7 @@ func _find_tree_item_by_test_suite(parent: TreeItem, suite_path: String, suite_n
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_first_item_by_state(parent: TreeItem, item_state: STATE, reverse := false) -> TreeItem:
 	var itmes := parent.get_children()
 	if reverse:
@@ -135,6 +145,7 @@ func _find_first_item_by_state(parent: TreeItem, item_state: STATE, reverse := f
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_last_item_by_state(parent: TreeItem, item_state: STATE) -> TreeItem:
 	return _find_first_item_by_state(parent, item_state, true)
 
@@ -152,6 +163,7 @@ func _find_item_by_state(current: TreeItem, item_state: STATE, prev := false) ->
 	return _find_item_by_state(next, item_state, prev)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_item_state(item: TreeItem, item_state: STATE) -> bool:
 	return get_item_state(item).has(item_state)
 
@@ -160,6 +172,7 @@ func is_state_running(item: TreeItem) -> bool:
 	return is_item_state(item, STATE.RUNNING)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_state_success(item: TreeItem) -> bool:
 	return is_item_state(item, STATE.SUCCESS)
 
@@ -168,6 +181,7 @@ func is_state_warning(item: TreeItem) -> bool:
 	return is_item_state(item, STATE.WARNING)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_state_failed(item: TreeItem) -> bool:
 	return is_item_state(item, STATE.FAILED)
 
@@ -176,6 +190,7 @@ func is_state_error(item: TreeItem) -> bool:
 	return is_item_state(item, STATE.ERROR) or is_item_state(item, STATE.ABORDED)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_item_state_orphan(item: TreeItem) -> bool:
 	return item.has_meta(META_GDUNIT_ORPHAN)
 
@@ -184,6 +199,7 @@ func is_test_suite(item: TreeItem) -> bool:
 	return item.has_meta(META_GDUNIT_TYPE) and item.get_meta(META_GDUNIT_TYPE) == GdUnitType.TEST_SUITE
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_test_case(item: TreeItem) -> bool:
 	return item.has_meta(META_GDUNIT_TYPE) and item.get_meta(META_GDUNIT_TYPE) == GdUnitType.TEST_CASE
 
@@ -192,6 +208,7 @@ func is_test_group(item: TreeItem) -> bool:
 	return item.has_meta(META_GDUNIT_TYPE) and item.get_meta(META_GDUNIT_TYPE) == GdUnitType.TEST_GROUP
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_folder(item: TreeItem) -> bool:
 	return item.has_meta(META_GDUNIT_TYPE) and item.get_meta(META_GDUNIT_TYPE) == GdUnitType.FOLDER
 
@@ -204,6 +221,7 @@ func is_test_id(item: TreeItem, id: GdUnitGUID) -> bool:
 	return test_case.guid.equals(id)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func disable_test_recovery() -> void:
 	_run_test_recovery = false
 
@@ -215,6 +233,7 @@ func _init_icons() -> void:
 	_icon_folder = GdUnitUiTools.get_icon("Folder", GdUnitEditorColorTheme.folder_color)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func init_tree() -> void:
 	cleanup_tree()
 	_tree.deselect_all()
@@ -240,6 +259,7 @@ func init_tree() -> void:
 	_tree.set("theme_override_constants/icon_max_width", 16 * scale_factor)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cleanup_tree() -> void:
 	_report_panel.clear()
 	if not _tree_root:
@@ -249,6 +269,7 @@ func cleanup_tree() -> void:
 	_current_selected_item = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _free_recursive(items := _tree_root.get_children()) -> void:
 	for item in items:
 		_free_recursive(item.get_children())
@@ -260,7 +281,11 @@ func sort_tree_items(parent: TreeItem) -> void:
 	_tree.queue_redraw()
 
 
-static func _sort_tree_items(parent: TreeItem, sort_mode: GdUnitInspectorTreeConstants.SortMode) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func _sort_tree_items(
+	parent: TreeItem,
+	sort_mode: GdUnitInspectorTreeConstants.SortMode,
+) -> void:
 	parent.visible = false
 	var items := parent.get_children()
 	# first remove all childs before sorting
@@ -289,6 +314,7 @@ static func _sort_tree_items(parent: TreeItem, sort_mode: GdUnitInspectorTreeCon
 	parent.visible = true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func sort_items_by_name(a: TreeItem, b: TreeItem, ascending: bool) -> bool:
 	var type_a: GdUnitType = a.get_meta(META_GDUNIT_TYPE)
 	var type_b: GdUnitType = b.get_meta(META_GDUNIT_TYPE)
@@ -307,6 +333,7 @@ static func sort_items_by_name(a: TreeItem, b: TreeItem, ascending: bool) -> boo
 	return comparison < 0 if ascending else comparison > 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func sort_items_by_execution_time(a: TreeItem, b: TreeItem) -> bool:
 	var type_a: GdUnitType = a.get_meta(META_GDUNIT_TYPE)
 	var type_b: GdUnitType = b.get_meta(META_GDUNIT_TYPE)
@@ -327,6 +354,7 @@ static func sort_items_by_execution_time(a: TreeItem, b: TreeItem) -> bool:
 	return execution_time_a > execution_time_b
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func sort_items_by_original_index(a: TreeItem, b: TreeItem) -> bool:
 	var type_a: GdUnitType = a.get_meta(META_GDUNIT_TYPE)
 	var type_b: GdUnitType = b.get_meta(META_GDUNIT_TYPE)
@@ -344,7 +372,11 @@ static func sort_items_by_original_index(a: TreeItem, b: TreeItem) -> bool:
 	return index_a < index_b
 
 
-func restructure_tree(parent: TreeItem, tree_mode: GdUnitInspectorTreeConstants.TreeViewMode) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func restructure_tree(
+	parent: TreeItem,
+	tree_mode: GdUnitInspectorTreeConstants.TreeViewMode,
+) -> void:
 	_current_tree_view_mode = tree_mode
 
 	match tree_mode:
@@ -358,6 +390,7 @@ func restructure_tree(parent: TreeItem, tree_mode: GdUnitInspectorTreeConstants.
 
 
 # Restructure into flat mode
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func restructure_tree_to_flat(parent: TreeItem) -> void:
 	var folders := flatmap_folders(parent)
 	# Store current folder paths and their test suites
@@ -383,6 +416,7 @@ func restructure_tree_to_flat(parent: TreeItem) -> void:
 
 
 # Restructure into hierarchical tree mode
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func restructure_tree_to_tree(parent: TreeItem) -> void:
 	var items_to_process := parent.get_children().duplicate()
 
@@ -413,6 +447,7 @@ func restructure_tree_to_tree(parent: TreeItem) -> void:
 				item.free()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func flatmap_folders(parent: TreeItem) -> Dictionary:
 	var folder_map := {}
 
@@ -449,6 +484,7 @@ func flatmap_folders(parent: TreeItem) -> Dictionary:
 	return folder_map
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_parent_folder_path(item: TreeItem) -> String:
 	var path := ""
 	var parent := item.get_parent()
@@ -461,6 +497,7 @@ func get_parent_folder_path(item: TreeItem) -> String:
 	return path
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cleanup_empty_folders(parent: TreeItem) -> void:
 	var folders: Array[TreeItem] = []
 	# First collect all folders to avoid modification during iteration
@@ -477,6 +514,7 @@ func cleanup_empty_folders(parent: TreeItem) -> void:
 			folder.free()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reset_tree_state(parent: TreeItem) -> void:
 	if parent == _tree_root:
 		_tree_root.set_meta(META_GDUNIT_PROGRESS_INDEX, 0)
@@ -488,6 +526,7 @@ func reset_tree_state(parent: TreeItem) -> void:
 		reset_tree_state(item)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func select_item(item: TreeItem) -> TreeItem:
 	if item != null:
 		# enshure the parent is collapsed
@@ -498,6 +537,7 @@ func select_item(item: TreeItem) -> TreeItem:
 	return item
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func do_collapse_parent(item: TreeItem) -> void:
 	if item != null:
 		item.collapsed = false
@@ -511,6 +551,7 @@ func do_collapse_all(collapse: bool, parent := _tree_root) -> void:
 			do_collapse_all(collapse, item)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_initial(item: TreeItem, type: GdUnitType) -> void:
 	item.set_text(0, str(item.get_meta(META_GDUNIT_NAME)))
 	item.set_tooltip_text(0, "")
@@ -523,14 +564,22 @@ func set_state_initial(item: TreeItem, type: GdUnitType) -> void:
 	item.set_meta(META_GDUNIT_TYPE, type)
 	item.set_meta(META_GDUNIT_SUCCESS_TESTS, 0)
 	item.set_meta(META_GDUNIT_EXECUTION_TIME, 0)
-	if item.has_meta(META_GDUNIT_PROGRESS_COUNT_MAX) and item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX) > 0:
-		item.set_text(0, "(0/%d) %s" % [item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX), item.get_meta(META_GDUNIT_NAME)])
+	if (item.has_meta(META_GDUNIT_PROGRESS_COUNT_MAX)
+			and item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX) > 0):
+		item.set_text(
+			0,
+			"(0/%d) %s" % [
+				item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX),
+				item.get_meta(META_GDUNIT_NAME),
+			],
+		)
 	item.remove_meta(META_GDUNIT_REPORT)
 	item.remove_meta(META_GDUNIT_ORPHAN)
 
 	set_item_state(item, STATE.INITIAL)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_running(item: TreeItem) -> void:
 	if is_state_running(item):
 		return
@@ -543,6 +592,7 @@ func set_state_running(item: TreeItem) -> void:
 		set_state_running(parent)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_succeded(item: TreeItem) -> void:
 	# Do not overwrite higher states
 	if is_state_error(item) or is_state_failed(item):
@@ -553,6 +603,7 @@ func set_state_succeded(item: TreeItem) -> void:
 	set_item_state(item, STATE.SUCCESS)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_flaky(item: TreeItem, event: GdUnitEvent) -> void:
 	# Do not overwrite higher states
 	if is_state_error(item):
@@ -562,13 +613,18 @@ func set_state_flaky(item: TreeItem, event: GdUnitEvent) -> void:
 		var item_text: String = item.get_meta(META_GDUNIT_NAME)
 		if item.has_meta(META_GDUNIT_PROGRESS_COUNT_MAX):
 			var success_count: int = item.get_meta(META_GDUNIT_SUCCESS_TESTS)
-			item_text = "(%d/%d) %s" % [success_count, item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX), item.get_meta(META_GDUNIT_NAME)]
+			item_text = "(%d/%d) %s" % [
+				success_count,
+				item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX),
+				item.get_meta(META_GDUNIT_NAME),
+			]
 		item.set_text(0, "%s (%s retries)" % [item_text, retry_count])
 
 	item.collapsed = false
 	set_item_state(item, STATE.FLAKY)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_skipped(item: TreeItem) -> void:
 	item.set_text(1, "(skipped)")
 	item.set_text_alignment(1, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -585,6 +641,7 @@ func set_state_warnings(item: TreeItem) -> void:
 	set_item_state(item, STATE.WARNING)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_failed(item: TreeItem, event: GdUnitEvent) -> void:
 	# Do not overwrite higher states
 	if is_state_error(item):
@@ -594,12 +651,17 @@ func set_state_failed(item: TreeItem, event: GdUnitEvent) -> void:
 		var item_text: String = item.get_meta(META_GDUNIT_NAME)
 		if item.has_meta(META_GDUNIT_PROGRESS_COUNT_MAX):
 			var success_count: int = item.get_meta(META_GDUNIT_SUCCESS_TESTS)
-			item_text = "(%d/%d) %s" % [success_count, item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX), item.get_meta(META_GDUNIT_NAME)]
+			item_text = "(%d/%d) %s" % [
+				success_count,
+				item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX),
+				item.get_meta(META_GDUNIT_NAME),
+			]
 		item.set_text(0, "%s (%s retries)" % [item_text, retry_count])
 	item.collapsed = false
 	set_item_state(item, STATE.FAILED)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_error(item: TreeItem) -> void:
 	set_item_state(item, STATE.ERROR)
 	item.collapsed = false
@@ -612,6 +674,7 @@ func set_state_aborted(item: TreeItem) -> void:
 	item.collapsed = false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_state_orphan(item: TreeItem, event: GdUnitEvent) -> void:
 	var orphan_count := event.statistic(GdUnitEvent.ORPHAN_NODES)
 	if orphan_count == 0:
@@ -622,6 +685,7 @@ func set_state_orphan(item: TreeItem, event: GdUnitEvent) -> void:
 	item.set_tooltip_text(0, "Total <%d> orphan nodes detected." % orphan_count)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_state(item: TreeItem, event: GdUnitEvent) -> void:
 	# we do not show the root
 	if item == null:
@@ -642,6 +706,7 @@ func update_state(item: TreeItem, event: GdUnitEvent) -> void:
 	set_state_orphan(item, event)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_report(item: TreeItem, report: GdUnitReport) -> void:
 	var reports: Array[GdUnitReport] = []
 	if item.has_meta(META_GDUNIT_REPORT):
@@ -650,6 +715,7 @@ func add_report(item: TreeItem, report: GdUnitReport) -> void:
 	item.set_meta(META_GDUNIT_REPORT, reports)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_reports(item: TreeItem, reports: Array[GdUnitReport]) -> void:
 	for report in reports:
 		add_report(item, report)
@@ -669,9 +735,11 @@ func abort_running(items := _tree_root.get_children()) -> void:
 				abort_running(item.get_children())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_select_next_item_by_state(item_state: int) -> TreeItem:
 	var current_selected := _tree.get_selected()
-	# If nothing is selected, the first error is selected or the next one in the vicinity of the current selection is found
+	# If nothing is selected, the first error is selected or the next one in the vicinity of the
+	# current selection is found
 	current_selected = (_find_first_item_by_state(_tree_root, item_state)
 		if current_selected == null
 		else _find_item_by_state(current_selected, item_state))
@@ -681,16 +749,22 @@ func _on_select_next_item_by_state(item_state: int) -> TreeItem:
 	return select_item(current_selected)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_select_previous_item_by_state(item_state: int) -> TreeItem:
 	var current_selected := _tree.get_selected()
-	# If nothing is selected, the first error is selected or the next one in the vicinity of the current selection is found
-	current_selected = _find_last_item_by_state(_tree_root, item_state) if current_selected == null else _find_item_by_state(current_selected, item_state, true)
+	# If nothing is selected, the first error is selected or the next one in the vicinity of the
+	# current selection is found
+	current_selected = _find_last_item_by_state(
+		_tree_root,
+		item_state,
+	) if current_selected == null else _find_item_by_state(current_selected, item_state, true)
 	# If no next failure found, then we try to select first last
 	if current_selected == null:
 		current_selected = _find_last_item_by_state(_tree_root, item_state)
 	return select_item(current_selected)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func select_first_orphan() -> void:
 	for parent in _tree_root.get_children():
 		if not is_state_success(parent):
@@ -702,6 +776,7 @@ func select_first_orphan() -> void:
 					return
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_test_suite(event: GdUnitEvent) -> void:
 	var item := _find_tree_item_by_test_suite(_tree_root, event.resource_path(), event.suite_name())
 	if not item:
@@ -716,6 +791,7 @@ func update_test_suite(event: GdUnitEvent) -> void:
 	add_reports(item, event.reports())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_test_case(event: GdUnitEvent) -> void:
 	var item := _find_tree_item_by_id(_tree_root, event.guid())
 	if not item:
@@ -740,7 +816,13 @@ func update_test_case(event: GdUnitEvent) -> void:
 		add_reports(item, event.reports())
 
 
-func create_item(parent: TreeItem, test: GdUnitTestCase, item_name: String, type: GdUnitType) -> TreeItem:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func create_item(
+	parent: TreeItem,
+	test: GdUnitTestCase,
+	item_name: String,
+	type: GdUnitType,
+) -> TreeItem:
 	var item := _tree.create_item(parent)
 	item.collapsed = true
 	item.set_meta(META_GDUNIT_ORIGINAL_INDEX, item.get_index())
@@ -750,10 +832,26 @@ func create_item(parent: TreeItem, test: GdUnitTestCase, item_name: String, type
 			item.set_meta(META_TEST_CASE, test)
 		GdUnitType.TEST_GROUP:
 			# We need to create a copy of the test record meta with a new uniqe guid
-			item.set_meta(META_TEST_CASE, GdUnitTestCase.from(test.suite_resource_path, test.source_file, test.line_number, test.test_name))
+			item.set_meta(
+				META_TEST_CASE,
+				GdUnitTestCase.from(
+					test.suite_resource_path,
+					test.source_file,
+					test.line_number,
+					test.test_name,
+				),
+			)
 		GdUnitType.TEST_SUITE:
 			# We need to create a copy of the test record meta with a new uniqe guid
-			item.set_meta(META_TEST_CASE, GdUnitTestCase.from(test.suite_resource_path, test.source_file, test.line_number, test.suite_name))
+			item.set_meta(
+				META_TEST_CASE,
+				GdUnitTestCase.from(
+					test.suite_resource_path,
+					test.source_file,
+					test.line_number,
+					test.suite_name,
+				),
+			)
 
 	item.set_meta(META_GDUNIT_NAME, item_name)
 	set_state_initial(item, type)
@@ -761,6 +859,7 @@ func create_item(parent: TreeItem, test: GdUnitTestCase, item_name: String, type
 	return item
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_item_state(item: TreeItem) -> Array[STATE]:
 	if item.has_meta(META_GDUNIT_STATE):
 		return item.get_meta(META_GDUNIT_STATE)
@@ -773,6 +872,7 @@ static func get_item_orphans(item: TreeItem) -> int:
 	return 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_item_children_orphans(item: TreeItem) -> int:
 	var orphans_total := 0
 	for child_item in item.get_children():
@@ -787,6 +887,7 @@ func get_item_children_elapsed_time(item: TreeItem) -> int:
 	return elapsed_time_total
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_item_state(item: TreeItem, state: STATE) -> void:
 	if item == _tree_root:
 		return
@@ -808,6 +909,7 @@ func set_item_state(item: TreeItem, state: STATE) -> void:
 	set_item_state_color(item, state)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_item_state_color(item: TreeItem, state: STATE) -> void:
 	if item == _tree_root:
 		return
@@ -836,6 +938,7 @@ func set_item_state_color(item: TreeItem, state: STATE) -> void:
 	item.set_custom_color(1, state_color)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_item_total_counter(item: TreeItem) -> void:
 	if item == null:
 		return
@@ -848,6 +951,7 @@ func update_item_total_counter(item: TreeItem) -> void:
 	update_item_total_counter(item.get_parent())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_total_child_count(item: TreeItem) -> int:
 	var total_count := 0
 	for child in item.get_children():
@@ -862,11 +966,19 @@ func update_item_processed_counter(item: TreeItem, add_count := 1) -> void:
 	var success_count: int = item.get_meta(META_GDUNIT_SUCCESS_TESTS) + add_count
 	item.set_meta(META_GDUNIT_SUCCESS_TESTS, success_count)
 	if item.has_meta(META_GDUNIT_PROGRESS_COUNT_MAX):
-		item.set_text(0, "(%d/%d) %s" % [success_count, item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX), item.get_meta(META_GDUNIT_NAME)])
+		item.set_text(
+			0,
+			"(%d/%d) %s" % [
+				success_count,
+				item.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX),
+				item.get_meta(META_GDUNIT_NAME),
+			],
+		)
 
 	update_item_processed_counter(item.get_parent(), add_count)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_progress_counters(item: TreeItem) -> void:
 	var index: int = _tree_root.get_meta(META_GDUNIT_PROGRESS_INDEX) + 1
 	var total_test: int = _tree_root.get_meta(META_GDUNIT_PROGRESS_COUNT_MAX)
@@ -875,6 +987,7 @@ func update_progress_counters(item: TreeItem) -> void:
 	_tree_root.set_meta(META_GDUNIT_PROGRESS_INDEX, index)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func recalculate_counters(parent: TreeItem) -> void:
 	# Reset the counter first
 	if parent.has_meta(META_GDUNIT_PROGRESS_COUNT_MAX):
@@ -904,7 +1017,10 @@ func recalculate_counters(parent: TreeItem) -> void:
 			# Count individual test cases
 			total_count += 1
 			# Count completed tests
-			if is_state_success(child) or is_state_warning(child) or is_state_failed(child) or is_state_error(child):
+			if (is_state_success(child)
+					or is_state_warning(child)
+					or is_state_failed(child)
+					or is_state_error(child)):
 				progress_index += 1
 			if is_state_success(child) or is_state_warning(child):
 				success_count += 1
@@ -916,9 +1032,13 @@ func recalculate_counters(parent: TreeItem) -> void:
 		parent.set_meta(META_GDUNIT_SUCCESS_TESTS, success_count)
 
 		# Update the display text
-		parent.set_text(0, "(%d/%d) %s" % [success_count, total_count, parent.get_meta(META_GDUNIT_NAME)])
+		parent.set_text(
+			0,
+			"(%d/%d) %s" % [success_count, total_count, parent.get_meta(META_GDUNIT_NAME)],
+		)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_item_elapsed_time_counter_recursive(item: TreeItem, elapsed_time: int) -> void:
 	if item == _tree_root:
 		return
@@ -931,6 +1051,7 @@ func update_item_elapsed_time_counter_recursive(item: TreeItem, elapsed_time: in
 	update_item_elapsed_time_counter_recursive(item.get_parent(), elapsed_time)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_item_orphan_counter_recursive(item: TreeItem) -> void:
 	if item == _tree_root:
 		return
@@ -954,6 +1075,7 @@ func update_item_orphan_counter_recursive(item: TreeItem) -> void:
 	update_item_orphan_counter_recursive(item.get_parent())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_item_state_recursive(item: TreeItem) -> void:
 	if item == _tree_root:
 		return
@@ -964,6 +1086,7 @@ func update_item_state_recursive(item: TreeItem) -> void:
 	update_item_state_recursive(item.get_parent())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_highest_state(item: TreeItem) -> STATE:
 	var state := STATE.INITIAL
 	for child in item.get_children():
@@ -973,6 +1096,7 @@ func _find_highest_state(item: TreeItem) -> STATE:
 	return state
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_icon_by_file_type(path: String) -> Texture2D:
 	if path.get_extension() == "gd":
 		return _icon_gd_script
@@ -981,6 +1105,7 @@ func get_icon_by_file_type(path: String) -> Texture2D:
 	return _icon_folder
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func on_test_case_discover_added(test_case: GdUnitTestCase) -> void:
 	var test_root_folder := GdUnitSettings.test_root_folder().replace("res://", "")
 	var fully_qualified_name := test_case.fully_qualified_name.trim_suffix(test_case.display_name)
@@ -998,6 +1123,7 @@ func on_test_case_discover_added(test_case: GdUnitTestCase) -> void:
 			create_items_tree_mode_tree(test_case, parts)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func create_items_tree_mode_tree(test_case: GdUnitTestCase, parts: PackedStringArray) -> void:
 	var parent := _tree_root
 	var is_suite_assigned := false
@@ -1021,6 +1147,7 @@ func create_items_tree_mode_tree(test_case: GdUnitTestCase, parts: PackedStringA
 		parent = next
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func create_items_tree_mode_flat(test_case: GdUnitTestCase, parts: PackedStringArray) -> void:
 	# All parts except the last two (suite name and test name/display name)
 	var slice_index := -2 if parts[-1] == test_case.test_name else -3
@@ -1039,19 +1166,30 @@ func create_items_tree_mode_flat(test_case: GdUnitTestCase, parts: PackedStringA
 	# Find suite under the flat folder (second to last part)
 	var suite_item := _find_tree_item(folder_item, test_case.suite_name)
 	if suite_item == null:
-		suite_item = create_item(folder_item, test_case, test_case.suite_name, GdUnitType.TEST_SUITE)
+		suite_item = create_item(
+			folder_item,
+			test_case,
+			test_case.suite_name,
+			GdUnitType.TEST_SUITE,
+		)
 
 	# Add test case or group under the suite
 	if test_case.test_name != test_case.display_name:
 		# It's a parameterized test group
 		var group_item := _find_tree_item(suite_item, test_case.test_name)
 		if group_item == null:
-			group_item = create_item(suite_item, test_case, test_case.test_name, GdUnitType.TEST_GROUP)
+			group_item = create_item(
+				suite_item,
+				test_case,
+				test_case.test_name,
+				GdUnitType.TEST_GROUP,
+			)
 		create_item(group_item, test_case, test_case.display_name, GdUnitType.TEST_CASE)
 	else:
 		create_item(suite_item, test_case, test_case.display_name, GdUnitType.TEST_CASE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func on_test_case_discover_deleted(test_case: GdUnitTestCase) -> void:
 	var item := _find_tree_item_by_id(_tree_root, test_case.guid)
 	if item != null:
@@ -1069,6 +1207,7 @@ func on_test_case_discover_deleted(test_case: GdUnitTestCase) -> void:
 		update_item_processed_counter(parent, -item_success_count)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func on_test_case_discover_modified(test_case: GdUnitTestCase) -> void:
 	var item := _find_tree_item_by_id(_tree_root, test_case.guid)
 	if item != null:
@@ -1077,6 +1216,7 @@ func on_test_case_discover_modified(test_case: GdUnitTestCase) -> void:
 		item.set_meta(META_GDUNIT_NAME, test_case.display_name)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_item_reports(item: TreeItem) -> Array[GdUnitReport]:
 	if item == null or not item.has_meta(META_GDUNIT_REPORT):
 		return []
@@ -1091,6 +1231,7 @@ func get_item_test_line_number(item: TreeItem) -> int:
 	return test_case.line_number
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_item_source_file(item: TreeItem) -> String:
 	if item == null or not item.has_meta(META_TEST_CASE):
 		return ""
@@ -1099,6 +1240,7 @@ func get_item_source_file(item: TreeItem) -> String:
 	return test_case.source_file
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_item_type(item: TreeItem) -> GdUnitType:
 	if item == null or not item.has_meta(META_GDUNIT_TYPE):
 		return GdUnitType.FOLDER
@@ -1111,6 +1253,7 @@ func _dump_tree_as_json(dump_name: String) -> void:
 	file.store_string(JSON.stringify(dict, "\t"))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_json(parent: TreeItem) -> Dictionary:
 	var item_as_dict := GdObjects.obj2dict(parent)
 	item_as_dict["TreeItem"]["childrens"] = parent.get_children().map(func(item: TreeItem) -> Dictionary:
@@ -1122,6 +1265,7 @@ func extract_resource_path(event: GdUnitEvent) -> String:
 	return ProjectSettings.localize_path(event.resource_path())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func collect_test_cases(item: TreeItem, tests: Array[GdUnitTestCase] = []) -> Array[GdUnitTestCase]:
 	for next in item.get_children():
 		collect_test_cases(next, tests)
@@ -1134,6 +1278,7 @@ func collect_test_cases(item: TreeItem, tests: Array[GdUnitTestCase] = []) -> Ar
 	return tests
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_session_start() -> void:
 	_context_menu.disable_items()
 	reset_tree_state(_tree_root)
@@ -1153,6 +1298,7 @@ func test_session_stop() -> void:
 # ###############################################################################
 # Tree signal receiver
 # ###############################################################################
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_tree_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
 	if mouse_button_index == MOUSE_BUTTON_RIGHT:
 		_context_menu.position = get_screen_position() + mouse_position
@@ -1167,6 +1313,7 @@ func _on_tree_item_selected() -> void:
 
 
 # Opens the test suite
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_tree_item_activated() -> void:
 	var selected_item := _tree.get_selected()
 	var line_number := get_item_test_line_number(selected_item)
@@ -1192,6 +1339,7 @@ func _on_tree_item_activated() -> void:
 # ###############################################################################
 # external signal receiver
 # ###############################################################################
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_gdunit_event(event: GdUnitEvent) -> void:
 	match event.type():
 		GdUnitEvent.DISCOVER_START:
@@ -1226,6 +1374,7 @@ func _on_gdunit_event(event: GdUnitEvent) -> void:
 			set_process(false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_settings_changed(property: GdUnitProperty) -> void:
 	match property.name():
 		GdUnitSettings.INSPECTOR_TREE_SORT_MODE:

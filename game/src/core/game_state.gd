@@ -319,6 +319,55 @@ func parity_only() -> bool:
 	return ParityGovernance.enabled()
 
 
+## Shipped `[EnvironmentConfig] DefaultEnvironment` value (reap-cheap (b)):
+## `Dev` per DefaultGame.ini:859, parsed by tools/parse_project_ini.py into
+## `project_settings.json:/environment/default_environment`. This is the
+## shipped DEFAULT, not the selected environment: the TATEnvironmentConfig
+## loader/selector semantics are STILL_UNVERIFIED (no header/asset; no per-env
+## overlay is merged into the Defaults — BackendAddress/GA keys absent;
+## `Prod` adds ShowEnvironment=False, candidate only). Empty string means the
+## generated settings are missing/unreadable — no default is invented here.
+## Steam: extracted/raw/TAT/Config/DefaultGame.ini:858-859 ([EnvironmentConfig])
+## Port-only: port reader glue over generated project_settings.json; no shipped
+## Script accessor for this ini key
+func default_environment() -> String:
+	if FileAccess.file_exists("res://data/generated/project_settings.json"):
+		var parsed: Variant = JSON.parse_string(
+			FileAccess.get_file_as_string("res://data/generated/project_settings.json")
+		)
+		if parsed is Dictionary:
+			var env_block: Variant = (parsed as Dictionary).get("environment", null)
+			if env_block is Dictionary:
+				var value: Variant = (env_block as Dictionary).get("default_environment", null)
+				if value is String:
+					return str(value)
+	return ""
+
+
+## STILL_UNVERIFIED: UTATVersionV2 build values (reap-cheap (a)). The 8
+## getters are proven at tools/ue4ss/output/CXXHeaderDump/TATVersionV2.hpp:7-14
+## (GetBuildVersionString/Minor/Major/Number/Date/ChangelistNumber/
+## BranchDescriptor/Branch; no return types/fields in dump) and the Management
+## screen's BuildInfo block consumes GetBuildVersionString->Conv_StringToText
+## (extracted/json/UI/Management/BPUI_ManagementScreen.json [5]/[13], slot 2 of
+## the footer). Values are absent from all extracted ini/json (baked at
+## build/cook time); UE GeneralProjectSettings.ProjectVersion=0.0.0.1
+## (DefaultGame.ini:20, already general.project_version) is a different
+## system and must not be presented as a V2 value. No accessor returning an
+## invented build string exists here; the BuildInfo consumer seam is
+## game/src/ui/hud.gd (outside this team's scope).
+##
+## reap-cheap (c)/(d) dispositions (no behaviour wired):
+## - OSEMetrics: subsystem + -MetricsPort=/-MetricsFileOutput= parser proven
+##   (OSEMetrics.hpp:4-19; r2wave agent_065:38-40 registration 0x144906460,
+##   stat exporter 0x14490a530, parser 0x1449101b0); zero ini config shipped,
+##   CDO defaults unknown — shipped emission/enablement UNPROVEN, nothing wired.
+## - OSEScheduler: dump-only (OSEScheduler.hpp:4-10, 12 lines, no API);
+##   UTATKnowledgeComponent.UseScheduler authored true (TAT.hpp:10439;
+##   extracted/json/AI/Controllers/AIC_Civilian.json:207,
+##   AIC_GuardBase.json:330); scheduling semantics STILL_UNVERIFIED — absent.
+## Dossier: docs/loop/cycle6/reap-cheap-re.md sections (a),(c),(d).
+##
 ## True unless the parity-only build excludes the TAT-2-invented ENet
 ## transport. Co-op itself is shipped (coop_provenance().expansion is false);
 ## only the transport is port content, so this is the co-op exclusion surface.

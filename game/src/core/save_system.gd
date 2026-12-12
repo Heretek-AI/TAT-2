@@ -10,6 +10,14 @@ const TMP_PATH := "user://tat2_save.json.tmp"
 ## Root save schema (W7S-S2 = v8): the loot/payout layer stamps its own
 ## loot_schema and writes last_match + pending_payout. Older saves migrate in
 ## one pass; unknown keys inside a payout record are dropped, never minted.
+## reap-cheap (a)/(b): SAVE_SCHEMA_VERSION is this port's save-format stamp,
+## NOT a UTATVersionV2 build value and NOT the shipped selected environment.
+## UTATVersionV2 build values are STILL_UNVERIFIED (getters proven at
+## tools/ue4ss/output/CXXHeaderDump/TATVersionV2.hpp:7-14; values absent from
+## all extracted ini/json); [EnvironmentConfig] DefaultEnvironment=Dev
+## (DefaultGame.ini:858-859) is the shipped default, selection STILL_UNVERIFIED.
+## Neither is stamped into saves: no shipped save format carries them.
+## Dossier: docs/loop/cycle6/reap-cheap-re.md sections (a),(b).
 const SAVE_SCHEMA_VERSION := 8
 const LOOT_SCHEMA_VERSION := 1
 ## Payout records are bounded so a hand-edited save cannot smuggle an

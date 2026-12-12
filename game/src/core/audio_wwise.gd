@@ -15,30 +15,39 @@ extends RefCounted
 ## alone), so the legacy `audio_manager` bus layout keeps working.
 ##
 ## Bus topology (what [method build_buses] actually builds):
-##   * one Godot bus per authored named `VERB_*` aux bus, output -> Master;
-##   * one `AudioEffectReverb` insert per such bus, seeded from the authored
-##     `reverb_assignment[].decay_s` (see [method reverb_params_for_decay]);
-##   * the authored convolution impulse cannot be loaded (the media is a PLUG
-##     chunk, and Godot 4.7.2 has no `AudioEffectConvolution`), so a bus whose
-##     `reverb_buses[].ir_name` is authored reports
-##     `"convolution": "unavailable:<ir_name>"` + `"fallback": "AudioEffectReverb"`
-##     instead of silently pretending the impulse plays;
-##   * the authored mastering chain on Master: `AudioEffectEQ10` (flat) ->
-##     `AudioEffectHardLimiter` (ceiling from AkPeakLimiterFX/MasteringSuiteFX
-##     params when present, else a documented -0.3 dB).
+##   * one bare Godot bus per authored named `VERB_*` aux bus, output -> Master,
+##     with NO effect inserted: the authored convolution impulse cannot be
+##     realised (see below), so no placeholder reverb is seeded,
+##   * a bus whose `reverb_buses[].ir_name` is authored reports
+##     `"convolution": "unavailable:<ir_name>"` - the IR media is enumerated in
+##     `extracted/json/Audio/Reverb/**` (16 `AkAuxBus` dumps, one Media entry
+##     each) and named in `extracted/json/Audio/InitBank.json`, but its samples
+##     live in PLUG chunks nothing decodes, and Godot 4.7.2 has no
+##     `AudioEffectConvolution`. There is no decay-seeded `AudioEffectReverb`
+##     substitute: no dump maps `FWwiseDecayAuxBusRow.Decay` seconds to reverb
+##     parameters,
+##   * no mastering chain is built: the bank lists `AkPeakLimiterFX` /
+##     `MasteringSuiteFX` plugins (`fx[]`) but authors no ceiling/EQ parameters
+##     this producer can read, so `build_buses` reports the plugin names only
+##     and never claims a chain exists on Master,
+##   * no default sends are built: no dump authorizes routing the gameplay
+##     buses through an exterior reverb. Authored sends are per-node
+##     `AuxParams` / per-room `AuxSendLevel`, which this slice does not apply.
 ##
-## The build is idempotent: a second call reuses the buses/effects it finds and
-## changes nothing. `AudioServer` is a global singleton, so the report — not the
-## call — is the source of truth for what this instance created.
+## The build is idempotent: a second call reuses the buses it finds and
+## changes nothing. `AudioServer` is a global singleton, so the report - not
+## the call - is the source of truth for what this instance created.
 ##
-## Godot limitation, stated honestly: a Godot bus has exactly one output and no
-## per-send gain. A true Wwise aux send/return (dry to Master + N independent
-## sends) cannot be represented. [method build_buses] therefore re-parents each
-## existing gameplay bus through the exterior reverb bus, whose
-## `AudioEffectReverb` keeps `dry = 1.0` and adds the authored wet tail: the dry
-## and wet paths are summed inside that bus. [method set_reverb_send] can scale
-## that wet level, but the level is shared by every source feeding the reverb
-## bus. Master (bus 0) is the terminal output and cannot be sent anywhere.
+## Godot limitation, stated honestly: a Godot bus has exactly one output and
+## no per-send gain. A true Wwise aux send/return (dry to Master + N
+## independent sends) cannot be represented, and [method route_bus_to_reverb]
+## is therefore never called by [method build_buses]. Master (bus 0) is the
+## terminal output and cannot be sent anywhere.
+##
+## Steam: UAkAuxBus (AkAudio.hpp:565-571); FWwiseDecayAuxBusRow (AkAudio.hpp:412);
+## AkLateReverbComponent (AkAudio.hpp:788-802); UAkGameplayStatics::SetAuxBusEffect
+## (AkAudio.hpp:708); extracted/json/Audio/Reverb/**; extracted/json/Audio/InitBank.json;
+## extracted/json/WwiseAudio/DefaultReverbAssignmentTable.json
 
 const SCHEMA: String = "tat2.audio_wwise/1"
 const DEFAULT_PATH: String = "res://data/generated/audio_wwise.json"
@@ -48,70 +57,33 @@ const MASTER_BUS: String = "Master"
 ## the ones that already exist (it never creates them).
 const GAMEPLAY_BUSES: Array[String] = ["SFX", "Ambience", "Music", "UI", "Dialogue"]
 const REVERB_PREFIX: String = "VERB_"
-# -- reverb seed mapping (decay seconds -> AudioEffectReverb) ----------------
-# Documented, monotonic in the authored decay:
-#   t          = clamp((decay - 0.2) / (10.0 - 0.2), 0, 1)
-#   room_size  = t                                   (bigger hall  -> bigger room)
-#   damping    = clamp(1.0 - 0.7 * t, 0.05, 1.0)     (bigger hall  -> less HF damping)
-#   wet        = 0.08 + 0.32 * t                     (bigger hall  -> more wet, max 0.40)
-#   predelay   = clamp(decay * 15.0, 10, 120) ms
-# dry stays 1.0 so the direct path through the bus is never attenuated.
-const REVERB_DECAY_MIN_S: float = 0.2
-const REVERB_DECAY_MAX_S: float = 10.0
-const REVERB_WET_MIN: float = 0.08
-const REVERB_WET_MAX: float = 0.40
-const REVERB_DAMPING_MIN: float = 0.05
-const REVERB_DAMPING_SLOPE: float = 0.7
-const REVERB_PREDELAY_PER_S: float = 15.0
-const REVERB_PREDELAY_MIN_MS: float = 10.0
-const REVERB_PREDELAY_MAX_MS: float = 120.0
-## Used for a named aux bus with no `reverb_assignment` row (the fixture's
-## second bus, and any authored bus the assignment table does not cover).
-const REVERB_DEFAULT_DECAY_S: float = 1.0
-# -- mastering chain ---------------------------------------------------------
-## Authored Wwise mastering plugins, in the order their params are consulted.
-const MASTERING_PLUGINS: Array[String] = ["AkPeakLimiterFX", "MasteringSuiteFX"]
-## Param keys tried for the limiter ceiling, normalised (lowercase, no `_`/space).
-const CEILING_KEYS: Array[String] = [
-	"ceilingdb", "ceiling", "outputceiling", "outputceilingdb", "limitedb",
-	"thresholddb", "threshold", "outputlevel", "output_level", "outputgain",
-]
-## The authored ceiling is absent from most banks; -0.3 dB is the documented
-## fallback (a conventional inter-sample-safe master ceiling).
-const LIMITER_DEFAULT_CEILING_DB: float = -0.3
-const LIMITER_CEILING_MIN_DB: float = -24.0
-const EQ_BANDS_NOTE: String = "flat: the authored bus EQ params are not present in the bank"
 # -- attenuation ------------------------------------------------------------
-## Wwise attenuation curve abscissae are authored in metres; they are consumed
-## verbatim (no cm scaling) and the ordinate is dB, applied to `max_db = 0`.
-const UNIT_SIZE_MIN: float = 0.1
-const UNIT_SIZE_MAX: float = 400.0
-## Curve points fainter than this are inaudible; they are excluded from the
-## unit_size fit so a -60 dB tail cannot drag the whole falloff down.
-const AUDIBLE_FIT_FLOOR_DB: float = -24.0
-## `max_distance_m * 0.1` when the authored curve has no 0 dB plateau point.
-const UNIT_SIZE_RADIUS_RATIO: float = 0.1
-const DEFAULT_MAX_DISTANCE_M: float = 60.0
-## Godot 4.7.2 has no `ATTENUATION_LINEAR` (that was Godot 3) and cannot
-## evaluate an authored curve per frame. A curved event therefore stamps the
-## authored envelope onto inverse distance with `unit_size` pinned to the end of
-## the authored 0 dB plateau, which reproduces the authored inner radius and the
-## hard `max_distance`; `attenuation_for()` still returns the full dB curve for a
-## caller that wants to drive `volume_db` itself.
+## Authored attenuation definitions: 23 distinct Attenuation objects (by Id,
+## with Data{IsHeightSpreadEnabled,IsConeEnabled,Curves,RTPCs}), 1,978 hierarchy
+## node references, container path
+## WwiseSharedAssetLibrary.json[0].CookedData.PackagedFiles[].BulkData.Hierarchies[]
+## (Type:"Attenuation"), 0 standalone Attenuation files anywhere under
+## extracted/, 1979 literal 'Attenuation' mentions in the library file.
+## Curves are reported verbatim (bank dB GraphPoints); no `unit_size` is fitted,
+## no radius ratio and no default distance is invented. `MaxAttenuationRadius`
+## per event dump is authored (centimetres).
+## Steam: UAkAuxBus.MaxAttenuationRadius (AkAudio.hpp:565-571);
+## UAkGameplayStatics::PostEvent (AkAudio.hpp:717);
+## extracted/audio-meta/Audio/Events/** (MaxAttenuationRadius);
+## bank Attenuation GraphPoints via tools/parse_wwise.py (23 definitions)
 const CURVE_ATTENUATION_MODEL: AudioStreamPlayer3D.AttenuationModel = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 const FLAT_ATTENUATION_MODEL: AudioStreamPlayer3D.AttenuationModel = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-const ZERO_DB_EPSILON: float = 0.01
 # -- occlusion --------------------------------------------------------------
-## The authored `TransmissionLoss = 1.0` is a multiplier on transmitted energy
-## (1.0 = no extra loss authored), not a dB value. The occlusion model adds one
-## documented wall loss, scaled by that authored multiplier:
-##   occlusion_gain_db(loss) = -20 * log10(max(loss, 0.001))   (0 dB at 1.0)
-##   apply_occlusion(blocked) = OCCLUSION_WALL_DB * loss       (-12 dB at 1.0)
-const OCCLUSION_WALL_DB: float = -12.0
-const OCCLUSION_LOSS_FLOOR: float = 0.001
-const OCCLUSION_CUTOFF_UNITY_HZ: float = 20_000.0
-const OCCLUSION_CUTOFF_MIN_HZ: float = 400.0
-const OCCLUSION_CUTOFF_MAX_HZ: float = 22_000.0
+
+## Authored evidence is only `TransmissionLoss` per surface row
+## (FWwiseGeometrySurfacePropertiesRow, AkAudio.hpp:418;
+## `extracted/json/WwiseAudio/DefaultGeometrySurfacePropertiesTable.json`, all
+## rows 1.0). No dB wall loss, cutoff curve or `-20*log10` model is authored, so
+## the occlusion getters are honest sentinels (0.0 dB / 0 Hz = no authored
+## occlusion, STILL_UNVERIFIED), matching hearing_occlusion.gd.
+## Steam: FWwiseGeometrySurfacePropertiesRow.TransmissionLoss (AkAudio.hpp:418);
+## extracted/json/WwiseAudio/DefaultGeometrySurfacePropertiesTable.json
+
 # -- authored music events (kind -> exact event name) -----------------------
 ## Exact names from the shipped bank. A name is returned only when it really is
 ## in `music.play_events`; an absent name returns "" (nothing is invented).
@@ -143,20 +115,15 @@ const EMITTER_MAP_KEYS: Dictionary = {
 	"startscreen": ["BeautifulCorner_Startscreen_P"],
 	"beautifulcorner": ["BeautifulCorner_Startscreen_P"],
 }
-## Reverb bus kind -> documented default authored bus (used when no decay is
-## supplied). Returned only when the data really contains that named bus.
-const REVERB_DEFAULTS: Dictionary = {
-	"interior": "VERB_Cmn_Int_Room_Medium",
-	"exterior": "VERB_Cmn_Ext_World",
-}
 const REVERB_INT_MARKER: String = "_int_"
 const REVERB_EXT_MARKER: String = "_ext_"
 const TOPOLOGY_LIMITATIONS: Array[String] = [
-	"Godot buses have exactly one output and no per-send gain: a true Wwise multi-send return with independent send levels is not representable. build_buses() re-parents each existing gameplay bus output through one reverb bus; set_reverb_send() scales that reverb bus's shared wet level.",
+	"Godot buses have exactly one output and no per-send gain: a true Wwise multi-send return with independent send levels is not representable. build_buses() creates the authored VERB_* buses bare (output -> Master) and applies no default send graph; route_bus_to_reverb() remains an explicit, caller-driven override only.",
 	"Master (bus 0) is the terminal output: sending it to a reverb bus would create a cycle, so the Master send is reported as skipped, not applied.",
-	"AudioEffectConvolution does not exist in Godot 4.7.2 and the authored impulse media is a PLUG chunk: a named IR degrades to AudioEffectReverb seeded from the authored decay, reported per bus.",
+	"AudioEffectConvolution does not exist in Godot 4.7.2 and the authored impulse media is a PLUG chunk: a named IR is reported as convolution unavailable:<ir_name> with no substitute effect inserted (no decay-seeded AudioEffectReverb).",
 	"Godot has no per-bus distance attenuation; the authored MaxAttenuationRadius is reported as an informational note only.",
 	"Authored aux bus volume_db is reported but not applied: gameplay bus levels are owned by audio_manager.apply_volumes().",
+	"No mastering chain is built: the bank lists AkPeakLimiterFX/MasteringSuiteFX plugin names (fx[]) but authors no ceiling/EQ parameters here, so Master carries no inserted chain.",
 ]
 
 ## Diagnostic prints only; off by default (no print on any runtime path).
@@ -294,12 +261,7 @@ func build_buses() -> Dictionary:
 		_report = _empty_report()
 		return _report.duplicate(true)
 	if _built:
-		# audio_manager._ensure_buses() creates SFX/Ambience/Music/UI/Dialogue
-		# after _load_wwise() and then calls build_buses() again; refresh the send
-		# graph so those buses are routed the first time they exist. Nothing is
-		# re-created, so bus/effect idempotency is unchanged.
 		_report["sends"] = _build_default_sends()
-		_report["master_effects"] = _master_effect_classes()
 		return _report.duplicate(true)
 	_built = true
 
@@ -314,7 +276,6 @@ func build_buses() -> Dictionary:
 	var rows: Array = []
 	var created: int = 0
 	var existing: int = 0
-	var effects_added: int = 0
 	for bus_name: String in _reverb_bus_names():
 		var idx: int = AudioServer.get_bus_index(bus_name)
 		var was_created: bool = false
@@ -328,24 +289,6 @@ func build_buses() -> Dictionary:
 		else:
 			existing += 1
 
-		var decay_s: float = _decay_for(bus_name)
-		var params: Dictionary = reverb_params_for_decay(decay_s)
-		var effect: AudioEffectReverb = _find_reverb_effect(idx)
-		var effect_created: bool = false
-		if effect == null:
-			effect = AudioEffectReverb.new()
-			AudioServer.add_bus_effect(idx, effect, -1)
-			effects_added += 1
-			effect_created = true
-		effect.room_size = float(params["room_size"])
-		effect.damping = float(params["damping"])
-		effect.wet = float(params["wet"])
-		effect.dry = 1.0
-		effect.predelay_msec = float(params["predelay_ms"])
-		effect.predelay_feedback = 0.0
-		effect.hipass = 0.0
-		effect.spread = 1.0
-
 		var ir_name: String = _ir_for(bus_name)
 		var radius_m: float = _max_radius_m_for(bus_name)
 		var row: Dictionary = {
@@ -354,51 +297,36 @@ func build_buses() -> Dictionary:
 			"index": idx,
 			"created": was_created,
 			"output": MASTER_BUS,
-			"effect": "AudioEffectReverb",
-			"effect_created": effect_created,
-			"decay_s": decay_s,
-			"room_size": effect.room_size,
-			"damping": effect.damping,
-			"wet": effect.wet,
-			"dry": effect.dry,
-			"predelay_ms": effect.predelay_msec,
+			"effect": "",
 			"authored_volume_db": _authored_bus_volume(bus_name),
 			"volume_applied": false,
 			"max_radius_m": radius_m if radius_m >= 0.0 else null,
 			"convolution": "unavailable:%s" % ir_name if not ir_name.is_empty() else "none",
-			"fallback": "AudioEffectReverb" if not ir_name.is_empty() else "",
+			"placeholder_reverb_invented": false,
 			"distance_note": _distance_note(bus_name, radius_m),
 		}
 		rows.append(row)
 	report["buses"] = rows
 
-	# Mastering chain on Master: EQ10 (flat, first) -> HardLimiter (last).
-	var master: Dictionary = _build_master_chain()
-	effects_added += int(master.get("effects_added", 0))
-	report["master"] = master
-
-	# Default sends for the gameplay buses that already exist.
+	report["master"] = _master_report()
 	report["sends"] = _build_default_sends()
-
-	var built_effects: Array = _master_effect_classes()
-	report["master_effects"] = built_effects
+	report["master_effects"] = _master_effect_classes()
 
 	report["counts"] = {
 		"buses_created": created,
 		"buses_existing": existing,
-		"bus_effects_added": effects_added,
+		"bus_effects_added": 0,
 		"reverb_buses": rows.size(),
 	}
 	_report = report
 	if debug:
-		print("[audio_wwise] built reverb buses=%d (created=%d) effects_added=%d" % [
-			rows.size(), created, effects_added])
+		print("[audio_wwise] built reverb buses=%d (created=%d)" % [rows.size(), created])
 	return _report.duplicate(true)
 
 
-## Re-applies the default send graph and returns it. The integrator's
-## audio_manager calls build_buses() from _ensure_buses(), which already covers
-## the normal ordering; this is the explicit hook for any other boot order.
+## Honest no-op: no authored default send graph exists in the dumps, so this
+## never routes a gameplay bus anywhere. Returns the current (empty) send
+## report. Kept for API compatibility with audio_manager._ensure_buses().
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func apply_default_sends() -> Dictionary:
@@ -419,22 +347,18 @@ func bus_report() -> Dictionary:
 	return _report.duplicate(true)
 
 
-## Documented decay -> AudioEffectReverb seed mapping (see the constants block).
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
+## Refusal stub (REAP-AUDIO C-01): no dump maps authored decay seconds to
+## Godot reverb parameters, so this returns `placeholder_reverb_invented:false`
+## and never seeds an effect. `decay_s` is reported only.
+## Steam: FWwiseDecayAuxBusRow.Decay (AkAudio.hpp:412);
+## extracted/json/WwiseAudio/DefaultReverbAssignmentTable.json (4 rows);
+## extracted/json/Audio/Reverb/** (AkAuxBus media, 16 buses)
 func reverb_params_for_decay(decay_s: float) -> Dictionary:
-	var t: float = clampf(
-		(decay_s - REVERB_DECAY_MIN_S) / (REVERB_DECAY_MAX_S - REVERB_DECAY_MIN_S),
-		0.0, 1.0)
 	return {
 		"decay_s": decay_s,
-		"room_size": t,
-		"damping": clampf(1.0 - REVERB_DAMPING_SLOPE * t, REVERB_DAMPING_MIN, 1.0),
-		"wet": clampf(REVERB_WET_MIN + (REVERB_WET_MAX - REVERB_WET_MIN) * t,
-			REVERB_WET_MIN, REVERB_WET_MAX),
-		"dry": 1.0,
-		"predelay_ms": clampf(decay_s * REVERB_PREDELAY_PER_S,
-			REVERB_PREDELAY_MIN_MS, REVERB_PREDELAY_MAX_MS),
+		"placeholder_reverb_invented": false,
+		"convolution": "unavailable",
+		"reason": "decay->reverb mapping STILL_UNVERIFIED: no authored source maps decay seconds to room_size/damping/wet/predelay",
 	}
 
 
@@ -494,18 +418,16 @@ func set_reverb_send(bus: String, reverb_bus: String, amount_db: float) -> Dicti
 	if not bool(routed.get("ok", false)):
 		return {"ok": false, "applied": false, "reason": str(routed.get("reason", "")),
 			"limitation": _send_limitation()}
-	var idx: int = AudioServer.get_bus_index(reverb_bus)
-	var effect: AudioEffectReverb = _find_reverb_effect(idx)
-	var base_wet: float = float(_base_wet_for(reverb_bus))
-	var wet: float = clampf(base_wet * db_to_linear(amount_db), 0.0, 1.0)
-	if effect != null:
-		effect.wet = wet
+	# REAP-AUDIO C-01/C-10: there is no authored wet level to scale and no
+	# default send graph. The routing leg above is the only action; amount_db
+	# is recorded, never converted into an invented wet value.
 	return {
 		"ok": true,
 		"applied": true,
 		"output": reverb_bus,
 		"amount_db": amount_db,
-		"wet": wet,
+		"wet": 0.0,
+		"wet_authored": false,
 		"limitation": _send_limitation(),
 	}
 
@@ -515,18 +437,30 @@ func set_reverb_send(bus: String, reverb_bus: String, amount_db: float) -> Dicti
 # =========================================================================
 
 
-## Authored attenuation for [param event_name].
-## `{found, max_distance_m, unit_size, curve:[{from_m, gain_db}], is_2d,
-##   attenuation_id}`. Unknown event (or no data): found=false with neutral
-## zeros. `max_radius_cm == 0` is the authored 2D case.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
+## Authored attenuation for [param event_name], reported verbatim:
+## `{found, max_distance_m, unit_size:0.0, curve:[{from_m, gain_db}],
+##   curve_authored, is_2d, attenuation_id}`. The curve points are the bank
+## GraphPoints exactly as parsed (23 Attenuation definitions); no curve-end
+## rescale and no least-squares `unit_size` fit is applied - `unit_size` stays
+## the 0.0 sentinel (STILL_UNVERIFIED Godot projection). Unknown event (or no
+## data): found=false. `max_radius_cm == 0` is the authored 2D case; when no
+## authored curve exists the caller must not stamp a fitted unit_size.
+## Steam: UAkAuxBus.MaxAttenuationRadius (AkAudio.hpp:565-571);
+## UAkGameplayStatics::PostEvent (AkAudio.hpp:717);
+## extracted/audio-meta/Audio/Events/** (MaxAttenuationRadius);
+## bank Attenuation GraphPoints via tools/parse_wwise.py (23 distinct
+## Attenuation objects by Id, Data{IsHeightSpreadEnabled,IsConeEnabled,Curves,
+## RTPCs}; 1,978 hierarchy node references; container
+## WwiseSharedAssetLibrary.json[0].CookedData.PackagedFiles[].BulkData.Hierarchies[]
+## Type:"Attenuation"; 0 standalone Attenuation files under extracted/;
+## 1979 literal mentions in the library file)
 func attenuation_for(event_name: String) -> Dictionary:
 	var out: Dictionary = {
 		"found": false,
 		"max_distance_m": 0.0,
 		"unit_size": 0.0,
 		"curve": [],
+		"curve_authored": false,
 		"is_2d": false,
 		"attenuation_id": 0,
 	}
@@ -537,47 +471,32 @@ func attenuation_for(event_name: String) -> Dictionary:
 		return out
 	var event: Dictionary = raw
 	var radius_cm: float = maxf(float(event["max_radius_cm"]), 0.0)
-	var max_m: float = radius_cm / 100.0
 	var attenuation_id: int = int(event["attenuation"])
-	var raw_curve: Array = []
+	var curve: Array = []
 	if attenuation_id != 0 and _attenuations.has(attenuation_id):
 		var att: Dictionary = _attenuations[attenuation_id]
 		for point: Variant in (att["curve"] as Array):
 			if point is Dictionary:
 				var pd: Dictionary = point
-				raw_curve.append({ "from_m": float(pd["from_m"]), "gain_db": float(pd["gain_db"]) })
-	# Authored pairing: an attenuation curve ends at the radius it is applied
-	# with. Verified on two independent sharesets — 530952049 ends at 2500 and
-	# its only user (Play_Prop_Int_Door_Wood_Open) authors MaxAttenuationRadius
-	# 2500 cm; 364264856 ends at 7500 and Play_VO_Enforcer1_169_* authors
-	# 7500 cm — so the bank stores the abscissa in the event's centimetre space.
-	# Normalising the last point onto the event's authored radius resolves that
-	# unit without guessing, and is a no-op when the bank is already in metres.
-	var raw_end: float = 0.0
-	for point: Variant in raw_curve:
-		raw_end = maxf(raw_end, float((point as Dictionary)["from_m"]))
-	var curve_scale: float = 1.0
-	if raw_end > 0.0 and max_m > 0.0 and not is_equal_approx(raw_end, max_m):
-		curve_scale = max_m / raw_end
-	var curve: Array = []
-	for point: Variant in raw_curve:
-		var pd: Dictionary = point
-		curve.append({ "from_m": float(pd["from_m"]) * curve_scale, "gain_db": float(pd["gain_db"]) })
+				curve.append({ "from_m": float(pd["from_m"]), "gain_db": float(pd["gain_db"]) })
 	out["found"] = true
 	out["max_distance_m"] = radius_cm / 100.0
 	out["is_2d"] = radius_cm <= 0.0
 	out["attenuation_id"] = attenuation_id
 	out["curve"] = curve
-	out["unit_size"] = _unit_size_for(float(out["max_distance_m"]), curve, bool(out["is_2d"]))
+	out["curve_authored"] = not curve.is_empty()
+	out["unit_size"] = 0.0
 	return out
 
 
-## Stamps the authored attenuation envelope onto a 3D player. Returns false for
-## an unknown event. A 2D-authored event disables distance attenuation (the
-## caller should use an AudioStreamPlayer); see CURVE_ATTENUATION_MODEL for why
-## a curved event uses inverse distance rather than a missing linear model.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
+## Stamps the authored radius onto a 3D player. Returns false for an unknown
+## event. A 2D-authored event disables distance attenuation. No fitted
+## `unit_size` and no default distance are invented (REAP-AUDIO C-08): when the
+## event authors no radius the player's distance stays at the Godot default
+## (STILL_UNVERIFIED projection).
+## Steam: UAkAuxBus.MaxAttenuationRadius (AkAudio.hpp:565-571);
+## extracted/audio-meta/Audio/Events/** (MaxAttenuationRadius);
+## bank Attenuation GraphPoints via tools/parse_wwise.py (23 definitions)
 func apply_attenuation(player: AudioStreamPlayer3D, event_name: String) -> bool:
 	if player == null:
 		return false
@@ -587,54 +506,49 @@ func apply_attenuation(player: AudioStreamPlayer3D, event_name: String) -> bool:
 	player.max_db = 0.0
 	if bool(att["is_2d"]):
 		player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
-		player.max_distance = DEFAULT_MAX_DISTANCE_M
-		player.unit_size = 1.0
 		return true
-	player.max_distance = maxf(float(att["max_distance_m"]), 1.0)
-	player.unit_size = float(att["unit_size"])
+	var radius_m: float = float(att["max_distance_m"])
+	if radius_m > 0.0:
+		player.max_distance = radius_m
 	var has_curve: bool = not (att["curve"] as Array).is_empty()
 	player.attenuation_model = CURVE_ATTENUATION_MODEL if has_curve else FLAT_ATTENUATION_MODEL
+	# REAP-AUDIO C-08: unit_size is NOT stamped from a fit. The Godot player
+	# keeps its default unit_size; the authored curve is reported by
+	# attenuation_for() for callers that drive volume themselves.
 	return true
 
 
-## Energy model: the authored transmission loss is a multiplier on transmitted
-## energy, so 1.0 yields 0 dB here (no *extra* authored loss). The concrete wall
-## dB lives in [method apply_occlusion].
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func occlusion_gain_db(transmission_loss: float) -> float:
-	if transmission_loss >= 1.0:
-		return 0.0
-	return -20.0 * log(maxf(transmission_loss, OCCLUSION_LOSS_FLOOR)) / log(10.0)
+## Sentinel (REAP-AUDIO C-07): no authored dB model exists for
+## `TransmissionLoss`, so this always returns 0.0 dB (no authored occlusion,
+## STILL_UNVERIFIED), matching hearing_occlusion.gd. The input is accepted for
+## API compatibility and otherwise ignored.
+## Steam: FWwiseGeometrySurfacePropertiesRow.TransmissionLoss (AkAudio.hpp:418);
+## extracted/json/WwiseAudio/DefaultGeometrySurfacePropertiesTable.json (all 1.0)
+func occlusion_gain_db(_transmission_loss: float) -> float:
+	return 0.0
 
 
-## Low-pass corner for an occluded source: `20000 * loss^2` clamped to
-## [400, 22000] Hz, so the authored 1.0 does not muffle.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func occlusion_cutoff_hz(transmission_loss: float) -> float:
-	var cutoff: float = OCCLUSION_CUTOFF_UNITY_HZ * pow(maxf(transmission_loss, 0.0), 2.0)
-	return clampf(cutoff, OCCLUSION_CUTOFF_MIN_HZ, OCCLUSION_CUTOFF_MAX_HZ)
+## Sentinel (REAP-AUDIO C-07): no authored cutoff model exists, so this always
+## returns 0 Hz (no authored occlusion, STILL_UNVERIFIED). The input is
+## accepted for API compatibility and otherwise ignored.
+## Steam: FWwiseGeometrySurfacePropertiesRow.TransmissionLoss (AkAudio.hpp:418);
+## extracted/json/WwiseAudio/DefaultGeometrySurfacePropertiesTable.json (all 1.0)
+func occlusion_cutoff_hz(_transmission_loss: float) -> float:
+	return 0.0
 
 
-## Applies occlusion to [param player] and returns the dB to add to its level.
-## With [param blocked] false the filter is opened and 0 dB is returned. With
-## blocked true the documented default wall loss (-12 dB) is scaled by the
-## authored transmission multiplier.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func apply_occlusion(player: AudioStreamPlayer3D, blocked: bool, transmission_loss: float) -> float:
-	if player == null:
-		return 0.0
-	if not blocked:
+## Sentinel (REAP-AUDIO C-07): applies nothing and returns 0.0 dB. No wall dB
+## or cutoff is invented.
+## Steam: FWwiseGeometrySurfacePropertiesRow.TransmissionLoss (AkAudio.hpp:418);
+## extracted/json/WwiseAudio/DefaultGeometrySurfacePropertiesTable.json (all 1.0)
+func apply_occlusion(
+	player: AudioStreamPlayer3D,
+	_blocked: bool,
+	_transmission_loss: float,
+) -> float:
+	if player != null:
 		player.attenuation_filter_db = 0.0
-		player.attenuation_filter_cutoff_hz = OCCLUSION_CUTOFF_MAX_HZ
-		return 0.0
-	var loss: float = clampf(transmission_loss, 0.0, 1.0)
-	var db: float = clampf(OCCLUSION_WALL_DB * loss, -60.0, 0.0)
-	player.attenuation_filter_db = db
-	player.attenuation_filter_cutoff_hz = occlusion_cutoff_hz(loss)
-	return db
+	return 0.0
 
 
 # =========================================================================
@@ -644,11 +558,54 @@ func apply_occlusion(player: AudioStreamPlayer3D, blocked: bool, transmission_lo
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
+## Raw authored event record copy (actions/bus/radius), {} when unknown.
+## Steam: bank Event + EventAction graph via tools/parse_wwise.py events[]
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json; actions type +
+## referenced_id in authored order); extracted/audio-meta/Audio/Events/**
+## (name, MaxAttenuationRadius)
+func event_record(event_name: String) -> Dictionary:
+	var raw: Variant = _events.get(event_name.strip_edges(), null)
+	if raw is Dictionary:
+		return (raw as Dictionary).duplicate(true)
+	return {}
+
+
+## Authored `events[].actions[]` for the event (type + referenced_id +
+## parameter when present), [] when unknown. Never synthesised.
+## Steam: bank EventActionIds -> EventAction.Data{EventActionType, ReferencedId}
+## via tools/parse_wwise.py (extracted/json/Audio/WwiseSharedAssetLibrary.json)
+func event_actions(event_name: String) -> Array:
+	var raw: Variant = _events.get(event_name.strip_edges(), null)
+	if raw is Dictionary:
+		return ((raw as Dictionary).get("actions", []) as Array).duplicate(true)
+	return []
+
+
+## Authored bus NAME for the event (bank ancestry via generated events[].bus),
+## "" when the event or its bus is unknown. Never derived from the name prefix.
+## Steam: tools/parse_wwise.py resolve_reference ancestry (bank parent walk);
+## extracted/json/Audio/WwiseSharedAssetLibrary.json AudioBus objects
+func event_bus_name(event_name: String) -> String:
+	var raw: Variant = _events.get(event_name.strip_edges(), null)
+	if not (raw is Dictionary):
+		return ""
+	for bus: Dictionary in _buses:
+		if (int(bus.get("id", 0)) == int((raw as Dictionary).get("bus", 0))
+				and int(bus.get("id", 0)) != 0):
+			var bname: String = str(bus.get("name", ""))
+			if not bname.is_empty():
+				return bname
+	return ""
+
+
 func has_event(event_name: String) -> bool:
 	return _events.has(event_name)
 
 
-## Sorted names of the authored 2D events (`max_radius_cm == 0`).
+## Sorted names of the authored 2D events (`max_radius_cm == 0`). (Authored
+## `MaxAttenuationRadius == 0` in extracted/audio-meta/Audio/Events/**.)
+## Steam: extracted/audio-meta/Audio/Events/** (MaxAttenuationRadius);
+## UAkAuxBus.MaxAttenuationRadius (AkAudio.hpp:565-571)
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func events_2d() -> PackedStringArray:
@@ -709,33 +666,64 @@ func emitter_events(map_id: String) -> Array:
 	return out
 
 
-## Authored room bed event for [param map_id] (same basename mapping as the
-## emitters). `""` when the map is unlisted or has no authored bed.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func room_bed_for(map_id: String) -> String:
+## Every authored room bed for [param map_id] (same basename mapping as the
+## emitters): `[{map, volume, event, aux_bus, priority}]` where `priority` is
+## present only when the parsed record carries it. No bed is picked - the
+## caller selects by geometry, which is currently `blocked:geometry` (Model
+## bounds absent in `extracted/json/Maps/**` dumps; the bed catalog itself
+## exists - see docs/loop/cycle6/reap-audio-re.md section 4).
+## Steam: UAkRoomComponent{Priority, AuxSendLevel, AutoPost} (AkAudio.hpp:930-948);
+## AAkLateReverbComponent{AuxBus} (AkAudio.hpp:788);
+## extracted/json/Maps/**/ *Audio*.json (TATSpatialAudioVolume +
+## TATAudioRoomComponent records)
+func room_beds_for(map_id: String) -> Array:
+	var out: Array = []
 	if not _loaded:
-		return ""
+		return out
 	var keys: PackedStringArray = _map_basenames(map_id)
 	if keys.is_empty():
-		return ""
-	var best: String = ""
-	var best_volume: String = ""
+		return out
 	for bed: Dictionary in _room_beds:
 		if not keys.has(str(bed["map"])):
 			continue
-		var event: String = str(bed["event"])
-		if event.is_empty():
-			continue
-		var volume: String = str(bed["volume"])
-		if best.is_empty() or volume < best_volume:
-			best = event
-			best_volume = volume
-	return best
+		var row: Dictionary = {
+			"map": str(bed["map"]),
+			"volume": str(bed["volume"]),
+			"event": str(bed["event"]),
+			"aux_bus": str(bed.get("aux_bus", "")),
+		}
+		if bed.has("priority"):
+			row["priority"] = float(bed["priority"])
+		out.append(row)
+	return out
+
+
+## Refusal (REAP-AUDIO C-22): a single "the" room bed does not exist without
+## geometry. Returns "" with reason geometry_unknown via [method room_bed_for_reason];
+## use [method room_beds_for] for the full authored catalog. Kept for API
+## compatibility (returns a String; "" = refusal).
+## Steam: UAkRoomComponent (AkAudio.hpp:930-948)
+func room_bed_for(map_id: String) -> String:
+	return ""
+
+
+## Reason [method room_bed_for] refused: always `geometry_unknown` while the
+## inside-volume test has no authored bounds (Model records are empty in the
+## extraction; see docs/loop/cycle6/reap-audio-re.md section 4). "T09" was the
+## Cycle-5 UI team name and conflated the lanes - the block is geometry.
+## Steam: extracted/json/Maps/** (BrushComponent transform present, Model
+## bounds absent); UAkRoomComponent (AkAudio.hpp:930-948)
+func room_bed_for_reason(map_id: String) -> String:
+	if not _loaded:
+		return "degraded:%s" % _reason
+	return "geometry_unknown:map=%s beds=%d" % [map_id, room_beds_for(map_id).size()]
 
 
 ## Authored music event for [param kind] ([constant MUSIC_EVENTS]). Returns ""
 ## when the kind is unknown or the authored name is not in `music.play_events`.
+## Steam: bank MusicSwitchContainer bindings + `music.play_events` via
+## tools/parse_wwise.py (extracted/json/Audio/WwiseSharedAssetLibrary.json);
+## extracted/json/Maps/Menus/MainMenu/MainMenu.json (title owner, see audio_mix.json)
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func music_event(kind: String) -> String:
@@ -757,7 +745,7 @@ func reverb_bus_for(kind: String, decay_s: float = -1.0) -> String:
 	if not _loaded:
 		return ""
 	var k: String = kind.to_lower().strip_edges()
-	if not REVERB_DEFAULTS.has(k):
+	if k != "interior" and k != "exterior":
 		return ""
 	if decay_s >= 0.0:
 		var best_name: String = ""
@@ -775,8 +763,8 @@ func reverb_bus_for(kind: String, decay_s: float = -1.0) -> String:
 		if not best_name.is_empty():
 			return best_name
 		return ""
-	var fallback: String = str(REVERB_DEFAULTS[k])
-	return fallback if _is_named_reverb(fallback) else ""
+	# REAP-AUDIO C-10: no default bus is invented when no decay row matches.
+	return ""
 
 
 # =========================================================================
@@ -784,13 +772,14 @@ func reverb_bus_for(kind: String, decay_s: float = -1.0) -> String:
 # =========================================================================
 
 
-## Functional subtitle label from the authored event name, e.g.
-## `"Enforcer1 · ThiefSeen · VisionStim · Heavy (01)"`. No dialogue text exists
-## anywhere in the extraction, so this is a label, never invented speech.
-## `""` when the authored graph is absent (degraded getters stay neutral) or the
-## event is not VO-shaped.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
+## Subtitle label ONLY from the authored `_vo_lines` record for the event
+## (speaker/verb/state/severity/variant as parsed by the producer). Never
+## synthesised from the event name (REAP-AUDIO C-21: token-position parsing
+## mislabelled lines, e.g. speakers with underscores and name/media mismatches).
+## "" when no authored record exists. No dialogue text exists anywhere in the
+## extraction, so this stays a functional descriptor, never invented speech.
+## Port-only: port VO subtitle projection over vo.lines records; no shipped
+## Script subtitle formatter
 func vo_subtitle(event_name: String) -> String:
 	if not _loaded:
 		return ""
@@ -800,7 +789,7 @@ func vo_subtitle(event_name: String) -> String:
 	var raw: Variant = _vo_lines.get(event)
 	if raw is Dictionary:
 		return _vo_format(raw)
-	return _vo_label_from_name(event)
+	return ""
 
 
 ## W11-A: the authored VO index, `speaker -> verb -> state -> Array[record]`.
@@ -979,6 +968,8 @@ func stats() -> Dictionary:
 
 
 ## Sorted unique authored event radii in metres (3D events only), for probes.
+## Steam: extracted/audio-meta/Audio/Events/** (MaxAttenuationRadius, cm);
+## UAkAuxBus.MaxAttenuationRadius (AkAudio.hpp:565-571)
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func event_radii_m() -> PackedFloat32Array:
@@ -1142,8 +1133,6 @@ func _parse_attenuations(rows: Array) -> void:
 		}
 
 
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
 func _parse_events(rows: Array) -> void:
 	for raw: Variant in rows:
 		if not (raw is Dictionary):
@@ -1153,10 +1142,22 @@ func _parse_events(rows: Array) -> void:
 		if name.is_empty() or _events.has(name):
 			continue
 		var duration: Dictionary = _as_dict(row.get("duration_s"))
+		var actions: Array = []
+		for action_v: Variant in _as_array(row.get("actions")):
+			if action_v is Dictionary:
+				var ad: Dictionary = action_v
+				var entry: Dictionary = {
+					"type": _str(ad.get("type")),
+					"referenced_id": _id(ad.get("referenced_id")),
+				}
+				if ad.has("parameter"):
+					entry["parameter"] = _as_dict(ad.get("parameter")).duplicate(true)
+				actions.append(entry)
 		_events[name] = {
 			"name": name,
 			"id": _id(row.get("id")),
 			"play": _truthy(row.get("play")),
+			"actions": actions,
 			"bus": _id(row.get("bus")),
 			"attenuation": _id(row.get("attenuation")),
 			"max_radius_cm": _num(row.get("max_radius_cm"), 0.0),
@@ -1189,7 +1190,7 @@ func _parse_reverb(assignments: Array, buses: Array) -> void:
 			continue
 		var row: Dictionary = raw
 		_reverb_assignments.append({
-			"decay_s": _num(row.get("decay_s"), REVERB_DEFAULT_DECAY_S),
+			"decay_s": _num(row.get("decay_s"), -1.0),
 			"aux_bus": _str(row.get("aux_bus")).strip_edges(),
 			"aux_bus_id": _id(row.get("aux_bus_id")),
 		})
@@ -1243,12 +1244,15 @@ func _parse_ambience(ambience: Dictionary) -> void:
 		if not (raw is Dictionary):
 			continue
 		var row: Dictionary = raw
-		_room_beds.append({
+		var bed_row: Dictionary = {
 			"map": _str(row.get("map")).strip_edges(),
 			"volume": _str(row.get("volume")).strip_edges(),
 			"event": _str(row.get("event")).strip_edges(),
 			"aux_bus": _str(row.get("aux_bus")).strip_edges(),
-		})
+		}
+		if row.has("priority") and row.get("priority") != null:
+			bed_row["priority"] = _num(row.get("priority"), 0.0)
+		_room_beds.append(bed_row)
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
@@ -1354,14 +1358,13 @@ func _empty_report() -> Dictionary:
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func _topology_text() -> String:
-	return "flat bus tree: %s -> %s -> %s; reverb buses are inserts (AudioEffectReverb dry=1.0 + wet=<decay-mapped>) so each carries both the dry and the wet path; Master is terminal" % [
-		"/".join(GAMEPLAY_BUSES), _default_exterior_bus(), MASTER_BUS]
+	return "flat bus tree: %s -> Master; authored VERB_* aux buses are bare inserts (no effect: convolution unavailable, no placeholder reverb); no default sends; no mastering chain" % "/".join(GAMEPLAY_BUSES)
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func _send_limitation() -> String:
-	return "Godot buses have one output and no per-send gain: the send is a re-parent of the source bus output and the amount scales the reverb bus's shared wet level"
+	return "Godot buses have one output and no per-send gain: no default send graph is applied (REAP-AUDIO C-10); route_bus_to_reverb is an explicit caller-driven override only, and no wet level is authored (convolution unavailable)"
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
@@ -1405,7 +1408,7 @@ func _decay_for(bus_name: String) -> float:
 		if str(row["aux_bus"]) != bus_name:
 			continue
 		best = maxf(best, float(row["decay_s"]))
-	return best if best >= 0.0 else REVERB_DEFAULT_DECAY_S
+	return best
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
@@ -1487,126 +1490,49 @@ func _master_effect_classes() -> Array:
 	return out
 
 
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func _build_master_chain() -> Dictionary:
-	var idx: int = AudioServer.get_bus_index(MASTER_BUS)
-	if idx < 0:
-		return { "error": "no Master bus in AudioServer", "effects_added": 0 }
-	var added: int = 0
-
-	var eq: AudioEffectEQ10 = _find_effect_of_class(idx, "AudioEffectEQ10") as AudioEffectEQ10
-	var eq_created: bool = false
-	if eq == null:
-		eq = AudioEffectEQ10.new()
-		AudioServer.add_bus_effect(idx, eq, 0)
-		added += 1
-		eq_created = true
-	for band: int in range(eq.get_band_count()):
-		eq.set_band_gain_db(band, 0.0)
-
-	var limiter: AudioEffectHardLimiter = _find_effect_of_class(
-		idx,
-		"AudioEffectHardLimiter",
-	) as AudioEffectHardLimiter
-	var limiter_created: bool = false
-	if limiter == null:
-		limiter = AudioEffectHardLimiter.new()
-		AudioServer.add_bus_effect(idx, limiter, -1)
-		added += 1
-		limiter_created = true
-	var ceiling: Dictionary = _authored_limiter_ceiling()
-	var ceiling_db: float = float(ceiling.get("db", LIMITER_DEFAULT_CEILING_DB))
-	limiter.ceiling_db = clampf(ceiling_db, LIMITER_CEILING_MIN_DB, 0.0)
-	limiter.pre_gain_db = 0.0
-
-	return {
-		"index": idx,
-		"effects_added": added,
-		"chain": [
-			"AudioEffectEQ10(flat)",
-			"AudioEffectHardLimiter(ceiling=%.2f dB)" % limiter.ceiling_db,
-		],
-		"limiter": {
-			"created": limiter_created,
-			"ceiling_db": limiter.ceiling_db,
-			"source": str(ceiling.get("source", "default")),
-			"authored_plugins": ceiling.get("plugins", []),
-			"param_keys": ceiling.get("param_keys", []),
-		},
-		"eq": {
-			"created": eq_created,
-			"bands": eq.get_band_count(),
-			"note": EQ_BANDS_NOTE,
-		},
-	}
-
-
-## Looks for an authored ceiling in the first AkPeakLimiterFX/MasteringSuiteFX
-## shareset that carries one. Reports which key/plugin was used, or "default".
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func _authored_limiter_ceiling() -> Dictionary:
+## Plugin-name reporting only (REAP-AUDIO C-09): the bank lists
+## `AkPeakLimiterFX` / `MasteringSuiteFX` in `fx[]`, but no ceiling/EQ chain is
+## built or claimed on Master.
+## Steam: bank AKPluginList (AkPeakLimiter 7208963, MasteringSuite 12189699) via
+## tools/parse_wwise.py fx[]; extracted/json/Audio/WwiseSharedAssetLibrary.json
+## Port-only: port reporting over the generated fx[] table; Godot AudioServer has
+## no UE counterpart
+func _master_report() -> Dictionary:
 	var plugins: Array = []
-	var keys: Array = []
 	for fx: Dictionary in _fx:
-		var plugin: String = str(fx["plugin"])
-		if not MASTERING_PLUGINS.has(plugin):
+		var plugin: String = str(fx.get("plugin", ""))
+		if plugin.is_empty():
 			continue
-		if not plugins.has(plugin):
-			plugins.append(plugin)
-		var params: Dictionary = fx["params"]
-		var normalised: Dictionary = {}
-		for param_key: Variant in params.keys():
-			var key_text: String = str(param_key)
-			if not keys.has(key_text):
-				keys.append(key_text)
-			normalised[_norm_key(key_text)] = params[param_key]
-		for candidate: String in CEILING_KEYS:
-			var norm_candidate: String = _norm_key(candidate)
-			if not normalised.has(norm_candidate):
-				continue
-			var value: float = _num(normalised[norm_candidate], NAN)
-			if is_nan(value) or value < -60.0 or value > 6.0:
-				continue
-			return {
-				"found": true,
-				"db": clampf(value, LIMITER_CEILING_MIN_DB, 0.0),
-				"source": "authored:%s:%s" % [plugin, candidate],
-				"plugins": plugins,
-				"param_keys": keys.duplicate(),
-			}
+		if plugin.find("Limiter") >= 0 or plugin.find("Mastering") >= 0:
+			if not plugins.has(plugin):
+				plugins.append(plugin)
+	plugins.sort()
 	return {
-		"found": false,
-		"db": LIMITER_DEFAULT_CEILING_DB,
-		"source": "default -0.3 dB (no authored AkPeakLimiterFX/MasteringSuiteFX ceiling param)",
-		"plugins": plugins,
-		"param_keys": keys.duplicate(),
+		"chain": [],
+		"built": false,
+		"authored_plugins": plugins,
+		"note": "no mastering chain built: authored ceiling/EQ parameters absent in generated data (STILL_UNVERIFIED)",
 	}
 
 
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
 func _build_default_sends() -> Dictionary:
+	# REAP-AUDIO C-10: no authored default send graph exists. Report honestly:
+	# routed:false for every gameplay bus; the only authored sends are per-node
+	# AuxParams / per-room AuxSendLevel, which this slice does not apply.
 	var sends: Dictionary = {}
-	var target: String = _default_exterior_bus()
 	for bus_name: String in GAMEPLAY_BUSES:
 		var idx: int = AudioServer.get_bus_index(bus_name)
-		if idx < 0:
-			sends[bus_name] = { "status": "absent", "output": "", "amount_db": 0.0 }
-			continue
-		if target.is_empty():
-			sends[bus_name] = { "status": "no-reverb-bus", "output": str(AudioServer.get_bus_send(idx)), "amount_db": 0.0 }
-			continue
-		var routed: Dictionary = _route_bus_detailed(bus_name, target)
+		var current: String = str(AudioServer.get_bus_send(idx)) if idx >= 0 else ""
 		sends[bus_name] = {
-			"status": "routed" if bool(routed["ok"]) else "skipped:%s" % str(routed["reason"]),
-			"output": target if bool(routed["ok"]) else str(AudioServer.get_bus_send(idx)),
+			"status": "absent" if idx < 0 else "no_authored_sends",
+			"routed": false,
+			"output": current,
 			"amount_db": 0.0,
 			"limitation": _send_limitation(),
 		}
 	sends[MASTER_BUS] = {
 		"status": "skipped:Master is the terminal bus (a send would cycle)",
+		"routed": false,
 		"output": "",
 		"amount_db": 0.0,
 		"limitation": _send_limitation(),
@@ -1617,8 +1543,8 @@ func _build_default_sends() -> Dictionary:
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
 func _default_exterior_bus() -> String:
-	var name: String = str(REVERB_DEFAULTS["exterior"])
-	return name if _is_named_reverb(name) else ""
+	# REAP-AUDIO C-10: no documented default exterior bus is applied.
+	return ""
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
@@ -1633,9 +1559,9 @@ func _is_named_reverb(bus_name: String) -> bool:
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
 ## AudioServer has no UE counterpart
-func _base_wet_for(bus_name: String) -> float:
-	var decay: float = _decay_for(bus_name)
-	return float(reverb_params_for_decay(decay)["wet"])
+func _base_wet_for(_bus_name: String) -> float:
+	# REAP-AUDIO C-01: no authored wet level exists (convolution unavailable).
+	return 0.0
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
@@ -1654,40 +1580,14 @@ func _reverb_matches_kind(bus_name: String, kind: String) -> bool:
 # =========================================================================
 
 
-## Godot 4.7 has no authored-curve attenuation model (inverse, inverse-square,
-## logarithmic, disabled), and no single unit_size can reproduce a Wwise curve
-## that has a plateau, a knee and a steep tail. The one free parameter of the
-## inverse-distance model (`db(d) = -20*log10(d/unit)`, flat below unit) is
-## therefore least-squares fitted to the authored curve over its audible part
-## (distance > 0, 0 > gain_db >= -24 dB):
-##     unit = 10^mean( log10(d_i) + gain_i / 20 )
-## A two-point curve is reproduced exactly at its knee (the door's authored
-## 0 -> -1 dB over 25 m gives unit 22.3 m, i.e. -0.99 dB at 25 m); a curve with
-## a plateau and a -60 dB tail lands on the audible middle instead of vanishing
-## half a metre from the source, which the endpoint rule did.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func _unit_size_for(max_distance_m: float, curve: Array, is_2d: bool) -> float:
-	if is_2d or max_distance_m <= 0.0:
-		return UNIT_SIZE_MIN
-	if curve.is_empty():
-		return clampf(max_distance_m * UNIT_SIZE_RADIUS_RATIO, UNIT_SIZE_MIN, UNIT_SIZE_MAX)
-	var acc: float = 0.0
-	var n: int = 0
-	for point: Variant in curve:
-		if not (point is Dictionary):
-			continue
-		var pd: Dictionary = point
-		var d: float = float(pd["from_m"])
-		var gain: float = float(pd["gain_db"])
-		if d <= 0.0 or gain > 0.0 or gain < AUDIBLE_FIT_FLOOR_DB:
-			continue
-		acc += log(d) / log(10.0) + gain / 20.0
-		n += 1
-	if n == 0:
-		return clampf(max_distance_m * UNIT_SIZE_RADIUS_RATIO, UNIT_SIZE_MIN, UNIT_SIZE_MAX)
-	var unit: float = pow(10.0, acc / float(n))
-	return clampf(unit, UNIT_SIZE_MIN, minf(max_distance_m, UNIT_SIZE_MAX))
+## Sentinel (REAP-AUDIO C-08): Godot has no authored-curve attenuation model
+## and the bank authors curves, not a Godot `unit_size`. No least-squares fit,
+## radius ratio or clamped guess is produced; callers use the verbatim curve
+## from [method attenuation_for] or refuse.
+## Steam: bank Attenuation GraphPoints via tools/parse_wwise.py (23 definitions,
+## 1,978 hierarchy references); UAkAuxBus.MaxAttenuationRadius (AkAudio.hpp:565-571)
+func _unit_size_for(_max_distance_m: float, _curve: Array, _is_2d: bool) -> float:
+	return 0.0
 
 
 ## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
@@ -1720,45 +1620,6 @@ func _vo_format(record: Dictionary) -> String:
 	var label: String = " · ".join(parts)
 	var variant: int = int(record.get("variant", 0))
 	return "%s (%02d)" % [label, variant] if variant > 0 else label
-
-
-## Functional fallback: author-shaped `Play_VO_<speaker>_<line>_<verb>_<state>_
-## <severity>_<variant>`. Returns "" when the name is not shaped like a VO line.
-## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
-## AudioServer has no UE counterpart
-func _vo_label_from_name(event_name: String) -> String:
-	var low: String = event_name.to_lower()
-	var prefix_at: int = low.find("vo_")
-	if prefix_at < 0:
-		return ""
-	var rest: String = event_name.substr(prefix_at + 3)
-	if rest.begins_with("_"):
-		rest = rest.substr(1)
-	var tokens: PackedStringArray = rest.split("_", false)
-	if tokens.size() < 6:
-		return ""
-	var variant: String = tokens[tokens.size() - 1]
-	if not variant.is_valid_int():
-		return ""
-	var severity: String = tokens[tokens.size() - 2]
-	var state: String = tokens[tokens.size() - 3]
-	var verb: String = tokens[tokens.size() - 4]
-	var line: String = tokens[tokens.size() - 5]
-	if not line.is_valid_int():
-		return ""
-	var speaker_parts: PackedStringArray = PackedStringArray()
-	for i: int in range(tokens.size() - 5):
-		speaker_parts.append(tokens[i])
-	if speaker_parts.is_empty():
-		return ""
-	var parts: PackedStringArray = PackedStringArray([speaker_parts[0]])
-	if not verb.is_empty():
-		parts.append(verb)
-	if not state.is_empty():
-		parts.append(state)
-	if not severity.is_empty():
-		parts.append(severity)
-	return "%s (%s)" % [" · ".join(parts), variant]
 
 
 # =========================================================================

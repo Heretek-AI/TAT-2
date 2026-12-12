@@ -88,6 +88,8 @@ var _icon_fallback: int = 0
 var _sheet_cache: Dictionary = {}
 
 
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func _ready() -> void:
 	name = "ToastStack"
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -105,6 +107,8 @@ func _ready() -> void:
 
 
 ## The authored local pickup line: `Toasts.MajorLootTaken`.
+## Steam: ST_Toasts MajorLootTaken (extracted/json/StringTables/ST_Toasts.json); DT_ToastConfig
+## (extracted/json/UI/Toasts/DT_ToastConfig.json)
 static func major_loot_text(player_name: String, loot_name: String) -> String:
 	return UIStrings.st_template(ST_TOASTS, "MajorLootTaken",
 		"{PlayerName} took the {MajorLootName}!",
@@ -112,6 +116,8 @@ static func major_loot_text(player_name: String, loot_name: String) -> String:
 
 
 ## The authored stash line: `Toasts.DepositedMajorLoot_Local`.
+## Steam: ST_Toasts (extracted/json/StringTables/ST_Toasts.json); DT_ToastConfig
+## (extracted/json/UI/Toasts/DT_ToastConfig.json)
 static func stashed_text(loot_name: String) -> String:
 	return UIStrings.st_template(ST_TOASTS, "DepositedMajorLoot_Local",
 		"You stashed the {MajorLootName}!", { "MajorLootName": loot_name })
@@ -119,6 +125,7 @@ static func stashed_text(loot_name: String) -> String:
 
 ## Lane B2 (#335, KF083): the authored stash VALUE line: `ST_Toasts.StashValueChanged`.
 ## Wave2 Lane E D10: no pound prefixes (Steam prints bare values here).
+## Steam: ST_Toasts (extracted/json/StringTables/ST_Toasts.json)
 static func stash_value_changed_text(delta_value: int, total_value: int) -> String:
 	return UIStrings.st_template(
 		"ST_Toasts",
@@ -131,6 +138,8 @@ static func stash_value_changed_text(delta_value: int, total_value: int) -> Stri
 ## Lane B2 (#335): thousands grouping for the stash value line. Local copy of
 ## the GameState.format_thousands algorithm so this static text helper stays
 ## usable without an autoload (headless/standalone toast tests).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 static func _thousands(value: int) -> String:
 	var digits: String = str(absi(value))
 	var out: String = ""
@@ -144,6 +153,7 @@ static func _thousands(value: int) -> String:
 
 
 ## Authored drop line: `ST_Toasts.MajorLootDropped` (`{PlayerName} dropped the {MajorLootName}!`).
+## Steam: ST_Toasts (extracted/json/StringTables/ST_Toasts.json); DT_ToastConfig NewRow_13
 static func dropped_text(player_name: String, loot_name: String) -> String:
 	return UIStrings.st_template(
 		"ST_Toasts",
@@ -154,6 +164,7 @@ static func dropped_text(player_name: String, loot_name: String) -> String:
 
 
 ## Authored objective revert line: `ST_Toasts.QuestObjectiveUncomplete`.
+## Steam: ST_Toasts (extracted/json/StringTables/ST_Toasts.json)
 static func objective_reverted_text() -> String:
 	return UIStrings.st_text(
 		"ST_Toasts",
@@ -164,6 +175,7 @@ static func objective_reverted_text() -> String:
 
 ## Authored KO line: `ST_Toasts.PlayerKnockedOutByGuard` (`{PlayerName} was knocked out by the
 ## guards`).
+## Steam: ST_Toasts (extracted/json/StringTables/ST_Toasts.json)
 static func knocked_out_text(player_name: String) -> String:
 	return UIStrings.st_template(
 		"ST_Toasts",
@@ -174,6 +186,7 @@ static func knocked_out_text(player_name: String) -> String:
 
 
 ## Authored respawned line: `ST_Toasts.PlayerRespawned` (`{PlayerName} has respawned`).
+## Steam: ST_Toasts (extracted/json/StringTables/ST_Toasts.json)
 static func respawned_text(player_name: String) -> String:
 	return UIStrings.st_template(
 		"ST_Toasts",
@@ -188,6 +201,8 @@ static func respawned_text(player_name: String) -> String:
 ## decoded PNG exists; empty decodes the row's S_LootItem_Artifact_Chalice
 ## atlas cell (CHALICE_REGION) and keeps the counted MAJOR_LOOT_ICON glyph
 ## substitution only when that sheet is missing/unloaded.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	var player: String = "The Spider"
 	var gs: Node = get_node_or_null("/root/GameState")
@@ -209,6 +224,8 @@ func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 ## DT_ToastConfig NewRow_0 is Toast.Type.Gameplay.Loot.Deposited; the template
 ## is ST_Toasts.DepositedMajorLoot_Local and the row icon is the authored
 ## S_Glyph_Stash (STASH_ICON), used unless the caller passes an exact icon.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	var icon: String = icon_res if icon_res != "" else STASH_ICON
 	return show_text(
@@ -223,6 +240,8 @@ func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 
 
 ## Lane B2 (#335, KF083): show the authored stash VALUE toast (StashValueChanged).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_stash_value_changed(
 	delta_value: int,
 	total_value: int,
@@ -239,6 +258,8 @@ func show_stash_value_changed(
 
 
 ## Steam knockout loop (SF-01, #333): toast one dropped entry (KF100).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_dropped_loot(player_name: String, loot_name: String) -> Dictionary:
 	# NewRow_13 Loot.Dropped icon stays the counted MAJOR_LOOT_ICON glyph
 	# (this helper's row icon is undecoded); the row cue is wired (02-81).
@@ -255,6 +276,8 @@ func show_dropped_loot(player_name: String, loot_name: String) -> Dictionary:
 
 ## Steam knockout loop (SF-01, #333): toast the objective revert (KF100).
 ## 02-78: DT NewRow_4 DefaultIcon S_glyph_Vault (VAULT_REGION atlas).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_objective_reverted() -> Dictionary:
 	return show_text(
 		objective_reverted_text(),
@@ -269,6 +292,8 @@ func show_objective_reverted() -> Dictionary:
 
 ## Steam knockout loop (SF-01, #333): KO + respawned toasts (KF053/KF056).
 ## 02-77: DT NewRow_7 DefaultIcon S_ToolAbility_Lullaby (LULLABY_REGION atlas).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_knocked_out(player_name: String) -> Dictionary:
 	return show_text(
 		knocked_out_text(player_name),
@@ -282,6 +307,8 @@ func show_knocked_out(player_name: String) -> Dictionary:
 
 
 ## 02-79: DT NewRow_16 DefaultIcon S_Gear_RecallStone (RECALL_STONE_REGION atlas).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_respawned(player_name: String) -> Dictionary:
 	return show_text(
 		respawned_text(player_name),
@@ -300,6 +327,8 @@ func show_respawned(player_name: String) -> Dictionary:
 ## the toast-container graph before porting the 1200s timer). The hud.gd
 ## vault row calls this helper when it lands; until then the text is the
 ## caller's authored/loc line or the port's vault line.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_vault_opened(text: String = "") -> Dictionary:
 	var line: String = text if text != "" else UIStrings.loc("You opened the vault!")
 	return show_text(
@@ -316,6 +345,7 @@ func show_vault_opened(text: String = "") -> Dictionary:
 ## Cropped authored PaperSprite cell from an on-disk sheet (02-77/78/79/87),
 ## following the input_glyphs.gd atlas pattern: ResourceLoader.exists guard,
 ## sheet cached, null when the sheet is missing (callers fall back to a glyph).
+## Steam: S_* PaperSprite BakedSourceUV (extracted/json/Art/UI/Icons/) — binding glue port-side
 func _atlas_icon(sheet_path: String, region: Rect2) -> Texture2D:
 	var sheet: Texture2D = _sheet_cache.get(sheet_path) as Texture2D
 	if sheet == null:
@@ -332,6 +362,7 @@ func _atlas_icon(sheet_path: String, region: Rect2) -> Texture2D:
 
 
 ## True when a live or queued panel already carries `key` (02-82 singleton).
+## Steam: DT_ToastConfig SingletonToast semantics (extracted/json/UI/Toasts/DT_ToastConfig.json)
 func _singleton_active(key: String) -> bool:
 	for c: Control in _live:
 		if is_instance_valid(c) and str(c.get_meta("singleton_key", "")) == key:
@@ -355,6 +386,8 @@ func _singleton_active(key: String) -> bool:
 ## Contract.Started / Contract.Completed / Pickpocket.Failure), so the
 ## mechanism is ready for the mission lane's Contract.Started wiring.
 ## No cooldown timers are implemented (02-83).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func show_text(
 	text: String,
 	icon_res: String = "",
@@ -457,6 +490,8 @@ func show_text(
 ## scale pulse) as Tweens. The authored animations are UMG widget animations;
 ## their curves are not in the dump, so the timing below is the port's labelled
 ## reconstruction of the two states.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func _play_show(panel: Control, eye_catching: bool, hold_s: float = HOLD_SECONDS) -> void:
 	panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	var start_x: float = panel.position.x
@@ -479,6 +514,8 @@ func _play_show(panel: Control, eye_catching: bool, hold_s: float = HOLD_SECONDS
 		pulse.tween_property(panel, "scale", Vector2.ONE, 0.16)
 
 
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func _retire(panel: Control) -> void:
 	if not is_instance_valid(panel):
 		return
@@ -489,6 +526,8 @@ func _retire(panel: Control) -> void:
 
 ## Promote queued rows into the visible window in arrival order. Rows beyond
 ## MAX_VISIBLE wait here instead of being freed (H-C05.4).
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func _fill_live() -> void:
 	while _live.size() < MAX_VISIBLE and not _queue.is_empty():
 		var entry: Dictionary = _queue.pop_front()
@@ -506,6 +545,8 @@ func _fill_live() -> void:
 
 ## Port reconstruction of `M_UI_Smoke`: a rounded translucent near-black panel
 ## (MD_UI / BLEND_TranslucentGreyTransmittance, CornerRadius + Power params).
+## Steam: M_UI_Smoke material params (extracted/json/Art/UI/Materials/M_UI_Smoke.json) —
+## StyleBoxFlat substitute port-side
 func _smoke_style() -> StyleBoxFlat:
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.bg_color = Color(0.020, 0.035, 0.045, 0.88)
@@ -518,6 +559,8 @@ func _smoke_style() -> StyleBoxFlat:
 	return s
 
 
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func visible_toasts() -> Array[Control]:
 	var out: Array[Control] = []
 	for c: Control in _live:
@@ -526,6 +569,8 @@ func visible_toasts() -> Array[Control]:
 	return out
 
 
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func toast_texts() -> Array[String]:
 	var out: Array[String] = []
 	for c: Control in visible_toasts():
@@ -535,6 +580,8 @@ func toast_texts() -> Array[String]:
 
 
 ## Rows waiting behind the visible window (H-C05.4), in arrival order.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func queued_texts() -> Array[String]:
 	var out: Array[String] = []
 	for entry: Dictionary in _queue:
@@ -547,18 +594,24 @@ func queued_texts() -> Array[String]:
 
 
 ## Every row this stack has accepted and not yet freed, visible + queued.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func all_texts() -> Array[String]:
 	var out: Array[String] = toast_texts()
 	out.append_array(queued_texts())
 	return out
 
 
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func queued_count() -> int:
 	return _queue.size()
 
 
 ## Diagnostics: how many toasts were shown and how many icons used the authored
 ## major-loot glyph instead of the row's PaperSprite.
+## Port-only: toast reconstruction (hand-built VBox/Tweens;
+## BPUI_ToastWidget/BPUI_ToastContainerWidget anchors cited at text accessors)
 func stats() -> Dictionary:
 	return {
 		"shown": _shown,

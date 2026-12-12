@@ -19,6 +19,8 @@ extends RefCounted
 ## from ChaosClothConfig/ChaosClothSharedSimConfig/ClothingAssetCommon
 ## (extracted/json/ClothSimulation/SKM_TarpA.json et al., skeleton_package
 ## SK_TarpA/B/C). Returns doc.meshes[mesh_path], or {} when absent.
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C meshes{}
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func mesh_record(doc: Dictionary, mesh_path: String) -> Dictionary:
 	var meshes_v: Variant = doc.get("meshes", {})
 	if meshes_v is Dictionary:
@@ -31,6 +33,8 @@ static func mesh_record(doc: Dictionary, mesh_path: String) -> Dictionary:
 ## Steam: /Game/ClothSimulation/BP_PhysicalCloth TarpMesh component
 ## (extracted/json/ClothSimulation/BP_PhysicalCloth.json, TG_PostPhysics).
 ## Returns the TarpMesh component dict of blueprints[0], or {} when absent.
+## Steam: /Game/ClothSimulation/BP_PhysicalCloth TarpMesh
+## (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
 static func _tarp_component(doc: Dictionary) -> Dictionary:
 	var bps_v: Variant = doc.get("blueprints", [])
 	if not (bps_v is Array) or (bps_v as Array).is_empty():
@@ -52,6 +56,8 @@ static func _tarp_component(doc: Dictionary) -> Dictionary:
 ## Steam: /Game/ClothSimulation/BP_PhysicalCloth TarpMesh TickInterval
 ## (extracted/json/ClothSimulation/BP_PhysicalCloth.json). Authored 0.04s;
 ## absent component/field binds 0.0 (never an invented cadence).
+## Steam: /Game/ClothSimulation/BP_PhysicalCloth TarpMesh TickInterval
+## (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
 static func tick_interval(doc: Dictionary) -> float:
 	return float(_tarp_component(doc).get("tick_interval", 0.0))
 
@@ -60,6 +66,8 @@ static func tick_interval(doc: Dictionary) -> float:
 ## (extracted/json/ClothSimulation/BP_PhysicalCloth.json) ->
 ## /Game/ClothSimulation/SKM_TarpA (skeleton_package SK_TarpA). The drape
 ## mesh the menu renders for cloth-only placements; "" when unauthored.
+## Steam: /Game/ClothSimulation/BP_PhysicalCloth TarpMesh SkeletalMesh
+## (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
 static func drape_mesh_path(doc: Dictionary) -> String:
 	return str(_tarp_component(doc).get("skeletal_mesh", ""))
 
@@ -67,6 +75,8 @@ static func drape_mesh_path(doc: Dictionary) -> String:
 ## Steam: /Game/ClothSimulation/SKM_TarpA|B|C ChaosClothSharedSimConfig
 ## (extracted/json/ClothSimulation/SKM_TarpA.json et al.). Authored
 ## MaxIterationCount (1 on all three); absent config binds 0 iterations.
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C ChaosClothSharedSimConfig
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func _iterations_of(mesh_rec: Dictionary) -> int:
 	var shared_v: Variant = mesh_rec.get("shared_sim_config", {})
 	if shared_v is Dictionary:
@@ -79,6 +89,8 @@ static func _iterations_of(mesh_rec: Dictionary) -> int:
 ## SelfCollisionThickness 1.0, C Density 35.0 and no SelfCollisionThickness).
 ## Base state carries iterations plus only authored thickness/density keys;
 ## absent fields stay absent (no invented defaults).
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C ChaosClothConfig
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func _base_state(mesh_rec: Dictionary) -> Dictionary:
 	var state: Dictionary = {
 		"positions": PackedVector3Array(),
@@ -108,6 +120,8 @@ static func _base_state(mesh_rec: Dictionary) -> Dictionary:
 ## PhysicalMeshData Vertices (extracted/json/ClothSimulation/SKM_Tarp*.json,
 ## skeleton_package SK_TarpA/B/C). [X, Y, Z] cm arrays only; anything else
 ## is invalid and produces the empty state.
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C ClothingAssetCommon
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func _valid_vertex(v: Variant) -> bool:
 	if v is Array:
 		var a: Array = v as Array
@@ -120,6 +134,8 @@ static func _valid_vertex(v: Variant) -> bool:
 ## Steam: /Game/ClothSimulation/SKM_TarpA|B|C ClothingAssetCommon
 ## PhysicalMeshData Vertices in UE cm (x fwd, y right, z up). Converts to
 ## Godot metres as Vector3(x, z, -y) / 100.0; dict {X,Y,Z} also accepted.
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C ClothingAssetCommon
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func _vertex_to_vec3(v: Variant) -> Vector3:
 	if v is Dictionary:
 		var d: Dictionary = v as Dictionary
@@ -138,6 +154,8 @@ static func _vertex_to_vec3(v: Variant) -> Vector3:
 ## Deduped triangle-edge pairs (flat PackedInt32Array) with rest lengths
 ## (PackedFloat32Array, metres) between converted vertices. Out-of-range
 ## indices are skipped, never clamped into an invented mesh.
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C PhysicalMeshData edges
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func _build_edges(
 	positions: PackedVector3Array, indices_v: Variant
 ) -> Dictionary:
@@ -174,6 +192,8 @@ static func _build_edges(
 ## skeleton_package SK_TarpA/B/C) + ChaosClothSharedSimConfig
 ## MaxIterationCount. Builds the verlet state; absent/invalid physical_mesh
 ## (or inverse-mass count mismatch) yields the empty state (no positions).
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C PhysicalMeshData positions
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func make_state(mesh_rec: Dictionary) -> Dictionary:
 	var state: Dictionary = _base_state(mesh_rec)
 	var phys_v: Variant = mesh_rec.get("physical_mesh", null)
@@ -216,6 +236,8 @@ static func make_state(mesh_rec: Dictionary) -> Dictionary:
 ## PhysicalMeshData (extracted/json/ClothSimulation/SKM_Tarp*.json; state
 ## may carry plain Arrays or Packed*Arrays after caller edits). Normalises
 ## any of those to a plain Array for in-place solver edits.
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C records (extracted/json/ClothSimulation/SKM_TarpA.json
+## et al.)
 static func _as_array(v: Variant) -> Array:
 	var out: Array = []
 	if (
@@ -233,6 +255,7 @@ static func _as_array(v: Variant) -> Array:
 ## converted cm-to-m in make_state (extracted/json/ClothSimulation/
 ## SKM_Tarp*.json, skeleton_package SK_TarpA/B/C). Packs solver positions
 ## back to PackedVector3Array for the state dict (COW-safe writeback).
+## Port-only: vec3 packing helper for port solver state
 static func _pack_vec3(arr: Array) -> PackedVector3Array:
 	var packed := PackedVector3Array()
 	for item: Variant in arr:
@@ -246,6 +269,7 @@ static func _pack_vec3(arr: Array) -> PackedVector3Array:
 ## weighted by inverse mass: corrections from the pass-start snapshot
 ## split w1/(w1+w2) / w2/(w1+w2) and accumulate before applying, so no
 ## edge in the pass is undone by a later edge; pinned ends never move.
+## Port-only: verlet edge solver (port simulation; authored ChaosCloth config consumed above)
 static func _solve_edges(
 	positions: Array, inv: Array, edges: Array, rest: Array
 ) -> void:
@@ -285,6 +309,7 @@ static func _solve_edges(
 ## SKM_Tarp*.json). Plain verlet (factor 1.0, no invented damping): free
 ## particles integrate accel*dt*dt, pinned (inv_mass 0) never move, then
 ## `iterations` authored constraint passes run. dt<=0 is a no-op.
+## Port-only: solver step driver (cadence authored: TickInterval 0.04; integrator port-only)
 static func step(state: Dictionary, accel: Vector3, dt: float) -> void:
 	if dt <= 0.0 or state.is_empty():
 		return
@@ -319,6 +344,7 @@ static func step(state: Dictionary, accel: Vector3, dt: float) -> void:
 ## BP_PhysicalCloth.json). Fixed-tick accumulator: frame_dt is consumed in
 ## authored tick_interval steps only; tick_interval<=0 or frame_dt<=0
 ## returns 0 steps. Returns the number of solver steps run.
+## Port-only: solver advance driver (integrator port-only)
 static func advance(state: Dictionary, frame_dt: float, accel: Vector3) -> int:
 	var tick: float = float(state.get("tick_interval", 0.0))
 	if tick <= 0.0 or frame_dt <= 0.0 or state.is_empty():
@@ -337,6 +363,8 @@ static func advance(state: Dictionary, frame_dt: float, accel: Vector3) -> int:
 ## PhysicalMeshData InverseMasses (extracted/json/ClothSimulation/
 ## SKM_Tarp*.json). Counts pinned particles (inv_mass == 0.0); shipped
 ## A/B/C are fully pinned (599/542/744).
+## Steam: /Game/ClothSimulation/SKM_TarpA|B|C inv-mass=0 pins
+## (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func pinned_count(state: Dictionary) -> int:
 	var n: int = 0
 	for w: Variant in _as_array(state.get("inv_mass", [])):
@@ -349,6 +377,7 @@ static func pinned_count(state: Dictionary) -> int:
 ## placements (/Game/ClothSimulation/BP_PhysicalCloth) minus meshes[]
 ## entries whose mesh path contains SM_Tarp at the same pos (<0.01 m): 12
 ## authored, 3 coincide exactly with SM_Tarp statics, leaving 9 cloth-only.
+## Port-only: placement validity predicate
 static func _pos_valid(v: Variant) -> bool:
 	if v is Array:
 		var a: Array = v as Array
@@ -358,6 +387,7 @@ static func _pos_valid(v: Variant) -> bool:
 
 ## Steam: BeautifulCorner_Startscreen_P actors[]/meshes[] pos arrays
 ## (already Godot metres in the .tatlevel.json). Reads [x, y, z] as Vector3.
+## Port-only: placement vec3 helper
 static func _pos_vec3(v: Variant) -> Vector3:
 	var a: Array = v as Array
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
@@ -367,6 +397,8 @@ static func _pos_vec3(v: Variant) -> Vector3:
 ## tatlevel.json actors[] class BP_PhysicalCloth_C; meshes[] SM_Tarp*).
 ## Returns cloth-only actor dicts: BP_PhysicalCloth_C actors whose pos does
 ## not coincide (<0.01 m) with any SM_Tarp mesh placement.
+## Steam: BeautifulCorner_Startscreen_P BP_PhysicalCloth_C placements (generated tatlevel;
+## BP_PhysicalCloth in extracted/json/ClothSimulation/BP_PhysicalCloth.json)
 static func cloth_only_placements(level: Dictionary) -> Array:
 	var tarp_pos: Array[Vector3] = []
 	var meshes_v: Variant = level.get("meshes", [])

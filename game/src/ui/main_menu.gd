@@ -243,6 +243,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## from SKM_TarpA/B/C ClothingAssetCommon; BeautifulCorner_Startscreen_P
 ## .tatlevel.json actors[] BP_PhysicalCloth_C). Absent/unreadable/non-object
 ## JSON binds {} -- no invented defaults, placements untouched.
+## Steam: BP_PhysicalCloth cloth records (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
 static func _cloth_load_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
@@ -253,6 +254,9 @@ static func _cloth_load_json(path: String) -> Dictionary:
 	return parsed as Dictionary if parsed is Dictionary else {}
 
 
+## Steam: BP_PhysicalCloth TarpMesh -> SKM_TarpA
+## (extracted/json/ClothSimulation/BP_PhysicalCloth.json;
+## extracted/json/ClothSimulation/SKM_TarpA.json)
 func _bind_menu_cloth_config(scene_root: Node3D, loader: Node) -> void:
 	var doc: Dictionary = _cloth_load_json(CLOTH_SIMULATION_PATH)
 	_cloth_simulation = doc
@@ -291,6 +295,7 @@ func _bind_menu_cloth_config(scene_root: Node3D, loader: Node) -> void:
 ## placement (transform mirroring LevelLoader._dict_to_transform's generic
 ## pos/basis/scale path) and binds loader materials by ue_mesh slots.
 ## Absent GLB skips all placements with a warning. Returns bound count.
+## Steam: BP_PhysicalCloth (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
 func _spawn_menu_cloth(
 	scene_root: Node3D, loader: Node, placements: Array, ue_mesh_path: String
 ) -> int:
@@ -331,6 +336,9 @@ func _spawn_menu_cloth(
 ## (game/src/core/level_loader.gd) in the shipped level. Replicates only
 ## that generic path: Basis from basis-array columns, scaled_local(scale),
 ## origin from pos; malformed records fall back to identity like the loader.
+## Steam: BeautifulCorner_Startscreen_P BP_PhysicalCloth_C actor rows
+## (extracted/json/UI/Frontend/BPUI_MainMenu.json backdrop; cloth placements from generated
+## tatlevel)
 func _cloth_actor_transform(actor: Dictionary) -> Transform3D:
 	var pv: Variant = actor.get("pos", [0.0, 0.0, 0.0])
 	var bv: Variant = actor.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
@@ -357,6 +365,8 @@ func _cloth_actor_transform(actor: Dictionary) -> Transform3D:
 ## mesh-material database (same lookup _spawn_startscreen_guard uses for
 ## SK_GuardEnforcer__Preview). Returns the authored slot paths for
 ## ue_mesh_path, or [] when the loader has no binding (GLB defaults kept).
+## Port-only: material-slot binding for generated cloth GLBs; shipped BP_PhysicalCloth materials
+## stay in UE (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
 func _menu_cloth_material_slots(loader: Node, ue_mesh_path: String) -> Array:
 	if loader == null:
 		return []
@@ -374,6 +384,7 @@ func _menu_cloth_material_slots(loader: Node, ue_mesh_path: String) -> Array:
 ## Steam: SKM_TarpA.glb surface slots bound to authored materials through
 ## LevelLoader.get_material_for_ue (see _spawn_startscreen_guard). Empty
 ## slots keep the GLB default material; cast_shadow stays on (default).
+## Port-only: binds generated GLB slots to port materials (see _menu_cloth_material_slots)
 func _bind_menu_cloth_materials(node3d: Node3D, loader: Node, slots: Array) -> void:
 	var meshes: Array[Node] = []
 	if node3d is MeshInstance3D:
@@ -398,6 +409,7 @@ func _bind_menu_cloth_materials(node3d: Node3D, loader: Node, slots: Array) -> v
 
 ## True when `want` appears verbatim in user args (after `--`) or engine args.
 ## Shared by the QA perf matrix entry point; no gameplay path calls it.
+## Port-only: CLI arg helper
 func _has_cmdline_arg(want: String) -> bool:
 	for args: PackedStringArray in [OS.get_cmdline_user_args(), OS.get_cmdline_args()]:
 		for arg: String in args:
@@ -413,6 +425,7 @@ func _has_cmdline_arg(want: String) -> bool:
 ## hosting order, and `--qa-mission=<id>` picks the mission row by id (a
 ## side-mission id such as Mission.Guildhall.LootTheRoom becomes a first-class
 ## Cleanout deploy: banked haul, no hosting-contract credit).
+## Port-only: QA/autostart entry seam (no shipped counterpart)
 func _maybe_autostart_contract() -> void:
 	var order: int = int(ProjectSettings.get_setting("tat2/debug_autostart_contract", 0))
 	var mission_id: String = ""
@@ -488,6 +501,8 @@ func _maybe_autostart_contract() -> void:
 	_change_to_mission_deferred()
 
 
+## Port-only: Godot SubViewport backdrop reconstruction; shipped startscreen is a UE level
+## (BeautifulCorner_Startscreen_P) with no Godot counterpart
 func _build_3d_backdrop() -> void:
 	var svc := SubViewportContainer.new()
 	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -675,6 +690,8 @@ func _build_3d_backdrop() -> void:
 ## the preset (sky/fog/moon) is left untouched. The volume is a child of the
 ## menu SubViewport scene root, so it is freed with the menu and cannot follow
 ## the player into the Den.
+## Port-only: startscreen rain-layer stand-in (shipped NS_Rain_BC Niagara not convertible; intensity
+## scalar STILL_UNVERIFIED)
 func _spawn_menu_rain(scene_root: Node3D) -> void:
 	if scene_root == null or _menu_preset.is_empty():
 		return
@@ -687,6 +704,7 @@ func _spawn_menu_rain(scene_root: Node3D) -> void:
 	_menu_rain = WeatherVisuals.make_rain(scene_root, rain_preset)
 
 
+## Port-only: backdrop environment/lighting for Godot viewport
 func _bind_menu_env() -> void:
 	# Godot 4.7: an Environment resource created before this own-world
 	# SubViewport has rendered is never picked up by the camera, and a
@@ -775,6 +793,7 @@ func _bind_menu_env() -> void:
 			aem_controller.free()
 
 
+## Port-only: backdrop specular trim for generated GLBs
 func _apply_startscreen_trim_specular(scene_root: Node3D) -> void:
 	if scene_root == null:
 		return
@@ -787,6 +806,7 @@ func _apply_startscreen_trim_specular(scene_root: Node3D) -> void:
 		_clamp_trim_node_materials(gi)
 
 
+## Port-only: backdrop material clamp for generated GLBs
 func _clamp_trim_node_materials(gi: GeometryInstance3D) -> void:
 	if gi is MeshInstance3D:
 		var mi: MeshInstance3D = gi as MeshInstance3D
@@ -819,6 +839,7 @@ func _clamp_trim_node_materials(gi: GeometryInstance3D) -> void:
 		mmi.multimesh.mesh = dup_mesh
 
 
+## Port-only: backdrop trim-material predicate (generated-asset workaround)
 static func _trim_material_needs_clamp(m: Material) -> bool:
 	if not (m is StandardMaterial3D):
 		return false
@@ -826,6 +847,7 @@ static func _trim_material_needs_clamp(m: Material) -> bool:
 	return sm.metallic_specular > 0.35 or sm.roughness < 0.45
 
 
+## Port-only: backdrop trim-material clamp (generated-asset workaround)
 static func _clamped_trim_material(m: Material) -> StandardMaterial3D:
 	if not _trim_material_needs_clamp(m):
 		return null
@@ -837,6 +859,7 @@ static func _clamped_trim_material(m: Material) -> StandardMaterial3D:
 
 ## Spawns the extracted Startscreen idle Constable guard (SkeletalMeshActor_16 from
 ## BeautifulCorner_Startscreen_P.json) with authored PBR slots and neutral idle clip.
+## Port-only: guard preview spawn for backdrop viewport (mesh path authored, staging port-only)
 func _spawn_startscreen_guard(scene_root: Node3D, loader: Node) -> void:
 	if not ResourceLoader.exists(STARTSCREEN_GUARD_GLB):
 		return
@@ -908,6 +931,7 @@ func _spawn_startscreen_guard(scene_root: Node3D, loader: Node) -> void:
 					ap.play("neutral_idle")
 
 
+## Port-only: locale-uppercase helper
 func _loc_upper(source: String) -> String:
 	var loc: Node = get_node_or_null("/root/Loc")
 	if loc != null and loc.has_method("t"):
@@ -915,6 +939,7 @@ func _loc_upper(source: String) -> String:
 	return source.to_upper()
 
 
+## Port-only: Godot button factory (labels authored via ST_Screens; widget chrome port-only)
 func _make_menu_btn(text: String, font: Font) -> Button:
 	# P1 chrome route (audit-ui P1-4): flat left-aligned KF01 menu text keeps its
 	# look but reads tokens — IVORY idle / GOLD hover / GOLD_DIM pressed — from
@@ -938,6 +963,7 @@ func _make_menu_btn(text: String, font: Font) -> Button:
 	return b
 
 
+## Steam: BPUI_MainMenu (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _build_ui() -> void:
 	var menu_font := ResourceLoader.load("res://assets/ue/fonts/Raleway-Regular.ttf") as Font
 	var serif := ResourceLoader.load("res://assets/ue/fonts/SourceSerifPro-Bold.ttf") as Font
@@ -1100,6 +1126,7 @@ func _build_ui() -> void:
 	# deploy closure); a menu drawer would be a second deploy path around it.
 
 
+## Port-only: viewport-resize relayout glue
 func _on_menu_resized() -> void:
 	_apply_menu_responsive()
 
@@ -1120,6 +1147,9 @@ func _on_menu_resized() -> void:
 ## BPUI_Cancel_Button_Action ButtonText, routed via loc() like hud.gd) — no
 ## other dialog copy is invented. The window has no title widget, so the modal
 ## is built title-less, matching the shipped tree.
+## Steam: BPUI_TitleScreen Quit -> BPUI_ConfirmationWindow
+## (extracted/json/UI/Frontend/BPUI_TitleScreen.json;
+## extracted/json/UI/Modal/BPUI_ConfirmationWindow.json)
 func _on_quit_pressed() -> void:
 	_open_quit_confirmation()
 
@@ -1129,6 +1159,7 @@ func _on_quit_pressed() -> void:
 ## slot 1 in HorizontalBox_0). Opens the authored quit confirmation window:
 ## ST_Screens Screen.MainMenu.Quit.Confirmation body, ST_GeneralUI "Yes"
 ## confirm, authored "Cancel" cancel.
+## Steam: BPUI_ConfirmationWindow (extracted/json/UI/Modal/BPUI_ConfirmationWindow.json)
 func _open_quit_confirmation() -> void:
 	if _quit_layer != null and is_instance_valid(_quit_layer):
 		return
@@ -1177,6 +1208,8 @@ func _open_quit_confirmation() -> void:
 
 ## Steam: BPUI_ConfirmationWindow OnCancelButtonClicked (GenericBack). Dismisses
 ## the window and hands pad focus back to the menu column.
+## Steam: BPUI_ConfirmationWindow OnCancelButtonClicked
+## (extracted/json/UI/Modal/BPUI_ConfirmationWindow.json)
 func _close_quit_confirmation() -> void:
 	if _quit_layer != null and is_instance_valid(_quit_layer):
 		_quit_layer.queue_free()
@@ -1190,6 +1223,7 @@ func _on_quit_confirmed() -> void:
 	get_tree().quit()
 
 
+## Port-only: responsive relayout glue (see apply_menu_responsive_for)
 func _apply_menu_responsive() -> void:
 	var s: Vector2 = Vector2(1920, 1080)
 	if get_viewport() != null:
@@ -1199,6 +1233,8 @@ func _apply_menu_responsive() -> void:
 	apply_menu_responsive_for(s)
 
 
+## Port-only: responsive fraction layout for Godot viewport sizes (no authored UMG anchor curve
+## found)
 func apply_menu_responsive_for(size: Vector2) -> void:
 	var w: float = size.x
 	var h: float = size.y
@@ -1228,6 +1264,7 @@ func apply_menu_responsive_for(size: Vector2) -> void:
 		_menu_v.offset_bottom = -maxf(16.0, h * 0.02)
 
 
+## Steam: BPUI_MainMenu Settings button (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _on_settings_pressed() -> void:
 	# W10-A INV-1b.4/1b.5: remember the opener AND connect the modal's `closed`
 	# to the restore step (the HUD pause menu's Settings handler is the pattern).
@@ -1244,6 +1281,7 @@ func _on_settings_pressed() -> void:
 ## Pad focus hand-back for both menu modals: re-ring the menu column and put
 ## focus on the remembered opener. Pad-only — no mouse events, and no specific
 ## button is grabbed, so the opener is whatever the player focused.
+## Port-only: modal-close focus-return glue
 func _on_modal_closed() -> void:
 	FocusNavScript.install(_menu_v)
 	FocusNavScript.restore()
@@ -1258,6 +1296,7 @@ func _on_modal_closed() -> void:
 ## flags both False). SaveSystem access is defensive (autoload lookup +
 ## has_method guards) so a missing/older save layer falls back to
 ## Unstarted with both rows untouched only when the save is invalid.
+## Steam: BPUI_MainMenu UpdatePlayButtonVisibility (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _update_play_button_visibility() -> void:
 	if _play_btn == null or _tutorial_btn == null:
 		return
@@ -1281,6 +1320,7 @@ func _update_play_button_visibility() -> void:
 
 ## Pure half of the C3-04 predicate: row visibility from (state, flags)
 ## only, so the shipped-flags truth table can be pinned without a save.
+## Steam: BPUI_MainMenu UpdatePlayButtonVisibility (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _apply_play_button_visibility(
 	state: int,
 	show_tut_after: bool,
@@ -1299,6 +1339,7 @@ func _apply_play_button_visibility(
 ## _12 Quit — ButtonsBox Slots list order in BPUI_MainMenu.json). Hidden
 ## rows (the C3-04 ftue predicate above) are skipped exactly as UMG's
 ## GetFirstVisibleChild skips collapsed widgets. Null when no row shows.
+## Steam: BPUI_MainMenu BP_GetDesiredFocusTarget (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func desired_focus_target() -> Control:
 	for row: Button in [_tutorial_btn, _play_btn, _settings_btn, _credits_btn, _quit_btn]:
 		if row != null and is_instance_valid(row) and row.visible and row.is_visible_in_tree() \
@@ -1310,6 +1351,7 @@ func desired_focus_target() -> Control:
 ## Authored FTUE entry: the browser lists every ST_Tutorial row; its
 ## START TUTORIAL button boots the authored FTUE map set (GameData.get_ftue_sublevels,
 ## which mission_controller loads as active_map_id "ftue").
+## Steam: BPUI_MainMenu PlayTutorial button (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _on_tutorial_pressed() -> void:
 	# W10-A INV-1b.8/1b.9: same restore connection as Settings. TutorialUI
 	# releases focus and emits `closed` (tutorial_ui.gd:115-121) but does not
@@ -1338,6 +1380,8 @@ func _on_tutorial_pressed() -> void:
 ## instance. The poll self-terminates on mission_ready or when the overlay
 ## is freed; a mission that never becomes current_scene leaves the overlay
 ## visible (correct: nothing to reveal yet).
+## Port-only: boot preload overlay glue (shipped flow is BPUI_TitleScreen login/queue, not
+## reproduced)
 func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	var loading: Node = LoadingScreenScript.new()
 	# Deferred add: the autostart path calls this from _ready while the root
@@ -1364,6 +1408,7 @@ func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 		return
 
 
+## Port-only: Godot scene-change deferral glue
 func _change_to_mission_deferred() -> void:
 	# A4-08: deferred calls onto the SceneTree itself are never dropped on
 	# free; the _launching latch (not the free) is what guarantees exactly
@@ -1371,6 +1416,7 @@ func _change_to_mission_deferred() -> void:
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
 
 
+## Port-only: FTUE launch seam (DA_Tutorial step engine absent; see tutorial_ui.gd)
 func _start_tutorial_mission() -> void:
 	if _launching:
 		return
@@ -1393,6 +1439,8 @@ func _start_tutorial_mission() -> void:
 ## T9: PLAY is a quick boot into the default contract. Full contract selection,
 ## difficulty, thief, and co-op deploy live only in the Den map table, which
 ## threads active_mission_id + active_mission_mode across reset_run (T7).
+## Port-only: contract launch seam (shipped PLAY -> ThievesDen; delta STILL_UNVERIFIED per team09
+## T09-02)
 func _launch() -> void:
 	if _launching:
 		return
@@ -1418,6 +1466,7 @@ func _launch() -> void:
 	_change_to_mission_deferred()
 
 
+## Steam: BPUI_MainMenu Credits button (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _on_credits_pressed() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.layer = 30

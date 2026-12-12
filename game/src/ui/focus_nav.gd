@@ -43,6 +43,8 @@ static var _escape_consumed_frame: int = -1
 
 ## Every focusable descendant of `root` in tree order, skipping hidden subtrees
 ## and disabled buttons.
+## Port-only: tree-order focus ring reconstruction (authored BP_GetDesiredFocusTarget per-widget in
+## BPUI_MainMenu.json; glyph BPUI_GamepadButton.json)
 static func focusable_controls(root: Node) -> Array[Control]:
 	var out: Array[Control] = []
 	if root == null:
@@ -51,6 +53,8 @@ static func focusable_controls(root: Node) -> Array[Control]:
 	return out
 
 
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func _collect(node: Node, out: Array[Control]) -> void:
 	if node is Control:
 		var c: Control = node as Control
@@ -71,6 +75,7 @@ static func _collect(node: Node, out: Array[Control]) -> void:
 ## Link `controls` into a wrap-around ring. Both axes share the ring so every
 ## D-pad direction moves (a one-column menu should still respond to left/right
 ## rather than drop the press).
+## Port-only: ring linking reconstruction (no authored neighbour table)
 static func link_ring(controls: Array[Control]) -> void:
 	var n: int = controls.size()
 	if n == 0:
@@ -95,6 +100,7 @@ static func link_ring(controls: Array[Control]) -> void:
 
 ## Link a grid: left/right inside a row (wrap), up/down inside a column (wrap).
 ## Rows may have different lengths; a short row wraps inside itself.
+## Port-only: grid linking reconstruction
 static func link_grid(rows: Array) -> void:
 	var grid: Array[Control] = []
 	for row_v: Variant in rows:
@@ -148,6 +154,7 @@ static func link_grid(rows: Array) -> void:
 
 ## Ring-link every focusable control under `root` (adapts to rows added after a
 ## refresh because it is called after the rebuild).
+## Port-only: focus install glue
 static func install(root: Node) -> Array[Control]:
 	var controls: Array[Control] = focusable_controls(root)
 	link_ring(controls)
@@ -156,6 +163,7 @@ static func install(root: Node) -> Array[Control]:
 
 ## Link and grab the first control. Returns the linked list (empty when the
 ## root has no focusable control).
+## Port-only: focus install glue
 static func install_and_focus(root: Node) -> Array[Control]:
 	var controls: Array[Control] = install(root)
 	if not controls.is_empty():
@@ -163,6 +171,7 @@ static func install_and_focus(root: Node) -> Array[Control]:
 	return controls
 
 
+## Port-only: focus-first glue
 static func focus_first(root: Node) -> bool:
 	var controls: Array[Control] = focusable_controls(root)
 	if controls.is_empty():
@@ -174,16 +183,22 @@ static func focus_first(root: Node) -> bool:
 ## W10-A INV-1c.2/INV-1c.6: mark the current process frame as having consumed
 ## Escape, so the HUD's `pause` poll does not also open the pause menu behind a
 ## screen that just closed (see `_escape_consumed_frame` above).
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func mark_escape_consumed() -> void:
 	_escape_consumed_frame = Engine.get_process_frames()
 
 
 ## True only on the frame a screen called `mark_escape_consumed()`.
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func escape_consumed_this_frame() -> bool:
 	return _escape_consumed_frame == Engine.get_process_frames()
 
 
 ## Remember the current focus owner before opening a modal.
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func remember() -> void:
 	_remembered = null
 	var loop: MainLoop = Engine.get_main_loop()
@@ -200,6 +215,8 @@ static func remember() -> void:
 ## Restore the remembered control if it is still inside the tree and visible.
 ## Returns true when focus was restored (false means the caller should focus its
 ## own first control).
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func restore() -> bool:
 	if _remembered == null or not is_instance_valid(_remembered):
 		return false
@@ -209,12 +226,16 @@ static func restore() -> bool:
 	return _remembered.has_focus()
 
 
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func remembered() -> Control:
 	return _remembered
 
 
 ## Release focus if the current owner is hidden or inside `closing`. Called by
 ## screens on close so focus is never trapped behind a hidden panel.
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func release_if_inside(node: Node) -> void:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -231,6 +252,8 @@ static func release_if_inside(node: Node) -> void:
 
 ## Diagnostic used by tests and the debug overlay: the neighbour ring of every
 ## focusable control, as {name: {top, bottom, left, right}} paths.
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func ring_map(root: Node) -> Dictionary:
 	var out: Dictionary = {}
 	for c: Control in focusable_controls(root):
@@ -245,6 +268,8 @@ static func ring_map(root: Node) -> Dictionary:
 
 ## True when every focusable control has all four neighbours and each path
 ## resolves to another focusable control (the "no dead end" contract).
+## Port-only: focus-navigation reconstruction (authored per-widget focus in BPUI_MainMenu.json; ring
+## is port reconstruction)
 static func ring_is_complete(root: Node) -> bool:
 	var controls: Array[Control] = focusable_controls(root)
 	if controls.size() <= 1:

@@ -106,11 +106,15 @@ var _groups: Dictionary = {}
 var _active: String = ""
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _ready() -> void:
 	visible = false
 	_ensure_built()
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func open_tutorial() -> void:
 	_ensure_built()
 	visible = true
@@ -121,6 +125,8 @@ func open_tutorial() -> void:
 
 ## `name` accepts the category key ("controls") or its visible label
 ## ("Controls"); an unknown name falls back to the first authored category.
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func open_category(name: String) -> void:
 	_ensure_built()
 	visible = true
@@ -130,6 +136,8 @@ func open_category(name: String) -> void:
 	FocusNavScript.install_and_focus(_panel)
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func close() -> void:
 	if not visible:
 		return
@@ -139,18 +147,26 @@ func close() -> void:
 	closed.emit()
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func is_open() -> bool:
 	return visible
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_panel)
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func category_key_for_label(name: String) -> String:
 	return _resolve_category(name)
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -168,6 +184,8 @@ func _unhandled_input(event: InputEvent) -> void:
 # --- construction ----------------------------------------------------------
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _ensure_built() -> void:
 	if _built:
 		return
@@ -263,6 +281,8 @@ func _ensure_built() -> void:
 	footer.add_child(_back_btn)
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _build_tabs() -> void:
 	_tab_buttons.clear()
 	for key: String in CATEGORY_ORDER:
@@ -289,6 +309,8 @@ func _build_tabs() -> void:
 ## anything outside them lands in the story group instead of being dropped.
 ## Real read of the generated movie index: {id: path}. A missing/broken file
 ## leaves the index empty and no video marker is ever claimed.
+## Steam: generated videos.json 15 ids (no extracted videos.json; Movies side-channel;
+## FileMediaSource NOT_EXTRACTED) — binding PORT inference
 static func load_video_index() -> Dictionary:
 	_video_index.clear()
 	if not FileAccess.file_exists(VIDEOS_PATH):
@@ -308,12 +330,15 @@ static func load_video_index() -> Dictionary:
 	return _video_index
 
 
+## Steam: generated videos.json (see load_video_index)
 static func video_count() -> int:
 	if _video_index.is_empty():
 		load_video_index()
 	return _video_index.size()
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _build_catalog() -> void:
 	_groups.clear()
 	for key: String in CATEGORY_ORDER:
@@ -323,6 +348,8 @@ func _build_catalog() -> void:
 	_append_table(DEN_TABLE)
 
 
+## Steam: ST_Tutorial/ST_Tutorial_Infographics/ST_Tutorial_ThievesDen (extracted/json/StringTables/)
+## via TutorialText.render — browser structure port-side
 func _append_table(table_name: String) -> void:
 	var rows: Dictionary = UIStringsScript.table(table_name)
 	var info_rows: Dictionary = UIStringsScript.table(INFO_TABLE)
@@ -340,6 +367,7 @@ func _append_table(table_name: String) -> void:
 		_groups[category] = list
 
 
+## Steam: ST_Tutorial* key prefixes (extracted/json/StringTables/)
 func _classify(table_name: String, key: String) -> String:
 	if table_name == DEN_TABLE:
 		return CATEGORY_DEN
@@ -357,6 +385,8 @@ func _classify(table_name: String, key: String) -> String:
 	return CATEGORY_STORY
 
 
+## Steam: ST_Settings Settings.Controls.Header / ST_MapTool.CluePage.Clues where authored
+## (extracted/json/StringTables/) — other labels PORT
 func _category_label(key: String) -> String:
 	match key:
 		CATEGORY_CONTROLS:
@@ -374,6 +404,7 @@ func _category_label(key: String) -> String:
 	return key
 
 
+## Port-only: category resolution glue (ported labels logged in header)
 func _resolve_category(name: String) -> String:
 	var clean: String = name.strip_edges().to_lower()
 	if clean == "":
@@ -386,6 +417,7 @@ func _resolve_category(name: String) -> String:
 	return ""
 
 
+## Port-only: category glue
 func _first_category() -> String:
 	for key: String in CATEGORY_ORDER:
 		if not (_groups.get(key, []) as Array).is_empty():
@@ -396,6 +428,7 @@ func _first_category() -> String:
 # --- page ------------------------------------------------------------------
 
 
+## Port-only: category browser glue (no shipped index screen)
 func _show_category(key: String) -> void:
 	if key == "":
 		return
@@ -411,6 +444,7 @@ func _show_category(key: String) -> void:
 	FocusNavScript.install(_panel)
 
 
+## Steam: ST_Tutorial* rows via TutorialText.render (extracted/json/StringTables/)
 func _rebuild_page() -> void:
 	if _page == null:
 		return
@@ -427,6 +461,8 @@ func _rebuild_page() -> void:
 ## so the authored key id is shown as a small muted technical id and the body
 ## (rendered through TutorialText) is the copy. A [ VIDEO ] marker is added
 ## only for a body-less row whose video id is authored in videos.json.
+## Steam: ST_Tutorial* body via TutorialText.render (extracted/json/StringTables/) — card chrome
+## port-side
 func _entry_card(entry: Dictionary) -> Control:
 	var key: String = str(entry.get("key", ""))
 	var body_raw: String = str(entry.get("body", ""))
@@ -482,16 +518,23 @@ func _entry_card(entry: Dictionary) -> Control:
 # --- helpers ---------------------------------------------------------------
 
 
+## Steam: ST_Screens Screen.MainMenu.PlayTutorial signal
+## (extracted/json/StringTables/ST_Screens.json) — launch seam port-side (DA_Tutorial step engine
+## PORT-MISSING)
 func _on_start_pressed() -> void:
 	_play_ui("click")
 	start_tutorial_requested.emit()
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _apply_font(control: Control, font: Font) -> void:
 	if control != null and font != null:
 		control.add_theme_font_override("font", font)
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _clear(box: VBoxContainer) -> void:
 	if box == null:
 		return
@@ -500,12 +543,16 @@ func _clear(box: VBoxContainer) -> void:
 		child.queue_free()
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _play_ui(cue: String) -> void:
 	var am: Node = _autoload("AudioManager")
 	if am != null and am.has_method("play_ui"):
 		am.call("play_ui", cue)
 
 
+## Port-only: tutorial browser chrome (no shipped tutorial index screen; DA_Tutorial_* step layer
+## absent)
 func _autoload(node_name: String) -> Node:
 	if not is_inside_tree():
 		return null

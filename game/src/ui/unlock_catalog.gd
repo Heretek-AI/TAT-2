@@ -43,10 +43,14 @@ var _columns: Array[Dictionary] = []
 var _built_ins: Array[Dictionary] = []
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _init() -> void:
 	reload()
 
 
+## Steam: DA_UnlockableContentEntries 68 rows via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json; tools/parse_unlocks.py)
 func reload() -> bool:
 	_available = false
 	_errors.clear()
@@ -134,30 +138,42 @@ func reload() -> bool:
 	return true
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func is_available() -> bool:
 	return _available
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func errors() -> Array[String]:
 	return _errors.duplicate()
 
 
 ## All 68 authored rows in table order.
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func entries() -> Array[Dictionary]:
 	return _entries.duplicate()
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func entry(save_id: String) -> Dictionary:
 	var row_v: Variant = _by_save_id.get(save_id.strip_edges(), null)
 	return (row_v as Dictionary).duplicate(true) if row_v is Dictionary else {}
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func has(save_id: String) -> bool:
 	return _by_save_id.has(save_id.strip_edges())
 
 
 ## The four KF08 tables in shipped order (TOOLS, GUILD PERKS, SPIDER
 ## COSMETICS, CHAMELEON COSMETICS), each {key, title, save_category, thief}.
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func columns() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for column: Dictionary in _columns:
@@ -165,6 +181,8 @@ func columns() -> Array[Dictionary]:
 	return out
 
 
+## Steam: DA_UnlockableContentEntries columns via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func entries_for_column(key: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var clean: String = key.strip_edges()
@@ -174,6 +192,7 @@ func entries_for_column(key: String) -> Array[Dictionary]:
 	return out
 
 
+## Port-only: blackjack is producer-emitted (parse_unlocks.py), explicitly not a DA row
 func built_in_tools() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Dictionary in _built_ins:
@@ -181,15 +200,21 @@ func built_in_tools() -> Array[Dictionary]:
 	return out
 
 
+## Steam: DA_UnlockableContentEntries save ids via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func save_id_of(entry: Dictionary) -> String:
 	return str(entry.get("save_id", "")).strip_edges()
 
 
 ## SaveSystem category alias ("tools" / "perks" / "cosmetics").
+## Steam: DA_UnlockableContentEntries categories via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func category_of(entry: Dictionary) -> String:
 	return str(entry.get("save_category", "")).strip_edges()
 
 
+## Steam: DA_UnlockableContentEntries titles via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func title_of(entry: Dictionary) -> String:
 	var display_v: Variant = entry.get("display", {})
 	var title_v: Variant = (display_v as Dictionary).get("title", {}) if display_v is Dictionary else {}
@@ -198,6 +223,8 @@ static func title_of(entry: Dictionary) -> String:
 	return ""
 
 
+## Steam: DA_UnlockableContentEntries descriptions via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func description_of(entry: Dictionary) -> String:
 	var display_v: Variant = entry.get("display", {})
 	var desc_v: Variant = (display_v as Dictionary).get("description", {}) if display_v is Dictionary else {}
@@ -206,11 +233,16 @@ static func description_of(entry: Dictionary) -> String:
 	return ""
 
 
+## Steam: DA_UnlockableContentEntries Price via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json); FTATUnlockableContent
+## (TAT.hpp:4114)
 static func price_of(entry: Dictionary) -> int:
 	var raw: Variant = entry.get("price", 0)
 	return int(raw) if (raw is int or raw is float) else 0
 
 
+## Steam: DA_UnlockableContentEntries icons via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func icon_res_of(entry: Dictionary) -> String:
 	var icon_v: Variant = entry.get("icon", {})
 	if icon_v is Dictionary:
@@ -218,6 +250,8 @@ static func icon_res_of(entry: Dictionary) -> String:
 	return ""
 
 
+## Steam: DA_UnlockableContentEntries icons via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func icon_texture(entry: Dictionary) -> Texture2D:
 	var path: String = icon_res_of(entry)
 	if path == "":
@@ -234,6 +268,8 @@ static func icon_texture(entry: Dictionary) -> Texture2D:
 	return null
 
 
+## Steam: DA_UnlockableContentEntries conditions via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func condition_of(entry: Dictionary) -> Dictionary:
 	var cond_v: Variant = entry.get("condition", {})
 	return (cond_v as Dictionary).duplicate(true) if cond_v is Dictionary else {}
@@ -241,26 +277,34 @@ static func condition_of(entry: Dictionary) -> Dictionary:
 
 ## The authored gate sentence ("Unlocked at Level 4." / "Unlocked in Contract
 ## 3."), or "" for a row with no gate (available from the start).
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func condition_text(entry: Dictionary) -> String:
 	return str(condition_of(entry).get("text", ""))
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func requires_level(entry: Dictionary) -> int:
 	var raw: Variant = condition_of(entry).get("requires_level", null)
 	return int(raw) if (raw is int or raw is float) else 0
 
 
+## Steam: DA_UnlockableContentEntries via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 static func requires_contract(entry: Dictionary) -> int:
 	var raw: Variant = condition_of(entry).get("requires_contract", null)
 	return int(raw) if (raw is int or raw is float) else 0
 
 
 ## Player level, always re-derived from XP by SaveSystem.
+## Port-only: reads port SaveSystem level (fields authored in unlocks.json)
 func player_level() -> int:
 	var prog: Dictionary = SaveSystem.get_level_progress()
 	return int(prog.get("level", 1))
 
 
+## Port-only: reads port save completions
 func completed_contract_orders() -> Dictionary:
 	var cc_v: Variant = SaveSystem.data.get("completed_contracts", {})
 	return cc_v as Dictionary if cc_v is Dictionary else {}
@@ -269,6 +313,7 @@ func completed_contract_orders() -> Dictionary:
 ## Structured gate check (the field the shipped game applies). A missing gate
 ## is satisfied; a present gate must be met. Rows carry at most one level and
 ## one contract gate in the shipped table, and both are enforced when present.
+## Port-only: gate evaluation over authored condition fields (logic port-side)
 func conditions_met(entry: Dictionary) -> bool:
 	var need_level: int = requires_level(entry)
 	if need_level > 0 and player_level() < need_level:
@@ -282,6 +327,7 @@ func conditions_met(entry: Dictionary) -> bool:
 ## A row is owned when it is in the save, or when the authored table makes it
 ## free (price 0) and its gate is met -- the shipped build shows those as
 ## already purchased (KF08: Zipwire / Smoke Bomb / Novice / Guildhall / Spider).
+## Port-only: reads port save purchases
 func is_purchased(entry: Dictionary) -> bool:
 	var save_id: String = save_id_of(entry)
 	if save_id == "":
@@ -293,6 +339,7 @@ func is_purchased(entry: Dictionary) -> bool:
 
 
 ## "purchased" | "locked" | "buy" -- exactly the three KF08 table states.
+## Port-only: gate state machine over authored fields
 func state_of(entry: Dictionary) -> String:
 	if is_purchased(entry):
 		return STATE_PURCHASED
@@ -301,6 +348,7 @@ func state_of(entry: Dictionary) -> String:
 	return STATE_BUY
 
 
+## Port-only: purchase gate glue
 func can_purchase(entry: Dictionary) -> bool:
 	if not _available or entry.is_empty():
 		return false
@@ -311,11 +359,13 @@ func can_purchase(entry: Dictionary) -> bool:
 
 ## Authored price for display. The shipped frame prints thousands separators
 ## (7,500 / 26,275) through the same helper the HUD uses.
+## Port-only: price formatting glue (price authored)
 func price_text(entry: Dictionary) -> String:
 	return GameState.format_thousands(price_of(entry))
 
 
 ## Short lock reason for the preview card, from the structured gate.
+## Port-only: lock-reason wording templated in port (not authored row)
 static func lock_reason(entry: Dictionary) -> String:
 	var need_level: int = requires_level(entry)
 	var need_contract: int = requires_contract(entry)

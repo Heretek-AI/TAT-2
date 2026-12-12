@@ -122,6 +122,8 @@ static var _ui_colors_cache: Dictionary = {}
 static var _ui_colors_loaded: bool = false
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func _cjk_fallbacks() -> Array[Font]:
 	if not _cjk_fallback_cache.is_empty():
 		return _cjk_fallback_cache
@@ -134,6 +136,8 @@ static func _cjk_fallbacks() -> Array[Font]:
 	return _cjk_fallback_cache
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func _load_font(path: String) -> Font:
 	if _font_cache.has(path):
 		return _font_cache[path] as Font
@@ -150,38 +154,51 @@ static func _load_font(path: String) -> Font:
 	return f
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func font_sans() -> Font:
 	return _load_font(FONT_SANS_PATH)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func font_italic() -> Font:
 	return _load_font(FONT_ITALIC_PATH)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func font_serif() -> Font:
 	return _load_font(FONT_SERIF_PATH)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func font_typewriter() -> Font:
 	return _load_font(FONT_TYPEWRITER_PATH)
 
 
+## Steam: BP_TextStyle_* roles (extracted/json/UI/Common/Text/) — role mapping port-side
 static func font_display() -> Font:
 	return _load_font(FONT_DISPLAY_PATH)
 
 
+## Steam: BP_TextStyle_* roles (extracted/json/UI/Common/Text/)
 static func font_numbers() -> Font:
 	return _load_font(FONT_NUMBERS_PATH)
 
 
+## Steam: BP_TextStyle_* roles (extracted/json/UI/Common/Text/)
 static func font_handwritten() -> Font:
 	return _load_font(FONT_HANDWRITTEN_PATH)
 
 
+## Steam: BP_TextStyle_MapTool_Handwritten (extracted/json/UI/Common/Text/)
 static func font_map_hand() -> Font:
 	return _load_font(FONT_MAP_HAND_PATH)
 
 
+## Steam: BP_TextStyle_Base_sessionbutton/list (extracted/json/UI/Common/Text/)
 static func font_session() -> Font:
 	return _load_font(FONT_SESSION_PATH)
 
@@ -189,6 +206,7 @@ static func font_session() -> Font:
 ## Authored UMG pixel size -> design-canvas size (1920x1080 authored, 1280x720
 ## rendered). Single scale rule; `font_size_px` is the only sanctioned way to
 ## turn an authored TextStyle size into a Godot font size.
+## Port-only: font-size scaling (role sizes authored; scaling port-side)
 static func font_size_px(authored_px: float) -> int:
 	return maxi(1, int(round(authored_px * CANVAS_SCALE)))
 
@@ -266,6 +284,7 @@ static func _palette_variant(variants_v: Variant, dark: bool) -> Dictionary:
 ## Steam: TATUIColorsData DA_UIColorsData (extracted/json/UI/Data/DA_UIColorsData.json)
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_UIColorsData hex decode (extracted/json/UI/Data/DA_UIColorsData.json)
 static func _color_from_rgba_hex(c: Dictionary) -> Color:
 	var hex_str: String = str(c.get("hex", "")).strip_edges()
 	if hex_str.is_valid_hex_number() and hex_str.length() == 8:
@@ -285,6 +304,7 @@ static func _color_from_rgba_hex(c: Dictionary) -> Color:
 ## margins come from the authored fractional Box margins; they are clamped per
 ## axis so a small widget never gets margins larger than its own rect (that is
 ## the other half of the "corrupted ribbon" failure), but they are never zero.
+## Steam: BP_BorderStyle_Frame_Primary/Ornate margins (extracted/json/UI/Common/Borders/)
 static func add_authored_frame(
 	panel: PanelContainer,
 	ornate: bool = true,
@@ -317,6 +337,7 @@ static func add_authored_frame(
 	return np
 
 
+## Steam: BP_BorderStyle_Frame_* margins (extracted/json/UI/Common/Borders/)
 static func _fit_authored_frame(np: NinePatchRect) -> void:
 	if np == null or np.texture == null:
 		return
@@ -343,10 +364,14 @@ static func _fit_authored_frame(np: NinePatchRect) -> void:
 
 
 ## Authored 9-slice frame read back for tests/callers that need the contract.
+## Steam: BP_BorderStyle_Frame_Primary
+## (extracted/json/UI/Common/Borders/BP_BorderStyle_Frame_Primary.json)
 static func authored_frame_margins(ornate: bool = true) -> Vector4:
 	return FRAME_ORNATE_MARGINS if ornate else FRAME_PRIMARY_MARGINS
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func panel_style(
 	border_width: int = 2,
 	radius: int = 8,
@@ -363,6 +388,8 @@ static func panel_style(
 	return style
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func teal_panel_style(
 	border_width: int = 2,
 	radius: int = 6,
@@ -380,6 +407,8 @@ static func teal_panel_style(
 	return style
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func teal_card_style(
 	border_width: int = 1,
 	radius: int = 4,
@@ -397,6 +426,8 @@ static func teal_card_style(
 	return style
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func inner_line_style() -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = Color(0, 0, 0, 0)
@@ -412,6 +443,8 @@ static func inner_line_style() -> StyleBoxFlat:
 ## + 14/14/10/10 margins, header label 14 TEAL_ACCENT, soft divider.
 ## Cooked source: port-authored grouping (HARD_LIMIT 5.2); theme file is truth:
 ## res://src/ui/art_nouveau_theme.gd. Sentinel: fail loudly on empty title.
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func group_card(title_text: String) -> Dictionary:
 	if title_text.strip_edges() == "":
 		push_error("TAT-2 UI theme group_card: empty title (res://src/ui/art_nouveau_theme.gd)")
@@ -436,6 +469,8 @@ static func group_card(title_text: String) -> Dictionary:
 	return { "card": card, "vbox": vb }
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func style_button(btn: Button, primary: bool = false) -> void:
 	style_teal_button(btn, primary)
 
@@ -446,6 +481,8 @@ static func style_button(btn: Button, primary: bool = false) -> void:
 ## buttons only show the engine's thin default outline (effectively invisible).
 ## Values are the port's teal/gold palette (no cooked UE focus stylebox ships in
 ## the dump), so this is the documented port reconstruction of the behaviour.
+## Steam: BPUI_GamepadButton focus glyph behaviour
+## (extracted/json/UI/Buttons/BPUI_GamepadButton.json) — StyleBox port-authored (CommonUI)
 static func focus_style(radius: int = 4, margin: int = 10) -> StyleBoxFlat:
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.draw_center = false
@@ -464,6 +501,8 @@ static func focus_style(radius: int = 4, margin: int = 10) -> StyleBoxFlat:
 	return s
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func _apply_focus_style(control: Control, radius: int = 4, margin: int = 10) -> void:
 	if control == null:
 		return
@@ -471,6 +510,8 @@ static func _apply_focus_style(control: Control, radius: int = 4, margin: int = 
 	control.add_theme_color_override("font_focus_color", GOLD)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func style_teal_button(
 	btn: Button,
 	primary: bool = false,
@@ -522,6 +563,8 @@ static func style_teal_button(
 	_apply_focus_style(btn, 4, 10)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func style_teal_tab(btn: Button, active: bool) -> void:
 	if btn == null:
 		return
@@ -553,6 +596,8 @@ static func style_teal_tab(btn: Button, active: bool) -> void:
 	_apply_focus_style(btn, 4, 10)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func style_teal_option(opt: OptionButton) -> void:
 	if opt == null:
 		return
@@ -578,6 +623,8 @@ static func style_teal_option(opt: OptionButton) -> void:
 	_apply_focus_style(opt, 4, 10)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func section_header(text: String, font_size: int = 18) -> Control:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -602,10 +649,14 @@ static func section_header(text: String, font_size: int = 18) -> Control:
 	return row
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func divider(alpha: float = 0.42) -> Control:
 	return teal_divider(alpha)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func teal_divider(alpha: float = 0.45) -> Control:
 	if ResourceLoader.exists(DIVIDER_TEX_PATH):
 		var tex: Texture2D = ResourceLoader.load(DIVIDER_TEX_PATH) as Texture2D
@@ -632,6 +683,8 @@ static func teal_divider(alpha: float = 0.45) -> Control:
 	return line
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func keycap(text: String, font_size: int = 14) -> PanelContainer:
 	var badge: PanelContainer = PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -655,6 +708,8 @@ static func keycap(text: String, font_size: int = 14) -> PanelContainer:
 	return badge
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func white_keycap(text: String, font_size: int = 12) -> PanelContainer:
 	var badge: PanelContainer = PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -679,6 +734,8 @@ static func white_keycap(text: String, font_size: int = 12) -> PanelContainer:
 	return badge
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func prompt_label(text: String, font_size: int = 15) -> Label:
 	var lbl: Label = Label.new()
 	lbl.text = text.to_upper()
@@ -691,10 +748,14 @@ static func prompt_label(text: String, font_size: int = 15) -> Label:
 	return lbl
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func add_filigree(panel: PanelContainer, inset: float = 5.0, arm: float = 24.0) -> Control:
 	return add_teal_filigree(panel, inset, arm)
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func add_teal_filigree(
 	panel: PanelContainer,
 	inset: float = 4.0,
@@ -767,6 +828,8 @@ static func add_teal_filigree(
 	return overlay
 
 
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func make_modal(
 	parent: CanvasLayer,
 	min_size: Vector2,
@@ -867,6 +930,8 @@ static func make_modal(
 
 
 ## Drops cached FontFile resources so fonts do not survive shutdown.
+## Port-only: Art Nouveau theme reconstruction (tokens hardcoded; no UE cooked source — theme file
+## is source of truth)
 static func cleanup_static_caches() -> void:
 	_font_cache.clear()
 	_cjk_fallback_cache.clear()

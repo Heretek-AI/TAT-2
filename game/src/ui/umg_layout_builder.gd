@@ -32,12 +32,18 @@ const TYPE_MAP: Dictionary = {
 }
 
 
+## Port-only: UMG builder library over generated layouts (225 payloads <-
+## extracted/json/UI/**/BPUI_*.json via tools/parse_umg.py) — no runtime consumer in game/src (probe
+## only)
 static func supports(widget_type: String) -> bool:
 	return TYPE_MAP.has(widget_type)
 
 
 ## Unsupported widget types anywhere in [param tree], sorted ([] when the whole
 ## tree is buildable).
+## Port-only: UMG builder library over generated layouts (225 payloads <-
+## extracted/json/UI/**/BPUI_*.json via tools/parse_umg.py) — no runtime consumer in game/src (probe
+## only)
 static func unsupported_types(tree: Dictionary) -> Array:
 	var out: Array = []
 	var stack: Array = [tree]
@@ -57,6 +63,9 @@ static func unsupported_types(tree: Dictionary) -> Array:
 
 ## Build one layout document ({tree: {...}}) into a Control subtree.
 ## Returns the root Control, or null when the tree is empty.
+## Port-only: UMG builder library over generated layouts (225 payloads <-
+## extracted/json/UI/**/BPUI_*.json via tools/parse_umg.py) — no runtime consumer in game/src (probe
+## only)
 static func build(doc: Dictionary) -> Control:
 	var tree_v: Variant = doc.get("tree", null)
 	if not (tree_v is Dictionary):
@@ -67,6 +76,9 @@ static func build(doc: Dictionary) -> Control:
 	return root
 
 
+## Port-only: UMG builder library over generated layouts (225 payloads <-
+## extracted/json/UI/**/BPUI_*.json via tools/parse_umg.py) — no runtime consumer in game/src (probe
+## only)
 static func _build_node(node: Dictionary) -> Control:
 	var t: String = str(node.get("type", ""))
 	var ctrl: Control = null
@@ -118,6 +130,9 @@ static func _build_node(node: Dictionary) -> Control:
 
 ## Authored slot geometry only: anchors when present, offsets as position/size.
 ## No slot data leaves the node at Godot defaults.
+## Port-only: UMG builder library over generated layouts (225 payloads <-
+## extracted/json/UI/**/BPUI_*.json via tools/parse_umg.py) — no runtime consumer in game/src (probe
+## only)
 static func _apply_slot(ctrl: Control, slot_v: Variant) -> void:
 	if not (slot_v is Dictionary):
 		return

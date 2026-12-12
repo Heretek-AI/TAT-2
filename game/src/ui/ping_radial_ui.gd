@@ -62,6 +62,7 @@ var selected_idx: int = 0
 
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Port-only: ping-wheel glue (data anchored at _ensure_data/sector accessors)
 func _ready() -> void:
 	# M07 (#378): redraw on a device swap so any device-dependent drawing
 	# (and the HUD-owned cancel label fed by cancel_text()) can never go
@@ -76,6 +77,7 @@ func _ready() -> void:
 
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Port-only: ping-wheel glue (data anchored at _ensure_data/sector accessors)
 func _exit_tree() -> void:
 	var ic: Node = get_node_or_null("/root/InputContext")
 	if (ic != null
@@ -88,6 +90,8 @@ func _exit_tree() -> void:
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 ## Steam: OSERadialSettingsAsset DA_TATRadialSettings
 ## (extracted/json/UI/Radial/DA_TATRadialSettings.json)
+## Port-only: wheel disc radii/presentation (no DA radius field; vs BPUI_RadialWidget
+## STILL_UNVERIFIED)
 func _draw() -> void:
 	_ensure_data()
 	var c: Vector2 = size * 0.5
@@ -116,12 +120,14 @@ func _draw() -> void:
 
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Port-only: ping-wheel glue (data anchored at _ensure_data/sector accessors)
 func _on_input_device_changed(_device: String) -> void:
 	queue_redraw()
 
 
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Port-only: ping-wheel glue (data anchored at _ensure_data/sector accessors)
 static func _load_json(path: String) -> Dictionary:
 	var doc: Dictionary = {}
 	if FileAccess.file_exists(path):
@@ -138,6 +144,8 @@ static func _load_json(path: String) -> Dictionary:
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 ## Steam: OSERadialSettingsAsset DA_TATRadialSettings
 ## (extracted/json/UI/Radial/DA_TATRadialSettings.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) via generated
+## ui/ping_system.json (A~=0/black fallback port-side)
 static func _ensure_data() -> void:
 	if _data_loaded:
 		return
@@ -157,6 +165,8 @@ static func _ensure_data() -> void:
 
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) colour decode
+## (Hex-first; fallback port-side)
 static func _color_from_dict(color_v: Variant) -> Color:
 	if not (color_v is Dictionary):
 		return Color.WHITE
@@ -194,6 +204,7 @@ static func _color_from_dict(color_v: Variant) -> Color:
 ## All 19 authored contexts (ShowInMenu or not), DA order.
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 static func all_contexts() -> Array:
 	_ensure_data()
 	var contexts_v: Variant = _ping_system.get("contexts", [])
@@ -203,6 +214,7 @@ static func all_contexts() -> Array:
 ## The ShowInMenu subset that forms the wheel sectors, DA order.
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) ShowInMenu 16/19
 static func menu_contexts() -> Array:
 	_ensure_data()
 	return _menu_contexts
@@ -211,6 +223,7 @@ static func menu_contexts() -> Array:
 ## Number of wheel sectors (0 when the generated data is absent).
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 static func sector_count() -> int:
 	_ensure_data()
 	return _menu_contexts.size()
@@ -219,6 +232,7 @@ static func sector_count() -> int:
 ## Gameplay tag of a sector (`PingSystem.Context.*`), "" when out of range.
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
 static func sector_tag(idx: int) -> String:
 	_ensure_data()
 	if idx < 0 or idx >= _menu_contexts.size():
@@ -229,6 +243,8 @@ static func sector_tag(idx: int) -> String:
 ## Authored sector colour, with the documented presentation fallback.
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) (DA hex,
+## colour-space corrected)
 static func sector_color(idx: int) -> Color:
 	_ensure_data()
 	if idx < 0 or idx >= COLORS.size():
@@ -239,6 +255,7 @@ static func sector_color(idx: int) -> Color:
 ## Routed sector label: the DA `Name` ST_Social row, upper-cased.
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo names -> ST_Social (extracted/json/StringTables/ST_Social.json)
 static func sector_label(idx: int) -> String:
 	_ensure_data()
 	if idx < 0 or idx >= _menu_contexts.size():
@@ -262,6 +279,9 @@ static func sector_label(idx: int) -> String:
 ## Angular width of one sector in degrees (360 when there are no sectors).
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) — equal-sector
+## geometry STILL_UNVERIFIED vs BPUI_PingSystemRadial_Ping
+## (extracted/json/UI/PingSystem/BPUI_PingSystemRadial_Ping.json)
 static func sector_step_deg() -> float:
 	var count: int = sector_count()
 	return 360.0 / float(count) if count > 0 else 360.0
@@ -270,6 +290,8 @@ static func sector_step_deg() -> float:
 ## Centre angle of a sector in degrees (east = 0, clockwise positive).
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) — centre geometry
+## STILL_UNVERIFIED (see sector_step_deg)
 static func sector_center_deg(idx: int) -> float:
 	return (float(idx) + 0.5) * sector_step_deg()
 
@@ -277,6 +299,8 @@ static func sector_center_deg(idx: int) -> float:
 ## Sector index for a screen-space angle in degrees (`atan2(y, x)`).
 ## Steam: OSEPingSystemInfoAsset DA_PingSystemInfo
 ## (extracted/json/UI/PingSystem/DA_PingSystemInfo.json)
+## Steam: DA_PingSystemInfo (extracted/json/UI/PingSystem/DA_PingSystemInfo.json) — angle mapping
+## STILL_UNVERIFIED (see sector_step_deg)
 static func sector_for_angle(deg: float) -> int:
 	var count: int = sector_count()
 	if count <= 0:
@@ -287,6 +311,7 @@ static func sector_for_angle(deg: float) -> int:
 ## Gamepad stick retraction deadzone from DA_TATRadialSettings.
 ## Steam: OSERadialSettingsAsset DA_TATRadialSettings
 ## (extracted/json/UI/Radial/DA_TATRadialSettings.json)
+## Steam: DA_TATRadialSettings deadzone 0.25 (extracted/json/UI/Radial/DA_TATRadialSettings.json)
 static func retraction_deadzone() -> float:
 	_ensure_data()
 	var settings_v: Variant = _radial_settings.get("settings", {})
@@ -303,6 +328,8 @@ static func retraction_deadzone() -> float:
 ## the wheel holds no selection (retracting the stick deselects).
 ## Steam: OSERadialSettingsAsset DA_TATRadialSettings
 ## (extracted/json/UI/Radial/DA_TATRadialSettings.json)
+## Steam: DA_TATRadialSettings deadzone 0.25 (extracted/json/UI/Radial/DA_TATRadialSettings.json)
+## strict <0.25 no-select
 static func is_retracted(magnitude: float) -> bool:
 	return magnitude < retraction_deadzone()
 
@@ -310,6 +337,8 @@ static func is_retracted(magnitude: float) -> bool:
 ## Center cancel line: `[B] TO CANCEL` on pad, `[CTRL] TO CANCEL` on KBM.
 ## Steam: ST_GeneralUI Prompt.ToCancel
 ## (extracted/json/StringTables/ST_GeneralUI.json via generated tables)
+## Steam: ST_GeneralUI Prompt.ToCancel (extracted/json/StringTables/ST_GeneralUI.json) +
+## InputGlyphs.bracket (port formatter)
 static func cancel_text() -> String:
 	var verb: String = UIStringsScript.st_upper(
 		"ST_GeneralUI", "Prompt.ToCancel", "To Cancel"

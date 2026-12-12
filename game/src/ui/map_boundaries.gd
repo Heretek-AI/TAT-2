@@ -46,12 +46,15 @@ const MAP_TEXTURE_SIZE: float = 2048.0
 static var _cache: Dictionary = {}
 
 
+## Port-only: labelled loader table (producer contract; see file header)
 static func level_path(map_id: String) -> String:
 	return str(LEVEL_FOR_MAP.get(map_id.strip_edges().to_lower(), ""))
 
 
 ## Boundary records for a map. Empty when the payload does not carry the
 ## producer's `map_boundaries` array (today) or the file is missing.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func for_map(map_id: String) -> Array[Dictionary]:
 	var key: String = map_id.strip_edges().to_lower()
 	if _cache.has(key):
@@ -69,6 +72,8 @@ static func for_map(map_id: String) -> Array[Dictionary]:
 	return _cached_array(key)
 
 
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func _cached_array(key: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rows_v: Variant = _cache.get(key, [])
@@ -82,6 +87,8 @@ static func _cached_array(key: String) -> Array[Dictionary]:
 ## Parse the producer's `map_boundaries` array. Pure and defensive: every field
 ## is optional, a malformed row is skipped, and the array is returned in level
 ## order. A test feeds a synthetic payload through this.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func parse(doc: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rows_v: Variant = doc.get("map_boundaries", [])
@@ -112,6 +119,8 @@ static func parse(doc: Dictionary) -> Array[Dictionary]:
 	return out
 
 
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func _table_stem(table_id: String) -> String:
 	# "/Game/StringTables/ST_MapTool.ST_MapTool" -> "ST_MapTool"
 	var t: String = table_id.strip_edges()
@@ -126,6 +135,8 @@ static func _table_stem(table_id: String) -> String:
 	return t
 
 
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func _vec3(raw: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
 	if raw is Array and (raw as Array).size() >= 3:
 		var a: Array = raw as Array
@@ -133,6 +144,8 @@ static func _vec3(raw: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
 	return fallback
 
 
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func _vec2(raw: Variant) -> Vector2:
 	if raw is Array and (raw as Array).size() >= 2:
 		var a: Array = raw as Array
@@ -142,6 +155,8 @@ static func _vec2(raw: Variant) -> Vector2:
 
 ## Authored label of a boundary: a StringTable row when the actor names one,
 ## else the locres source string, else the actor name (never invented prose).
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func label_for(boundary: Dictionary) -> String:
 	if boundary.is_empty():
 		return ""
@@ -159,6 +174,8 @@ static func label_for(boundary: Dictionary) -> String:
 
 ## The primary boundary (the map capture volume; `MapType` empty/Primary) — its
 ## XZ box is the authored map extent.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func primary_for(boundaries: Array[Dictionary]) -> Dictionary:
 	for b: Dictionary in boundaries:
 		if bool(b.get("primary", false)):
@@ -171,6 +188,8 @@ static func primary_for(boundaries: Array[Dictionary]) -> Dictionary:
 ## The primary actor is a thin slab at the map-capture height (Guildhall
 ## _0 at y 67.3 m), so a player never falls inside it; the floor boxes are the
 ## secondaries. Prefer a containing secondary, then the primary.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func boundary_at(boundaries: Array[Dictionary], player_pos: Vector3) -> Dictionary:
 	if boundaries.is_empty():
 		return {}
@@ -185,6 +204,8 @@ static func boundary_at(boundaries: Array[Dictionary], player_pos: Vector3) -> D
 	return boundaries[0]
 
 
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func contains(boundary: Dictionary, p: Vector3) -> bool:
 	var c: Vector3 = boundary.get("pos", Vector3.ZERO) as Vector3
 	var s: Vector3 = boundary.get("size", Vector3.ZERO) as Vector3
@@ -201,6 +222,8 @@ static func contains(boundary: Dictionary, p: Vector3) -> bool:
 ## The authored render-texture placement as a normalized rect (0..1) inside the
 ## map widget: anchors are 0..2048 px in the dump. A degenerate pair returns a
 ## full-rect so a partial row still draws.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func anchor_rect(boundary: Dictionary) -> Rect2:
 	var tl: Vector2 = boundary.get("anchor_top_left", Vector2.ZERO) as Vector2
 	var br: Vector2 = boundary.get("anchor_bottom_right", Vector2.ZERO) as Vector2
@@ -211,10 +234,14 @@ static func anchor_rect(boundary: Dictionary) -> Rect2:
 
 ## Diagnostic for tests/report: "authored" when the producer emitted rows,
 ## "fallback" when the HUD is using its invented player-centred window.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func source_for_map(map_id: String) -> String:
 	return "authored" if not for_map(map_id).is_empty() else "fallback"
 
 
 ## Test hook: drop the per-map cache.
+## Steam: ATATWorldMapBoundary (TAT.hpp:7005); actors in Maps/*_P.json (extracted/json/Maps/) —
+## generated map_boundaries absent, returns [] today (HUD 64m fallback port-only)
 static func clear_cache() -> void:
 	_cache.clear()

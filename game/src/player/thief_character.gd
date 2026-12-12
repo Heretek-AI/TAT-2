@@ -1123,7 +1123,9 @@ func _apply_save_loadout_seats() -> void:
 		_loadout_secondary_b = seat_b
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATCharactersMetadata (TAT.hpp:8858); DA_CharactersMetadata LoadoutSlotBlocks
+## (extracted/json/Character/Player/DA_CharactersMetadata.json); CT_PlayerStats curves
+## (extracted/json/Gameplay/Tuning/CT_PlayerStats.json) — defaults port-side
 func _apply_tuning() -> void:
 	# Sprint Wave-3 W2 (audit 05): authored per-character defaults
 	# (Spider Zipwire+Smoke, Chameleon Glamour+Smoke). Moth has no authored
@@ -1192,7 +1194,9 @@ func _load_combat_tuning() -> void:
 ## generated character_movement.json (producer: tools/parse_gameplay.py).
 ## Member fallbacks are the extracted UE values; they apply only when the JSON
 ## is missing or unreadable.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base/Thief_Spider CharMoveComp
+## (extracted/json/Character/Player/BP_Player_Base.json; BP_Player_Thief_Spider.json:147
+## CapsuleHalfHeight) — traversal binds port-side
 func _load_traversal_tuning() -> void:
 	_traversal_data = _read_generated_json(CHARACTER_MOVEMENT_PATH)
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
@@ -1212,7 +1216,7 @@ func _load_traversal_tuning() -> void:
 ## wire_length_rank) and arrival_threshold_m (HotwireArrivalThreshold).
 ## Fallbacks are the same extracted constants; a missing row warns
 ## (counted fallback, never silent).
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATAimAssistComponent MaxVrilwireDistance (TAT.hpp:8339) — wire binds port-side
 func _load_wire_tuning() -> void:
 	_wire_data = _read_generated_json(PLAYER_TOOLS_PATH)
 	var zw: Dictionary = (_wire_data.get("zipwire", {}) as Dictionary) if _wire_data is Dictionary else {}
@@ -1230,7 +1234,8 @@ func _load_wire_tuning() -> void:
 ## CT_WireLength rank curve (extracted CT_WireLength.json: Keys
 ## (0.0->1000.0), (2.0->1600.0) cm, RCIM_Linear, RCCE_Constant clamp on both
 ## ends, so rank>=2 pins at 16.0 m). Rank is the authored curve time axis.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: CT_WireLength curve
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireLength.json) — rank read port-side
 func wire_length_for_rank(rank: int) -> float:
 	if GameData == null:
 		return 10.0
@@ -2385,7 +2390,7 @@ static func _axi_deadzone(value: float) -> float:
 ## B2-26: single crouch-pose writer (toggle key, hold key). Keeps
 ## `is_crouching`, the toggle flag, and the capsule in agreement; the M1
 ## headroom gate lives at the toggle call site.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: ATATCharacter ForceCrouch (TAT.hpp:4637) — crouch capsule toggle port-side
 func _set_crouching(value: bool) -> void:
 	is_crouching = value
 	_crouch_toggled = value and not _crouch_hold_active
@@ -2466,16 +2471,6 @@ func set_snn_effect(enabled: bool, intensity: float = 0.65) -> void:
 	_snn_enabled = enabled
 	if ose_renderer != null and ose_renderer.has_method("set_snn"):
 		ose_renderer.call("set_snn", enabled, intensity)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func is_npr_effect_active() -> bool:
-	return _npr_enabled
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func is_snn_effect_active() -> bool:
-	return _snn_enabled
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
@@ -2732,7 +2727,8 @@ func _use_equipped_primary() -> void:
 ## through to _try_blackjack(). Extracted verbatim from
 ## _trigger_thief_ability's chameleon branch so the ability key and the
 ## primary-tool action share one activation path.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATDisguiseComponent (TAT.hpp:9354); ATATCharacter _disguiseComponent (TAT.hpp:4611) —
+## disguise toggle port-side
 func _use_disguise() -> void:
 	if not can_act():
 		return
@@ -2859,11 +2855,6 @@ func get_tool_slots() -> Array[Dictionary]:
 		# (2/3) when rostered there, so get_tool_slots() is 1P+2S+overlay.
 	]
 	return slots
-
-
-## Steam: UTATReticleStateComponent (TAT.hpp:12234) — reticle state mapping port-side
-func _reticle_hints() -> Array:
-	return (get_active_reticle_state().get("hints", []) as Array)
 
 
 ## Steam: UTATReticleStateComponent (TAT.hpp:12234) — reticle state mapping port-side
@@ -3599,11 +3590,6 @@ func effective_speed(base_speed: float, sprinting: bool = false) -> float:
 	) * carry_mult
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func ward_slow_remaining() -> float:
-	return _ward_slow_seconds
-
-
 ## Issue #90: player-side half of the RangedAttack shock contract
 ## (ranged_attack.gd PLAYER_SHOCK_METHOD). Stores the authored
 ## GE_Melee_RangedAttack_Shock debuff, plays the authored electric montage on
@@ -3651,12 +3637,6 @@ func _tick_shock(delta: float) -> void:
 	if shock_seconds_remaining <= 0.0:
 		return
 	shock_seconds_remaining = maxf(0.0, shock_seconds_remaining - delta)
-
-
-## Test/QA seam: true while the authored shock debuff is live.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func is_shocked() -> bool:
-	return shock_seconds_remaining > 0.0
 
 
 ## P2 per-tick signal spam: disguise_changed fires only when integrity or state moved.
@@ -4793,7 +4773,7 @@ func _is_guard_within(dist_max: float) -> bool:
 ## DT_DisguiseV3IntegrityReduction: DisguiseTimer (1.0/s), Sprinting (40.0/s),
 ## GuardProximity (5.0/s <= 1.0 m), Lockpicking (5.0/s, Status.Lockpicking),
 ## GuardViewCone (10.0/s <= 10.0 m & <= 65 deg); DamageTaken (40.0) in take_damage.
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATDisguiseComponent (TAT.hpp:9354) — drain rate port-side
 static func disguise_drain_rate(
 	sprinting: bool,
 	guard_near: bool,
@@ -4901,7 +4881,7 @@ func _set_lockpick_standin(active: bool) -> void:
 	fp_base_rig_pos = _lockpick_base_rig_pos + LOCKPICK_POSE_RIG_OFFSET
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATDisguiseComponent (TAT.hpp:9354) — viewcone decay port-side
 func apply_guard_viewcone_disguise_decay(delta: float, in_cone: bool) -> void:
 	# P1 viewcone call-order: the old code drained immediately AND set the
 	# handled flag, so correctness depended on the external call landing before
@@ -4946,7 +4926,8 @@ func _is_in_guard_viewcone() -> bool:
 	return false
 
 
-## Port-only: damage composite (GAS slice in core/gas; no direct TAT.hpp method anchor verified)
+## Steam: ATATCharacter (TAT.hpp:4560); FTATDisguiseIntegrityReductionDataRow (TAT.hpp:1053) —
+## damage-to-integrity port-side
 func take_damage(amount: float, source: String = "") -> void:
 	if is_downed:
 		return
@@ -5826,13 +5807,8 @@ func pickpocket_is_blocked(guard: Node3D, player_pos: Vector3) -> bool:
 	return rad_to_deg(gf.normalized().angle_to(to_player.normalized())) <= FAIRY_BLOCK_ANGLE_DEG
 
 
-## Fairy flight time for a steal run (m/s, capped at FairyLifeDuration).
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func fairy_travel_time(dist: float) -> float:
-	return minf(maxf(dist, 0.0) / FAIRY_SPEED, FAIRY_LIFE)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Dash_C blocked tags (extracted/json/Gameplay/Defensive/Dash/GA_Dash.json) — carry gate
+## port-side
 func _is_carrying() -> bool:
 	# H1-1: only a physically carried world prop gates traversal, and that gate
 	# is authored: GA_Dash_C authors blocked tags [Condition.Negative,
@@ -5886,7 +5862,7 @@ func _authored_dash_cooldown() -> float:
 	return DASH_COOLDOWN
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+<## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 ## Steam: GA_Dash_C (extracted/json/Gameplay/Defensive/Dash/GA_Dash.json:
 ##   ActivationRequiresMoveInput, blocked [Condition.Negative,
 ##   Status.Carrying, Status.AbilitiesDisabled], no cost, cooldown
@@ -5896,6 +5872,7 @@ func _authored_dash_cooldown() -> float:
 ##   remaining mirrors into dash_cooldown for hint readers only, ticked
 ##   from the GAS instance in _physics_process). The float fallback runs
 ##   only when gas.json/GA_Dash data is absent. No dual clocks.
+## Steam: UTATStaminaAttributeSet Stamina (TAT.hpp:12780) — dash port-side
 func _use_dash() -> void:
 	if not can_act():
 		return
@@ -6069,7 +6046,8 @@ func _try_climb_down() -> bool:
 	return true
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_ClimbDown (extracted/json/Gameplay/Traversal/ClimbDown/GA_ClimbDown.json) — descent end
+## port-side
 func _end_climb_down() -> void:
 	climb_down_active = false
 	_cdp_point_active = false
@@ -6148,15 +6126,8 @@ func _update_heightened_senses() -> void:
 
 
 # B2 authored stagger/combat abilities (issue #276).
-## H-M13 caller census (full repo, not just player/): the core apply_stagger /
-## end_stagger HAVE gameplay callers (guard_ai.gd:888 guard melee, ranged_attack.gd:155
-## guard ranged, thief line ~3060 fall damage, cause_stagger_from_body_check).
-## The thin aliases below (start/begin/_apply/_start/_do/stagger, the five
-## apply_stagger_* variant shims, _end/is/get/caused/apply_to) have no gameplay
-## callers outside probes; they are kept as delegate shims (no divergent logic:
-## every one forwards to apply_stagger) and pinned by probe_abilities_b2 +
-## probe_player_ai_wave5. _apply_fall_damage honors the fall_immunity metadata
-## set by _try_climb_down.
+## H-M13 caller census: apply_stagger/end_stagger have callers; aliases cut as zero-caller.
+## _apply_fall_damage honors the fall_immunity metadata set by _try_climb_down.
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _set_stagger_variant(variant: String, active: bool) -> void:
 	staggered_base_active = (variant == "base") and active
@@ -6196,88 +6167,11 @@ func apply_stagger(
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func start_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func begin_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _apply_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _start_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _do_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func apply_stagger_base(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
-	apply_stagger(duration, source, "base")
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func apply_stagger_aoe(duration: float = STAGGER_DURATION_AOE, source: String = "") -> void:
-	apply_stagger(duration, source, "aoe")
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func apply_stagger_default(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
-	apply_stagger(duration, source, "default")
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func apply_stagger_fall_damage(
 	duration: float = STAGGER_DURATION_FALL,
 	source: String = "fall",
 ) -> void:
 	apply_stagger(duration, source, "fall_damage")
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func apply_stagger_from_chain(
-	duration: float = STAGGER_DURATION_CHAIN,
-	source: String = "chain",
-) -> void:
-	apply_stagger(duration, source, "from_chain")
 
 
 ## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
@@ -6289,54 +6183,6 @@ func end_stagger() -> void:
 	stagger_source = ""
 	stagger_variant = ""
 	_set_stagger_variant("", false)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _end_stagger() -> void:
-	end_stagger()
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func is_staggered() -> bool:
-	return staggered or stagger_active
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func get_staggered() -> bool:
-	return staggered or stagger_active
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func cause_stagger_from_body_check(target: Node) -> bool:
-	if target == null or not is_instance_valid(target):
-		return false
-	if target.has_method("apply_stagger"):
-		target.call("apply_stagger", STAGGER_DURATION_DEFAULT, "body_check", "from_body_check")
-		return true
-	if target.has_method("apply_stagger_default"):
-		target.call("apply_stagger_default", STAGGER_DURATION_DEFAULT, "body_check")
-		return true
-	return false
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func _cause_stagger_from_body_check(target: Node) -> bool:
-	return cause_stagger_from_body_check(target)
-
-
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
-func apply_stagger_to(
-	target: Node,
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> bool:
-	if target == null or not is_instance_valid(target):
-		return false
-	if target.has_method("apply_stagger"):
-		target.call("apply_stagger", duration, source, variant)
-		return true
-	return false
 
 
 ## 05-40 seam: tap entry-point retained for direct-drive probes/tests.
@@ -6422,7 +6268,8 @@ func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
 	pickpocket_is_blocked(mark as Node3D, throw_pos) # evaluated; emit deleted (05-39)
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATCombatFunctionLibrary FindStealthTakedownTarget (TAT.hpp:9077) — nearest-target
+## port-side
 func _find_nearest_guard(max_dist: float) -> Node3D:
 	var best: Node3D = null
 	var best_d: float = max_dist
@@ -6625,7 +6472,8 @@ func _process(delta: float) -> void:
 		_update_smoke_trajectory()
 
 
-## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Thief_Spider first-person meshes
+## (extracted/json/Character/Player/BP_Player_Thief_Spider.json) — rig build port-side
 func _build_first_person_rig() -> void:
 	if cam == null:
 		return

@@ -11,9 +11,10 @@ extends Node3D
 ## `VaultBlocker` stays fixed at the aperture while the leaves slide, and
 ## disables only once the door is fully open.
 ##
-## Open timeline (`KF096`): the wheel spins ~1.2 s first, then the leaf slides
-## `slide_distance_m` (-3.0 single, -2.75 double) over `slide_seconds` (8.0,
-## cubic ease in/out). Double variants part their two leaves either side of the
+## Open timeline (`KF096`): the shipped 8.0 s TimelineTemplate drives leaf
+## Position and wheel Rotation simultaneously from its RichCurve tracks (see
+## the curve consts below). The leaf slides `slide_distance_m` (-3.0 single,
+## -2.75 double). Double variants part their two leaves either side of the
 ## centre. Completion emits this node's `opened` and `GameState.vault_opened`
 ## and plays the `opening_vault` VO cue. `single_starts_open` /
 ## `double_always_open` initialize open and unlocked.
@@ -33,7 +34,52 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 ## finish leg / live-read.
 const VAULT_OPEN_EVENT := "Play_Prop_Int_Door_Vault_Open"
 const VAULT_CLOSE_EVENT := "Play_Prop_Int_Door_Vault_Close"
-const SPIN_SECONDS: float = 1.2
+## Shipped 8.0 s TimelineTemplate curves, bound as constants because
+## game/data/generated/gameplay/timelines.json drops the tangents.
+## Source (keys + tangents): extracted/json/Gameplay/Interactables/Doors/
+## BP_VaultDoor_Sliding.json + BP_VaultDoor_SlidingDouble.json
+## Timeline_Template (CurveFloat_0 Position / CurveFloat_1 Rotation).
+## Key row: [time_s, value, leave_tangent, arrive_tangent, interp_to_next]
+## with interp 1 = cubic Hermite (this key's LeaveTangent + next key's
+## ArriveTangent), 0 = linear; the last key's interp is unused.
+## Double Rotation is included but only APPLIED where a wheel exists
+## (single): the shipped Double ExecuteUbergraph ChildProperties contain
+## NO MakeRotator/SetRelativeRotation (only 2x SetRelativeLocation), i.e.
+## no rotation consumer. BP_VaultDoor_SlidingDouble_AlwaysOpen_C inherits
+## Double and has no own Timeline_Template.
+## StartsOpen tracks are LINEAR 0->1 / 0->90 over 8.0 s; those instances
+## initialise OPEN in the port, so only the endpoint pose matters
+## (pos frac 1.0, rot 90 deg) via _apply_open_pose.
+const SINGLE_POSITION_KEYS := [
+	[0.0, 0.0, 0.0, 0.0, 1],
+	[0.9829325, 0.005409837, 0.0, 0.0, 0],
+	[2.0187354, 0.075565875, 0.13786629, 0.09343433, 1],
+	[8.0, 1.0, 0.0, 0.0, 0],
+]
+const SINGLE_ROTATION_KEYS := [
+	[0.0, 0.0, 0.0, 0.0, 1],
+	[0.9961165, 0.039981842, 0.9524344, 0.057888746, 1],
+	[2.0089486, 5.913864, 12.0, 7.059848, 1],
+	[8.0, 90.0, 0.0, 0.0, 0],
+]
+const DOUBLE_POSITION_KEYS := [
+	[0.0, 0.0, 0.0, 0.0, 1],
+	[0.6380887, 0.016429156, 0.035314318, 0.035314318, 1],
+	[2.1303844, 0.07523307, 0.12849343, 0.12849343, 1],
+	[8.0, 1.0, 0.0, 0.0, 0],
+]
+const DOUBLE_ROTATION_KEYS := [
+	[0.0, 0.0, 0.0, 0.0, 0],
+	[8.0, 90.0, 0.0, 0.0, 0],
+]
+const STARTS_OPEN_POSITION_KEYS := [
+	[0.0, 0.0, 0.0, 0.0, 0],
+	[8.0, 1.0, 0.0, 0.0, 0],
+]
+const STARTS_OPEN_ROTATION_KEYS := [
+	[0.0, 0.0, 0.0, 0.0, 0],
+	[8.0, 90.0, 0.0, 0.0, 0],
+]
 const FALLBACK_SLIDE_SECONDS: float = 8.0
 const FALLBACK_SLIDE_SINGLE_M: float = -3.0
 const FALLBACK_SLIDE_DOUBLE_M: float = -2.75
@@ -81,8 +127,7 @@ var awake: bool = true
 var alive: bool = true
 var _built: bool = false
 var _opening: bool = false
-var _spin_t: float = 0.0
-var _slide_t: float = 0.0
+var _timeline_t: float = 0.0
 var _leaf_root: Node3D = null
 var _leaf_b: Node3D = null
 var _wheel: Node3D = null
@@ -121,6 +166,13 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	slide_seconds = _metric_seconds(params, family_defaults, variant)
 	slide_distance_m = _metric_distance(params, family_defaults, variant)
 	var starts_open: bool = variant == "single_starts_open" or variant == "double_always_open"
+	# STILL_UNVERIFIED: single_starts_open records carry
+	# AllowedToggleTransition=EOSESyncedToggleAllowedTransition::OnlyToggleOff
+	# (devices_runtime.json), but the SyncTimelines reverse leg is native OSE
+	# plugin code with no bytecode read this lane, so there is no data-backed
+	# close path. Keep the one-shot open behaviour. Named closer:
+	# r2/Ghidra OSESyncedToggle::SyncTimelines / live-read of a StartsOpen
+	# instance toggling off.
 	is_open = starts_open
 	locked = not starts_open
 	if _built:
@@ -279,9 +331,15 @@ func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
 		_apply_bound_mesh(child, bound_mesh, ue_path)
 
 
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
 func _apply_open_pose() -> void:
 	if _leaf_root == null:
 		return
+	# Endpoint-only pose: closed -> pos frac 0 / rot 0; open -> pos frac 1.0 /
+	# rot 90 deg (single), double leaves at full distance. StartsOpen variants
+	# initialise OPEN here, so their linear tracks only matter at the endpoint.
 	if variant_name_is_double():
 		var dist: float = absf(slide_distance_m) if is_open else 0.0
 		_leaf_root.position.x = -dist
@@ -289,8 +347,9 @@ func _apply_open_pose() -> void:
 			# Double doors part outward from the centre: left leaf slides -X, right leaf slides +X.
 			_leaf_b.position.x = dist
 	else:
-		var off: float = slide_distance_m if is_open else 0.0
-		_leaf_root.position.x = off
+		_leaf_root.position.x = slide_distance_m if is_open else 0.0
+		if _wheel != null and is_instance_valid(_wheel):
+			_wheel.rotation.z = deg_to_rad(90.0 if is_open else 0.0)
 	_update_blocker()
 
 
@@ -332,7 +391,7 @@ func _has_wrong_key() -> bool:
 
 
 func get_interact_prompt() -> String:
-	# #368: no prompt while the 9.2 s opening sequence runs (spin + slide);
+	# #368: no prompt while the 8.0 s opening timeline runs;
 	# can_interact already gates the action, the prompt must not re-offer it.
 	if is_open or _opening:
 		return ""
@@ -389,14 +448,16 @@ func get_interact_hold_seconds() -> float:
 	return 0.0
 
 
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
 func interact(actor: Node) -> void:
 	if is_open or _opening:
 		return
 	if not _has_key():
 		return
 	_opening = true
-	_spin_t = 0.0
-	_slide_t = 0.0
+	_timeline_t = 0.0
 	# #368: authored mechanical SFX at unlock begin, not only at completion.
 	_play_vault_cue(VAULT_OPEN_EVENT)
 
@@ -416,47 +477,34 @@ func interact_hold(actor: Node) -> void:
 	interact(actor)
 
 
-## 0.0 closed .. 1.0 fully open across the slide phase (spin excluded).
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
+## 0.0 closed .. 1.0 fully open: the Position-curve value at _timeline_t.
 func open_fraction() -> float:
 	if is_open:
 		return 1.0
-	if not _opening or slide_seconds <= 0.0:
+	if not _opening:
 		return 0.0
-	return clampf(_slide_t / slide_seconds, 0.0, 1.0)
+	return _eval_track(_position_keys(), _timeline_t)
 
 
 func is_opening() -> bool:
 	return _opening
 
 
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
 ## Layer-driven 10 Hz tick (also callable directly in tests).
 func tick(delta: float) -> void:
 	if not _opening or not awake or not alive:
 		return
-	if _spin_t < SPIN_SECONDS:
-		# Consume only the spin portion of this step; the remainder belongs to
-		# the slide phase. Adding the full `delta` to both would double-count
-		# the frame that crosses the 1.2 s boundary.
-		var spin_step: float = minf(delta, SPIN_SECONDS - _spin_t)
-		_spin_t += spin_step
-		if _wheel != null and is_instance_valid(_wheel):
-			_wheel.rotation.z += spin_step * TAU / maxf(SPIN_SECONDS, 0.01)
-		delta -= spin_step
-		if _spin_t < SPIN_SECONDS:
-			return
-	_slide_t += delta
-	var t: float = clampf(_slide_t / maxf(slide_seconds, 0.01), 0.0, 1.0)
-	var eased: float = t * t * (3.0 - 2.0 * t)
-	if variant_name_is_double():
-		var dist: float = absf(slide_distance_m) * eased
-		if _leaf_root != null and is_instance_valid(_leaf_root):
-			_leaf_root.position.x = -dist
-		if _leaf_b != null and is_instance_valid(_leaf_b):
-			_leaf_b.position.x = dist
-	else:
-		if _leaf_root != null and is_instance_valid(_leaf_root):
-			_leaf_root.position.x = slide_distance_m * eased
-	if t >= 1.0:
+	_timeline_t += delta
+	_apply_timeline_pose(_timeline_t)
+	# 1e-6 epsilon: 80 x tick(0.1) accumulates to 7.99999999999999 in float;
+	# shipped TimelineLength 8.0 completion must still fire on that step.
+	if _timeline_t >= slide_seconds - 0.000001:
 		_opening = false
 		is_open = true
 		locked = false
@@ -470,3 +518,101 @@ func tick(delta: float) -> void:
 		if AudioManager != null and AudioManager.has_method("play_vo_cue"):
 			var pos: Variant = global_position if is_inside_tree() else null
 			AudioManager.call("play_vo_cue", "opening_vault", pos)
+
+
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
+func _position_keys() -> Array:
+	if variant_name_is_double():
+		return DOUBLE_POSITION_KEYS
+	if variant == "single_starts_open":
+		return STARTS_OPEN_POSITION_KEYS
+	return SINGLE_POSITION_KEYS
+
+
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
+func _rotation_keys() -> Array:
+	if variant_name_is_double():
+		return DOUBLE_ROTATION_KEYS
+	if variant == "single_starts_open":
+		return STARTS_OPEN_ROTATION_KEYS
+	return SINGLE_ROTATION_KEYS
+
+
+## Port-only: RichCurve evaluation has no BP counterpart (shipped engine
+## evaluates the FloatTracks); mirrors game_data.gd _eval_keys semantics.
+func _eval_track(keys: Array, t: float) -> float:
+	if keys.is_empty():
+		return 0.0
+	var first: Array = keys[0]
+	var last: Array = keys[keys.size() - 1]
+	var tc: float = clampf(t, float(first[0]), float(last[0]))
+	if tc <= float(first[0]):
+		return float(first[1])
+	if tc >= float(last[0]):
+		return float(last[1])
+	for i: int in range(keys.size() - 1):
+		var ka: Array = keys[i]
+		var kb: Array = keys[i + 1]
+		var t0: float = float(ka[0])
+		var v0: float = float(ka[1])
+		var t1: float = float(kb[0])
+		var v1: float = float(kb[1])
+		if tc > t1:
+			continue
+		if is_equal_approx(t0, t1):
+			return v1
+		if int(ka[4]) == 1:
+			return _eval_hermite(ka, kb, t0, v0, t1, v1, tc)
+		return lerpf(v0, v1, (tc - t0) / (t1 - t0))
+	return float(last[1])
+
+
+## Port-only: Hermite segment evaluation helper of _eval_track (shipped
+## engine RichCurve cubic evaluation; no BP counterpart).
+func _eval_hermite(
+	ka: Array,
+	kb: Array,
+	t0: float,
+	v0: float,
+	t1: float,
+	v1: float,
+	x: float,
+) -> float:
+	var dt: float = t1 - t0
+	if is_equal_approx(dt, 0.0):
+		return v1
+	var s: float = (x - t0) / dt
+	var m0: float = float(ka[2])
+	var m1: float = float(kb[3])
+	var s2: float = s * s
+	var s3: float = s2 * s
+	var h00: float = 2.0 * s3 - 3.0 * s2 + 1.0
+	var h10: float = s3 - 2.0 * s2 + s
+	var h01: float = -2.0 * s3 + 3.0 * s2
+	var h11: float = s3 - s2
+	return h00 * v0 + h10 * dt * m0 + h01 * v1 + h11 * dt * m1
+
+
+## Steam: BP_VaultDoor_Sliding_C::Timeline__UpdateFunc
+## (extracted/json/Gameplay/Interactables/Doors/BP_VaultDoor_Sliding.json Timeline_Template
+## FloatTracks Position/Rotation)
+func _apply_timeline_pose(t: float) -> void:
+	# Curve evaluation timebase is the authored key times (8.0 s span);
+	# completion is gated separately on _timeline_t >= slide_seconds in tick.
+	var eval_t: float = clampf(t, 0.0, 8.0)
+	var pos_frac: float = _eval_track(_position_keys(), eval_t)
+	if _leaf_root == null or not is_instance_valid(_leaf_root):
+		return
+	if variant_name_is_double():
+		var dist: float = absf(slide_distance_m) * pos_frac
+		_leaf_root.position.x = -dist
+		if _leaf_b != null and is_instance_valid(_leaf_b):
+			_leaf_b.position.x = dist
+	else:
+		_leaf_root.position.x = slide_distance_m * pos_frac
+		if _wheel != null and is_instance_valid(_wheel):
+			_wheel.rotation.z = deg_to_rad(_eval_track(_rotation_keys(), eval_t))

@@ -115,12 +115,14 @@ var missing_meshes: int = 0
 var missing_materials: int = 0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	if portal != null:
 		return
 	_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	position = WALL_ANCHOR
 	# The Area7 room is +Z of the brick wall; turn the station so the identical
@@ -174,6 +176,7 @@ func _build() -> void:
 		add_child(flyer)
 
 
+## Port-only: _poster_mesh() port dressing mesh glue; visual placement is port-built
 func _poster_mesh() -> MeshInstance3D:
 	if level_loader == null or not level_loader.has_method("_get_mesh_and_shape"):
 		missing_meshes += 1
@@ -199,6 +202,9 @@ func _poster_mesh() -> MeshInstance3D:
 
 
 ## QA helper: the authored fan-out of this dressing, printed once per load.
+## Steam: BP_EscapePoint_C + BP_ToggleableLanternA_C
+## (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json;
+## extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func report() -> String:
 	return "P1-SAFE dressing: anchor=%s portal=%s trigger=%s lantern=%s flyer=%s missing_meshes=%d missing_materials=%d" % [
 		str(WALL_ANCHOR),

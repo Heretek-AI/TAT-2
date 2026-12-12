@@ -8,6 +8,7 @@ var _editor_context_menu: EditorContextMenuPlugin
 var _editor_code_context_menu: EditorContextMenuPlugin
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _enter_tree() -> void:
 	var inferred_declaration := GdUnitSettings.validate_is_inferred_declaration_enabled()
 	if inferred_declaration.is_error():
@@ -45,6 +46,7 @@ func _enter_tree() -> void:
 	prints("Loading GdUnit4 Plugin success")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _exit_tree() -> void:
 	if check_running_in_test_env():
 		return
@@ -61,6 +63,7 @@ func _exit_tree() -> void:
 	prints("Unload GdUnit4 Plugin success")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func check_running_in_test_env() -> bool:
 	var args: PackedStringArray = OS.get_cmdline_args()
 	args.append_array(OS.get_cmdline_user_args())
@@ -72,11 +75,21 @@ func _add_context_menus() -> void:
 	const ScriptEditorContextMenuHandler := preload("res://addons/gdUnit4/src/ui/menu/GdUnitScriptEditorContextMenuHandler.gd")
 	_editor_context_menu = ScriptEditorContextMenuHandler.new()
 	_editor_code_context_menu = ScriptEditorContextMenuHandler.new()
-	add_context_menu_plugin(EditorContextMenuPlugin.CONTEXT_SLOT_FILESYSTEM, _filesystem_context_menu)
-	add_context_menu_plugin(EditorContextMenuPlugin.CONTEXT_SLOT_SCRIPT_EDITOR, _editor_context_menu)
-	add_context_menu_plugin(EditorContextMenuPlugin.CONTEXT_SLOT_SCRIPT_EDITOR_CODE, _editor_code_context_menu)
+	add_context_menu_plugin(
+		EditorContextMenuPlugin.CONTEXT_SLOT_FILESYSTEM,
+		_filesystem_context_menu,
+	)
+	add_context_menu_plugin(
+		EditorContextMenuPlugin.CONTEXT_SLOT_SCRIPT_EDITOR,
+		_editor_context_menu,
+	)
+	add_context_menu_plugin(
+		EditorContextMenuPlugin.CONTEXT_SLOT_SCRIPT_EDITOR_CODE,
+		_editor_code_context_menu,
+	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _remove_context_menus() -> void:
 	if is_instance_valid(_filesystem_context_menu):
 		remove_context_menu_plugin(_filesystem_context_menu)
@@ -86,6 +99,7 @@ func _remove_context_menus() -> void:
 		remove_context_menu_plugin(_editor_code_context_menu)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_resource_saved(resource: Resource) -> void:
 	if resource is Script:
 		await GdUnitTestDiscoverGuard.instance().discover(resource as Script)

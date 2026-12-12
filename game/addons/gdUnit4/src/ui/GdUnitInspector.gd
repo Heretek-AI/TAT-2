@@ -3,6 +3,7 @@ class_name GdUnitInspecor
 extends Control
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	@warning_ignore("return_value_discarded")
 	GdUnitSignals.instance().gdunit_event.connect(

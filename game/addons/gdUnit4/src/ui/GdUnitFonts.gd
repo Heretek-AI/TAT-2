@@ -3,6 +3,7 @@ class_name GdUnitFonts
 extends RefCounted
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func init_fonts(item: CanvasItem) -> float:
 	# set default size
 	item.set("theme_override_font_sizes/font_size", 16)
@@ -12,8 +13,14 @@ static func init_fonts(item: CanvasItem) -> float:
 		# source modules/mono/editor/GodotTools/GodotTools/Build/BuildOutputView.cs
 		# https://github.com/godotengine/godot/blob/9ee1873ae1e09c217ac24a5800007f63cb895615/editor/editor_log.cpp#L65
 		var output_source_mono := base_control.get_theme_font("output_source_mono", "EditorFonts")
-		var output_source_bold_italic := base_control.get_theme_font("output_source_bold_italic", "EditorFonts")
-		var output_source_italic := base_control.get_theme_font("output_source_italic", "EditorFonts")
+		var output_source_bold_italic := base_control.get_theme_font(
+			"output_source_bold_italic",
+			"EditorFonts",
+		)
+		var output_source_italic := base_control.get_theme_font(
+			"output_source_italic",
+			"EditorFonts",
+		)
 		var output_source_bold := base_control.get_theme_font("output_source_bold", "EditorFonts")
 		#var output_source := base_control.get_theme_font("output_source", "EditorFonts")
 		var settings := EditorInterface.get_editor_settings()
@@ -36,6 +43,7 @@ static func init_fonts(item: CanvasItem) -> float:
 	return 16.0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _main_font_size(settings: Object) -> float:
 	if settings.call("has_setting", "interface/editor/fonts/main_font_size"):
 		return settings.call("get_setting", "interface/editor/fonts/main_font_size")

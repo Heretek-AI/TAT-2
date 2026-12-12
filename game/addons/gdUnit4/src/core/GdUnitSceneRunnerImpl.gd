@@ -14,7 +14,11 @@ const MAP_MOUSE_BUTTON_MASKS := {
 	MOUSE_BUTTON_XBUTTON2: MOUSE_BUTTON_MASK_MB_XBUTTON2,
 }
 
-var _func_assert_impl: GDScript = ResourceLoader.load("res://addons/gdUnit4/src/asserts/GdUnitFuncAssertImpl.gd", "GDScript", ResourceLoader.CACHE_MODE_REUSE)
+var _func_assert_impl: GDScript = ResourceLoader.load(
+	"res://addons/gdUnit4/src/asserts/GdUnitFuncAssertImpl.gd",
+	"GDScript",
+	ResourceLoader.CACHE_MODE_REUSE,
+)
 var _is_disposed := false
 var _current_scene: Node = null
 var _viewport: SubViewport = null
@@ -38,6 +42,7 @@ var _scene_auto_free := false
 var _is_mouse_emulated := false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_scene: Variant, p_verbose: bool, p_hide_push_errors := false) -> void:
 	_verbose = p_verbose
 	@warning_ignore("return_value_discarded")
@@ -49,7 +54,9 @@ func _init(p_scene: Variant, p_verbose: bool, p_hide_push_errors := false) -> vo
 			if not p_hide_push_errors:
 				push_error("GdUnitSceneRunner: Can't load scene by given resource path: '%s'. The resource does not exists." % p_scene)
 			return
-		if not str(p_scene).ends_with(".tscn") and not str(p_scene).ends_with(".scn") and not str(p_scene).begins_with("uid://"):
+		if (not str(p_scene).ends_with(".tscn")
+				and not str(p_scene).ends_with(".scn")
+				and not str(p_scene).begins_with("uid://")):
 			if not p_hide_push_errors:
 				push_error("GdUnitSceneRunner: The given resource: '%s'. is not a scene." % p_scene)
 			return
@@ -81,6 +88,7 @@ func _init(p_scene: Variant, p_verbose: bool, p_hide_push_errors := false) -> vo
 	move_window_to_foreground()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and is_instance_valid(self):
 		# reset time factor to normal
@@ -105,6 +113,7 @@ func _notification(what: int) -> void:
 		Engine.remove_meta("GdUnitSceneRunner")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _scene_tree() -> SceneTree:
 	return Engine.get_main_loop() as SceneTree
 
@@ -115,7 +124,8 @@ func _create_scene_viewport(current_scene: Node) -> SubViewport:
 	viewport.name = "GdUnitSceneRunnerViewport"
 	viewport.size = _viewport_size(root)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	# the scene must run like in the game, Godot applies the project settings to the root viewport only, so take over all its settings
+	# the scene must run like in the game, Godot applies the project settings to the root viewport
+	# only, so take over all its settings
 	for property: Dictionary in ClassDB.class_get_property_list("Viewport", true):
 		var property_name: StringName = property["name"]
 		var usage: int = property["usage"]
@@ -134,9 +144,12 @@ func _create_scene_viewport(current_scene: Node) -> SubViewport:
 	return viewport
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _viewport_size(root: Window) -> Vector2i:
 	var content_scale_size := root.content_scale_size
-	if root.content_scale_mode != Window.CONTENT_SCALE_MODE_DISABLED and content_scale_size.x > 0 and content_scale_size.y > 0:
+	if (root.content_scale_mode != Window.CONTENT_SCALE_MODE_DISABLED
+			and content_scale_size.x > 0
+			and content_scale_size.y > 0):
 		return content_scale_size
 	@warning_ignore("unsafe_call_argument")
 	var window_override := Vector2i(
@@ -152,6 +165,7 @@ static func _viewport_size(root: Window) -> Vector2i:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func await_input_processed() -> void:
 	if scene() != null:
 		Input.flush_buffered_events()
@@ -160,6 +174,7 @@ func await_input_processed() -> void:
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_action_pressed(action: String, event_index := -1) -> GdUnitSceneRunner:
 	simulate_action_press(action, event_index)
 	simulate_action_release(action, event_index)
@@ -176,6 +191,7 @@ func simulate_action_press(action: String, event_index := -1) -> GdUnitSceneRunn
 	return _handle_input_event(event)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_action_release(action: String, event_index := -1) -> GdUnitSceneRunner:
 	_print_current_focus()
 	var event := InputEventAction.new()
@@ -187,6 +203,7 @@ func simulate_action_release(action: String, event_index := -1) -> GdUnitSceneRu
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_key_pressed(key_code: int) -> GdUnitSceneRunner:
 	simulate_key_press(key_code)
 	await _scene_tree().process_frame
@@ -208,6 +225,7 @@ func simulate_key_press(key_code: int) -> GdUnitSceneRunner:
 	return _handle_input_event(event)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_key_release(key_code: int) -> GdUnitSceneRunner:
 	_print_current_focus()
 	var event := InputEventKey.new()
@@ -221,6 +239,7 @@ func simulate_key_release(key_code: int) -> GdUnitSceneRunner:
 	return _handle_input_event(event)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_mouse_position(pos: Vector2) -> GdUnitSceneRunner:
 	var event := InputEventMouseMotion.new()
 	event.position = pos
@@ -229,6 +248,7 @@ func set_mouse_position(pos: Vector2) -> GdUnitSceneRunner:
 	return _handle_input_event(event)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_mouse_position() -> Vector2:
 	if _last_input_event is InputEventMouse:
 		return (_last_input_event as InputEventMouse).position
@@ -238,6 +258,7 @@ func get_mouse_position() -> Vector2:
 	return Vector2.ZERO
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_global_mouse_position() -> Vector2:
 	if _last_input_event is InputEventMouse:
 		return (_last_input_event as InputEventMouse).global_position
@@ -246,6 +267,7 @@ func get_global_mouse_position() -> Vector2:
 	return Vector2.ZERO
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_mouse_move(position: Vector2) -> GdUnitSceneRunner:
 	var event := InputEventMouseMotion.new()
 	event.position = position
@@ -257,7 +279,12 @@ func simulate_mouse_move(position: Vector2) -> GdUnitSceneRunner:
 
 
 @warning_ignore("return_value_discarded")
-func simulate_mouse_move_relative(relative: Vector2, time: float = 1.0, trans_type: Tween.TransitionType = Tween.TRANS_LINEAR) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_mouse_move_relative(
+	relative: Vector2,
+	time: float = 1.0,
+	trans_type: Tween.TransitionType = Tween.TRANS_LINEAR,
+) -> GdUnitSceneRunner:
 	var tween := _scene_tree().create_tween()
 	_curent_mouse_position = get_mouse_position()
 	var final_position := _curent_mouse_position + relative
@@ -271,7 +298,12 @@ func simulate_mouse_move_relative(relative: Vector2, time: float = 1.0, trans_ty
 
 
 @warning_ignore("return_value_discarded")
-func simulate_mouse_move_absolute(position: Vector2, time: float = 1.0, trans_type: Tween.TransitionType = Tween.TRANS_LINEAR) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_mouse_move_absolute(
+	position: Vector2,
+	time: float = 1.0,
+	trans_type: Tween.TransitionType = Tween.TRANS_LINEAR,
+) -> GdUnitSceneRunner:
 	var tween := _scene_tree().create_tween()
 	_curent_mouse_position = get_mouse_position()
 	tween.tween_property(self, "_curent_mouse_position", position, time).set_trans(trans_type)
@@ -284,13 +316,21 @@ func simulate_mouse_move_absolute(position: Vector2, time: float = 1.0, trans_ty
 
 
 @warning_ignore("return_value_discarded")
-func simulate_mouse_button_pressed(button_index: MouseButton, double_click := false) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_mouse_button_pressed(
+	button_index: MouseButton,
+	double_click := false,
+) -> GdUnitSceneRunner:
 	simulate_mouse_button_press(button_index, double_click)
 	simulate_mouse_button_release(button_index)
 	return self
 
 
-func simulate_mouse_button_press(button_index: MouseButton, double_click := false) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_mouse_button_press(
+	button_index: MouseButton,
+	double_click := false,
+) -> GdUnitSceneRunner:
 	var event := InputEventMouseButton.new()
 	event.button_index = button_index
 	event.pressed = true
@@ -302,6 +342,7 @@ func simulate_mouse_button_press(button_index: MouseButton, double_click := fals
 	return _handle_input_event(event)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_mouse_button_release(button_index: MouseButton) -> GdUnitSceneRunner:
 	var event := InputEventMouseButton.new()
 	event.button_index = button_index
@@ -314,14 +355,24 @@ func simulate_mouse_button_release(button_index: MouseButton) -> GdUnitSceneRunn
 
 
 @warning_ignore("return_value_discarded")
-func simulate_screen_touch_pressed(index: int, position: Vector2, double_tap := false) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_screen_touch_pressed(
+	index: int,
+	position: Vector2,
+	double_tap := false,
+) -> GdUnitSceneRunner:
 	simulate_screen_touch_press(index, position, double_tap)
 	simulate_screen_touch_release(index)
 	return self
 
 
 @warning_ignore("return_value_discarded")
-func simulate_screen_touch_press(index: int, position: Vector2, double_tap := false) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_screen_touch_press(
+	index: int,
+	position: Vector2,
+	double_tap := false,
+) -> GdUnitSceneRunner:
 	if is_emulate_mouse_from_touch():
 		# we need to simulate in addition to the touch the mouse events
 		_is_mouse_emulated = true
@@ -342,6 +393,7 @@ func simulate_screen_touch_press(index: int, position: Vector2, double_tap := fa
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_screen_touch_release(index: int, double_tap := false) -> GdUnitSceneRunner:
 	if is_emulate_mouse_from_touch():
 		# we need to simulate in addition to the touch the mouse events
@@ -359,16 +411,29 @@ func simulate_screen_touch_release(index: int, double_tap := false) -> GdUnitSce
 	return self
 
 
-func simulate_screen_touch_drag_relative(index: int, relative: Vector2, time: float = 1.0, trans_type: Tween.TransitionType = Tween.TRANS_LINEAR) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_screen_touch_drag_relative(
+	index: int,
+	relative: Vector2,
+	time: float = 1.0,
+	trans_type: Tween.TransitionType = Tween.TRANS_LINEAR,
+) -> GdUnitSceneRunner:
 	var current_position: Vector2 = _current_touch_position[index]
 	return await _do_touch_drag_at(index, current_position + relative, time, trans_type)
 
 
-func simulate_screen_touch_drag_absolute(index: int, position: Vector2, time: float = 1.0, trans_type: Tween.TransitionType = Tween.TRANS_LINEAR) -> GdUnitSceneRunner:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func simulate_screen_touch_drag_absolute(
+	index: int,
+	position: Vector2,
+	time: float = 1.0,
+	trans_type: Tween.TransitionType = Tween.TRANS_LINEAR,
+) -> GdUnitSceneRunner:
 	return await _do_touch_drag_at(index, position, time, trans_type)
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_screen_touch_drag_drop(
 	index: int,
 	position: Vector2,
@@ -381,6 +446,7 @@ func simulate_screen_touch_drag_drop(
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_screen_touch_drag(index: int, position: Vector2) -> GdUnitSceneRunner:
 	if is_emulate_mouse_from_touch():
 		_is_mouse_emulated = true
@@ -398,6 +464,7 @@ func simulate_screen_touch_drag(index: int, position: Vector2) -> GdUnitSceneRun
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_screen_touch_drag_position(index: int) -> Vector2:
 	if _current_touch_position.has(index):
 		return _current_touch_position[index]
@@ -409,6 +476,7 @@ func is_emulate_mouse_from_touch() -> bool:
 	return ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _get_screen_touch_drag_position_or_default(index: int, default_position: Vector2) -> Vector2:
 	if _current_touch_position.has(index):
 		return _current_touch_position[index]
@@ -416,7 +484,12 @@ func _get_screen_touch_drag_position_or_default(index: int, default_position: Ve
 
 
 @warning_ignore("return_value_discarded")
-func _do_touch_drag_at(index: int, drag_position: Vector2, time: float, trans_type: Tween.TransitionType) -> GdUnitSceneRunner:
+func _do_touch_drag_at(
+	index: int,
+	drag_position: Vector2,
+	time: float,
+	trans_type: Tween.TransitionType,
+) -> GdUnitSceneRunner:
 	# start draging
 	var event := InputEventScreenDrag.new()
 	event.window_id = scene().get_window().get_window_id()
@@ -426,7 +499,12 @@ func _do_touch_drag_at(index: int, drag_position: Vector2, time: float, trans_ty
 	_current_touch_drag_position = event.position
 
 	var tween := _scene_tree().create_tween()
-	tween.tween_property(self, "_current_touch_drag_position", drag_position, time).set_trans(trans_type)
+	tween.tween_property(
+		self,
+		"_current_touch_drag_position",
+		drag_position,
+		time,
+	).set_trans(trans_type)
 	tween.play()
 
 	while not _current_touch_drag_position.is_equal_approx(drag_position):
@@ -458,6 +536,7 @@ func _do_touch_drag_at(index: int, drag_position: Vector2, time: float, trans_ty
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_time_factor(time_factor: float = 1.0) -> GdUnitSceneRunner:
 	_time_factor = min(9.0, time_factor)
 	_activate_time_factor()
@@ -466,6 +545,7 @@ func set_time_factor(time_factor: float = 1.0) -> GdUnitSceneRunner:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_frames(frames: int, delta_milli: int = -1) -> GdUnitSceneRunner:
 	var time_shift_frames: int = max(1, frames / _time_factor)
 	for frame in time_shift_frames:
@@ -476,16 +556,22 @@ func simulate_frames(frames: int, delta_milli: int = -1) -> GdUnitSceneRunner:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func simulate_until_signal(signal_name: String, ...args: Array) -> GdUnitSceneRunner:
 	await _awaiter.await_signal_idle_frames(scene(), signal_name, args, 10_000)
 	return self
 
 
-func simulate_until_object_signal(source: Object, signal_name: String, ...args: Array) -> GdUnitSceneRunner:
+func simulate_until_object_signal(
+	source: Object,
+	signal_name: String,
+	...args: Array,
+) -> GdUnitSceneRunner:
 	await _awaiter.await_signal_idle_frames(source, signal_name, args, 10_000)
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func await_func(func_name: String, ...args: Array) -> GdUnitFuncAssert:
 	return _func_assert_impl.new(scene(), func_name, args)
 
@@ -494,6 +580,7 @@ func await_func_on(instance: Object, func_name: String, ...args: Array) -> GdUni
 	return _func_assert_impl.new(instance, func_name, args)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func await_signal(signal_name: String, args := [], timeout := 2000) -> void:
 	await _awaiter.await_signal_on(scene(), signal_name, args, timeout)
 
@@ -502,6 +589,7 @@ func await_signal_on(source: Object, signal_name: String, args := [], timeout :=
 	await _awaiter.await_signal_on(source, signal_name, args, timeout)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func move_window_to_foreground() -> GdUnitSceneRunner:
 	if not Engine.is_embedded_in_editor() and DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -516,6 +604,7 @@ func move_window_to_background() -> GdUnitSceneRunner:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _property_exists(name: String) -> bool:
 	return scene().get_property_list().any(func(properties: Dictionary) -> bool: return properties["name"] == name)
 
@@ -526,6 +615,7 @@ func get_property(name: String) -> Variant:
 	return scene().get(name)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_property(name: String, value: Variant) -> bool:
 	if not _property_exists(name):
 		push_error("The property named '%s' cannot be set, it does not exist!" % name)
@@ -534,6 +624,7 @@ func set_property(name: String, value: Variant) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func invoke(name: String, ...args: Array) -> Variant:
 	if scene().has_method(name):
 		return await scene().callv(name, args)
@@ -544,6 +635,7 @@ func find_child(name: String, recursive: bool = true, owned: bool = false) -> No
 	return scene().find_child(name, recursive, owned)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _scene_name() -> String:
 	if scene() == null:
 		return "unknown"
@@ -556,6 +648,7 @@ func _scene_name() -> String:
 	return scene_script.resource_name.get_basename()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _activate_time_factor() -> void:
 	Engine.set_time_scale(_time_factor)
 	Engine.set_physics_ticks_per_second((get_project_physics_ticks_per_second() * _time_factor) as int)
@@ -566,6 +659,7 @@ func _deactivate_time_factor() -> void:
 	Engine.set_physics_ticks_per_second(get_project_physics_ticks_per_second())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_project_physics_ticks_per_second() -> int:
 	return ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
 
@@ -591,6 +685,7 @@ func _apply_input_modifiers(event: InputEvent) -> void:
 
 
 # copy over current active mouse mask and combine with curren mask
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _apply_input_mouse_mask(event: InputEvent) -> void:
 	# first apply last mask
 	if _last_input_event is InputEventMouse and event is InputEventMouse:
@@ -605,6 +700,7 @@ func _apply_input_mouse_mask(event: InputEvent) -> void:
 
 
 # copy over last mouse position if need
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _apply_input_mouse_position(event: InputEvent) -> void:
 	if _last_input_event is InputEventMouse and event is InputEventMouseButton:
 		var last_input_event := _last_input_event as InputEventMouse
@@ -613,7 +709,9 @@ func _apply_input_mouse_position(event: InputEvent) -> void:
 		mouse_event.global_position = last_input_event.global_position
 
 
-## The scene viewport is shown scaled in the window, Godot reports the global position of mouse events in window coordinates
+## The scene viewport is shown scaled in the window, Godot reports the global position of mouse
+## events in window coordinates
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_global_position(viewport_position: Vector2) -> Vector2:
 	if is_instance_valid(_viewport_view):
 		return _viewport_view.position + _viewport_view.to_view_position(viewport_position)
@@ -633,7 +731,10 @@ func _handle_actions(event: InputEventAction) -> bool:
 
 
 # for handling read https://docs.godotengine.org/en/stable/tutorials/inputs/inputevent.html?highlight=inputevent#how-does-it-work
+
+
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _handle_input_event(event: InputEvent) -> GdUnitSceneRunner:
 	if _is_mouse_emulated and event is InputEventMouse:
 		event.device = InputEvent.DEVICE_ID_EMULATION
@@ -656,11 +757,14 @@ func _handle_input_event(event: InputEvent) -> GdUnitSceneRunner:
 	return self
 
 
-## Godot sends the touch events emulated from mouse input to the root window only, the scene viewport needs its own
+## Godot sends the touch events emulated from mouse input to the root window only, the scene
+## viewport needs its own
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _emulated_touch_event(event: InputEvent) -> InputEvent:
 	if not Input.is_emulating_touch_from_mouse() or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return null
-	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+	if (event is InputEventMouseButton
+			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT):
 		var mouse_button := event as InputEventMouseButton
 		var touch := InputEventScreenTouch.new()
 		touch.device = InputEvent.DEVICE_ID_EMULATION
@@ -669,7 +773,8 @@ static func _emulated_touch_event(event: InputEvent) -> InputEvent:
 		touch.canceled = mouse_button.canceled
 		touch.double_tap = mouse_button.double_click
 		return touch
-	if event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
+	if (event is InputEventMouseMotion
+			and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT):
 		var mouse_motion := event as InputEventMouseMotion
 		var drag := InputEventScreenDrag.new()
 		drag.device = InputEvent.DEVICE_ID_EMULATION
@@ -686,6 +791,7 @@ static func _emulated_touch_event(event: InputEvent) -> InputEvent:
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _reset_input_to_default() -> void:
 	# reset all mouse button to inital state if need
 	for m_button: int in _mouse_button_on_press.duplicate():
@@ -708,6 +814,7 @@ func _reset_input_to_default() -> void:
 	_last_input_event = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _print(message: String) -> void:
 	if _verbose:
 		prints(message)
@@ -723,6 +830,7 @@ func _print_current_focus() -> void:
 		prints("	no focus set")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func scene() -> Node:
 	if is_instance_valid(_current_scene):
 		return _current_scene

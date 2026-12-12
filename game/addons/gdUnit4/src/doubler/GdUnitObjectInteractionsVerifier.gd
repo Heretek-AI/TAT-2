@@ -5,6 +5,7 @@ var saved_interactions := Dictionary()
 var verified_interactions := Array()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func save_function_interaction(func_name: String, args: Array[Variant]) -> void:
 	var function_args := [func_name] + args
 	var matcher := GdUnitArgumentMatchers.to_matcher(function_args, true)
@@ -16,6 +17,7 @@ func save_function_interaction(func_name: String, args: Array[Variant]) -> void:
 	saved_interactions[function_args] = 1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_verify_interactions() -> bool:
 	return expected_interactions != -1
 
@@ -24,6 +26,7 @@ func do_verify_interactions(interactions_times: int = 1) -> void:
 	expected_interactions = interactions_times
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func verify_interactions(func_name: String, args: Array[Variant]) -> void:
 	var summary := Dictionary()
 	var total_interactions := 0
@@ -45,7 +48,10 @@ func verify_interactions(func_name: String, args: Array[Variant]) -> void:
 		# if no interactions macht collect not verified interactions for failure report
 		if summary.is_empty():
 			var current_summary := verify_no_more_interactions()
-			error_message = GdAssertMessages.error_validate_interactions(current_summary, expected_summary)
+			error_message = GdAssertMessages.error_validate_interactions(
+				current_summary,
+				expected_summary,
+			)
 		else:
 			error_message = GdAssertMessages.error_validate_interactions(summary, expected_summary)
 		@warning_ignore("return_value_discarded")
@@ -56,6 +62,7 @@ func verify_interactions(func_name: String, args: Array[Variant]) -> void:
 	expected_interactions = -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func verify_no_interactions() -> Dictionary:
 	var summary := Dictionary()
 	if not saved_interactions.is_empty():
@@ -65,6 +72,7 @@ func verify_no_interactions() -> Dictionary:
 	return summary
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func verify_no_more_interactions() -> Dictionary:
 	var summary := Dictionary()
 	var called_functions: Array[Variant] = saved_interactions.keys()
@@ -80,5 +88,6 @@ func verify_no_more_interactions() -> Dictionary:
 	return summary
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reset_interactions() -> void:
 	saved_interactions.clear()

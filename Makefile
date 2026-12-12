@@ -36,7 +36,7 @@ endif
 # fixture instead of the real extraction.
 CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
-.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers check-fast gates-parallel run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
+.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers check-greps gate-ratchet test-producers check-fast run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
 
 # Run from the extractor directory so tools/tat-extract/global.json is honoured:
 # dotnet resolves global.json from the current working directory upward, and the
@@ -129,7 +129,7 @@ anims: build-extractor
 	$(EX) anims --usmap '$(USMAP)'
 	/usr/bin/blender --background --python tools/usd_to_gltf.py -- extracted/anims/usd game/assets/ue/Anims --manifest game/data/generated/anims_manifest.json
 
-# Every generated-data producer. `normalize` fails if any is missing or errors,
+# Every NORMALIZERS-listed generated-data producer. `normalize` fails if any is missing or errors,
 # so a silently dropped parser cannot pass the gate. parse_anim_meta consumes
 # the raw AnimSequence/AnimMontage dumps written by `make extract`/`make anims`;
 # it runs last so a failed earlier producer cannot leave stale metadata.
@@ -142,12 +142,13 @@ anims: build-extractor
 NORMALIZERS := parse_materials parse_tables parse_curves parse_gameplay \
                parse_locres parse_quests parse_contracts parse_settings parse_clues \
                parse_devices parse_containers parse_interactables parse_loot \
-               parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
+               parse_spawners parse_vfx parse_niagara_overrides parse_niagara_events parse_cloth_simulation parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
-               parse_umg \
+               parse_umg parse_ping_system parse_ui_colors parse_post_match_tips \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control convert_videos parse_anim_meta \
-               parse_stealthball_array
+               parse_stealthball_array parse_ai_graphs parse_gas parse_guard_combat \
+               parse_class_assets
 
 normalize:
 	@if [ -L game/data/generated ]; then \
@@ -214,8 +215,6 @@ check-schemas:
 # has no authored map-name row (authored rows only carry "Quit to Thieves Den" /
 # "Return to Thief's Den" / "Learn About the Thieves' Den"), and it is the
 # correct reference copy. Documented at contract_table_ui.gd:362.
-string-audit:
-	python3 build/qa/w9/p3_string_audit.py --min-routed 306 --min-authored 195 --max-invented 112
 
 # W10-A: no live port-invented formula in code and no invented post-match
 # rating label in a UI string literal (comments documenting the removals are
@@ -226,8 +225,6 @@ check-greps:
 # Boot a real free-play mission headless and fail on any SCRIPT/SHADER ERROR.
 # The unit suites and E2E cannot see this class: the 2026-11-25 footstep
 # occlusion bug threw on every step while E2E still reported 278/278.
-runtime-smoke:
-	build/qa/runtime_smoke.sh 90
 
 # W6T graybox P0/3rd-floor gate: validates the tracked override table against
 # the applied .tatlevel.json output (counts, overlap, coverage regions,
@@ -334,25 +331,13 @@ audit-imports:
 # `make run` deliberately keeps the real profile.
 GODOT_TEST_PROFILE ?= $(CURDIR)/build/gate-profile
 
-test:
-	mkdir -p "$(GODOT_TEST_PROFILE)"
-	XDG_DATA_HOME="$(GODOT_TEST_PROFILE)" $(GODOT) --headless --path game --script res://tests/run_tests.gd
 
-# Lead-08 parallel gate harness: shard-parallel replacement for the serial
-# `build/qa/run_final_gates.sh` wall-clock (python + headless Godot fanned
-# across cores, GPU captures serialized under the flock, runtime smoke with
-# TAT2_TELEMETRY_LOG). Legacy `check-fast`/`gate-ratchet`/`run_final_gates.sh`
-# stay canonical for the milestone; this is the fast iteration loop.
-#   make gates-parallel                       # full set
-#   make gates-parallel JOBS=8 ONLY=m2,compile
-gates-parallel:
-	build/qa/run_gates_parallel.sh $(if $(JOBS),--jobs=$(JOBS),) $(if $(ONLY),--only=$(ONLY),)
+# Tests/gates quarantined 2026-12-12 (owner directive: untrusted, failed to
+# catch shipped bugs). Archived under quarantine/20261212/ (tests + qa);
+# recover via git history. check-fast below keeps compile+audit+port-copy.
 
 check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"
-	$(GODOT) --headless --path game --script "$(CURDIR)/build/qa/check_export_presets.gd"
-	$(GODOT) --headless --path game --script "$(CURDIR)/build/qa/check_export_presets.gd" -- --selftest
-	$(MAKE) test
 	$(MAKE) audit
 	$(MAKE) port-copy-check
 

@@ -7,6 +7,7 @@ var _func_call_regex := RegEx.create_from_string("^(\\w+)\\((.*)\\)$")
 var _string_regex := RegEx.create_from_string("^(['\"])(.*?)\\1$")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(instance: Node, expression: String, args: Array[GdFunctionArgument] = []) -> void:
 	super(args)
 	_expression = expression
@@ -17,6 +18,7 @@ func get_max_index() -> int:
 	return _parameters.size()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_parameters(_instance: Node, index: int) -> Array:
 	return _parameters[index]
 
@@ -47,6 +49,7 @@ func _compile(instance: Node, expression: String) -> Array[Array]:
 	return result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _parse_arguments(args_str: String) -> Array:
 	var result: Array = []
 
@@ -64,6 +67,7 @@ func _parse_arguments(args_str: String) -> Array:
 	return result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _split_argumens(input: String) -> Array[String]:
 	var result: Array[String] = []
 	var current := ""

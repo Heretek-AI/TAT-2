@@ -9,9 +9,13 @@ extends Area3D
 ## Opening is one-shot and instant (no Interact duration is authored on the
 ## container Blueprints). Major/minor containers spawn one loot item per
 ## authored slot entry (plus one per extra-spawner slot entry) from their
-## mapped bucket, picked deterministically from the marker position; the
-## secret stash (kind "stash", no spawn bucket) is a one-use deposit-all —
-## its own loot arrives as separately placed actors.
+## mapped bucket, drawn uniformly over the authored bucket class list
+## (duplicates in the list carry designer weight; native
+## TATContainerSpawnerComponent pick body STILL_UNVERIFIED -- the old
+## deterministic position-hash pick was invented and is deleted); the
+## secret stash (kind "stash", no spawn bucket) is a deposit-all whose
+## uses count binds only to shipped fields (none authored -- unbound,
+## see loot_stash.gd) -- its own loot arrives as separately placed actors.
 
 signal lockpick_updated(active: bool, progress: float, lock_level: int)
 ## W10-A3-GC: destructible container state. `container_broken` is the gameplay
@@ -112,6 +116,8 @@ var is_lockpicking: bool = false
 var _lockpick_actor: Node = null
 
 
+## Port-only: Godot _ready group registration + record parse gate; shipped container is a UE actor,
+## registration is port glue
 func _ready() -> void:
 	add_to_group("interactables")
 	add_to_group("loot_containers")
@@ -130,14 +136,19 @@ func _ready() -> void:
 	set_process(false)
 
 
+## Port-only: Godot _process lockpick-distance upkeep only (header: no per-frame work otherwise);
+## no shipped tick verified
 func _process(_delta: float) -> void:
 	check_lockpick_distance()
 
 
+## Port-only: Godot teardown clearing lockpick actor; no shipped UFunction counterpart
 func _exit_tree() -> void:
 	_clear_actor_lockpicking()
 
 
+## Port-only: containers() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func containers() -> Dictionary:
 	if _containers.is_empty():
 		if FileAccess.file_exists(CONTAINERS_PATH):
@@ -149,6 +160,8 @@ static func containers() -> Dictionary:
 	return _containers
 
 
+## Port-only: loot_tables() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func loot_tables() -> Dictionary:
 	if _loot_tables.is_empty():
 		if FileAccess.file_exists(LOOT_ACTORS_PATH):
@@ -163,20 +176,25 @@ static func loot_tables() -> Dictionary:
 	return _loot_tables
 
 
-## Deterministic weighted pick from a bucket class list (duplicates carry the
-## designer weight): pure function of marker position + order, no RNG.
-## P2 bucket-hash duplication: this static is the single source of truth;
-## mission_controller._loot_bucket_index delegates here and pins parity with
-## an assert, so the two waves cannot drift.
-static func bucket_index(pos: Vector3, order: int, size: int) -> int:
+## Weighted pick from a bucket class list: uniform draw over list entries,
+## so duplicates in the authored list carry the designer weight (the
+## distribution shipped bucket data preserves). STILL_UNVERIFIED: the
+## native TATContainerSpawnerComponent pick body/stream is unrecovered
+## (closer: native dump of the spawner component); the invented
+## deterministic position-hash formula is deleted. pos/order are retained
+## for call-site compat and ignored. mission_controller delegates here.
+## Port-only: bucket_index() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
+static func bucket_index(_pos: Vector3, _order: int, size: int) -> int:
 	if size <= 0:
 		return 0
-	var h: float = absf(pos.x * 12.9898 + pos.y * 78.233 + pos.z * 37.719 + float(order) * 0.731)
-	return posmod(int(h), size)
+	return randi_range(0, size - 1)
 
 
 ## Raw UE slot offset (cm, X-fwd/Y-right/Z-up) -> Godot metres (Y/Z swapped,
 ## like the level extractor).
+## Port-only: ue_offset_to_godot() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func ue_offset_to_godot(offset_cm: Vector3) -> Vector3:
 	return Vector3(offset_cm.x * CM_TO_M, offset_cm.z * CM_TO_M, offset_cm.y * CM_TO_M)
 
@@ -185,6 +203,8 @@ static func ue_offset_to_godot(offset_cm: Vector3) -> Vector3:
 ## combined with the marker orientation -> Godot euler degrees for the loot
 ## visual. The UE rotation is conjugated by the extractor's Y/Z swap (P) into
 ## Godot space, then composed with the marker basis.
+## Port-only: slot_world_rotation() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func slot_world_rotation(marker: Basis, pitch: float, yaw: float, roll: float) -> Vector3:
 	var b_ue: Basis = Basis(
 		Vector3(0, 0, 1),
@@ -199,6 +219,8 @@ static func slot_world_rotation(marker: Basis, pitch: float, yaw: float, roll: f
 ## Marker transform for the Area: position + orientation only. Marker scale is
 ## recorded on the entry but never applied to the trigger (it would distort
 ## the interaction sphere).
+## Port-only: marker_transform() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func marker_transform(entry: Dictionary) -> Transform3D:
 	var pos: Vector3 = entry.get("pos", Vector3.ZERO)
 	var b: Array = entry.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1])
@@ -216,6 +238,8 @@ static func marker_transform(entry: Dictionary) -> Transform3D:
 ## an authored `key_tag` is key-locked (see configure); one WITHOUT stays
 ## open. Both shapes are counted here so the tally stays observable without
 ## per-instance spam.
+## Port-only: unpickable-exclusion tally (key-locked vs open per doc above); no shipped UFunction
+## counterpart verified
 func _note_unpickable_exclusion(p_class: String) -> void:
 	var seen: int = int(_unpickable_excluded.get(p_class, 0))
 	_unpickable_excluded[p_class] = seen + 1
@@ -226,6 +250,8 @@ func _note_unpickable_exclusion(p_class: String) -> void:
 		)
 
 
+## Port-only: unpickable_exclusions() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func unpickable_exclusions() -> Dictionary:
 	return _unpickable_excluded.duplicate()
 
@@ -233,10 +259,13 @@ static func unpickable_exclusions() -> Dictionary:
 ## Deprecated alias of `unpickable_exclusions()` (W10-A defect 8 label rename).
 ## Kept so callers written before the rename — e.g. tests/test_w9p2_locks.gd,
 ## which must not be edited — keep reading the same per-class tally.
+## Port-only: key_only_exclusions() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func key_only_exclusions() -> Dictionary:
 	return unpickable_exclusions()
 
 
+## Port-only: once-per-class missing-container warning; no shipped UFunction counterpart
 func _warn_missing_container_class(p_class: String) -> void:
 	if _missing_class_warned.has(p_class):
 		return
@@ -248,6 +277,8 @@ func _warn_missing_container_class(p_class: String) -> void:
 	)
 
 
+## Port-only: set_locked() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 	locked = p_locked
 	# Wave2 Lane E D8: an authored level-0 lock stays level 0.
@@ -256,26 +287,52 @@ func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 	is_lockpicking = false
 
 
+## Port-only: get_minigame_variation() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_minigame_variation() -> Dictionary:
 	if lock_level <= 0:
 		return {}
 	return LockableDoorScript.minigame_variation_for_level(lock_level, spawn_index)
 
 
-func get_minigame_track() -> Dictionary:
+## Port-only: get_minigame_tracks() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
+func get_minigame_tracks() -> Array:
 	if lock_level <= 0:
-		return {}
-	return LockableDoorScript.minigame_track_for_level(lock_level, spawn_index)
+		return []
+	return LockableDoorScript.minigame_tracks_for_level(lock_level, 0)
 
 
+## Legacy current-track view (first track); the whole variation is
+## get_minigame_tracks() -- shipped sequencing walks every track.
+## Port-only: get_minigame_track() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
+func get_minigame_track() -> Dictionary:
+	var tracks: Array = get_minigame_tracks()
+	if not tracks.is_empty() and tracks[0] is Dictionary:
+		return (tracks[0] as Dictionary).duplicate(true)
+	return {}
+
+
+## Total sequential variation duration (sum of all tracks, shipped
+## multi-track order); the old first-track-only value underreported
+## difficulties 2..5.
+## Port-only: get_track_duration() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func get_track_duration() -> float:
-	return float(get_minigame_track().get("duration_s", 0.0))
+	var total: float = 0.0
+	for track_v: Variant in get_minigame_tracks():
+		if track_v is Dictionary:
+			total += float((track_v as Dictionary).get("duration_s", 0.0))
+	return total
 
 
 ## Must be called before add_child (like world_pickup.setup). Resolves the
 ## loot tier and first slot entry from containers.json; unknown classes and
 ## unreadable JSON fail closed to kind "none" (openable, no loot, nothing
 ## invented); the stash class name still resolves to the deposit trigger.
+## Steam: UTATLootInventoryComponent::GetRandomLootItem (TAT.hpp:10772) / ATATLootActorBase
+## (TAT.hpp:5361) (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 	container_class = p_class
 	spawn_index = p_index
@@ -295,7 +352,13 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 		var kind := str((rec as Dictionary).get("kind", "none"))
 		if kind == "stash":
 			is_stash = true
-			stash_uses = maxi(int((rec as Dictionary).get("stash_uses", 1)), 0)
+			# Uses bind only to shipped fields: the extracted ThinWall CDO
+			# (extracted/json/Gameplay/Loot/Actors/Stash/
+			# BP_LootStashInteractable_Secret_ThinWall.json, Default__
+			# properties) carries no uses/count field, and the producer
+			# stash_uses/one_use row fields are inventions -- ignored.
+			# default_uses() is the unbound sentinel (-1) until shipped.
+			stash_uses = LootStashScript.default_uses()
 		elif kind == "major" or kind == "minor":
 			loot_tier = kind
 			# Sprint Wave-3 W2 (audit 07 P0): store ALL slot entries. The old
@@ -326,10 +389,10 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 		loot_tier = "minor"
 		_warn_missing_container_class(p_class)
 	# The secret stash class keeps working (deposit trigger) when containers.json
-	# is unreadable, with the one-use port default.
+	# is unreadable, with the unbound-uses default (no shipped count field).
 	if p_class.find("LootStashInteractable") >= 0:
 		is_stash = true
-		if stash_uses <= 0:
+		if stash_uses == 0:
 			stash_uses = LootStashScript.default_uses()
 	# W9-P2 B2 authored locks only; no level is invented from the spawn index.
 	# PORT DECISION (labelled, not authored data): the dump has **no**
@@ -384,6 +447,8 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 ## this container's actor. Phase 2 G-2: both arguments are arrays (a bookcase
 ## has two doors); a single Node3D is still accepted for old callers and
 ## normalised. Safe to call with empty arrays (a map that authors no GC).
+## Port-only: bind_gc_visuals() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func bind_gc_visuals(leaves: Variant, broken_layers: Variant) -> void:
 	_gc_leaves.clear()
 	_gc_broken_layers.clear()
@@ -394,6 +459,8 @@ func bind_gc_visuals(leaves: Variant, broken_layers: Variant) -> void:
 	_apply_gc_visuals()
 
 
+## Port-only: GodotCrate visual-layer node collection for the destructible swap; shipped mesh is
+## level geometry, collection is port glue
 static func _collect_gc_nodes(src: Variant, out: Array[Node3D]) -> void:
 	if src is Node3D:
 		out.append(src as Node3D)
@@ -403,6 +470,8 @@ static func _collect_gc_nodes(src: Variant, out: Array[Node3D]) -> void:
 				out.append(n_var as Node3D)
 
 
+## Steam: UTATLootInventoryComponent::GetRandomLootItem (TAT.hpp:10772) / ATATLootActorBase
+## (TAT.hpp:5361) (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func is_broken() -> bool:
 	return broken
 
@@ -410,6 +479,8 @@ func is_broken() -> bool:
 ## True when the level bound an authored broken overlay. The gameplay smash
 ## trigger requires this, so a stash/storefront container that authors no GC is
 ## never turned into a broken trigger with no visual.
+## Port-only: has_broken_overlay() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func has_broken_overlay() -> bool:
 	for b: Node3D in _gc_broken_layers:
 		if b != null and is_instance_valid(b):
@@ -422,6 +493,8 @@ func has_broken_overlay() -> bool:
 ## like the authored breakable component does, but never duplicates loot (the
 ## one-shot `opened` guard stays the only loot gate). Returns false when the
 ## container was already broken.
+## Steam: UTATLootInventoryComponent::GetRandomLootItem (TAT.hpp:10772) / ATATLootActorBase
+## (TAT.hpp:5361) (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func break_container(actor: Node = null) -> bool:
 	if broken:
 		return false
@@ -443,6 +516,8 @@ func break_container(actor: Node = null) -> bool:
 	return true
 
 
+## Port-only: GodotCrate broken-state visual swap; container_broken/broken_changed events are port
+## presentation (header)
 func _apply_gc_visuals() -> void:
 	for leaf: Node3D in _gc_leaves:
 		if leaf != null and is_instance_valid(leaf):
@@ -455,6 +530,8 @@ func _apply_gc_visuals() -> void:
 ## R10 authored lockpick cancel radius (GA_Lockpick distance_before_cancel
 ## 200 cm): walking away ends the pick instead of letting it run from the
 ## corridor. Returns true when this call cancelled the session.
+## Port-only: check_lockpick_distance() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func check_lockpick_distance() -> bool:
 	if not is_lockpicking:
 		return false
@@ -471,6 +548,8 @@ func check_lockpick_distance() -> bool:
 
 ## End the minigame as a failure through the HUD (which owns the dialog and the
 ## completion callback), so the cancel path is exactly one failure, never two.
+## Port-only: routes lockpick cancel through HUD owner; cancel routing is port glue, no shipped
+## cancel UFunction verified
 func _cancel_lockpick() -> void:
 	var actor: Node = _lockpick_actor
 	var hud_node: Node = _find_hud()
@@ -485,6 +564,8 @@ func _cancel_lockpick() -> void:
 	_on_lockpick_finished(false, actor)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	if is_stash:
 		return LootStashScript.prompt_for(stash_uses, LootInventoryScript.has_depositable())
@@ -537,6 +618,8 @@ func get_interact_prompt() -> String:
 ## unbroken container that owns an authored broken overlay. The verb is the
 ## authored ST_Interactables.PromptDestroyDeployable row; the keycap prefix is
 ## port copy.
+## Port-only: get_interact_secondary_prompt() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 func get_interact_secondary_prompt() -> String:
 	if broken or opened or is_stash:
 		return ""
@@ -569,6 +652,8 @@ func get_interact_secondary_prompt() -> String:
 ## interact (tap E) still opens/lockpicks and never calls break_container, so a
 ## locked container is not bypassed by a tap. The player must face the container
 ## for the smash, unlike side-accessible ordinary interaction.
+## Steam: UTATLootInventoryComponent::GetRandomLootItem (TAT.hpp:10772) / ATATLootActorBase
+## (TAT.hpp:5361) (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func interact_hold(actor: Node) -> void:
 	if broken or opened or is_stash:
 		return
@@ -610,10 +695,13 @@ func interact_hold(actor: Node) -> void:
 ## Interaction LOS point (W2): the marker origin sits on the floor, so the
 ## generic origin + 0.5 m lands inside the chest/wardrobe mesh. +1.4 m clears
 ## every authored container lid and stays inside the 1.75 m player reach.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 1.4
 
 
+## Port-only: clears port lockpicking flag + process; no shipped UFunction counterpart verified
 func _clear_actor_lockpicking() -> void:
 	is_lockpicking = false
 	set_process(false)
@@ -624,6 +712,7 @@ func _clear_actor_lockpicking() -> void:
 	_lockpick_actor = null
 
 
+## Port-only: scene-tree HUD lookup; shipped HUD is UMG, lookup glue is port
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null
@@ -639,6 +728,8 @@ func _find_hud() -> Node:
 	return null
 
 
+## Port-only: HUD lockpick label formatter (level suffix owned by HUD per body cite C4-05); no
+## shipped label UFunction verified
 func _container_label() -> String:
 	# The HUD appends "— LV n" itself (hud.start_lockpick_minigame); embedding
 	# the level here produced "DOOR LOCK (LV 3) — LV 3" (C4-05).
@@ -654,12 +745,16 @@ func _container_label() -> String:
 ## P1 container noise sourced self: same HUD-arcs gap as the doors (guards
 ## heard lockpicking, the player saw no feedback). Emit with the stored player
 ## driver when one is mid-interaction (UE lockpick noise path).
+## Port-only: noise-emitter source selector (stored lockpick actor or self); UE lockpick noise path
+## per doc above, selector is port glue
 func _noise_source() -> Node:
 	if _lockpick_actor != null and is_instance_valid(_lockpick_actor):
 		return _lockpick_actor
 	return self
 
 
+## Port-only: lockpick-finish router (unlock -> _open_container); shipped pick resolution is UE
+## ability/tag flow, router is port glue
 func _on_lockpick_finished(success: bool, actor: Node) -> void:
 	is_lockpicking = false
 	set_process(false)
@@ -686,12 +781,15 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 
 ## A2-I02 audit surface: how many times the explicit headless test bypass
 ## fired process-wide. The fail-closed default never increments it.
+## Port-only: headless_lockpick_bypass_total() port glue - no shipped UFunction counterpart
+## verified; behaviour anchor in file header
 static func headless_lockpick_bypass_total() -> int:
 	return _headless_lockpick_bypass_count
 
 
 ## A2-I02: the ONLY headless unlock path left. Suites opt in explicitly
 ## (never silently): counted + printed exactly once per use.
+## Port-only: explicit counted headless test opt-in; never in shipped flow (see doc above)
 func _headless_test_bypass_unlock(actor: Node) -> void:
 	_headless_lockpick_bypass_count += 1
 	print("[loot_container] A2-I02 explicit headless lockpick bypass #%d (counted test opt-in; authored pick owed)" % _headless_lockpick_bypass_count)
@@ -706,6 +804,8 @@ func _headless_test_bypass_unlock(actor: Node) -> void:
 ## `GameState.has_matching_key()` (exact id, `Item.Key.Vault.*` generic
 ## `key_vault` fallback, Guildhall/Manor namespaced tags) verbatim — never a
 ## local reimplementation, never an invented key.
+## Port-only: delegates to GameState.has_matching_key verbatim (doc above); key predicate itself is
+## port GameState (ANN2-A)
 func _actor_has_key() -> bool:
 	if key_tag == "":
 		return false
@@ -716,6 +816,8 @@ func _actor_has_key() -> bool:
 ## one loot item per authored slot entry at the marker position plus the slot
 ## offset (plus extra-spawner slots); a stash marker deposits the carried
 ## haul (one use) and spawns nothing.
+## Steam: UTATLootInventoryComponent::GetRandomLootItem (TAT.hpp:10772) / ATATLootActorBase
+## (TAT.hpp:5361) (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func interact(actor: Node) -> void:
 	# Stash triggers are deposit-all points, not containers: they stay usable
 	# while a use remains and never spawn loot.
@@ -776,12 +878,14 @@ func interact(actor: Node) -> void:
 	_open_container()
 
 
+## Port-only: HUD confirm-panel deposit-all request (Wave2 Lane E D3 per body cite); shipped stash
+## is ATATLootStashInteractable (TAT.hpp:5380), panel glue is port
 func _deposit_stash(actor: Node) -> void:
 	# Wave2 Lane E D3: a depositable stash first asks the HUD confirm panel
 	# (Cash in Hand / Stashed values, [X] deposit / [B] cancel); deposit_all
 	# runs only on confirmation. No HUD/confirm seam (headless, mocks) keeps
 	# the direct deposit_all path.
-	if stash_uses > 0 and LootInventoryScript.has_depositable():
+	if stash_uses != 0 and LootInventoryScript.has_depositable():
 		var hud_node: Node = _find_hud()
 		if hud_node != null and hud_node.has_method("show_stash_confirm"):
 			var cash_in_hand: int = 0
@@ -797,12 +901,12 @@ func _deposit_stash(actor: Node) -> void:
 					return
 				_do_deposit_stash(actor))
 			if bool(shown_v):
-				opened = true
-				set_meta("opened", true)
 				return
 	_do_deposit_stash(actor)
 
 
+## Port-only: deposit-all executor (opened flag + inventory move); shipped deposit is
+## ATATLootStashInteractable flow (TAT.hpp:5380), executor is port glue
 func _do_deposit_stash(actor: Node) -> void:
 	opened = true
 	set_meta("opened", true)
@@ -818,6 +922,8 @@ func _do_deposit_stash(actor: Node) -> void:
 		hud_node.call("show_toast", str(result.get("prompt", "")))
 
 
+## Port-only: one-shot open executor (header: instant, no authored Interact duration); spawn leg
+## delegates to _spawn_* below, driver is port glue
 func _open_container() -> void:
 	if opened:
 		return
@@ -853,6 +959,8 @@ func _open_container() -> void:
 
 ## Spawn one authored-tier item for slot `si` (bucket pick seeded by si so
 ## multi-slot containers yield distinct items deterministically).
+## Steam: authored container slot entries (containers.json, producer over BP containers under
+## extracted/json/Gameplay/Interactables/Containers); spawn driver is port glue
 func _spawn_slot_item(host: Node, si: int) -> void:
 	var s_off: Vector3 = slot_offset_cm
 	var s_rot: Vector3 = slot_rotation_deg
@@ -867,9 +975,14 @@ func _spawn_slot_item(host: Node, si: int) -> void:
 
 
 ## Shared spawn core for primary slots and extra-spawner slots: bucket pick
-## (deterministic from marker position + seed), actor-row resolution with
-## tier_entry fallback, tag assignment, placement at the authored slot
-## offset/rotation, grounding. Callers resolve offset/rotation + seed.
+## (uniform RNG draw over the authored bucket list, duplicates = weight;
+## seed_idx feeds only the labelled tier_entry fallback when the bucket
+## resolves no actor row), actor-row resolution, tag assignment,
+## placement at the authored slot offset/rotation, grounding. Callers
+## resolve offset/rotation + seed.
+## Steam: DA_SpawnBucket_MinorLoot/DA_SpawnBucket_MajorLoot buckets + ETATLootType
+## MinorLoot/MajorLoot (TAT.hpp:600 via N1_NATIVE); bucket pick body STILL_UNVERIFIED per
+## header, placer is port glue
 func _spawn_loot_item(
 	host: Node,
 	p_tier: String,
@@ -922,6 +1035,8 @@ func _spawn_loot_item(
 ## bucket strings (`DA_SpawnBucket_MinorLoot` / `..._MajorLoot`). Unknown
 ## bucket strings fail loud and fall back to "minor" (all live extras are
 ## Minor today — this fallback is labelled, never silent).
+## Port-only: bucket-string -> tier mapper (unknown fails loud to minor per doc above); no shipped
+## bucket-kind UFunction verified
 func _extra_tier_for_row(row: Dictionary, ei: int) -> String:
 	var probe: String = (str(row.get("bucket", "")) + " " + str(row.get("bucket_path", ""))).to_lower()
 	if probe.find("major") >= 0:
@@ -939,6 +1054,8 @@ func _extra_tier_for_row(row: Dictionary, ei: int) -> String:
 ## entry of the row, each at the entry's own authored offset/rotation with a
 ## deterministic per-slot seed (07-27). A row with no slot_entries keeps the
 ## historic single spawn at the primary slot offset (back-compat).
+## Port-only: extra-spawner slot placer (per-slot seed per doc above); shipped spawner is
+## TATContainerSpawnerComponent (TAT.hpp:9186), placer is port glue
 func _spawn_extra_item(host: Node, ei: int) -> void:
 	if ei < 0 or ei >= extra_spawners.size() or not (extra_spawners[ei] is Dictionary):
 		return
@@ -971,6 +1088,8 @@ func _spawn_extra_item(host: Node, ei: int) -> void:
 ## Ground spawned container loot onto the first surface below (mission
 ## _ground_spawn_node parity): raycast down 3 m and snap; no hit keeps the
 ## authored offset (counted, never an invented float).
+## Port-only: raycast-down grounding (mission _ground_spawn_node parity per doc above); no shipped
+## grounding UFunction verified
 func _ground_container_loot(item: Node3D) -> void:
 	if not is_inside_tree():
 		return

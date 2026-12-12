@@ -49,6 +49,7 @@ const HearingData := preload("res://src/ai/hearing_data.gd")
 const HearingOcclusion := preload("res://src/ai/hearing_occlusion.gd")
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
 const SightModel := preload("res://src/ai/sight_model.gd")
+const SurfaceResolver := preload("res://src/stealth/surface_resolver.gd")
 const NavSteering := preload("res://src/ai/nav_steering.gd")
 ## Standalone prop material binding (W10-A2): the civilian GLBs ship no images,
 ## so an unbound body/head renders the glTF default white.
@@ -178,6 +179,7 @@ var heard_blocked_by_wall: int = 0
 
 
 ## Must be called before add_child.
+## Port-only: Godot pre-add_child assignment of spawner mesh paths and spawn point
 func setup(p_body: String, p_head: String, p_spawn: Vector3) -> void:
 	body_res_path = p_body
 	head_res_path = p_head
@@ -185,6 +187,7 @@ func setup(p_body: String, p_head: String, p_spawn: Vector3) -> void:
 	_target = p_spawn
 
 
+## Port-only: Godot lifecycle wiring (capsule, meshes, nav, hearing)
 func _ready() -> void:
 	add_to_group("civilians")
 	# Godot layer 4 (bit value 8): civilians occupy space for AI sight/hearing
@@ -218,10 +221,12 @@ func _ready() -> void:
 ## throttled (CIVILIAN_WEATHER_SCOPE_PROBE_SEC) and re-runs when the civilian
 ## has moved. `refresh_weather_sound_carry()` forces a fresh classification
 ## at spawn and for tests.
+## Port-only: forces port weather-scope probe for SoundCarry multiplier
 func refresh_weather_sound_carry() -> void:
 	_update_weather_scope(true)
 
 
+## Port-only: throttled ceiling-probe plumbing for port weather scope
 func _update_weather_scope(force: bool = false) -> void:
 	var now_ms: int = Time.get_ticks_msec()
 	var moved: bool = global_position.distance_squared_to(_weather_scope_pos) >= CIVILIAN_WEATHER_SCOPE_MOVE_M * CIVILIAN_WEATHER_SCOPE_MOVE_M
@@ -242,10 +247,12 @@ func _update_weather_scope(force: bool = false) -> void:
 
 
 ## The listener side actually used for the current sound-carry row.
+## Port-only: accessor for port weather-scope indoor flag
 func weather_indoors() -> bool:
 	return _weather_indoors
 
 
+## Port-only: accessor for port weather SoundCarry multiplier
 func hearing_weather_multiplier() -> float:
 	return _weather_sound_carry
 
@@ -253,6 +260,7 @@ func hearing_weather_multiplier() -> float:
 ## One listening-side range multiplier: weather sound carry x the shared-config
 ## perception modifiers for the tags currently on this civilian. Applied once,
 ## in _on_noise_record; the emitter never applies it.
+## Port-only: listener-side weather x perception multiplier plumbing
 func hearing_sense_multiplier() -> float:
 	var perception: float = HearingData.perception_range_multiplier(
 		HearingData.SENSE_HEARING,
@@ -265,16 +273,20 @@ func hearing_sense_multiplier() -> float:
 ## current escalation state. Falls back to the documented asset values via
 ## SightModel until T01 extracts them; an unknown escalation falls back to
 ## the Fresh row.
+## Steam: AIC_Civilian TATAISenseConfig_Sight escalation rows
+## (extracted/json/AI/Controllers/AIC_Civilian.json)
 func sight_row() -> Dictionary:
 	var row_name: String = escalation if escalation in ESCALATION_ROWS else "Fresh"
 	return SightModel.row("civilian", row_name)
 
 
 ## Set the escalation row, normalised to a known authored row (else Fresh).
+## Steam: ATATCharacterAIBase::OnEscalationStateChanged (TAT.hpp:4667)
 func _set_escalation(row_name: String) -> void:
 	escalation = row_name if row_name in ESCALATION_ROWS else "Fresh"
 
 
+## Port-only: port Mode-to-string label; no shipped civilian name func
 func state_name() -> String:
 	match mode:
 		Mode.FLEE:
@@ -286,12 +298,15 @@ func state_name() -> String:
 	return STATE_WANDER
 
 
+## Port-only: predicate over port Mode enum (FLEE/COWER)
 func is_alarmed() -> bool:
 	return mode == Mode.FLEE or mode == Mode.COWER
 
 
 ## 40 HP / 60 s knockout (CT_AIStats CivilianBaseHealth, CivilianKnockoutDuration).
 ## The civilian has no combat role, so damage means "seen a fight" -> down.
+## Steam: CT_AIStats CivilianBaseHealth
+## (extracted/json/Gameplay/Tuning/CT_AIStats.json)
 func take_damage(amount: float, _source: String = "") -> void:
 	if mode == Mode.DOWNED:
 		return
@@ -300,10 +315,13 @@ func take_damage(amount: float, _source: String = "") -> void:
 		_enter_downed()
 
 
+## Port-only: wrapper over take_damage; no shipped knockout func
 func take_knockout(dmg: float) -> void:
 	take_damage(dmg)
 
 
+## Steam: CT_AIStats CivilianKnockoutDuration
+## (extracted/json/Gameplay/Tuning/CT_AIStats.json)
 func _enter_downed() -> void:
 	mode = Mode.DOWNED
 	mode_timer = CIVILIAN_KNOCKOUT_S
@@ -312,6 +330,7 @@ func _enter_downed() -> void:
 	_play_role("downed" if _anim_player != null and _anim_player.has_animation("downed") else "idle")
 
 
+## Port-only: port timer-expiry DOWNED->COWER transition; durations are port tuning
 func _wake_from_downed() -> void:
 	health = CIVILIAN_MAX_HP
 	mode = Mode.COWER
@@ -319,6 +338,7 @@ func _wake_from_downed() -> void:
 	_set_escalation("Mindful")
 
 
+## Port-only: accessor returning stored body/head GLB paths
 func civilian_mesh_paths() -> Array[String]:
 	var out: Array[String] = []
 	if body_res_path != "":
@@ -328,6 +348,7 @@ func civilian_mesh_paths() -> Array[String]:
 	return out
 
 
+## Port-only: Godot GLB assembly, +Z MeshRoot fix and head grafting sequencing
 func _build_meshes() -> void:
 	var root := Node3D.new()
 	root.name = "MeshRoot"
@@ -376,10 +397,12 @@ func _build_meshes() -> void:
 ## `default_white` those still on the glTF default (no material, or no albedo
 ## texture with a white albedo colour). A dressed civilian reports
 ## total == bound == 9, textured == 8, default_white == 0 on the female rig.
+## Port-only: diagnostic census of Godot material binds from _build_meshes
 func material_bind_stats() -> Dictionary:
 	return _material_stats.duplicate()
 
 
+## Port-only: delegates to level_loader bind and tallies material census
 func _bind_materials(scene: Node, glb_path: String) -> void:
 	LevelLoaderScript.bind_prop_scene_materials(scene, glb_path)
 	for node: Node in scene.find_children("*", "MeshInstance3D", true, false):
@@ -402,6 +425,7 @@ func _bind_materials(scene: Node, glb_path: String) -> void:
 				_material_stats.default_white += 1
 
 
+## Port-only: static white-albedo predicate for material census
 static func _is_white(c: Color) -> bool:
 	return c.r >= 0.99 and c.g >= 0.99 and c.b >= 0.99
 
@@ -409,6 +433,7 @@ static func _is_white(c: Color) -> bool:
 ## Moves skinned head meshes onto the body skeleton so one AnimationPlayer
 ## drives both. When no body skeleton exists the head instance is left as
 ## a static child (rest pose).
+## Port-only: Godot graft of head GLB meshes onto body Skeleton3D
 func _graft_head_meshes(head_inst: Node, root: Node3D) -> void:
 	if _skel == null:
 		return
@@ -430,6 +455,7 @@ func _graft_head_meshes(head_inst: Node, root: Node3D) -> void:
 ## onto the body skeleton would leave those binds unresolvable (engine
 ## error, collapsed vertices). Remap bind names case-insensitively onto the
 ## body bones; exact-name binds (e.g. the female heads) are untouched.
+## Port-only: case-insensitive skin bind-name remap for exported GLBs
 func _remap_head_skin(mi: MeshInstance3D) -> void:
 	if mi.skin == null or _skel == null:
 		return
@@ -453,6 +479,7 @@ func _remap_head_skin(mi: MeshInstance3D) -> void:
 	mi.skin = dup
 
 
+## Port-only: recursive Skeleton3D lookup in the port scene tree
 func _find_skeleton(n: Node) -> Skeleton3D:
 	if n is Skeleton3D:
 		return n as Skeleton3D
@@ -466,6 +493,7 @@ func _find_skeleton(n: Node) -> Skeleton3D:
 ## Retargets the generic MM_Unarmed idle/walk clips onto the civilian body
 ## skeleton by bone name. Clips sharing no bones are skipped (the library
 ## returns null and logs); the civilian then uses rest pose + bob.
+## Port-only: Godot retarget of generic/CivMale clips onto civilian rig
 func _setup_civilian_anims() -> void:
 	# P2 civilian guard-table coupling: the old call passed the guard weapon
 	# token ("club"). Civilian locomotion only uses the generic MM_Unarmed
@@ -504,15 +532,19 @@ func _setup_civilian_anims() -> void:
 	_anim_player.play("idle" if lib_anim.has_animation("idle") else "walk")
 
 
+## Port-only: predicate over port AnimationPlayer/clip setup state
 func has_civilian_anims() -> bool:
 	return _has_anims and _anim_player != null
 
 
 ## Exact pre-sync deferral count this session (first deferral warns loudly).
+## Port-only: diagnostic counter for Godot navmesh pre-sync deferrals
 static func nav_pre_sync_deferred() -> int:
 	return _nav_pre_sync_deferred
 
 
+## Steam: ST_Civilian React/Flee/Cower state tree
+## (extracted/json/AI/StateTrees/ST_Civilian.json)
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
@@ -568,6 +600,7 @@ func _physics_process(delta: float) -> void:
 
 
 ## Calm wander loop (the pre-W8 behaviour, unchanged except for the nav helper).
+## Port-only: port wander loop; no authored wander radius recovered
 func _do_wander(delta: float) -> void:
 	if _idle_ttl > 0.0:
 		_idle_ttl -= delta
@@ -597,6 +630,8 @@ func _do_wander(delta: float) -> void:
 
 
 ## FLEE: run directly away from the threat, with the same navigation helper.
+## Steam: ST_Subtree_Flee flee behaviour
+## (extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Flee.json)
 func _do_flee(delta: float) -> void:
 	var away: Vector3 = global_position - _flee_from
 	away.y = 0.0
@@ -607,6 +642,7 @@ func _do_flee(delta: float) -> void:
 	_play_role("flee" if _anim_player.has_animation("flee") else "walk")
 
 
+## Port-only: Godot velocity/facing helper over nav_steering output
 func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
 	# Issue #89 fail closed: a ZERO steer from `nav_steering` means the
 	# degraded straight line is blocked by a wall / closed door / blocking
@@ -623,10 +659,12 @@ func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
 
 ## Authored civilian sight (AIC_Civilian Fresh: 15 m, 50 deg half-angle, POV
 ## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Wave-2 Lane B: astral invisibility is a
-## PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only
+## STILL_UNVERIFIED (no BP/GE/StateTree astral-perception source in the dumps; only
 ## GC_Ability_AstralProjection cue VFX reference Astral). Disguise non-recognition matches the
 ## port's lack of a civilian disguise-detection row. Astral and disguised
 ## thieves are not recognised: the civilian has no disguise detection row.
+## Steam: AIC_Civilian TATAISenseConfig_Sight scan gate
+## (extracted/json/AI/Controllers/AIC_Civilian.json)
 func _scan_for_thief() -> void:
 	if mode == Mode.DOWNED:
 		return
@@ -648,6 +686,7 @@ func _scan_for_thief() -> void:
 		return
 
 
+## Port-only: astral/disguise gate is STILL_UNVERIFIED; no shipped source
 func _is_hidden_from_civilians(player: CharacterBody3D) -> bool:
 	if _bool_property(player, "astral_active"):
 		return true
@@ -656,6 +695,8 @@ func _is_hidden_from_civilians(player: CharacterBody3D) -> bool:
 	return false
 
 
+## Steam: AIC_Civilian TATAISenseConfig_Sight frustum/occlusion
+## (extracted/json/AI/Controllers/AIC_Civilian.json)
 func _can_see(player: CharacterBody3D) -> bool:
 	var row: Dictionary = sight_row()
 	var eye: Vector3 = SightModel.eye_position(self, row)
@@ -681,15 +722,24 @@ func _can_see(player: CharacterBody3D) -> bool:
 	# started the ray behind the head, so a wall 0.6 m behind the civilian
 	# blocked a player 4 m in front. The ray leaves the model head, same
 	# contract as guard_ai.
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		SightModel.head_position(self), SightModel.target_point(player), SIGHT_MASK, [get_rid(), player.get_rid()])
-	if not world.direct_space_state.intersect_ray(q).is_empty():
+	# B3-24 parity with guard_ai sight: profile-filtered occlusion, same
+	# SIGHT_MASK/exclusions (SemiSolid walls transparent, layer-32 hedges
+	# block, fail-closed). The ray still leaves the model head (see above).
+	if SurfaceResolver.ray_blocked(
+		world.direct_space_state,
+		SightModel.head_position(self),
+		SightModel.target_point(player),
+		[get_rid(), player.get_rid()],
+		SIGHT_MASK,
+	):
 		return false
 	last_sight_distance_m = global_position.distance_to(player.global_position)
 	return true
 
 
 ## Witness reaction: yelp (authored NPC.Yelp, 25 m Heavy Long) then run.
+## Steam: ST_TriggerFlee_Civilian witness trigger
+## (extracted/json/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.json)
 func _start_flee(threat: Vector3) -> void:
 	if mode == Mode.FLEE or mode == Mode.DOWNED:
 		return
@@ -702,7 +752,7 @@ func _start_flee(threat: Vector3) -> void:
 	NoiseBus.emit_noise(global_position, 25.0, self, "npc_yelp")
 
 
-## Wave-2 Lane B: astral silence is a PORT_DECISION (same dump finding as sight above). Authored
+## Wave-2 Lane B: astral silence is a STILL_UNVERIFIED (same dump finding as sight above). Authored
 ## hearing: a Heavy stimulus inside its authored radius is enough to
 ## run. Light stimuli are ignored: the civilian has no investigation branch in
 ## this port. The radius is the authored stim MaxRange x the record surface
@@ -712,6 +762,8 @@ func _start_flee(threat: Vector3) -> void:
 ## acoustic portal box with no closed swinging door in it (binary acoustic
 ## occlusion, RE-I-05). Legacy tags with no authored stim stay unheard: the
 ## civilian has no legacy-loudness branch to feed them to.
+## Steam: DT_HearingStimProperties NPC.Yelp/NPC.CallForHelp
+## (extracted/json/AI/Data/DT_HearingStimProperties.json)
 func _on_noise_record(record: Dictionary) -> void:
 	if mode == Mode.DOWNED or mode == Mode.FLEE:
 		return
@@ -757,6 +809,7 @@ func _on_noise_record(record: Dictionary) -> void:
 	_start_flee(origin)
 
 
+## Port-only: static duck-typed bool property helper for player probes
 static func _bool_property(obj: Object, prop: String) -> bool:
 	if obj == null:
 		return false
@@ -766,6 +819,7 @@ static func _bool_property(obj: Object, prop: String) -> bool:
 
 ## Rest-pose bob so unanimated civilians still read as alive. Runs always;
 ## the retargeted clips drive the bones on top when present.
+## Port-only: procedural rest-pose bob when no civilian clips are bound
 func _rest_bob(delta: float) -> void:
 	if _has_anims:
 		return
@@ -775,6 +829,7 @@ func _rest_bob(delta: float) -> void:
 		root.position.y = 0.02 * sin(_bob_phase)
 
 
+## Port-only: Godot AnimationPlayer role-switch helper
 func _play_role(role: String) -> void:
 	if not _has_anims or _anim_player == null:
 		return
@@ -784,6 +839,7 @@ func _play_role(role: String) -> void:
 		_anim_player.play(role, 0.3)
 
 
+## Port-only: port wander target picker within port WANDER_RADIUS_M
 func _pick_new_target() -> void:
 	for i in range(MAX_TARGET_ATTEMPTS):
 		var candidate := Vector3(
@@ -803,6 +859,7 @@ func _pick_new_target() -> void:
 ## with no floor below (vertical drop ray), then snaps to the navmesh when a
 ## navigation map exists. Fail-open before the civilian is inside the tree
 ## (e.g. setup/_ready before physics) so spawn never blocks.
+## Port-only: Godot ray/navmesh wander-target validation (fail-open pre-sync)
 func _is_target_valid(candidate: Vector3) -> bool:
 	if not is_inside_tree():
 		return true

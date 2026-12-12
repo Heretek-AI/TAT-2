@@ -5,6 +5,7 @@ const GdUnitInspectorTreeMainPanel := preload("res://addons/gdUnit4/src/ui/parts
 const ID := "Inspector Tree Expand"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super(ID, GdUnitShortcut.ShortCut.NONE)
 	icon = GdUnitUiTools.get_icon("ExpandTree")
@@ -21,5 +22,6 @@ func execute(..._parameters: Array) -> void:
 	inspector.do_collapse_all(false, selected_item)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _do_stop() -> void:
 	pass

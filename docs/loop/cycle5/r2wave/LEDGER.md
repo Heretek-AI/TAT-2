@@ -1,0 +1,110 @@
+# R2 WAVE — master ledger (100 agents, coordinator-merged)
+
+Binary: `TAT/Binaries/Win64/TAT-Win64-Shipping.exe`, base `0x140000000`, `.text` VA `[0x140001000, 0x146fa2000)`. Method + verified shared anchors: `INDEX.md`. Boundary source: `.pdata` census **509,492 begins** (coordinator struct parse) vs 848 `aa` seeds.
+
+**Fleet: 100/100 shards merged. Total tabled function rows across shards: 3410.** Rows are r2-verified representatives per slice (not every .pdata function in slice — per-shard census lines give slice totals). All shards coordinator spot-verified in r2 before merge.
+
+| agent | VA lo | VA hi | aa-seeds | tabled rows | shard lines |
+|---|---|---|---:|---:|---:|
+| agent_000 | 0x140001000 | 0x14011ec51 | 0 | 0 | 317 |
+| agent_001 | 0x14011ec51 | 0x14023c8a3 | 0 | 170 | 211 |
+| agent_002 | 0x14023c8a3 | 0x14035a4f5 | 0 | 36 | 66 |
+| agent_003 | 0x14035a4f5 | 0x140478147 | 0 | 90 | 131 |
+| agent_004 | 0x140478147 | 0x140595d99 | 0 | 91 | 166 |
+| agent_005 | 0x140595d99 | 0x1406b39eb | 0 | 8 | 101 |
+| agent_006 | 0x1406b39eb | 0x1407d163d | 0 | 56 | 234 |
+| agent_007 | 0x1407d163d | 0x1408ef28f | 0 | 0 | 50 |
+| agent_008 | 0x1408ef28f | 0x140a0cee1 | 0 | 23 | 49 |
+| agent_009 | 0x140a0cee1 | 0x140b2ab33 | 0 | 46 | 154 |
+| agent_010 | 0x140b2ab33 | 0x140c48785 | 225 | 0 | 143 |
+| agent_011 | 0x140c48785 | 0x140d663d7 | 0 | 39 | 70 |
+| agent_012 | 0x140d663d7 | 0x140e84028 | 0 | 16 | 52 |
+| agent_013 | 0x140e84028 | 0x140fa1c7a | 5 | 27 | 60 |
+| agent_014 | 0x140fa1c7a | 0x1410bf8cc | 10 | 0 | 77 |
+| agent_015 | 0x1410bf8cc | 0x1411dd51e | 2 | 43 | 131 |
+| agent_016 | 0x1411dd51e | 0x1412fb170 | 1 | 48 | 109 |
+| agent_017 | 0x1412fb170 | 0x141418dc2 | 9 | 21 | 80 |
+| agent_018 | 0x141418dc2 | 0x141536a14 | 0 | 0 | 94 |
+| agent_019 | 0x141536a14 | 0x141654666 | 0 | 44 | 73 |
+| agent_020 | 0x141654666 | 0x1417722b8 | 0 | 0 | 90 |
+| agent_021 | 0x1417722b8 | 0x14188ff0a | 0 | 0 | 227 |
+| agent_022 | 0x14188ff0a | 0x1419adb5c | 1 | 30 | 167 |
+| agent_023 | 0x1419adb5c | 0x141acb7ae | 0 | 47 | 156 |
+| agent_024 | 0x141acb7ae | 0x141be9400 | 1 | 23 | 100 |
+| agent_025 | 0x141be9400 | 0x141d07051 | 1 | 24 | 130 |
+| agent_026 | 0x141d07051 | 0x141e24ca3 | 0 | 37 | 85 |
+| agent_027 | 0x141e24ca3 | 0x141f428f5 | 0 | 33 | 76 |
+| agent_028 | 0x141f428f5 | 0x142060547 | 20 | 32 | 147 |
+| agent_029 | 0x142060547 | 0x14217e199 | 0 | 36 | 86 |
+| agent_030 | 0x14217e199 | 0x14229bdeb | 0 | 28 | 124 |
+| agent_031 | 0x14229bdeb | 0x1423b9a3d | 0 | 41 | 145 |
+| agent_032 | 0x1423b9a3d | 0x1424d768f | 0 | 0 | 99 |
+| agent_033 | 0x1424d768f | 0x1425f52e1 | 0 | 22 | 60 |
+| agent_034 | 0x1425f52e1 | 0x142712f33 | 1 | 27 | 90 |
+| agent_035 | 0x142712f33 | 0x142830b85 | 0 | 0 | 89 |
+| agent_036 | 0x142830b85 | 0x14294e7d7 | 0 | 35 | 83 |
+| agent_037 | 0x14294e7d7 | 0x142a6c428 | 0 | 41 | 90 |
+| agent_038 | 0x142a6c428 | 0x142b8a07a | 0 | 0 | 109 |
+| agent_039 | 0x142b8a07a | 0x142ca7ccc | 0 | 40 | 71 |
+| agent_040 | 0x142ca7ccc | 0x142dc591e | 0 | 26 | 59 |
+| agent_041 | 0x142dc591e | 0x142ee3570 | 0 | 0 | 112 |
+| agent_042 | 0x142ee3570 | 0x1430011c2 | 0 | 39 | 67 |
+| agent_043 | 0x1430011c2 | 0x14311ee14 | 0 | 39 | 75 |
+| agent_044 | 0x14311ee14 | 0x14323ca66 | 0 | 31 | 103 |
+| agent_045 | 0x14323ca66 | 0x14335a6b8 | 0 | 43 | 113 |
+| agent_046 | 0x14335a6b8 | 0x14347830a | 0 | 0 | 85 |
+| agent_047 | 0x14347830a | 0x143595f5c | 0 | 42 | 81 |
+| agent_048 | 0x143595f5c | 0x1436b3bae | 0 | 31 | 65 |
+| agent_049 | 0x1436b3bae | 0x1437d1800 | 0 | 37 | 77 |
+| agent_050 | 0x1437d1800 | 0x1438ef451 | 0 | 0 | 91 |
+| agent_051 | 0x1438ef451 | 0x143a0d0a3 | 0 | 36 | 71 |
+| agent_052 | 0x143a0d0a3 | 0x143b2acf5 | 2 | 0 | 89 |
+| agent_053 | 0x143b2acf5 | 0x143c48947 | 0 | 25 | 70 |
+| agent_054 | 0x143c48947 | 0x143d66599 | 0 | 22 | 52 |
+| agent_055 | 0x143d66599 | 0x143e841eb | 0 | 35 | 70 |
+| agent_056 | 0x143e841eb | 0x143fa1e3d | 0 | 43 | 98 |
+| agent_057 | 0x143fa1e3d | 0x1440bfa8f | 0 | 35 | 70 |
+| agent_058 | 0x1440bfa8f | 0x1441dd6e1 | 0 | 34 | 66 |
+| agent_059 | 0x1441dd6e1 | 0x1442fb333 | 0 | 39 | 75 |
+| agent_060 | 0x1442fb333 | 0x144418f85 | 0 | 37 | 74 |
+| agent_061 | 0x144418f85 | 0x144536bd7 | 0 | 37 | 73 |
+| agent_062 | 0x144536bd7 | 0x144654828 | 0 | 44 | 83 |
+| agent_063 | 0x144654828 | 0x14477247a | 0 | 37 | 75 |
+| agent_064 | 0x14477247a | 0x1448900cc | 0 | 41 | 79 |
+| agent_065 | 0x1448900cc | 0x1449add1e | 0 | 39 | 76 |
+| agent_066 | 0x1449add1e | 0x144acb970 | 0 | 42 | 81 |
+| agent_067 | 0x144acb970 | 0x144be95c2 | 0 | 38 | 75 |
+| agent_068 | 0x144be95c2 | 0x144d07214 | 0 | 36 | 74 |
+| agent_069 | 0x144d07214 | 0x144e24e66 | 0 | 44 | 81 |
+| agent_070 | 0x144e24e66 | 0x144f42ab8 | 0 | 44 | 92 |
+| agent_071 | 0x144f42ab8 | 0x14506070a | 0 | 37 | 69 |
+| agent_072 | 0x14506070a | 0x14517e35c | 0 | 42 | 84 |
+| agent_073 | 0x14517e35c | 0x14529bfae | 0 | 37 | 72 |
+| agent_074 | 0x14529bfae | 0x1453b9c00 | 0 | 38 | 75 |
+| agent_075 | 0x1453b9c00 | 0x1454d7851 | 2 | 44 | 79 |
+| agent_076 | 0x1454d7851 | 0x1455f54a3 | 0 | 45 | 83 |
+| agent_077 | 0x1455f54a3 | 0x1457130f5 | 0 | 27 | 77 |
+| agent_078 | 0x1457130f5 | 0x145830d47 | 0 | 42 | 79 |
+| agent_079 | 0x145830d47 | 0x14594e999 | 0 | 38 | 112 |
+| agent_080 | 0x14594e999 | 0x145a6c5eb | 0 | 37 | 225 |
+| agent_081 | 0x145a6c5eb | 0x145b8a23d | 0 | 39 | 159 |
+| agent_082 | 0x145b8a23d | 0x145ca7e8f | 0 | 36 | 73 |
+| agent_083 | 0x145ca7e8f | 0x145dc5ae1 | 0 | 34 | 71 |
+| agent_084 | 0x145dc5ae1 | 0x145ee3733 | 0 | 33 | 166 |
+| agent_085 | 0x145ee3733 | 0x146001385 | 0 | 45 | 185 |
+| agent_086 | 0x146001385 | 0x14611efd7 | 0 | 39 | 140 |
+| agent_087 | 0x14611efd7 | 0x14623cc28 | 0 | 44 | 82 |
+| agent_088 | 0x14623cc28 | 0x14635a87a | 0 | 36 | 127 |
+| agent_089 | 0x14635a87a | 0x1464784cc | 0 | 43 | 175 |
+| agent_090 | 0x1464784cc | 0x14659611e | 1 | 43 | 247 |
+| agent_091 | 0x14659611e | 0x1466b3d70 | 0 | 41 | 195 |
+| agent_092 | 0x1466b3d70 | 0x1467d19c2 | 0 | 43 | 155 |
+| agent_093 | 0x1467d19c2 | 0x1468ef614 | 0 | 40 | 154 |
+| agent_094 | 0x1468ef614 | 0x146a0d266 | 0 | 26 | 77 |
+| agent_095 | 0x146a0d266 | 0x146b2aeb8 | 437 | 43 | 97 |
+| agent_096 | 0x146b2aeb8 | 0x146c48b0a | 106 | 61 | 169 |
+| agent_097 | 0x146c48b0a | 0x146d6675c | 0 | 32 | 109 |
+| agent_098 | 0x146d6675c | 0x146e843ae | 16 | 52 | 155 |
+| agent_099 | 0x146e843ae | 0x146fa2000 | 8 | 43 | 162 |
+
+Totals: shards=100, tabled rows=3410.

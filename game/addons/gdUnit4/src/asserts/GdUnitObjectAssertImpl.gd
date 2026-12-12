@@ -3,6 +3,7 @@ extends GdUnitObjectAssert
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -16,6 +17,7 @@ func _init(current: Variant) -> void:
 			report_error("GdUnitObjectAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -27,6 +29,7 @@ func current_value() -> Variant:
 	return _base.current_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitObjectAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_success()
@@ -39,6 +42,7 @@ func report_error(error: String) -> GdUnitObjectAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitObjectAssert:
 	@warning_ignore("return_value_discarded")
 	_base.override_failure_message(message)
@@ -51,6 +55,7 @@ func append_failure_message(message: String) -> GdUnitObjectAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitObjectAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_equal(expected)
@@ -63,6 +68,7 @@ func is_not_equal(expected: Variant) -> GdUnitObjectAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitObjectAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -76,6 +82,7 @@ func is_not_null() -> GdUnitObjectAssert:
 
 
 @warning_ignore("shadowed_global_identifier")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_same(expected: Variant) -> GdUnitObjectAssert:
 	var current: Variant = current_value()
 	if not is_same(current, expected):
@@ -90,6 +97,7 @@ func is_not_same(expected: Variant) -> GdUnitObjectAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_instanceof(type: Variant) -> GdUnitObjectAssert:
 	var current: Variant = current_value()
 	if current == null or not is_instance_of(current, type):
@@ -99,6 +107,7 @@ func is_instanceof(type: Variant) -> GdUnitObjectAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_instanceof(type: Variant) -> GdUnitObjectAssert:
 	var current: Variant = current_value()
 	if is_instance_of(current, type):
@@ -112,6 +121,7 @@ func is_not_instanceof(type: Variant) -> GdUnitObjectAssert:
 
 
 ## Checks whether the current object inherits from the specified type.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_inheriting(type: Variant) -> GdUnitObjectAssert:
 	var current: Variant = current_value()
 	if not is_instance_of(current, TYPE_OBJECT):
@@ -123,6 +133,7 @@ func is_inheriting(type: Variant) -> GdUnitObjectAssert:
 
 
 ## Checks whether the current object does NOT inherit from the specified type.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_inheriting(type: Variant) -> GdUnitObjectAssert:
 	var current: Variant = current_value()
 	if not is_instance_of(current, TYPE_OBJECT):
@@ -133,6 +144,7 @@ func is_not_inheriting(type: Variant) -> GdUnitObjectAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_valid() -> GdUnitObjectAssert:
 	var current: Variant = current_value()
 	if not is_instance_valid(current):
@@ -148,7 +160,9 @@ func _inherits(current: Variant, type: Variant) -> GdUnitResult:
 	var obj: Object = current
 	for p in obj.get_property_list():
 		var clazz_name: String = p["name"]
-		if p["usage"] == PROPERTY_USAGE_CATEGORY and clazz_name == p["hint_string"] and clazz_name == type_as_string:
+		if (p["usage"] == PROPERTY_USAGE_CATEGORY
+				and clazz_name == p["hint_string"]
+				and clazz_name == type_as_string):
 			return GdUnitResult.success("")
 	var script: Script = obj.get_script()
 	if script != null:
@@ -160,6 +174,7 @@ func _inherits(current: Variant, type: Variant) -> GdUnitResult:
 	return GdUnitResult.error("Expected type to inherit from <%s>" % type_as_string)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _extract_class_type(type: Variant) -> String:
 	if type is String:
 		return type

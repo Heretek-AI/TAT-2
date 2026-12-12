@@ -176,7 +176,7 @@ const LOBBY_STAGE_EXCLUDE_TOKENS: Array[String] = []
 ## (2,2) engine-minimum floor) plus SSIL enabled reproduces the
 ## godotengine/godot#86631 RenderingDevice error cascade, so both _build_all
 ## and _ensure_stage_size treat this as a floor that is never shrunk.
-## PORT_DECISION: 1280x720 render floor (no such pin in BPUI_MissionLobby;
+## STILL_UNVERIFIED: 1280x720 render floor (no such pin in BPUI_MissionLobby;
 ## the SubViewport stretches to the window above this floor).
 const STAGE_VIEWPORT_SIZE: Vector2i = Vector2i(1280, 720)
 ## Authored 6-tick lobby countdown (AU4 plays exactly 6 one-second ticks).
@@ -234,6 +234,7 @@ var _countdown_last_int: int = int(COUNTDOWN_SECONDS)
 var _deploy_emitted: bool = false
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# M07 (#386): register tab_prev/tab_next (Q/E + LB/RB) for pad mission
@@ -256,6 +257,11 @@ func _ready() -> void:
 ## Show the prep screen for the given settings and take mouse control.
 ## `p_side_mission_id` non-empty opens a first-class Cleanout prep for that
 ## authored side-mission row with free_play left false.
+## Steam: BPUI_MissionLobby ReadyAction/Countdown
+## (extracted/json/UI/MissionLobby/BPUI_MissionLobby.json); rows via GameData <-
+## DT_Contracts_1_to_16 (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json); labels
+## ST_Screens Screen.MissionLobby.* (extracted/json/StringTables/ST_Screens.json) — 3D stage glue
+## port-side
 func open_prep(
 	p_map_id: String,
 	p_difficulty: int,
@@ -287,6 +293,7 @@ func open_prep(
 
 
 ## Hide, restore mouse, emit closed and free.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func close_prep() -> void:
 	FocusNavScript.release_if_inside(self)
 	_cancel_countdown(true)
@@ -298,6 +305,7 @@ func close_prep() -> void:
 	queue_free()
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -348,6 +356,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## M07 (#386): LB/RB mission cycling. Wraps through the populated rows and
 ## funnels through the same selection path as the OptionButton; fixed modes
 ## (free play / authored side mission) keep their single row.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _cycle_mission(dir: int) -> void:
 	if free_play or side_mission_id != "" or _mission_rows.size() <= 1 or _selected_mission_idx < 0:
 		return
@@ -359,12 +368,14 @@ func _cycle_mission(dir: int) -> void:
 
 ## M07 (#386): READY/BACK/controls glyphs are built once; a device swap
 ## re-renders them through the same path the countdown ticker uses.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_ready_controls()
 
 
 ## READY is now a two-state action: first press starts the authored 6 s
 ## countdown, a second press cancels it. The deploy itself happens at zero.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _on_ready_action() -> void:
 	if _deploy_emitted:
 		return
@@ -376,6 +387,8 @@ func _on_ready_action() -> void:
 	_start_countdown()
 
 
+## Steam: BPUI_MissionLobby CountdownTimerHandle
+## (extracted/json/UI/MissionLobby/BPUI_MissionLobby.json)
 func _start_countdown() -> void:
 	_countdown_running = true
 	_countdown_remaining = COUNTDOWN_SECONDS
@@ -391,6 +404,7 @@ func _start_countdown() -> void:
 
 
 ## `stop_audio` is false for open_prep resets (nothing is playing yet).
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _cancel_countdown(stop_audio: bool) -> void:
 	if stop_audio and _countdown_running:
 		if AudioManager != null and AudioManager.has_method("stop_countdown"):
@@ -402,6 +416,7 @@ func _cancel_countdown(stop_audio: bool) -> void:
 	_refresh_ready_controls()
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _process(delta: float) -> void:
 	if not _countdown_running or _deploy_emitted:
 		return
@@ -418,6 +433,8 @@ func _process(delta: float) -> void:
 
 ## Final deploy. Guarded so a countdown that reaches zero while another path
 ## (BACK, queue_free) races it can never emit `ready_pressed` twice.
+## Steam: BPUI_MissionLobby ReadyActionHandle
+## (extracted/json/UI/MissionLobby/BPUI_MissionLobby.json)
 func _emit_ready() -> void:
 	if _deploy_emitted:
 		return
@@ -456,6 +473,7 @@ func _emit_ready() -> void:
 
 ## Leaving the prep screen (READY, BACK, or table teardown) ends the S09 bed;
 ## mission_controller then starts the destination scene beds.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _exit_tree() -> void:
 	var ic: Node = get_node_or_null("/root/InputContext")
 	if (ic != null
@@ -468,6 +486,7 @@ func _exit_tree() -> void:
 		AudioManager.stop_bed("wind_prep", 0.25)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _build_all() -> void:
 	# NOTE: keep_offsets=false is load-bearing on both full-rect presets below.
 	# This Control is constructed via .new() at size (0,0) and parented to a
@@ -770,6 +789,7 @@ func _build_all() -> void:
 ## container chain ever measures near-zero again (late layout, window resize).
 ## Runs deferred after _ready and on every resized signal. SSIL/SSAO handling
 ## is untouched: this only guarantees the viewport SSIL renders into is real.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _ensure_stage_size() -> void:
 	if not is_inside_tree():
 		return
@@ -805,6 +825,7 @@ func _ensure_stage_size() -> void:
 				sv.size = STAGE_VIEWPORT_SIZE
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _make_card(header: String, title_text: String, body_text: String) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
 	# M07 (#386): the panel must fit the 468 wrap plus the teal_card_style
@@ -862,6 +883,8 @@ func _make_card(header: String, title_text: String, body_text: String) -> PanelC
 	return panel
 
 
+## Port-only: SubViewport rooftop stage glue (camera consts from extracted MissionLobby_Geo3;
+## staging port-only)
 func _build_stage(viewport: SubViewport) -> void:
 	var stage_root: Node3D = Node3D.new()
 	stage_root.name = "MissionLobbyStage"
@@ -958,6 +981,7 @@ func _build_stage(viewport: SubViewport) -> void:
 ## A missing preset is a broken data tree (the weather presets are an audit
 ## gate), so this leaves the environment exactly as constructed and says so in
 ## the log instead of inventing a grade for it.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _apply_stage_grade(env: Environment, preset: Dictionary) -> void:
 	if env == null:
 		return
@@ -992,6 +1016,7 @@ func _apply_stage_grade(env: Environment, preset: Dictionary) -> void:
 ## frame. The expansion skyline is skipped by group (it is the far layer the rule
 ## exists to reveal, and `_grade_skyline_material` already excludes it from fog).
 ## One summary line is printed so a capture log proves which rule ran.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _apply_stage_composition(stage_root: Node3D) -> void:
 	# C3-13: the TAT2_PREP_STAGE=legacy branch is DELETED (ship code).
 	# The authored radius rule runs unconditionally.
@@ -1020,6 +1045,7 @@ func _apply_stage_composition(stage_root: Node3D) -> void:
 
 
 ## Every GeometryInstance3D the loader spawned under the stage, in tree order.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _stage_draw_nodes(root_node: Node) -> Array[Node]:
 	var out: Array[Node] = []
 	if root_node == null:
@@ -1033,6 +1059,7 @@ func _stage_draw_nodes(root_node: Node) -> Array[Node]:
 
 ## Named exclusion match for one draw node: the first LOBBY_STAGE_EXCLUDE_TOKENS
 ## entry contained in its `ue_mesh` meta or node name, else "".
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _stage_exclusion_token(gi: GeometryInstance3D) -> String:
 	if gi == null or LOBBY_STAGE_EXCLUDE_TOKENS.is_empty():
 		return ""
@@ -1047,6 +1074,7 @@ func _stage_exclusion_token(gi: GeometryInstance3D) -> String:
 ## directional key and nothing else, so the thief reads as a silhouette. These
 ## three local lights key/fill/rim the character only (short ranges), leaving
 ## the authored environment exposure and glow untouched.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _build_stage_character_lights(stage_root: Node3D) -> void:
 	var key_spot: SpotLight3D = SpotLight3D.new()
 	key_spot.name = "MissionLobbyKey"
@@ -1092,6 +1120,7 @@ func _build_stage_character_lights(stage_root: Node3D) -> void:
 ## (disc) and the DirectionalLight travel direction (key) are deliberately
 ## different values; the earlier code forced both onto one screen point, so
 ## moving the moon also re-lit the character from the wall.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _aim_stage_moon_and_key(
 	env: Environment,
 	cam: Camera3D,
@@ -1135,6 +1164,7 @@ func _aim_stage_moon_and_key(
 
 
 ## Normalised camera ray through a UI-space point (0..1, top-left origin).
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _screen_dir(
 	fwd: Vector3,
 	right: Vector3,
@@ -1152,6 +1182,7 @@ func _screen_dir(
 ## Decorative only: no collision, no light registration, no shadows. Returns the
 ## number placed (0 when the file is missing or malformed: the stage still
 ## renders, it just keeps the authored sky).
+## Port-only: expansion skyline (prep_skyline.json generated; no shipped counterpart)
 func _add_prep_skyline(stage_root: Node3D, cam: Camera3D) -> int:
 	var data: Dictionary = _load_prep_skyline()
 	if data.is_empty() or stage_root == null or cam == null:
@@ -1223,6 +1254,7 @@ func _add_prep_skyline(stage_root: Node3D, cam: Camera3D) -> int:
 ## the distant city reads as a silhouette under the prep stage's exposure. The
 ## authored albedo/emissive textures are preserved; blending is forced opaque
 ## because a translucent skybox-material pass washed the blocks to flat lilac.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _grade_skyline_material(base: Material) -> Material:
 	if base == null:
 		return null
@@ -1252,6 +1284,7 @@ func _grade_skyline_material(base: Material) -> Material:
 
 ## Reads + fail-closed validates the tracked expansion layout. A missing or
 ## drifted file yields {} so the stage silently keeps the authored sky.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _load_prep_skyline() -> Dictionary:
 	if not ParityGovernance.record_allowed(PREP_SKYLINE_PATH):
 		# P0b parity-only: the KF11 backdrop is TAT-2 expansion content built
@@ -1281,6 +1314,7 @@ func _load_prep_skyline() -> Dictionary:
 	return d
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _add_thief(anchor: Node3D) -> void:
 	var body_path: String = _first_existing(BODY_CANDIDATES)
 	var head_path: String = _first_existing(HEAD_CANDIDATES)
@@ -1311,6 +1345,7 @@ func _add_thief(anchor: Node3D) -> void:
 		_add_placeholder_head(anchor)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _apply_thief_idle_pose(root: Node) -> void:
 	if root == null:
 		return
@@ -1343,6 +1378,7 @@ func _apply_thief_idle_pose(root: Node) -> void:
 	ap.play("idle")
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _add_placeholder_body(anchor: Node3D) -> void:
 	var coat_mat: StandardMaterial3D = StandardMaterial3D.new()
 	coat_mat.albedo_color = Color(0.07, 0.09, 0.13)
@@ -1367,6 +1403,7 @@ func _add_placeholder_body(anchor: Node3D) -> void:
 	anchor.add_child(belt)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _add_placeholder_head(anchor: Node3D) -> void:
 	var hood_mat: StandardMaterial3D = StandardMaterial3D.new()
 	hood_mat.albedo_color = Color(0.06, 0.07, 0.11)
@@ -1391,6 +1428,7 @@ func _add_placeholder_head(anchor: Node3D) -> void:
 	anchor.add_child(mask)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _first_existing(paths: Array[String]) -> String:
 	for p: String in paths:
 		if ResourceLoader.exists(p) or FileAccess.file_exists(p):
@@ -1400,6 +1438,7 @@ func _first_existing(paths: Array[String]) -> String:
 
 ## Maps a res:// GLB path under assets/ue/Content to its UE package key,
 ## so mesh_materials.json can be looked up without a second table.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _glb_to_ue_mesh(res_path: String) -> String:
 	var marker: String = "assets/ue/Content/"
 	var idx: int = res_path.find(marker)
@@ -1414,6 +1453,7 @@ func _glb_to_ue_mesh(res_path: String) -> String:
 ## Lazily creates the LevelLoader used only as a material resolver for the
 ## preview character. Its _ready() loads materials.json + mesh_materials.json;
 ## no level is loaded through it.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _get_preview_mat_loader() -> Node:
 	if _mat_loader == null:
 		_mat_loader = LevelLoaderScript.new()
@@ -1424,6 +1464,7 @@ func _get_preview_mat_loader() -> Node:
 ## Binds authored PBR materials onto an instantiated character GLB by its
 ## GLB primitive-order slots (mesh_materials.json). Surfaces are overridden,
 ## not the shared mesh resource, so the GLB import cache stays immutable.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _bind_preview_character_materials(root: Node, ue_mesh_path: String) -> void:
 	if root == null or ue_mesh_path == "":
 		return
@@ -1440,6 +1481,7 @@ func _bind_preview_character_materials(root: Node, ue_mesh_path: String) -> void
 	_bind_preview_meshes(root, loader, slots_v as Array)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _bind_preview_meshes(node: Node, loader: Node, slots: Array) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
@@ -1456,6 +1498,7 @@ func _bind_preview_meshes(node: Node, loader: Node, slots: Array) -> void:
 		_bind_preview_meshes(child, loader, slots)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _load_ui_tex(path: String) -> Texture2D:
 	if path == "":
 		return null
@@ -1470,6 +1513,7 @@ func _load_ui_tex(path: String) -> Texture2D:
 	return null
 
 
+## Steam: DT_Contracts_1_to_16 durations (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json)
 func _populate_mission_rows() -> void:
 	_mission_rows.clear()
 	if _mission_selector != null:
@@ -1492,6 +1536,7 @@ func _populate_mission_rows() -> void:
 			_mission_selector.set_item_metadata(item_idx, str(m.get("id", "")))
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _on_mission_selected(idx: int) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
@@ -1505,6 +1550,7 @@ func _on_mission_selected(idx: int) -> void:
 		_apply_selected_mission_row()
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _refresh_all() -> void:
 	if _mission_rows.is_empty():
 		_populate_mission_rows()
@@ -1520,6 +1566,7 @@ func _refresh_all() -> void:
 	_refresh_controls()
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _select_default_mission_for_map() -> void:
 	var wanted_id: String = GameState.FREE_PLAY_MISSION_ID if free_play else side_mission_id
 	if wanted_id != "":
@@ -1547,6 +1594,7 @@ func _select_default_mission_for_map() -> void:
 		_mission_selector.select(_selected_mission_idx)
 
 
+## Steam: ST_Screens Screen.MissionLobby.* (extracted/json/StringTables/ST_Screens.json)
 func _refresh_location_card() -> void:
 	if _location_title_lbl == null or _location_body == null:
 		return
@@ -1563,6 +1611,7 @@ func _refresh_location_card() -> void:
 ## Authored location copy (ST_OldManor_map / ST_MapTool map rows). The old consts
 ## held the same English but bypassed Loc; the routes below keep the identical
 ## English and translate with the locale.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _location_info() -> Array:
 	if map_id == "old_manor":
 		return [
@@ -1581,6 +1630,7 @@ func _location_info() -> Array:
 	return [map_id.to_upper(), UIStringsScript.loc("A shadowed mark in Kilcairn, ripe for the taking.")] ## PORT COPY (no authored row)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _refresh_mission_card() -> void:
 	if _mission_title_lbl == null or _mission_body == null:
 		return
@@ -1616,6 +1666,7 @@ func _refresh_mission_card() -> void:
 		_mission_icon.visible = false
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _apply_selected_mission_row() -> void:
 	var row: Dictionary = _mission_rows[_selected_mission_idx]
 	_mission_title_lbl.text = str(row.get("title", row.get("id", "Mission")))
@@ -1642,6 +1693,7 @@ func _apply_selected_mission_row() -> void:
 		_mission_icon.visible = icon_tex != null
 
 
+## Port-only: fallback minutes table (matches authored durations today; fallback port-only)
 func _mission_minutes(mission_idx: int, diff: int) -> int:
 	var d: int = clampi(diff, 1, 3)
 	if mission_idx == 2:
@@ -1657,6 +1709,7 @@ func _mission_minutes(mission_idx: int, diff: int) -> int:
 	return std_times[d - 1]
 
 
+## Port-only: description literals + PORT COPY templates (authored copy in ST rows)
 func _mission_description(mission_idx: int, minutes: int) -> String:
 	# Authored MissionLobby description rows (ST_Screens), with the port's literal
 	# as the last-resort fallback. The shipped rows use {MatchDurationInMinutes};
@@ -1690,6 +1743,7 @@ func _mission_description(mission_idx: int, minutes: int) -> String:
 	).replace("{MatchDurationInMinutes}", mins)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _refresh_contract_card() -> void:
 	if _contract_title_lbl == null or _contract_body == null:
 		return
@@ -1698,6 +1752,7 @@ func _refresh_contract_card() -> void:
 	_contract_body.text = str(info[1])
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _contract_info() -> Array:
 	if free_play:
 		return [_loc(CONTRACT_INACTIVE), UIStringsScript.loc("Free play: clean out the location for a score. No contract progress is recorded.")] ## PORT COPY (no authored row)
@@ -1726,6 +1781,7 @@ func _contract_info() -> Array:
 	return [title_text, body_text]
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _refresh_controls() -> void:
 	if _mode_sub_lbl != null:
 		var mode_tmpl: String = UIStringsScript.st_text(
@@ -1753,10 +1809,12 @@ func _refresh_controls() -> void:
 ## [F] UNREADY / [ESC] BACK. (Before T05 all three shared one word, so the
 ## nameplate read UNREADY during the countdown.)
 ## Shipped BACK keycap (KF030 prep, KF012/KF019/KF021): [B] on pad, [ESC] on KBM.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 static func _back_key() -> String:
 	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _refresh_ready_controls() -> void:
 	if _readiness_lbl != null:
 		_readiness_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.Lobby.Ready", "Ready")
@@ -1778,6 +1836,7 @@ func _refresh_ready_controls() -> void:
 ## Header line: the authored MissionLobby countdown template with its number
 ## substituted ("MISSION STARTING IN 6..." down to "1..."). At rest it shows
 ## the full countdown so the player knows what READY starts.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _refresh_countdown() -> void:
 	if _countdown_lbl == null:
 		return
@@ -1787,6 +1846,7 @@ func _refresh_countdown() -> void:
 
 ## One countdown render shared by the build-time initial label and the ticker, so
 ## the header never shows a hardcoded digit that differs from COUNTDOWN_SECONDS.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _countdown_text(seconds: int) -> String:
 	var tmpl: String = UIStringsScript.st_text(
 		"ST_Screens",
@@ -1799,10 +1859,12 @@ func _countdown_text(seconds: int) -> String:
 
 ## Every prep label that has an authored StringTable row goes through
 ## UIStrings (T05 l10n): authored English -> Loc locale translation -> literal.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _loc(source: String) -> String:
 	return UIStringsScript.t(source)
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _loc_fmt(source: String, values: Dictionary) -> String:
 	var out: String = _loc(source)
 	for key: Variant in values.keys():
@@ -1812,10 +1874,12 @@ func _loc_fmt(source: String, values: Dictionary) -> String:
 
 ## Nameplate: the explicit player handle, else the authored thief title. The
 ## 3D thief and its card always match because both read GameState.
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _thief_label() -> String:
 	return GameState.player_display_name()
 
 
+## Port-only: mission-prep glue (data anchored at open_prep; floor 1280x720 STILL_UNVERIFIED)
 func _difficulty_label() -> String:
 	if difficulty == 1:
 		return _loc("Novice")

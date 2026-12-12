@@ -60,6 +60,7 @@ static var _shared: RefCounted = null
 
 ## The process-wide trace. Shadow guards share one sink so the whole mission
 ## lands in one file, ordered by tick.
+## Port-only: port process-wide trace singleton + env-configured disk sink.
 static func shared() -> RefCounted:
 	if _shared == null:
 		_shared = load("res://src/ai/statetree/trace.gd").new()
@@ -69,12 +70,14 @@ static func shared() -> RefCounted:
 	return _shared
 
 
+## Port-only: port trace singleton teardown (close + clear shared ref).
 static func reset_shared() -> void:
 	if _shared != null:
 		_shared.close()
 	_shared = null
 
 
+## Port-only: port NDJSON disk-sink setup + file-budget counter reset.
 func configure(file_path: String) -> void:
 	path = file_path
 	if _file != null:
@@ -92,6 +95,7 @@ func configure(file_path: String) -> void:
 		push_warning("StateTreeTrace: cannot write %s (err %d)" % [file_path, FileAccess.get_open_error()])
 
 
+## Port-only: port trace file flush/close for the NDJSON disk sink.
 func close() -> void:
 	if _file != null:
 		_file.flush()
@@ -99,16 +103,19 @@ func close() -> void:
 		_file = null
 
 
+## Port-only: port in-memory ring/dropped-counter reset (file sink untouched).
 func clear() -> void:
 	rows.clear()
 	dropped = 0
 	# Ring only: `file_*` describes the open sink, which `configure` resets.
 
 
+## Port-only: port in-memory ring row-count accessor.
 func count() -> int:
 	return rows.size()
 
 
+## Port-only: port ring + budgeted NDJSON file append (W10-A D6 caps).
 func push(row: Dictionary) -> void:
 	if rows.size() >= MAX_ROWS:
 		dropped += 1
@@ -140,6 +147,7 @@ func push(row: Dictionary) -> void:
 		_since_flush = 0
 
 
+## Port-only: port trace file flush for the NDJSON disk sink.
 func flush() -> void:
 	if _file != null:
 		_file.flush()
@@ -147,6 +155,7 @@ func flush() -> void:
 
 
 ## Rows for one interpreter (all rows when `tree` is empty).
+## Port-only: port rows_for interpreter filter over in-memory ring.
 func rows_for(tree: String) -> Array:
 	if tree == "":
 		return rows
@@ -159,6 +168,7 @@ func rows_for(tree: String) -> Array:
 
 ## Kinds histogram + the distinct trees/states/transitions seen. Measured, never
 ## asserted: the report quotes this.
+## Port-only: port measured trace histogram/summary over ring rows.
 func summary() -> Dictionary:
 	var kinds: Dictionary = {}
 	var trees: Dictionary = {}
@@ -208,6 +218,7 @@ func summary() -> Dictionary:
 
 ## Write the whole buffer as NDJSON (used by probes/tests; the runtime stream
 ## uses `configure`).
+## Port-only: port whole-buffer NDJSON export for probes/tests.
 func to_ndjson(file_path: String) -> bool:
 	var file: FileAccess = FileAccess.open(file_path, FileAccess.WRITE)
 	if file == null:

@@ -176,10 +176,39 @@ def main() -> int:
         "--out-dir", default=str(root / "game/data/generated/localization")
     )
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--check", action="store_true", help="regen to tempdir and diff (fail on drift)")
     args = parser.parse_args()
 
     locres_dir = Path(args.locres_dir)
     out_dir = Path(args.out_dir)
+    if args.check:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp_dir = Path(td)
+            bad = False
+            for locale in LOCALES:
+                source = locres_dir / locale / "Game.locres"
+                if not source.is_file():
+                    print(f"ERROR: missing .locres for {locale}", file=sys.stderr)
+                    return 1
+                entries = parse_locres(source.read_bytes())
+                write_csv(tmp_dir / f"{locale}.csv", locale, entries)
+                probe = tmp_dir / f"{locale}.csv"
+                real = out_dir / f"{locale}.csv"
+                if not real.is_file() or real.read_bytes() != probe.read_bytes():
+                    print(f"parse_locres: CHECK FAILED: {locale}.csv drifted", file=sys.stderr)
+                    bad = True
+                if locale == "en":
+                    want = json.dumps(build_sources(entries), ensure_ascii=False, sort_keys=True)
+                    real_src = out_dir / "sources.json"
+                    if not real_src.is_file() or real_src.read_text(encoding="utf-8") != want:
+                        print("parse_locres: CHECK FAILED: sources.json drifted", file=sys.stderr)
+                        bad = True
+            if bad:
+                return 1
+            print("parse_locres: CHECK PASS (8 locales identical)")
+            return 0
     written = 0
     missing: list[str] = []
     for locale in LOCALES:

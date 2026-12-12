@@ -20,6 +20,7 @@ var _config := {
 	}
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func version() -> String:
 	return _config[VERSION]
 
@@ -29,6 +30,7 @@ func clear() -> GdUnitRunnerConfig:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_server_port(port: int) -> GdUnitRunnerConfig:
 	_config[SERVER_PORT] = port
 	return self
@@ -38,6 +40,7 @@ func server_port() -> int:
 	return _config.get(SERVER_PORT, -1)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func do_fail_fast(fail_fast: bool) -> GdUnitRunnerConfig:
 	_config[EXIT_FAIL_FAST] = fail_fast
 	return self
@@ -47,6 +50,7 @@ func is_fail_fast() -> bool:
 	return _config.get(EXIT_FAIL_FAST, false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_test_cases(tests: Array[GdUnitTestCase]) -> GdUnitRunnerConfig:
 	test_cases().append_array(tests)
 	return self
@@ -56,6 +60,7 @@ func test_cases() -> Array[GdUnitTestCase]:
 	return _config.get(TESTS, [])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func save_config(path: String = CONFIG_FILE) -> GdUnitResult:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -76,6 +81,7 @@ func save_config(path: String = CONFIG_FILE) -> GdUnitResult:
 	return GdUnitResult.success(path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func load_config(path: String = CONFIG_FILE) -> GdUnitResult:
 	if not FileAccess.file_exists(path):
 		return GdUnitResult.warn("Can't find test runner configuration '%s'! Please select a test to run." % path)
@@ -103,6 +109,7 @@ func load_config(path: String = CONFIG_FILE) -> GdUnitResult:
 	return GdUnitResult.success(path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func convert_test_json_to_test_cases(jsons: Array) -> Array[GdUnitTestCase]:
 	if jsons.is_empty():
 		return []
@@ -118,6 +125,7 @@ func convert_test_json_to_test_cases(jsons: Array) -> Array[GdUnitTestCase]:
 	return Array(tests, TYPE_OBJECT, "RefCounted", GdUnitTestCase)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func fix_value_types() -> void:
 	# fix float value to int json stores all numbers as float
 	var configured_port: int = _config.get(SERVER_PORT, -1)
@@ -130,5 +138,6 @@ func convert_array_to_packed_string_array(data: Dictionary) -> void:
 		data[key] = PackedStringArray(values)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return str(_config)

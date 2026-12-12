@@ -1,34 +1,61 @@
 extends Node
-## 2-player online/LAN co-op transport using Godot ENetMultiplayerPeer.
+## Port-only: invented Godot ENet 2-peer transport for a SHIPPED co-op feature.
+## Co-op itself ships (coop_provenance.json: expansion=false,
+## transport_invented=true); only this transport is invented. There is NO
+## shipped counterpart for the cadence, gates, vocabulary or payloads below:
+## shipped replication is UE Iris (FTATClientProxyInfoArray, TAT.hpp:817;
+## UTATIrisGroupSubsystem, TAT.hpp:10316) over UOSESteamNetDriver
+## (OnlineSubsystemOSE.hpp:6), with OSS session proxies (TAT.hpp:9239,9738)
+## and Pragma-backed social/matchmaking (TAT.hpp:12607,11144) — none ported.
+## Every number in this file (7742, 20 Hz, 3.0 m, 250/1000 ms, 5000, 0.72,
+## capsule dims/colours, escape/capture/timeout, 8 KiB) is a port invention
+## with no anchor; kept only so the proven consumers below keep working
+## (see docs/loop/cycle6/reap-net-re.md). Do not cite this file as shipped
+## Iris/ReplicationGraph/Steam/Pragma behaviour.
 ##
-## Authority split (W6b):
-## - Player transforms are client-owned: each peer broadcasts its own state at
-##   <= 20 Hz and the receiver only updates a cosmetic remote visual.
-## - World events are host-authoritative: a peer asks the server, the server
-##   validates sender / kind / target / distance / cooldown and then applies the
-##   event locally and broadcasts the validated result to every peer. Gameplay
-##   code listens to `world_event_applied`; the transport never dispatches to
-##   arbitrary methods chosen by the network.
-## - Loot, AI and mission progression are NOT replicated here (see docs).
-## - RE-N-11: the run outcome (escape/capture/timeout) is host-authoritative.
-##   A client asks the host, the host validates sender/outcome/cooldown, banks
-##   the run once and broadcasts the banked payout record; clients only receive
-##   a signal and apply that record. The transport never dispatches to a method
-##   chosen by the network.
+## External-service dispositions (evidence: reap-net-re.md):
+## - Iris replication: OPEN-RE-GAP (PLUGIN_AUDIT.md:330-335). Not ported.
+## - ReplicationGraph: OPEN-RE-GAP beyond 2 peers (PLUGIN_AUDIT.md:530-535);
+##   0 hits in TAT.hpp. Graph driver not ported.
+## - OnlineFramework Party/Lobby/QoS/Hotfix: OPEN-RE-GAP
+##   (PLUGIN_AUDIT.md:500-505). Only this ENet session subset exists.
+## - OnlineSubsystemSteam friends/lobbies/achievements: no TAT-used API
+##   exists (0 OnlineSubsystem/Achievement hits in TAT.hpp; only
+##   UTATSteamEditableText/ShowSteamKeyboard, TAT.hpp:13013,13016).
+##   Engine session machinery proven in binary only (r2wave agent_065
+##   parsers 0x1448942c0/0x1448951f0). STILL_UNVERIFIED; do not claim.
+## - PragmaSDK: ENGINE-INTERNAL-NO-PORT (PLUGIN_AUDIT.md:522-528), external
+##   hosted backend; shipping build has it OFF (DefaultGame.ini:841
+##   IsPragmaEnabled=False). Ranking data only is retained.
+## - TATPragmaIntegration saga/matchmaking/login/Edgegap: OPEN-RE-GAP
+##   blocked on external backend (PLUGIN_AUDIT.md:598-608; EdgegapLatencySocket
+##   @0x144e4b5b0, r2wave agent_070:35). Settings-as-data only.
+## - OSECore/UOSESteamNetDriver: PARTIAL (PLUGIN_AUDIT.md:394-402); ENet
+##   substitutes for the Steam net driver. Cable/tentacle unported.
+##
+## What this transport does (all Port-only glue, no shipped semantics):
+## - Player transforms are client-sent; the receiver only updates a cosmetic
+##   remote visual. Loot, AI, inventory and mission progression are NOT
+##   replicated here (shipped PlayerState inventories, TAT.hpp:5618-5622,
+##   are deliberately not modelled).
+## - World events: a peer asks the host, the host validates sender/kind/
+##   target/distance/cooldown (all invented values) and broadcasts the result.
+##   Gameplay listens to `world_event_applied`; the transport never dispatches
+##   to arbitrary methods chosen by the network. Shipped door replication is
+##   FTATSwingingDoorState + OnRep_State (TAT.hpp:3737-3743,6235), not this.
+## - Run outcome (escape/capture/timeout): host validates sender/outcome/
+##   cooldown and broadcasts a banked payout record; clients apply it
+##   verbatim. Closest shipped shape is server->client match-data RPCs
+##   (ClientStashMatchData/ClientNotifyLeaderboardData, TAT.hpp:5533,5535);
+##   vocabulary and JSON payload are invented ("RE-N-11" is a port ticket).
 
-signal peer_connected(id: int)
-signal peer_disconnected(id: int)
-signal connection_failed()
 ## C3-02: the server went away under a client (MultiplayerAPI
 ## server_disconnected). Gameplay listeners settle the live run once as a
-## capture (PORT_DECISION); the host's own peer_disconnected stays
-## despawn-only and never emits this.
+## capture (STILL_UNVERIFIED); the host's own disconnect stays despawn-only.
+## (Reap cut: peer_connected/peer_disconnected/connection_failed/
+## remote_state_updated/world_event_received signals — emitted but with zero
+## listeners anywhere in game/src or tools; see reap-net-re.md.)
 signal server_disconnected()
-signal remote_state_updated(peer_id: int)
-## Legacy raw notification, emitted only after host validation (or after the
-## authoritative broadcast reaches a client). Local listeners that need the
-## resolved node should use world_event_applied instead.
-signal world_event_received(kind: String, target_name: String, from_peer: int)
 ## Validated world event for local gameplay listeners. `target` is resolved in
 ## this peer's own scene tree; `from_peer` is the originating player.
 signal world_event_applied(kind: String, target: Node, from_peer: int)
@@ -43,6 +70,8 @@ signal run_requested(outcome: String, from_peer: int)
 ## apply it verbatim; they never recompute the numbers.
 signal run_resolved(outcome: String, payout: Dictionary)
 
+## Port-only: invented ENet port; no shipped anchor (shipped sessions are OSS
+## proxies, TAT.hpp:9239,9738). No caller in tree — kept as host()/join() default.
 const DEFAULT_PORT: int = 7742
 ## RE-N-11: the Cotter (Chameleon) export has no Dyn/ folder — the authored body
 ## lives directly under Skin/Base/. The old "..._Dyn_..." candidate never
@@ -55,20 +84,26 @@ const REMOTE_GLB_CANDIDATES: Array[String] = [
 	"res://assets/models/SK_ThiefNisha_Dyn__Body_NoPostProcABP.glb",
 	"res://assets/models/SK_ThiefCotter__Body.glb",
 ]
-## Closed allowlist: the transport never resolves a gameplay method from an
-## arbitrary string. Listeners decide what each validated kind means.
+## Port-only: closed allowlist (invented kinds; shipped kinds unverified).
+## The transport never resolves a gameplay method from an arbitrary string.
+## Listeners decide what each validated kind means (only open/close consumed:
+## swinging_door.gd:1164, mission_controller.gd:381).
 const ALLOWED_WORLD_EVENT_KINDS: Array[String] = ["interact", "collect", "open", "close", "trigger"]
 const MAX_TARGET_NAME_LEN: int = 64
-## Player-state rate limit (20 Hz): send-side gate + per-sender receive gate.
+## Port-only: invented 20 Hz player-state rate limit (no anchor; mirrored by
+## thief_character.gd:177-178 caller cadence). Send gate + receive gate.
 const PLAYER_STATE_MIN_INTERVAL_MSEC: int = 50
+## Port-only: invented sync bound, no shipped anchor.
 const MAX_SYNC_POS_ABS: float = 5000.0
 const MAX_THIEF_ID_LEN: int = 32
-## Host world-event authority gates.
+## Port-only: invented host world-event gates (250 ms / 3.0 m), no anchor.
 const WORLD_EVENT_COOLDOWN_MSEC: int = 250
 const MAX_WORLD_EVENT_DISTANCE_M: float = 3.0
-## RE-N-11 run-outcome authority gates. The outcome vocabulary is closed (the
-## winning option is never a network-chosen method name) and both directions are
-## bounded so a peer cannot push an oversized record through the RPC.
+## Port-only: invented run-outcome gates/vocabulary (shipped analogues are
+## ETATEndgameReason/AuthorityStartEndgame TAT.hpp:5077 and
+## EMatchCompletionState TAT.hpp:5613 — not this closed list). Kept because
+## mission_controller.gd:399,421 reads RUN_OUTCOMES directly. Bounded both
+## directions so a peer cannot push an oversized record through the RPC.
 const RUN_OUTCOMES: Array[String] = ["escape", "capture", "timeout"]
 const RUN_OUTCOME_COOLDOWN_MSEC: int = 1000
 const MAX_PAYOUT_JSON_LEN: int = 8192
@@ -76,8 +111,8 @@ const MAX_PAYOUT_JSON_LEN: int = 8192
 var peer: ENetMultiplayerPeer
 var is_coop: bool = false
 var remote_visuals: Dictionary = {} # peer_id -> Node3D
-## Peer position from its last validated player-state packet, and the source of
-## truth for the host's world-event range check. Never used for gameplay.
+## Peer position from its last validated player-state packet. Used ONLY as the
+## host's world-event range-check input; never authoritative gameplay state.
 var _last_known_pos: Dictionary = {} # peer_id -> Vector3
 var _last_broadcast_msec: int = -100_000
 var _last_remote_state_msec: Dictionary = {} # peer_id -> int msec
@@ -86,33 +121,27 @@ var _last_world_event_msec: Dictionary = {} # peer_id -> int msec
 var last_world_event_front_side: bool = false
 ## RE-N-11: per-sender run-request gate (one request per second per peer).
 var _last_run_request_msec: Dictionary = {} # peer_id -> int msec
-## Test/embedding seam: 0 uses the live MultiplayerAPI. A positive id lets a
-## headless suite exercise host/client routing without opening a socket.
+## Port-only test/embedding seam: 0 uses the live MultiplayerAPI. A positive id
+## lets a headless driver exercise host/client routing without opening a
+## socket. Kept by reap: mission_controller.gd:398-401 reads RUN_OUTCOMES via
+## is_host() (which honours this override through local_peer_id()).
+## (Reap cut: broadcast/world-event/run counters — no readers in tree.)
 var _peer_id_override: int = 0
-## Observable send counters (also used by the gate suite).
-var broadcast_send_count: int = 0
-var world_event_accept_count: int = 0
-var world_event_reject_count: int = 0
-## RE-N-11 run-outcome counters, read by the lifecycle suite so the routing can
-## be asserted without a live socket.
-var run_request_count: int = 0
-var run_resolved_send_count: int = 0
-var run_resolved_accept_count: int = 0
-var run_resolved_reject_count: int = 0
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## UFunction counterpart verified (header authority split) -- signal wiring
 func _ready() -> void:
-	multiplayer.peer_connected.connect(func(id: int): peer_connected.emit(id))
-	multiplayer.peer_disconnected.connect(func(id: int): peer_disconnected.emit(id))
-	multiplayer.connection_failed.connect(func(): connection_failed.emit())
 	# N1: a failed join must never leave is_coop true (broadcasts would RPC
-	# into the void). The local reset runs alongside the public signal.
+	# into the void). This local reset is the only connection_failed handler.
 	multiplayer.connection_failed.connect(_on_connection_failed_reset)
 	multiplayer.server_disconnected.connect(_on_server_disconnected_reset)
 	multiplayer.peer_connected.connect(_on_peer_connected_spawn)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected_despawn)
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func host(port: int = DEFAULT_PORT) -> Error:
 	if not ParityGovernance.coop_transport_allowed():
 		push_warning("[net_manager] host refused: TAT2_PARITY_ONLY=1 excludes the TAT-2 co-op transport")
@@ -125,6 +154,8 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	return err
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func join(address: String, port: int = DEFAULT_PORT) -> Error:
 	if not ParityGovernance.coop_transport_allowed():
 		push_warning("[net_manager] join refused: TAT2_PARITY_ONLY=1 excludes the TAT-2 co-op transport")
@@ -140,12 +171,14 @@ func join(address: String, port: int = DEFAULT_PORT) -> Error:
 
 
 ## N1: server handshake completed — co-op is real now, not hoped for.
+## Port-only: server-handshake flag setter (N1 per doc above); transport is port glue
 func _on_connected_handshake() -> void:
 	is_coop = true
 	print("NetCoop: connected_to_server handshake; is_coop=true")
 
 
 ## N1: connection_failed resets the flag so post-failure broadcasts stop.
+## Port-only: connection_failed flag reset (N1 per doc above); transport is port glue
 func _on_connection_failed_reset() -> void:
 	if is_coop:
 		push_warning("[net_manager] connection_failed; is_coop reset to false (N1: no optimistic coop)")
@@ -155,6 +188,8 @@ func _on_connection_failed_reset() -> void:
 ## C3-02: server_disconnected (client-side host loss) resets the flag like
 ## connection_failed, then notifies gameplay so a live client run settles
 ## once as a capture instead of stranding in "playing" behind a dead peer.
+## Port-only: server_disconnected flag reset + gameplay notify (C3-02 per doc above); transport is
+## port glue
 func _on_server_disconnected_reset() -> void:
 	if is_coop:
 		push_warning("[net_manager] server_disconnected; is_coop reset to false (C3-02 client host loss)")
@@ -162,6 +197,8 @@ func _on_server_disconnected_reset() -> void:
 	server_disconnected.emit()
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func disconnect_net() -> void:
 	for key: Variant in remote_visuals.keys():
 		var n: Variant = remote_visuals.get(key)
@@ -181,6 +218,8 @@ func disconnect_net() -> void:
 
 
 ## Local peer id: 1 is the ENet server. 0 means "no readable peer".
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func local_peer_id() -> int:
 	if _peer_id_override > 0:
 		return _peer_id_override
@@ -191,23 +230,32 @@ func local_peer_id() -> int:
 
 ## True only in a real co-op session where this peer is the ENet server (id 1).
 ## Solo/offline is neither host nor client, so gameplay never treats it as one.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func is_host() -> bool:
 	return is_coop and local_peer_id() == 1
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func is_client() -> bool:
 	return is_coop and local_peer_id() > 1
 
 
 ## Headless-test seam: force the local peer id without a live MultiplayerPeer.
 ## Passing 0 restores live MultiplayerAPI behaviour.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func set_test_peer_id(id: int) -> void:
 	_peer_id_override = maxi(id, 0)
 
 
 ## Send this peer's transform/pose. Returns true only when a packet was
-## attempted (call rate-limited at 20 Hz, state validated first). The receiver
-## side is cosmetic: it updates the RemotePeer_* visual only.
+## attempted (call rate-limited at the invented 20 Hz above, state validated
+## first). The receiver side is cosmetic: it updates the RemotePeer_* visual
+## only. Sole caller: thief_character.gd:2981.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func broadcast_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: String) -> bool:
 	if not is_coop or multiplayer.multiplayer_peer == null:
 		return false
@@ -222,20 +270,25 @@ func broadcast_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id:
 	# for the host-side world-event range check.
 	if is_host():
 		_last_known_pos[local_peer_id()] = pos
-	broadcast_send_count += 1
 	sync_player_state.rpc(pos, yaw, crouching, safe_id)
 	return true
 
 
 ## Compatibility API. Host applies directly; client asks the server; solo and
 ## malformed requests are silent no-ops.
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func send_world_event(kind: String, target_name: String) -> void:
 	request_world_event(kind, target_name)
 
 
 ## Public request entry point AND the client→server RPC. A local client call is
 ## forwarded to peer 1; a local host call is validated exactly like a remote one.
+
+
 @rpc("any_peer", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func request_world_event(kind: String, target_name: String) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender == 0:
@@ -262,7 +315,11 @@ func request_world_event(kind: String, target_name: String) -> void:
 ## Server→all validated broadcast. Clients resolve the same target locally and
 ## emit world_event_applied exactly once; the RPC carries strings + the
 ## host-derived approach side (07-02: front_side, swung doors only).
+
+
 @rpc("authority", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func apply_world_event(
 	kind: String,
 	target_name: String,
@@ -284,7 +341,11 @@ func apply_world_event(
 ## local client call is forwarded to peer 1; the host validates the remote
 ## sender, the closed outcome allowlist and a per-sender cooldown, then emits
 ## run_requested. The transport never resolves a run by itself.
+
+
 @rpc("any_peer", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func request_run_resolved(outcome: String) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender == 0:
@@ -297,7 +358,6 @@ func request_run_resolved(outcome: String) -> void:
 			if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 				_host_accept_run_request(outcome, local_peer_id())
 				return
-			run_request_count += 1
 			if multiplayer.multiplayer_peer != null:
 				request_run_resolved.rpc_id(1, outcome)
 			else:
@@ -316,16 +376,15 @@ func request_run_resolved(outcome: String) -> void:
 ## RE-N-11: host gate for a run-outcome request. Bounded outcome vocabulary, a
 ## positive sender and a one-second per-peer cooldown. Returns true only when
 ## run_requested was emitted; nothing is banked here.
+## Port-only: RE-N-11 host run-outcome gate (bounded vocab + cooldown per doc above); validation
+## glue is port
 func _host_accept_run_request(outcome: String, sender: int) -> bool:
 	if sender <= 0 or not RUN_OUTCOMES.has(outcome):
-		run_resolved_reject_count += 1
 		return false
 	var now: int = Time.get_ticks_msec()
 	if now - int(_last_run_request_msec.get(sender, -100_000)) < RUN_OUTCOME_COOLDOWN_MSEC:
-		run_resolved_reject_count += 1
 		return false
 	_last_run_request_msec[sender] = now
-	run_request_count += 1
 	run_requested.emit(outcome, sender)
 	return true
 
@@ -333,18 +392,16 @@ func _host_accept_run_request(outcome: String, sender: int) -> bool:
 ## RE-N-11: host→all validated run outcome. The RPC carries a bounded JSON
 ## string, never a network-chosen method; clients parse it and emit
 ## run_resolved. A client caller gets false (the host is the only authority).
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func broadcast_run_resolved(outcome: String, payout: Dictionary) -> bool:
 	if not is_host():
-		run_resolved_reject_count += 1
 		return false
 	if not RUN_OUTCOMES.has(outcome):
-		run_resolved_reject_count += 1
 		return false
 	var payout_json: String = JSON.stringify(payout)
 	if payout_json.length() > MAX_PAYOUT_JSON_LEN:
-		run_resolved_reject_count += 1
 		return false
-	run_resolved_send_count += 1
 	if multiplayer.multiplayer_peer != null:
 		apply_run_resolved.rpc(outcome, payout_json)
 	return true
@@ -353,24 +410,29 @@ func broadcast_run_resolved(outcome: String, payout: Dictionary) -> bool:
 ## RE-N-11: server→all validated run outcome. A local direct call has no remote
 ## sender, so only peer 1's RPC is authority. The payload is re-validated here
 ## (closed allowlist, 8 KiB cap, a JSON object) before any listener sees it.
+
+
 @rpc("authority", "reliable")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func apply_run_resolved(outcome: String, payout_json: String) -> void:
 	if multiplayer.get_remote_sender_id() <= 0:
 		return
 	if not RUN_OUTCOMES.has(outcome) or payout_json.length() > MAX_PAYOUT_JSON_LEN:
-		run_resolved_reject_count += 1
 		return
 	var parsed: Variant = JSON.parse_string(payout_json)
 	if not (parsed is Dictionary):
-		run_resolved_reject_count += 1
 		return
-	run_resolved_accept_count += 1
 	run_resolved.emit(outcome, parsed as Dictionary)
 
 
 ## Client-owned movement, server-observed. Validation drops non-finite or
 ## far-away transforms; the handler never mutates health, loot or mission state.
+
+
 @rpc("any_peer", "unreliable_ordered")
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func sync_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: String) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender <= 0:
@@ -386,11 +448,13 @@ func sync_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: Stri
 	var visual: Node3D = _ensure_remote_visual(sender, _sanitize_thief_id(thief_id))
 	visual.position = pos
 	visual.rotation = Vector3(0.0, yaw, 0.0)
+	# Port-only invented cosmetic crouch scale (0.72), no shipped anchor.
 	var target_scale: float = 0.72 if crouching else 1.0
 	visual.scale = Vector3(1.0, target_scale, 1.0)
-	remote_state_updated.emit(sender)
 
 
+## Port-only: port ENet co-op transport; shipped replication is UE/Pragma networking, no Script
+## transport of this shape
 func get_remote_visual(peer_id: int) -> Node3D:
 	var n: Variant = remote_visuals.get(peer_id)
 	if n is Node3D:
@@ -398,6 +462,8 @@ func get_remote_visual(peer_id: int) -> Node3D:
 	return null
 
 
+## Port-only: mission Node3D root resolver for world-event targets; no shipped UFunction
+## counterpart verified
 func _get_mission_root() -> Node:
 	var scene: Node = get_tree().current_scene
 	if scene is Node3D:
@@ -405,6 +471,8 @@ func _get_mission_root() -> Node:
 	return self
 
 
+## Port-only: finite-value player-state validator (host gate leg); no shipped UFunction counterpart
+## verified
 func _valid_player_state(pos: Vector3, yaw: float) -> bool:
 	if not pos.is_finite() or not is_finite(yaw):
 		return false
@@ -415,6 +483,8 @@ func _valid_player_state(pos: Vector3, yaw: float) -> bool:
 	return true
 
 
+## Port-only: bounded token validator for network-carried names; no shipped UFunction counterpart
+## verified
 func _is_safe_token(token: String, max_len: int, allow_at: bool) -> bool:
 	if token.is_empty() or token.length() > max_len:
 		return false
@@ -428,6 +498,8 @@ func _is_safe_token(token: String, max_len: int, allow_at: bool) -> bool:
 	return true
 
 
+## Port-only: thief-id truncator/validator over _is_safe_token; no shipped UFunction counterpart
+## verified
 func _sanitize_thief_id(thief_id: String) -> String:
 	var t: String = thief_id.left(MAX_THIEF_ID_LEN)
 	if not _is_safe_token(t, MAX_THIEF_ID_LEN, false):
@@ -435,6 +507,8 @@ func _sanitize_thief_id(thief_id: String) -> String:
 	return t
 
 
+## Port-only: scene-tree world-event target resolver (sanitized name); shipped dispatch is UE
+## RPC/replication, resolver is port glue
 func _resolve_world_event_target(target_name: String) -> Node:
 	if not _is_safe_token(target_name, MAX_TARGET_NAME_LEN, true):
 		return null
@@ -455,6 +529,8 @@ func _resolve_world_event_target(target_name: String) -> Node:
 
 ## Position the sender is allowed to act from. The host's own player is read
 ## live; remote peers use their last validated player-state position.
+## Port-only: host-trusted sender position reader (live local / last validated remote per doc
+## above); no shipped UFunction counterpart verified
 func _sender_position(sender: int) -> Variant:
 	if sender == local_peer_id() and is_inside_tree():
 		var p: Node = get_tree().get_first_node_in_group("player")
@@ -470,6 +546,8 @@ func _sender_position(sender: int) -> Variant:
 
 ## Full host-side gate. Returns the resolved target on acceptance, null when
 ## any check fails. This is intentionally callable from the gate suite.
+## Port-only: full host-side world-event gate (sender/kind/target/distance/cooldown per doc above);
+## gate is port glue
 func _validate_world_event(kind: String, target_name: String, sender: int) -> Node:
 	if sender <= 0:
 		return null
@@ -493,13 +571,12 @@ func _validate_world_event(kind: String, target_name: String, sender: int) -> No
 	return target
 
 
+## Port-only: host accept leg (validate -> apply -> broadcast per doc above); broker glue is port
 func _host_accept_world_event(kind: String, target_name: String, sender: int) -> bool:
 	var target: Node = _validate_world_event(kind, target_name, sender)
 	if target == null:
-		world_event_reject_count += 1
 		return false
 	_last_world_event_msec[sender] = Time.get_ticks_msec()
-	world_event_accept_count += 1
 	# 07-02: the host derives the approach side from the validated sender
 	# position (front = -basis.z, TAT.hpp _frontDirection) — the one place
 	# with both positions; clients never compute it from stale local state.
@@ -517,6 +594,8 @@ func _host_accept_world_event(kind: String, target_name: String, sender: int) ->
 ## peers open to -90 deg while the host door swung to +90 deg. Delegate
 ## to the door's rule when the target has one; the door's fallback
 ## (non-door target / unknown position) stays the legacy back pin.
+## Steam: ATATSwingingDoor::_frontDirection (TAT.hpp:6218); swing-side derivation delegates to the
+## door rule, carriage is port glue
 func _sender_front_side(target: Node, sender: int) -> bool:
 	if not (target is Node3D):
 		return false
@@ -532,6 +611,8 @@ func _sender_front_side(target: Node, sender: int) -> bool:
 	return offset.dot(front) >= 0.0
 
 
+## Port-only: world_event_applied signal emitter after host validation/broadcast; signal seam is
+## port
 func _emit_world_event_applied(
 	kind: String,
 	target: Node,
@@ -541,10 +622,11 @@ func _emit_world_event_applied(
 	if target == null or not is_instance_valid(target):
 		return
 	last_world_event_front_side = front_side
-	world_event_received.emit(kind, String(target.name), from_peer)
 	world_event_applied.emit(kind, target, from_peer)
 
 
+## Port-only: peer-connect hook is a deliberate no-spawn (N2 lazy visual per body cite); spawn leg
+## is port glue
 func _on_peer_connected_spawn(id: int) -> void:
 	# N2: no spawn-before-handshake. The visual is created lazily on the
 	# first authenticated sync_player_state for that peer (see
@@ -554,6 +636,7 @@ func _on_peer_connected_spawn(id: int) -> void:
 		return
 
 
+## Port-only: remote-visual despawn on peer disconnect; visual lifecycle is port glue
 func _on_peer_disconnected_despawn(id: int) -> void:
 	var n: Variant = remote_visuals.get(id)
 	if n is Node and is_instance_valid(n as Node):
@@ -564,6 +647,8 @@ func _on_peer_disconnected_despawn(id: int) -> void:
 	_last_world_event_msec.erase(id)
 
 
+## Port-only: lazy remote-thief visual builder (first authenticated sync per doc above);
+## packed-scene leg is port glue
 func _ensure_remote_visual(peer_id: int, thief_id: String) -> Node3D:
 	var existing: Variant = remote_visuals.get(peer_id)
 	if existing is Node3D and is_instance_valid(existing as Node):
@@ -589,6 +674,8 @@ func _ensure_remote_visual(peer_id: int, thief_id: String) -> Node3D:
 		var inst: Node = packed.instantiate()
 		visual.add_child(inst)
 	else:
+		# Port-only invented capsule fallback (dims/colours below, no anchor);
+		# used only when no authored body mesh resolves for the remote thief.
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		var cap: CapsuleMesh = CapsuleMesh.new()
 		cap.radius = 0.32
@@ -613,6 +700,8 @@ func _ensure_remote_visual(peer_id: int, thief_id: String) -> Node3D:
 ## *local* thief, so it cannot answer for a remote peer id; the table it reads is
 ## the same source of truth. Falls back to the candidate list, skipping any path
 ## that does not exist or is not an imported PackedScene.
+## Port-only: remote-thief packed-scene candidate selector over port tables (local thief cannot
+## answer for remote per doc above); no shipped UFunction verified
 func _find_remote_packed(thief_id: String = "") -> PackedScene:
 	var key: String = thief_id.strip_edges().to_lower()
 	if key == "moth":
@@ -635,6 +724,8 @@ func _find_remote_packed(thief_id: String = "") -> PackedScene:
 
 ## One candidate: only an existing, imported scene is returned; a missing or
 ## unimported path is skipped (never a half-loaded visual).
+## Port-only: exists+imported PackedScene loader (half-loaded visuals refused per doc above); no
+## shipped counterpart
 func _load_packed_if_present(path: String) -> PackedScene:
 	if not ResourceLoader.exists(path):
 		return null

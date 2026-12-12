@@ -11,6 +11,7 @@ const GdUnitTools := preload("res://addons/gdUnit4/src/core/GdUnitTools.gd")
 const MEATA_KEY := "GdUnitSingletons"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func instance(name: String, clazz: Callable) -> Variant:
 	if Engine.has_meta(name):
 		return Engine.get_meta(name)
@@ -29,6 +30,7 @@ static func instance(name: String, clazz: Callable) -> Variant:
 	return singleton
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func unregister(p_singleton: String, use_call_deferred: bool = false) -> void:
 	var singletons: PackedStringArray = Engine.get_meta(MEATA_KEY, PackedStringArray())
 	if singletons.has(p_singleton):
@@ -44,6 +46,7 @@ static func unregister(p_singleton: String, use_call_deferred: bool = false) -> 
 	Engine.set_meta(MEATA_KEY, singletons)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func dispose(use_call_deferred: bool = false) -> void:
 	# use a copy because unregister is modify the singletons array
 	var singletons: PackedStringArray = Engine.get_meta(MEATA_KEY, PackedStringArray())

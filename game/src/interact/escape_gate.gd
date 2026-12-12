@@ -86,6 +86,7 @@ var open_elapsed: float = 0.0
 var marker_index: int = -1
 
 
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 static func escape_config() -> Dictionary:
 	if FileAccess.file_exists(INTERACTABLES_PATH):
 		var f: FileAccess = FileAccess.open(INTERACTABLES_PATH, FileAccess.READ)
@@ -103,6 +104,7 @@ static func escape_config() -> Dictionary:
 ## local XY plane with the authored emerald/violet contour shader; the caller's
 ## transform decides the wall and facing, so nothing billboards. Named
 ## PORTAL_NODE_NAME so QA/tests identify it without a floating Label3D.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 static func make_portal_visual() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = PORTAL_NODE_NAME
@@ -129,6 +131,7 @@ static func make_portal_visual() -> MeshInstance3D:
 
 
 ## P1-SAFE: authored `Door_Light` point light, hidden until the door is active.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 static func make_portal_light() -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	lamp.name = "EscapePortalLight"
@@ -143,6 +146,7 @@ static func make_portal_light() -> OmniLight3D:
 	return lamp
 
 
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func apply_escape_config(cfg: Dictionary) -> void:
 	if cfg.is_empty():
 		return
@@ -156,6 +160,7 @@ func apply_escape_config(cfg: Dictionary) -> void:
 		_apply_summon_box()
 
 
+## Port-only: _cfg_vec3_cm() port config-vector reader; authored values, reader is port glue
 static func _cfg_vec3_cm(cfg: Dictionary, key: String, fallback: Vector3) -> Vector3:
 	var v: Variant = cfg.get(key, null)
 	if v is Array and (v as Array).size() >= 3:
@@ -169,16 +174,19 @@ static func _cfg_vec3_cm(cfg: Dictionary, key: String, fallback: Vector3) -> Vec
 ## UE box (half-extents ex, ey, ez; offset ox, oy, oz) -> Godot metres under
 ## the (UE.x, UE.z, UE.y) map: size (2ex, 2ez, 2ey) * 0.01, centre mapped the
 ## same way. Gate-local space; rotates with the gate basis.
+## Port-only: _summon_box_size_m() port summon-box mapping glue (doc above); no shipped counterpart
 func _summon_box_size_m() -> Vector3:
 	var e: Vector3 = summon_box_extent_cm
 	return Vector3(2.0 * e.x * 0.01, 2.0 * e.z * 0.01, 2.0 * e.y * 0.01)
 
 
+## Port-only: _summon_box_position_m() port summon-box mapping glue (doc above); no sh
 func _summon_box_position_m() -> Vector3:
 	var o: Vector3 = summon_box_offset_cm
 	return Vector3(o.x * 0.01, o.z * 0.01, o.y * 0.01)
 
 
+## Port-only: _apply_summon_box() Godot state-application glue; no shipped UFunction c
 func _apply_summon_box() -> void:
 	if _summon_shape == null or not is_instance_valid(_summon_shape):
 		var col := CollisionShape3D.new()
@@ -193,6 +201,7 @@ func _apply_summon_box() -> void:
 	_summon_shape.position = _summon_box_position_m()
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("escape_points")
 	collision_mask = 2
@@ -223,6 +232,7 @@ func _ready() -> void:
 ## authored BP_EscapePoint lifetime (240 s). A marker whose 240 s cycle closed
 ## re-arms (the door re-forms while the endgame is still live); a collapsed
 ## marker (the endgame window closed) refuses forever.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func activate(duration_sec: float = -1.0) -> bool:
 	if collapsed:
 		return false
@@ -261,6 +271,7 @@ func activate(duration_sec: float = -1.0) -> bool:
 ## Runs through the normal _on_body_entered gate (player group, playing
 ## state, available, endgame phase, objectives complete) so a dormant
 ## occupant extracts exactly like a fresh entry.
+## Port-only: _seed_occupants() port spawn-seed glue; shipped overlaps are UE physics
 func _seed_occupants() -> void:
 	if not is_instance_valid(self) or not is_available():
 		return
@@ -272,6 +283,7 @@ func _seed_occupants() -> void:
 
 ## Close one authored 240 s open cycle. Not terminal: the endgame summoner
 ## re-arms it while the endgame window is live (see the R10 contract above).
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func expire() -> void:
 	if expired or collapsed:
 		return
@@ -289,6 +301,7 @@ func expire() -> void:
 
 ## Terminal close: the endgame window closed and the magic door is gone for
 ## the rest of the run. Only this state can never be re-armed.
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func collapse() -> void:
 	if collapsed:
 		return
@@ -306,6 +319,7 @@ func collapse() -> void:
 	gate_collapsed.emit()
 
 
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json)
 func is_available() -> bool:
 	return activated and active and not expired and not collapsed
 
@@ -319,6 +333,8 @@ var spectate_index: int = -1
 
 ## True when co-op allies remain in the mission to spectate. Solo sessions and
 ## headless/standalone gates (no tree) never spectate.
+## Port-only: allies_remain() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func allies_remain() -> bool:
 	if NetManager == null or not bool(NetManager.get("is_coop")):
 		return false
@@ -331,6 +347,8 @@ func allies_remain() -> bool:
 
 
 ## Enter the spectate state. Returns false (and stays inactive) for solo runs.
+## Port-only: begin_spectate() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func begin_spectate() -> bool:
 	if not allies_remain():
 		spectate_active = false
@@ -347,6 +365,8 @@ func begin_spectate() -> bool:
 ## roster ships. Closer EXECUTED (W-2): TatDump BPUI_SpectatorFollowed-
 ## PlayerInfo is only the followed-player display widget (no roster/cycle
 ## graph). Named closer: TatDump spectate graph / live-read co-op spectate.
+## Port-only: cycle_spectate() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 func cycle_spectate(dir: int) -> int:
 	if not spectate_active:
 		return -1
@@ -354,6 +374,7 @@ func cycle_spectate(dir: int) -> int:
 	return spectate_index
 
 
+## Port-only: _spectate_count() port spectate-count helper; no shipped counterpart
 func _spectate_count() -> int:
 	var n: int = 1
 	if is_inside_tree():
@@ -363,6 +384,8 @@ func _spectate_count() -> int:
 
 
 ## Leave the spectate state (PostMatch takes over).
+## Port-only: end_spectate() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 func end_spectate() -> void:
 	spectate_active = false
 	spectate_index = -1
@@ -376,6 +399,7 @@ func _process(delta: float) -> void:
 		expire()
 
 
+## Port-only: _on_body_entered() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_body_entered(body: Node) -> void:
 	# 07-47 (TERMINAL): UE has a distinct summon state machine
 	# (_summonDuration/_summonState, native trigger body not in dumps), but

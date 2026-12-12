@@ -147,6 +147,8 @@ var _tool_stage: Node3D = null
 var _mat_loader: Node = null
 
 
+## Port-only: Godot CanvasLayer lifecycle + preview turntable/tab registration; shipped
+## BPUI_CharacterCustomization is a UMG widget tree, no _ready counterpart
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -175,6 +177,11 @@ func _ready() -> void:
 
 
 ## Instance helper: show the customizer and take mouse control.
+## Steam: BPUI_CharacterCustomization
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization.json); tools via
+## UnlockCatalog -> DA_UnlockableContentEntries
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json) — visibility/focus glue
+## port-side
 func open_customizer() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -185,6 +192,7 @@ func open_customizer() -> void:
 
 
 ## Instance helper: persist selection, restore mouse, emit closed, hide.
+## Port-only: persist-to-save close glue (no shipped APPLY/BACK widget equivalent verified)
 func close_customizer() -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("back")
@@ -196,6 +204,7 @@ func close_customizer() -> void:
 ## (catalog order) plus the built-in blackjack, each with its authored title,
 ## description, reward icon, condition text and gear mesh. A missing catalog
 ## still yields the built-in so the panel renders; ownership then fails closed.
+## Steam: BPUI_LoadoutButton_Base / BPUI_LoadoutButton_Slot tool rows
 func _build_tools() -> void:
 	_tools.clear()
 	if _catalog != null and _catalog.is_available():
@@ -228,6 +237,7 @@ func _build_tools() -> void:
 			})
 
 
+## Port-only: linear lookup over the port _tools table; no shipped tool-by-id UFunction verified
 func _tool(save_id: String) -> Dictionary:
 	for tool: Dictionary in _tools:
 		if str(tool.get("id", "")) == save_id:
@@ -235,6 +245,7 @@ func _tool(save_id: String) -> Dictionary:
 	return {}
 
 
+## Port-only: hardcoded signature slots (see _default_slots)
 func _signatures() -> Array[String]:
 	var out: Array[String] = []
 	var raw: Variant = SIGNATURES_BY_THIEF.get(_thief_id, [])
@@ -244,6 +255,8 @@ func _signatures() -> Array[String]:
 	return out
 
 
+## Port-only: hardcoded slot defaults (T09-06: Vistara fixed seat vs DA Primary1+Secondary2; no DA
+## producer)
 func _default_slots() -> Array[String]:
 	# Authored defaults (DA_CharactersMetadata): Spider Zipwire + Smoke,
 	# Chameleon Glamour + Smoke. DA DefaultLoadout length is 2, so the
@@ -261,10 +274,13 @@ func _default_slots() -> Array[String]:
 	return out
 
 
+## Port-only: signature-slot predicate (port table; DA seating in DA_CharactersMetadata.json)
 func _is_signature_slot(idx: int) -> bool:
 	return SIGNATURE_SLOTS.has(idx)
 
 
+## Steam: DA_UnlockableContentEntries ownership via UnlockCatalog
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _is_tool_owned(tool: Dictionary) -> bool:
 	if tool.is_empty():
 		return false
@@ -283,6 +299,7 @@ func _is_tool_owned(tool: Dictionary) -> bool:
 
 ## Every thief's signature tools. Glamour is the Chameleon's disguise and the
 ## Vistara Diamond is shared, so neither belongs in the Spider's swap row.
+## Port-only: signature-id list (port table)
 func _all_signature_ids() -> Array[String]:
 	var out: Array[String] = []
 	for thief_v: Variant in SIGNATURES_BY_THIEF.keys():
@@ -300,6 +317,8 @@ func _all_signature_ids() -> Array[String]:
 ## the built-in blackjack, in catalog order. Spider gets exactly the four KF04
 ## tiles (Smoke Bomb, Pickpocket Fairy, Insult Fairy, Slither Sap); the
 ## Chameleon gets the same four with Glamour as its own signature.
+## Steam: DA_UnlockableContentEntries candidates via UnlockCatalog
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _candidate_tools() -> Array[Dictionary]:
 	var sigs: Array[String] = _all_signature_ids()
 	var out: Array[Dictionary] = []
@@ -312,6 +331,8 @@ func _candidate_tools() -> Array[Dictionary]:
 	return out
 
 
+## Port-only: Godot _process turntable/tool-holder rotation while visible; no shipped per-frame UMG
+## tick verified
 func _process(delta: float) -> void:
 	if not visible:
 		return
@@ -325,6 +346,8 @@ func _process(delta: float) -> void:
 		_tool_holder.rotation = Vector3(0.0, _tool_yaw, 0.0)
 
 
+## Port-only: Godot unhandled-input router (ui_cancel close + tab cycle); shipped widget consumes
+## UMG focus events, no UFunction counterpart verified
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -376,6 +399,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Steam: BPUI_CharacterCustomization
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization.json) — Godot chrome
+## port-side
 func _build_ui() -> void:
 	var root: Control = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -425,6 +451,8 @@ func _build_ui() -> void:
 	vb.add_child(_build_bottom_bar())
 
 
+## Steam: BPUI_CharacterCustomization
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization.json) header bar
 func _build_top_bar() -> PanelContainer:
 	# KF03 cite: Q/E-flanked thief portrait switcher (Spider selected w/ teal
 	# frame, Chameleon dimmed w/ pink LOCKED). Portraits are empty frames:
@@ -464,6 +492,8 @@ func _build_top_bar() -> PanelContainer:
 ## M07 (#386): the thief-switcher flanks are built once with raw Q/E labels;
 ## re-render them from the tab_prev/tab_next glyphs on a device swap ([Q] on
 ## KBM, [LB] on pad), falling back to the authored key letters.
+## Port-only: re-renders Q/E flank labels from InputGlyphs on device swap; no shipped glyph-refresh
+## UFunction verified
 func _refresh_thief_device_glyphs() -> void:
 	var prev_label: String = InputGlyphs.text("tab_prev")
 	if prev_label == "":
@@ -477,6 +507,8 @@ func _refresh_thief_device_glyphs() -> void:
 		_thief_next_btn.text = next_label + " >"
 
 
+## Port-only: Godot device-changed signal handler for glyph/back-label refresh; no shipped
+## counterpart verified
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_thief_device_glyphs()
 	if _back_btn != null:
@@ -489,6 +521,8 @@ func _on_input_device_changed(_device: String) -> void:
 ## KF03 cite: portrait card + name label per thief. Empty frame until portrait
 ## art source found (standing HARD_LIMIT 5.1); pink LOCKED overlay cites KF03
 ## (standing HARD_LIMIT 5.7: local LOCKED_PINK, no theme token in scope).
+## Steam: BPUI_CharacterSwitcher portrait card
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterSwitcher.json)
 func _build_thief_card(thief: String, title: String) -> VBoxContainer:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)
@@ -541,6 +575,8 @@ func _build_thief_card(thief: String, title: String) -> VBoxContainer:
 
 
 ## KF03 cite: selected portrait glows teal, locked portrait shows pink LOCKED.
+## Steam: DA_CharactersMetadata characters
+## (extracted/json/Character/Player/DA_CharactersMetadata.json)
 func _refresh_portraits() -> void:
 	var spider_locked: bool = not _is_thief_unlocked("spider")
 	var cham_locked: bool = not _is_thief_unlocked("chameleon")
@@ -555,6 +591,7 @@ func _refresh_portraits() -> void:
 
 
 ## KF03 cite: clicking a portrait selects that thief (locked -> hint only).
+## Steam: BPUI_CharacterSwitcher portrait select; Godot UI click glue (KF03 cite in doc above)
 func _on_portrait_pressed(thief: String) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
@@ -572,10 +609,15 @@ func _on_portrait_pressed(thief: String) -> void:
 ## KF03/KF04 cite: BACK sits bottom-right (was top bar: task-6 row 22 MISMATCH).
 ## Shipped BACK keycap (KF012/KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action renders
 ## [MENU] on pad, so BACK must not use it.
+## Port-only: port keycap label selector ([B] pad / [ESC] KBM per KF012/KF019/KF021/KF030 cite
+## above); no shipped back-label UFunction verified
 static func _back_key() -> String:
 	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
 
 
+## Steam: BPUI_CharacterCustomization BACK bar
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization.json); Godot
+## container glue
 func _build_bottom_bar() -> HBoxContainer:
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_END
@@ -594,6 +636,8 @@ func _build_bottom_bar() -> HBoxContainer:
 
 ## KF03 slot tile: authored tool icon, a white number keycap at top-left and a
 ## padlock at bottom-left (grey for a signature tool, pink for an unowned one).
+## Steam: BPUI_LoadoutButton_Slot slot tile
+## (extracted/json/UI/CharacterCustomization/BPUI_LoadoutButton_Slot.json); Godot cell glue
 func _add_slot_cell(parent: Container, idx: int) -> void:
 	var cell: Control = Control.new()
 	cell.custom_minimum_size = Vector2(78, 78)
@@ -639,6 +683,9 @@ func _add_slot_cell(parent: Container, idx: int) -> void:
 ## KF04 candidate tile: authored tool icon in a framed square with the pink
 ## padlock at bottom-right (the frame shows Smoke Bomb unlocked, the rest
 ## locked).
+## Steam: BPUI_LoadoutButton_Picker candidate tile
+## (extracted/json/UI/CharacterCustomization/BPUI_LoadoutButton_Picker.json); Godot cell
+## glue
 func _add_candidate_cell(parent: Container, tool: Dictionary) -> void:
 	var cell: Control = Control.new()
 	cell.custom_minimum_size = Vector2(78, 62)
@@ -682,6 +729,8 @@ func _add_candidate_cell(parent: Container, tool: Dictionary) -> void:
 	_cell_locks.append(lock)
 
 
+## Port-only: Godot padlock TextureRect builder (T_Icon_Locked); lock state itself is authored --
+## see _is_tool_owned/_is_signature_slot annotations
 func _lock_badge() -> TextureRect:
 	var lock: TextureRect = TextureRect.new()
 	if ResourceLoader.exists(LOCK_ICON_PATH):
@@ -695,6 +744,7 @@ func _lock_badge() -> TextureRect:
 	return lock
 
 
+## Port-only: Godot section-header Label builder; no shipped header UFunction verified
 func _small_header(text: String, color: Color) -> Label:
 	var lbl: Label = Label.new()
 	lbl.text = text
@@ -710,6 +760,7 @@ func _small_header(text: String, color: Color) -> Label:
 ## KF03: loadout is the left column (numbers 1-4, candidate row below, tool
 ## detail card under that); the 3D preview is the tall centre column and the
 ## Head/Body/Card cards are the right column (a true three-column layout).
+## Steam: BPUI_CharacterCustomization three-column layout, loadout column
 func _build_left_panel() -> VBoxContainer:
 	var serif: Font = ThemeScript.font_serif()
 	var sans: Font = ThemeScript.font_sans()
@@ -812,6 +863,7 @@ func _build_left_panel() -> VBoxContainer:
 
 ## Tall centre stage (KF03): the thief fills the column between loadout and
 ## customization, not a letterboxed strip above the loadout.
+## Steam: BPUI_CharacterCustomization centre preview column; 3D SubViewport staging is port glue
 func _build_preview_panel() -> VBoxContainer:
 	var panel: VBoxContainer = VBoxContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -846,6 +898,8 @@ func _build_preview_panel() -> VBoxContainer:
 	return panel
 
 
+## Steam: BPUI_CharacterCustomization right column (Head/Body/Calling Card cards); Godot container
+## glue
 func _build_right_panel() -> PanelContainer:
 	var serif: Font = ThemeScript.font_serif()
 	var sans: Font = ThemeScript.font_sans()
@@ -928,6 +982,8 @@ func _build_right_panel() -> PanelContainer:
 
 
 ## Framed outfit card: authored reward icon + DT display name + level tag.
+## Steam: BPUI_CharacterCustomization_ItemDisplay outfit card
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization_ItemDisplay.json)
 func _build_outfit_card(on_pressed: Callable) -> Button:
 	var btn: Button = Button.new()
 	btn.custom_minimum_size = Vector2(0, 54)
@@ -955,6 +1011,7 @@ func _build_outfit_card(on_pressed: Callable) -> Button:
 ## numbers are port-authored (standing HARD_LIMIT 5.2: no UMG/light values in
 ## cooked JSON), but the room palette follows the reference's walnut panelling,
 ## dresser, rug and warm wall lamp instead of a grey plane on black.
+## Port-only: 3D preview staging (shipped uses LoadoutActor render target; staging port-only)
 func _setup_preview_world(sv: SubViewport) -> void:
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -1017,6 +1074,8 @@ func _setup_preview_world(sv: SubViewport) -> void:
 ## Warm room shell built from primitive boxes: walnut back/side walls, plank
 ## floor, rug, dresser and wall lamp. Kept in-scope (no level load) so the
 ## wardrobe stays a lightweight canvas-layer screen.
+## Port-only: primitive-box dressing-room shell for the 3D preview; shipped screen is UMG over a
+## rendered character, no room-builder counterpart
 func _build_dressing_room(sv: SubViewport) -> void:
 	var room: Node3D = Node3D.new()
 	room.name = "DressingRoom"
@@ -1121,6 +1180,7 @@ func _build_dressing_room(sv: SubViewport) -> void:
 	room.add_child(lamp)
 
 
+## Port-only: primitive box mesh helper for the dressing room; no shipped counterpart
 func _add_room_box(
 	parent: Node,
 	box_size: Vector3,
@@ -1147,6 +1207,7 @@ func _add_room_box(
 ## W7V: the world/mesh code is shared with the Ledger Black Market preview
 ## through ToolPreviewStage, so both panels show the same authored gear mesh,
 ## PBR slots, lighting and auto-framing.
+## Port-only: tool-preview staging glue
 func _setup_tool_world(sv: SubViewport) -> void:
 	var stage: Node3D = ToolPreviewScript.new() as Node3D
 	sv.add_child(stage)
@@ -1157,11 +1218,13 @@ func _setup_tool_world(sv: SubViewport) -> void:
 	_tool_cam = stage.get("cam") as Camera3D
 
 
+## Port-only: delegates to tool_preview frame_camera; no shipped tool-camera UFunction verified
 func _frame_tool_camera() -> void:
 	if _tool_stage != null:
 		_tool_stage.call("frame_camera")
 
 
+## Port-only: Godot SubViewport mouse-drag turntable input; no shipped counterpart verified
 func _on_preview_gui_input(event: InputEvent) -> void:
 	if _turntable == null or not is_instance_valid(_turntable):
 		return
@@ -1179,6 +1242,7 @@ func _on_preview_gui_input(event: InputEvent) -> void:
 		_last_drag_msec = Time.get_ticks_msec()
 
 
+## Port-only: thief-cycle seam (Chameleon gate Contract 3 authored in ST rows; cycle glue port-side)
 func _cycle_thief(dir: int) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
@@ -1200,15 +1264,21 @@ func _cycle_thief(dir: int) -> void:
 
 ## The authored Thief.Chameleon gate lives in SaveSystem (Contract 3, not any
 ## completed contract).
+## Steam: DA_CharactersMetadata thief gates
+## (extracted/json/Character/Player/DA_CharactersMetadata.json) — check glue port-side
 func _is_thief_unlocked(thief: String) -> bool:
 	return SaveSystem.is_thief_unlocked(thief)
 
 
+## Port-only: hint label setter; no shipped UFunction counterpart verified
 func _set_hint(text: String) -> void:
 	if _hint_lbl != null:
 		_hint_lbl.text = text
 
 
+## Steam: BPUI_LoadoutButton_Slot_OnClicked select
+## (extracted/json/UI/CharacterCustomization/BPUI_LoadoutButton_Slot.json); Godot button
+## glue
 func _on_slot_pressed(idx: int) -> void:
 	if idx < 0 or idx >= SLOT_COUNT:
 		return
@@ -1227,6 +1297,9 @@ func _on_slot_pressed(idx: int) -> void:
 	_refresh_tool_ui()
 
 
+## Steam: BPUI_LoadoutButton_Picker_OnClicked candidate pick
+## (extracted/json/UI/CharacterCustomization/BPUI_LoadoutButton_Picker.json); Godot button
+## glue
 func _on_candidate_pressed(save_id: String) -> void:
 	var tool: Dictionary = _tool(save_id)
 	if tool.is_empty():
@@ -1266,10 +1339,14 @@ func _on_candidate_pressed(save_id: String) -> void:
 
 ## The slot whose tool the preview card shows. Once a swappable slot is
 ## selected it stays selected; otherwise the first non-empty slot.
+## Port-only: preview-slot index predicate over port state; no shipped UFunction counterpart
+## verified
 func _current_slot_for_preview() -> int:
 	return clampi(_slot_index, 0, SLOT_COUNT - 1)
 
 
+## Port-only: Godot refresh of slot/candidate cells from port state; shipped UMG refresh has no
+## named UFunction verified
 func _refresh_tool_ui() -> void:
 	if _slots.size() != SLOT_COUNT:
 		_slots = _default_slots()
@@ -1347,14 +1424,20 @@ func _refresh_tool_ui() -> void:
 		_tool_desc_lbl.text = str(shown.get("desc", ""))
 
 
+## Steam: BPUI_CharacterCustomization_ItemDisplay Body card click; cycles
+## DT_CharacterOutfitsMetadata Body rows (see _cycle_outfit annotation)
 func _on_body_card_pressed() -> void:
 	_cycle_outfit("Body")
 
 
+## Steam: BPUI_CharacterCustomization_ItemDisplay Head card click; cycles
+## DT_CharacterOutfitsMetadata Head rows (see _cycle_outfit annotation)
 func _on_head_card_pressed() -> void:
 	_cycle_outfit("Head")
 
 
+## Steam: BPUI_CharacterCustomization_ItemDisplay Calling Card click; cycles
+## DT_CharacterOutfitsMetadata CallingCard rows (see _cycle_outfit annotation)
 func _on_card_card_pressed() -> void:
 	_cycle_outfit("CallingCard")
 
@@ -1362,6 +1445,7 @@ func _on_card_card_pressed() -> void:
 ## KF03/KF04 cite: a card click steps to the next DT outfit in that slot
 ## (54-row table: Spider 20 Head / 3 Body / 5 CallingCard, Chameleon
 ## 18 Head / 3 Body / 5 CallingCard). Replaces the OptionButton dropdowns.
+## Port-only: outfit cycler (ownership bypass flagged T09-06 — REWRITE pending)
 func _cycle_outfit(slot: String) -> void:
 	var keys: Array[String] = _head_keys
 	var current: String = _head
@@ -1389,6 +1473,7 @@ func _cycle_outfit(slot: String) -> void:
 
 ## DT cite: "Unlocked at Level N" parsed from each row's LocalizedString
 ## description; base outfits carry no level tag.
+## Port-only: level tag regexed from copy (flagged T09-06)
 func _outfit_level_tag(key: String) -> String:
 	var desc: String = _display_desc(key)
 	var re: RegEx = RegEx.new()
@@ -1403,12 +1488,16 @@ func _outfit_level_tag(key: String) -> String:
 ## slot. The icon is the authored Black Market reward art for that outfit row
 ## when the row is in the catalog (same texture the shipped table draws);
 ## otherwise the card is name-only.
+## Steam: BPUI_CharacterCustomization_ItemDisplay card refresh
+## (extracted/json/UI/CharacterCustomization/BPUI_CharacterCustomization_ItemDisplay.json)
 func _update_outfit_cards() -> void:
 	_update_outfit_card(_head_card, _head)
 	_update_outfit_card(_body_card, _body)
 	_update_outfit_card(_card_card, _card)
 
 
+## Port-only: single-card label/level-tag writer over port state; no shipped per-card UFunction
+## verified
 func _update_outfit_card(btn: Button, key: String) -> void:
 	if btn == null:
 		return
@@ -1419,6 +1508,8 @@ func _update_outfit_card(btn: Button, key: String) -> void:
 	btn.icon = CatalogScript.icon_texture(entry) if not entry.is_empty() else null
 
 
+## Port-only: thief-state refresh (collect slots, default outfit keys) over port tables; no shipped
+## refresh_thief UFunction verified
 func _refresh_thief_ui() -> void:
 	_collect_slots()
 	if _body == "" or not _body_keys.has(_body):
@@ -1439,6 +1530,8 @@ func _refresh_thief_ui() -> void:
 ## first row (AltA = Tarantula). The shipped profile's starter cosmetics are
 ## Default body/card + Bowler Hat; the Chameleon mirrors that with its own
 ## authored tags. Falls back to the first row only if the tag is absent.
+## Steam: DT_CharacterOutfitsMetadata starter rows (Default body/card + Bowler Hat); selection
+## predicate is port glue
 func _default_outfit_key(slot: String) -> String:
 	var tag: String = _thief_id.capitalize()
 	var prefs: Array[String] = []
@@ -1460,6 +1553,8 @@ func _default_outfit_key(slot: String) -> String:
 	return keys[0] if not keys.is_empty() else ""
 
 
+## Steam: DA_CharactersMetadata outfits (extracted/json/Character/Player/DA_CharactersMetadata.json)
+## — mesh binding port-side
 func _rebuild_figure() -> void:
 	if _turntable == null or not is_instance_valid(_turntable):
 		return
@@ -1494,6 +1589,8 @@ func _rebuild_figure() -> void:
 ## Auto-frames the preview camera from the composed body+head+card bounds in
 ## turntable space, so the thief fills the tall centre stage instead of sitting
 ## small in a wide letterbox. Height-fit uses the camera's vertical FOV.
+## Port-only: Godot preview-camera auto-frame from composed bounds; no shipped camera-frame
+## UFunction verified
 func _frame_preview_camera() -> void:
 	if (_preview_cam == null
 			or _turntable == null
@@ -1530,6 +1627,8 @@ func _frame_preview_camera() -> void:
 	)
 
 
+## Port-only: Godot idle-pose application to preview Skeleton3D; clip selection via
+## animation_library (ANN-CORE), application is port glue
 func _apply_preview_idle(root: Node) -> void:
 	var skels: Array[Node] = root.find_children("*", "Skeleton3D", true, false)
 	if skels.is_empty():
@@ -1563,6 +1662,7 @@ func _apply_preview_idle(root: Node) -> void:
 	ap.play("idle")
 
 
+## Port-only: res-path -> UE mesh path string surgery for material binds; no shipped counterpart
 func _glb_to_ue_mesh(res_path: String) -> String:
 	var marker: String = "assets/ue/Content/"
 	var idx: int = res_path.find(marker)
@@ -1574,6 +1674,7 @@ func _glb_to_ue_mesh(res_path: String) -> String:
 	return "/Game/" + rel
 
 
+## Port-only: lazy LevelLoaderScript instance for preview material binds; no shipped counterpart
 func _get_mat_loader() -> Node:
 	if _mat_loader == null:
 		_mat_loader = LevelLoaderScript.new()
@@ -1581,6 +1682,8 @@ func _get_mat_loader() -> Node:
 	return _mat_loader
 
 
+## Port-only: Godot material bind walk via level_loader (ANN2-A); shipped material assignment is UE
+## asset binding, no UFunction verified
 func _bind_preview_materials(root: Node, ue_mesh_path: String) -> void:
 	if root == null or ue_mesh_path == "":
 		return
@@ -1597,6 +1700,8 @@ func _bind_preview_materials(root: Node, ue_mesh_path: String) -> void:
 	_bind_preview_meshes(root, loader, slots_v as Array)
 
 
+## Port-only: Godot mesh-surface material bind walk; shipped equivalent is cooked UE mesh/material
+## binding, no UFunction verified
 func _bind_preview_meshes(node: Node, loader: Node, slots: Array) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
@@ -1613,6 +1718,7 @@ func _bind_preview_meshes(node: Node, loader: Node, slots: Array) -> void:
 		_bind_preview_meshes(child, loader, slots)
 
 
+## Port-only: GLB load glue (mesh assets authored; binding port-side)
 func _load_model(path: String) -> Node:
 	if path == "":
 		return null
@@ -1626,6 +1732,8 @@ func _load_model(path: String) -> Node:
 	return null
 
 
+## Steam: DT_CharacterOutfitsMetadata Body rows -> authored SK_ThiefNisha/SK_ThiefCotter body GLBs;
+## path predicate is port glue
 func _resolve_body_path(outfit_key: String) -> String:
 	var lowered: String = outfit_key.to_lower()
 	# W7V: the Chameleon is the authored ThiefCotter body, never the Nisha one.
@@ -1644,6 +1752,7 @@ func _resolve_body_path(outfit_key: String) -> String:
 	return BODY_BASE_PATH
 
 
+## Steam: DT_CharacterOutfitsMetadata Head rows -> authored head GLBs; path predicate is port glue
 func _resolve_head_path(outfit_key: String) -> String:
 	var lowered: String = outfit_key.to_lower()
 	# W7V: 18/18 Chameleon Head rows resolve to their authored Cotter mesh.
@@ -1699,6 +1808,8 @@ func _resolve_head_path(outfit_key: String) -> String:
 	return ""
 
 
+## Steam: DT_CharacterOutfitsMetadata CallingCard rows -> authored card GLBs; path predicate is
+## port glue
 func _resolve_card_path(outfit_key: String, thief: String) -> String:
 	var lowered: String = outfit_key.to_lower()
 	var use_chameleon: bool = thief == "chameleon"
@@ -1723,6 +1834,8 @@ func _resolve_card_path(outfit_key: String, thief: String) -> String:
 	return ""
 
 
+## Port-only: description label writer over port tool rows; display name/desc data is authored (see
+## _display_name/_display_desc annotations)
 func _update_desc() -> void:
 	if _desc_lbl == null:
 		return
@@ -1741,6 +1854,8 @@ func _update_desc() -> void:
 	_desc_lbl.text = "\n".join(lines)
 
 
+## Steam: DT_CharacterOutfitsMetadata rows (generated table; extracted source present) — loader glue
+## port-side
 func _load_outfit_rows() -> Dictionary:
 	var result: Dictionary = {}
 	if not FileAccess.file_exists(OUTFITS_JSON_PATH):
@@ -1757,6 +1872,8 @@ func _load_outfit_rows() -> Dictionary:
 	return result
 
 
+## Steam: DT_CharacterOutfitsMetadata rows partitioned by slot (Body/Head/CallingCard); collection
+## is port glue
 func _collect_slots() -> void:
 	_body_keys.clear()
 	_head_keys.clear()
@@ -1778,10 +1895,13 @@ func _collect_slots() -> void:
 	_card_keys.sort()
 
 
+## Port-only: outfit-key prefix predicate over port tables; no shipped UFunction counterpart
+## verified
 func _key_matches_thief(key: String, tag: String) -> bool:
 	return key.begins_with("Outfit." + tag + ".")
 
 
+## Port-only: row -> slot lookup over port DT rows; no shipped UFunction counterpart verified
 func _slot_of(key: String) -> String:
 	var row_var: Variant = _rows.get(key, {})
 	if not (row_var is Dictionary):
@@ -1805,6 +1925,7 @@ func _slot_of(key: String) -> String:
 	return ""
 
 
+## Steam: DT_CharacterOutfitsMetadata display-name column; label writer is port glue
 func _display_name(key: String) -> String:
 	if key == "":
 		return "(None)"
@@ -1819,6 +1940,7 @@ func _display_name(key: String) -> String:
 	return str(name_d.get("LocalizedString", key))
 
 
+## Steam: DT_CharacterOutfitsMetadata description column; label writer is port glue
 func _display_desc(key: String) -> String:
 	if key == "":
 		return ""
@@ -1833,6 +1955,7 @@ func _display_desc(key: String) -> String:
 	return str(desc_d.get("LocalizedString", ""))
 
 
+## Port-only: saved-loadout read glue
 func _load_saved_loadout() -> void:
 	var saved_thief: String = str(GameState.thief_id)
 	if THIEF_IDS.has(saved_thief):
@@ -1854,6 +1977,7 @@ func _load_saved_loadout() -> void:
 ## falls back to the authored default) -- ownership is the catalog state
 ## (_is_tool_owned); the old membership test kept any catalogued tool,
 ## including the unpurchased slither_sap, seated forever.
+## Port-only: slot normalisation glue
 func _normalize_slots(saved: Variant) -> Array[String]:
 	var defaults: Array[String] = _default_slots()
 	var sigs: Array[String] = _signatures()
@@ -1876,6 +2000,7 @@ func _normalize_slots(saved: Variant) -> Array[String]:
 
 
 ## Remember the working slots before the panel switches thief.
+## Port-only: slot persist glue
 func _stash_slots() -> void:
 	if _slots.size() == SLOT_COUNT:
 		_slots_by_thief[_thief_id] = _slots.duplicate()
@@ -1883,6 +2008,7 @@ func _stash_slots() -> void:
 
 ## Keep per-thief slot edits while the panel is open; switching thieves swaps
 ## the working set instead of losing the other thief's changes.
+## Port-only: slot sync over port tables (DA seating STILL_UNVERIFIED vs producer)
 func _sync_slots_for_thief() -> void:
 	if _slots_by_thief.is_empty():
 		_slots_by_thief[_thief_id] = _slots.duplicate() if _slots.size() == SLOT_COUNT else _default_slots()
@@ -1895,6 +2021,7 @@ func _sync_slots_for_thief() -> void:
 	_slot_index = 0
 
 
+## Port-only: persist-and-close glue
 func _apply_and_close(should_emit: bool) -> void:
 	GameState.thief_id = _thief_id
 	GameState.outfit_body = _short_name(_body)
@@ -1931,6 +2058,8 @@ func _apply_and_close(should_emit: bool) -> void:
 	queue_free()
 
 
+## Port-only: key-tail label formatter over port outfit keys; no shipped UFunction counterpart
+## verified
 func _short_name(key: String) -> String:
 	if key == "":
 		return "Default"
@@ -1940,6 +2069,8 @@ func _short_name(key: String) -> String:
 	return str(parts[parts.size() - 1])
 
 
+## Port-only: defensive GameState property write; shipped persistence is SaveSystem/UE save, no
+## UFunction counterpart verified
 func _set_game_state_if_present(prop: String, value: Variant) -> void:
 	for p: Dictionary in GameState.get_property_list():
 		if str(p.get("name", "")) == prop:

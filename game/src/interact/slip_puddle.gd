@@ -43,15 +43,21 @@ var _built: bool = false
 var _age_s: float = 0.0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	_build()
 
 
-func setup(pos: Vector3, probe: Node, now_sec: float) -> int:
+## Steam: BP_MagicSlime_PuddleCluster_C
+## (extracted/json/Gameplay/Tools/PrimaryTools/MagicSlime/BP_MagicSlime_PuddleCluster.json)
+func setup(pos: Vector3, probe: Node, now_sec: float, radius_m: float = -1.0) -> int:
 	global_position = pos
 	light_probe = probe
 	_start_sec = now_sec
+	if radius_m > 0.0:
+		radius = radius_m
 	_build()
+	_apply_radius()
 	# 07-60 / A4-05: seed bodies already overlapping at spawn (no
 	# body_entered edge fires for them). The seed must wait for the PHYSICS
 	# frame, not an idle deferred flush: the slither path spawns from a
@@ -70,6 +76,7 @@ func setup(pos: Vector3, probe: Node, now_sec: float) -> int:
 ## before the step that pairs this area (spawned mid-flush); the second
 ## resumes after that step's pairing, so get_overlapping_bodies() is
 ## complete. A puddle freed during the wait simply never seeds.
+## Port-only: _seed_overlaps_after_physics() port spawn-seed glue; shipped overlaps are UE physics
 func _seed_overlaps_after_physics() -> void:
 	if not is_inside_tree():
 		return
@@ -82,6 +89,7 @@ func _seed_overlaps_after_physics() -> void:
 	_seed_overlaps()
 
 
+## Port-only: _seed_overlaps() port spawn-seed glue; shipped overlaps are UE physics
 func _seed_overlaps() -> void:
 	for b_v: Variant in get_overlapping_bodies():
 		var b: Node = b_v as Node
@@ -96,6 +104,7 @@ func _seed_overlaps() -> void:
 ## now = _start_sec + _age_s pins the deadline at _start + initial lifespan.
 ## Class coverage beyond lights is TERMINAL (IsActorInhibitable decl-only);
 ## the puddle itself is NOT removed (authored-correct — inhibitor != goo off).
+## Port-only: _reapply_inhibitor() port Area3D overlap glue; shipped overlap handling
 func _reapply_inhibitor() -> void:
 	if (light_probe != null
 			and is_instance_valid(light_probe)
@@ -105,6 +114,7 @@ func _reapply_inhibitor() -> void:
 			maxf(ttl, 0.0), _start_sec + _age_s))
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -116,7 +126,7 @@ func _build() -> void:
 	var col := CollisionShape3D.new()
 	col.name = "PuddleOverlap"
 	var sph := SphereShape3D.new()
-	sph.radius = PUDDLE_RADIUS
+	sph.radius = radius
 	col.shape = sph
 	add_child(col)
 	# Flat solid-colour decal derived from the real PuddleColor. The cooked
@@ -124,8 +134,8 @@ func _build() -> void:
 	var decal := MeshInstance3D.new()
 	decal.name = "PuddleDecal"
 	var disc := CylinderMesh.new()
-	disc.top_radius = PUDDLE_RADIUS
-	disc.bottom_radius = PUDDLE_RADIUS
+	disc.top_radius = radius
+	disc.bottom_radius = radius
 	disc.height = 0.02
 	disc.radial_segments = 32
 	var mat := StandardMaterial3D.new()
@@ -142,6 +152,24 @@ func _build() -> void:
 	add_child(decal)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
+
+
+## Setup-after-ready fix: _ready() builds with PUDDLE_RADIUS before
+## setup() sets the authored value (goo_pipe adds the child, then calls
+## setup()). Re-apply the live radius to the already-built shape/decal.
+## Port-only: _apply_radius() Godot state-application glue; no shipped UFunction count
+func _apply_radius() -> void:
+	var col: Node = get_node_or_null("PuddleOverlap")
+	if col is CollisionShape3D:
+		var sph: Shape3D = (col as CollisionShape3D).shape
+		if sph is SphereShape3D:
+			(sph as SphereShape3D).radius = radius
+	var decal: Node = get_node_or_null("PuddleDecal")
+	if decal is MeshInstance3D:
+		var mesh: Mesh = (decal as MeshInstance3D).mesh
+		if mesh is CylinderMesh:
+			(mesh as CylinderMesh).top_radius = radius
+			(mesh as CylinderMesh).bottom_radius = radius
 
 
 ## Sprint Wave-3 W2 (audit 05 P2): velocity-banded overlap effects.
@@ -161,6 +189,7 @@ var _inside: Dictionary = {} # instance_id -> {body, kind, next_kd, slip_*}
 var _tick_s: float = 0.0
 
 
+## Port-only: _on_body_entered() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_body_entered(body: Node) -> void:
 	if body == null:
 		return
@@ -198,6 +227,7 @@ func _on_body_entered(body: Node) -> void:
 static var _slippery_owners: Dictionary = {}
 
 
+## Port-only: _apply_player_slippery() Godot state-application glue; no shipped UFunct
 func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
 	var owner_id: int = body.get_instance_id()
 	var owned: Dictionary = _slippery_owners.get(owner_id, {}) as Dictionary
@@ -229,6 +259,7 @@ func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
 	rec["slip_owned"] = true
 
 
+## Port-only: _restore_player_slippery() port Area3D overlap glue; shipped overlap han
 func _restore_player_slippery(body: Node, rec: Dictionary) -> void:
 	# CR457 #41: only the LAST owning puddle restores the baseline.
 	var owner_id: int = body.get_instance_id() if body != null else -1
@@ -268,6 +299,7 @@ func _restore_player_slippery(body: Node, rec: Dictionary) -> void:
 			body.set("jump_velocity", float(rec["slip_prev_jump"]))
 
 
+## Port-only: _on_body_exited() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_body_exited(body: Node) -> void:
 	if body == null:
 		return
@@ -278,6 +310,7 @@ func _on_body_exited(body: Node) -> void:
 	_inside.erase(iid)
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	# Puddle freed while the player stands in it: hand the vars back.
 	for iid_v: Variant in _inside.keys():
@@ -288,6 +321,7 @@ func _exit_tree() -> void:
 				_restore_player_slippery(body_v as Node, rec_e)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	ttl -= delta
 	_age_s += delta
@@ -303,6 +337,7 @@ func _process(delta: float) -> void:
 
 ## Banded ticks: AllCharacters damage 5-25/s across 25-500 cm/s (linear,
 ## disabled below 25); NPC knockdown on the authored 2.0 s entry interval.
+## Steam: BP_MagicSlime_PuddleCluster damage bands (header); 5-25/s + knockdown
 func _tick_bands(dt: float) -> void:
 	for iid_v: Variant in _inside.keys():
 		var rec: Dictionary = _inside[iid_v] as Dictionary

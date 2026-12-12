@@ -57,6 +57,8 @@ static var _load_warned: Dictionary = {}
 ## QA/test hook: the six loaded face images for one converted cube id (`[]` when
 ## the id or any face is missing). The shipped path reaches them only through
 ## `ambient_for_ue_path`; probes use this to re-integrate a quantised copy.
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func cube_faces(id: String) -> Array:
 	var cubes_v: Variant = load_index().get("cubemaps", {})
 	var cubes: Dictionary = cubes_v as Dictionary if cubes_v is Dictionary else {}
@@ -69,6 +71,8 @@ static func cube_faces(id: String) -> Array:
 ## `TAT2_IBL=off|ambient`. Unset/unknown -> off (today's look).
 ## DEFERRED (wave3-visual): flipping the default to ambient needs GPU
 ## capture proof of the IBL ambient; do not flip blindly.
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func mode() -> String:
 	var raw: String = OS.get_environment("TAT2_IBL").strip_edges().to_lower()
 	if raw == "":
@@ -81,6 +85,8 @@ static func mode() -> String:
 	return MODE_OFF
 
 
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func load_index() -> Dictionary:
 	if _index_loaded:
 		return _index
@@ -95,6 +101,8 @@ static func load_index() -> Dictionary:
 
 
 ## Test hook: forget the cached index (TAT2_IBL probes flip env vars).
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func reset_cache() -> void:
 	_index = {}
 	_index_loaded = false
@@ -105,6 +113,8 @@ static func reset_cache() -> void:
 ## Ambient for the preset's authored SkyLight cubemap. `available=false` means
 ## the caller must keep today's ambient values (off / no converted cubemap /
 ## unreadable faces). Never throws.
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func ambient_for_preset(preset: Dictionary) -> Dictionary:
 	var sky_v: Variant = preset.get("sky", {})
 	var sky: Dictionary = sky_v as Dictionary if sky_v is Dictionary else {}
@@ -113,6 +123,8 @@ static func ambient_for_preset(preset: Dictionary) -> Dictionary:
 
 ## Ambient for one authored UE cubemap path (e.g.
 ## `/Game/MaterialLibrary/Utility/Cubemap_GroundFloor_01`).
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func ambient_for_ue_path(ue_path: String) -> Dictionary:
 	var m: String = mode()
 	if m == MODE_OFF:
@@ -157,6 +169,8 @@ static func ambient_for_ue_path(ue_path: String) -> Dictionary:
 ## caller can set `ambient_light_color` + `ambient_light_energy` without
 ## squaring the magnitude. `transfer` is "linear" (TC_HDR / float formats) or
 ## "srgb" (8-bit DXT/BC faces); the PNG keeps the decoder's stored values.
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func ambient(faces: Array, transfer: String = "linear") -> Dictionary:
 	var e: Color = irradiance(faces, Vector3.UP, transfer)
 	var lum: float = 0.2126 * e.r + 0.7152 * e.g + 0.0722 * e.b
@@ -170,6 +184,8 @@ static func ambient(faces: Array, transfer: String = "linear") -> Dictionary:
 ## exactly its radiance). Each sample cell's EXACT solid angle is used (the
 ## spherical-quad formula), so a constant-radiance face integrates exactly and
 ## the result does not depend on the sampling step for a uniform cube.
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func irradiance(faces: Array, normal: Vector3, transfer: String = "linear") -> Color:
 	if faces.size() != 6:
 		return Color(0, 0, 0, 1)
@@ -220,6 +236,8 @@ static func irradiance(faces: Array, normal: Vector3, transfer: String = "linear
 
 ## Exact solid angle (steradians) of a rectangle on the cube face plane z=1:
 ## two spherical triangles from the origin (van Oosterom–Strackee).
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func cell_solid_angle(x0: float, x1: float, y0: float, y1: float) -> float:
 	var a: Vector3 = Vector3(x0, y0, 1.0).normalized()
 	var b: Vector3 = Vector3(x1, y0, 1.0).normalized()
@@ -228,6 +246,7 @@ static func cell_solid_angle(x0: float, x1: float, y0: float, y1: float) -> floa
 	return _triangle_solid_angle(a, b, c) + _triangle_solid_angle(a, c, d)
 
 
+## Port-only: _triangle_solid_angle() port blendspace triangulation helper; UE BlendSp
 static func _triangle_solid_angle(a: Vector3, b: Vector3, c: Vector3) -> float:
 	var num: float = absf(a.dot(b.cross(c)))
 	var den: float = 1.0 + a.dot(b) + b.dot(c) + c.dot(a)
@@ -237,6 +256,8 @@ static func _triangle_solid_angle(a: Vector3, b: Vector3, c: Vector3) -> float:
 ## Unit direction for a face texel. `u` is left->right, `v` is top->bottom
 ## (image space). Face order = FACE_AXES. Standard cube layout: +X looks at
 ## -Z on its left, +Y has -Z at the top of the image, +Z has -Y down.
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func direction_for_face_uv(face: int, u: float, v: float) -> Vector3:
 	var s: float = 2.0 * u - 1.0
 	var t: float = 2.0 * v - 1.0
@@ -254,6 +275,8 @@ static func direction_for_face_uv(face: int, u: float, v: float) -> Vector3:
 
 ## Face index whose centre direction is the dominant axis of `axis`
 ## (0..5 in FACE_AXES order; -1 only for a zero vector).
+## Port-only: port CPU irradiance integrator over exported cubemap faces; no shipped Script
+## counterpart
 static func face_index(axis: Vector3) -> int:
 	if axis.length_squared() <= 0.0:
 		return -1
@@ -265,6 +288,7 @@ static func face_index(axis: Vector3) -> int:
 	return 4 if axis.z > 0.0 else 5
 
 
+## Port-only: _texel() port cubemap sampling helper; no shipped UFunction counterpart verified
 static func _texel(img: Image, u: float, v: float, transfer: String) -> Color:
 	var x: int = clampi(int(u * float(img.get_width())), 0, img.get_width() - 1)
 	var y: int = clampi(int(v * float(img.get_height())), 0, img.get_height() - 1)
@@ -276,6 +300,7 @@ static func _texel(img: Image, u: float, v: float, transfer: String) -> Color:
 
 ## Six face images from one generated record, or [] when anything is missing.
 ## A missing face is a data error, never filled with a guessed colour.
+## Port-only: _load_faces() port data-load glue; authored data read via Godot resources/JSON
 static func _load_faces(rec: Dictionary) -> Array:
 	var faces_v: Variant = rec.get("faces", {})
 	var faces: Dictionary = faces_v as Dictionary if faces_v is Dictionary else {}
@@ -293,6 +318,7 @@ static func _load_faces(rec: Dictionary) -> Array:
 	return out
 
 
+## Port-only: _load_image() port data-load glue; authored data read via Godot resources/JSON
 static func _load_image(res_path: String) -> Image:
 	if ResourceLoader.exists(res_path):
 		var tex: Texture2D = load(res_path) as Texture2D
@@ -303,6 +329,7 @@ static func _load_image(res_path: String) -> Image:
 	return img
 
 
+## Port-only: _warn_once() port diagnostic-note glue; no shipped counterpart
 static func _warn_once(msg: String, key: String) -> void:
 	if _load_warned.has(key):
 		return

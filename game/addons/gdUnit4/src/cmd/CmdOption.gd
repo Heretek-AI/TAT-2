@@ -14,7 +14,14 @@ var _arg_optional: bool = false
 # description: a full description of the command
 # type: the argument type
 # arg_optional: defines of the argument optional
-func _init(p_commands: String, p_help: String, p_description: String, p_type: int = TYPE_NIL, p_arg_optional: bool = false) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	p_commands: String,
+	p_help: String,
+	p_description: String,
+	p_type: int = TYPE_NIL,
+	p_arg_optional: bool = false,
+) -> void:
 	_commands = p_commands.replace(" ", "").replace("\t", "").split(",")
 	_help = p_help
 	_description = p_description
@@ -22,6 +29,7 @@ func _init(p_commands: String, p_help: String, p_description: String, p_type: in
 	_arg_optional = p_arg_optional
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func commands() -> PackedStringArray:
 	return _commands
 
@@ -30,6 +38,7 @@ func short_command() -> String:
 	return _commands[0]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func help() -> String:
 	return _help
 
@@ -38,6 +47,7 @@ func description() -> String:
 	return _description
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func type() -> int:
 	return _type
 
@@ -46,6 +56,7 @@ func is_argument_optional() -> bool:
 	return _arg_optional
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_argument() -> bool:
 	return _type != TYPE_NIL
 
@@ -56,5 +67,6 @@ func describe() -> String:
 	return "  %-32s %s \n  %-32s %s\n" % [commands(), description(), "", help()]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return describe()

@@ -15,10 +15,12 @@ var playing: bool = false
 var last_sfx_cue: String = ""
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(_delta: float) -> void:
 	_sync_playing_from_audio()
 
 
+## Port-only: _sync_playing_from_audio() port state-sync glue; no shipped UFunction co
 func _sync_playing_from_audio() -> void:
 	if not is_inside_tree():
 		return
@@ -31,6 +33,8 @@ func _sync_playing_from_audio() -> void:
 		last_sfx_cue = "gramophone_on" if playing else "gramophone_off"
 
 
+## Port-only: Den gramophone toggle - AudioManager port seam, no shipped BP/UFunction counterpart
+## verified in extracted/json
 func get_interact_prompt() -> String:
 	_sync_playing_from_audio()
 	var verb: String = UIStrings.st_upper(
@@ -41,6 +45,8 @@ func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", verb)
 
 
+## Port-only: Den gramophone toggle - AudioManager port seam, no shipped BP/UFunction counterpart
+## verified in extracted/json
 func interact(_actor: Node) -> void:
 	# Probe the tree node: the autoload identifier alone is not proof of
 	# presence (a removed/freed singleton still resolves).

@@ -36,9 +36,11 @@ extends RefCounted
 ## [b][u]Hook Lifecycle[/u][/b][br]
 ## 1. [i][b]Registration[/b][/i]: Hooks are registered with the test engine via settings dialog[br]
 ## 2. [i][b]Priority Sorting[/b][/i]: Hooks are sorted by priority[br]
-## 3. [i][b]Startup[/b][/i]: startup() is called before test execution begins, if it returns an error is shown in the console[br]
+## 3. [i][b]Startup[/b][/i]: startup() is called before test execution begins, if it returns an
+##    error is shown in the console[br]
 ## 4. [i][b]Test Execution[/b][/i]: Tests run normally (only if all hooks started successfully)[br]
-## 5. [i][b]Shutdown[/b][/i]: shutdown() is called after all tests complete, regardless of startup success[br]
+## 5. [i][b]Shutdown[/b][/i]: shutdown() is called after all tests complete, regardless of startup
+##    success[br]
 ## [br]
 ## [b][u]Priority System[/u][/b][br]
 ## The priority system allows controlling the execution order of multiple hooks.[br]
@@ -47,7 +49,8 @@ extends RefCounted
 ## [br]
 ## [b][u]Session Access[/u][/b][br]
 ##
-## Both [i]startup()[/i] and [i]shutdown()[/i] methods receive a [GdUnitTestSession] parameter that provides:[br]
+## Both [i]startup()[/i] and [i]shutdown()[/i] methods receive a [GdUnitTestSession] parameter that
+## provides:[br]
 ## - Access to test cases being executed[br]
 ## - Event emission capabilities for test progress tracking[br]
 ## - Message sending functionality for logging and communication[br]
@@ -67,6 +70,7 @@ var description: String:
 ##
 ## [param _name] The display name for this hook
 ## [param _description] A detailed description of the hook's functionality
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(_name: String, _description: String) -> void:
 	self.name = _name
 	self.description = _description
@@ -74,7 +78,8 @@ func _init(_name: String, _description: String) -> void:
 
 ## Called when the test session starts up, before any tests are executed.[br]
 ## [br]
-## [color=yellow][i]This method should be overridden to implement custom initialization logic[/i][/color][br]
+## [color=yellow][i]This method should be overridden to implement custom initialization
+## logic[/i][/color][br]
 ## [br]
 ## such as:[br]
 ## - Setting up test databases or external services[br]
@@ -84,15 +89,18 @@ func _init(_name: String, _description: String) -> void:
 ## - Subscribing to test events via the session[br]
 ## [br]
 ## [param session] The test session instance providing access to test data and communication[br]
-## [b]return:[/b] [code]GdUnitResult.success()[/code] if initialization succeeds, or [code]GdUnitResult.error("error")[/code] with
+## [b]return:[/b] [code]GdUnitResult.success()[/code] if initialization succeeds, or
+## [code]GdUnitResult.error("error")[/code] with
 ##         an error message if initialization fails.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func startup(_session: GdUnitTestSession) -> GdUnitResult:
 	return GdUnitResult.error("%s:startup is not implemented" % get_script().resource_path)
 
 
 ## Called when the test session shuts down, after all tests have completed.[br]
 ## [br]
-## [color=yellow][i]This method should be overridden to implement custom cleanup logic[/i][/color][br]
+## [color=yellow][i]This method should be overridden to implement custom cleanup
+## logic[/i][/color][br]
 ## [br]
 ## such as:[br]
 ## - Cleaning up test databases or external services[br]
@@ -102,8 +110,10 @@ func startup(_session: GdUnitTestSession) -> GdUnitResult:
 ## - Processing collected test events and data[br]
 ## [br]
 ## [param session] The test session instance providing access to test results and communication[br]
-## [b]return:[/b] [code]GdUnitResult.success()[/code] if cleanup succeeds, or [code]GdUnitResult.error("error")[/code] with
+## [b]return:[/b] [code]GdUnitResult.success()[/code] if cleanup succeeds, or
+## [code]GdUnitResult.error("error")[/code] with
 ##         an error message if cleanup fails. Cleanup errors are typically logged
 ##         but don't prevent the test engine from shutting down.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func shutdown(_session: GdUnitTestSession) -> GdUnitResult:
 	return GdUnitResult.error("%s:shutdown is not implemented" % get_script().resource_path)

@@ -35,6 +35,7 @@ var _to: int = 0
 var _mode: int = NORMAL
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(from: int, to: int, mode: int = NORMAL) -> void:
 	assert(from <= to, "Invalid range!")
 	_from = from
@@ -62,6 +63,7 @@ func _init(from: int, to: int, mode: int = NORMAL) -> void:
 ## [/codeblock]
 ##
 ## @returns A random integer value within the specified range and mode
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_value() -> int:
 	var value := randi_range(_from, _to)
 	match _mode:

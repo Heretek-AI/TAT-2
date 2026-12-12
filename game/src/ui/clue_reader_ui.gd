@@ -27,6 +27,8 @@ var _body_lbl: Label = null
 var _continue_lbl: Label = null
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -34,14 +36,20 @@ func _ready() -> void:
 	_ensure_built()
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _exit_tree() -> void:
 	_pop_modal()
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _input(event: InputEvent) -> void:
 	_handle_close_event(event)
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _unhandled_input(event: InputEvent) -> void:
 	# Route joypad close buttons directly: a headless drive of _unhandled_input
 	# (no viewport dispatch) still needs the pad A/B close path, and the engine
@@ -65,6 +73,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Full reader body. Wave2 Lane E D9: a placed note's verbatim text wins
 ## over the fact journal; authored fact ids (clues.json journal_text) join
 ## as paragraphs only when no placed note text is supplied.
+## Steam: generated clues.json journal_text <- ST_MatchQuest_Facts_*
+## (extracted/json/StringTables/Clues/) via GameData.get_fact — BPUI_ReadableClue_Simple anchor
+## UNUSED here
 static func resolve_body(fact_ids: Array, fallback: String = "") -> String:
 	var placed_text: String = fallback.strip_edges()
 	if placed_text != "":
@@ -80,10 +91,14 @@ static func resolve_body(fact_ids: Array, fallback: String = "") -> String:
 	return "\n\n".join(parts)
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func set_owner_hud(owner_hud: Node) -> void:
 	_owner_hud = owner_hud
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func open_reader(owner_hud: Node, title: String, body: String) -> void:
 	_ensure_built()
 	_push_modal()
@@ -99,6 +114,8 @@ func open_reader(owner_hud: Node, title: String, body: String) -> void:
 	FocusNav.install_and_focus(_sheet)
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func close_reader() -> void:
 	if not visible:
 		return
@@ -109,10 +126,14 @@ func close_reader() -> void:
 	closed.emit()
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func is_open() -> bool:
 	return visible
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func reader_text() -> String:
 	var out: String = ""
 	if _title_lbl != null:
@@ -122,10 +143,13 @@ func reader_text() -> String:
 	return out
 
 
+## Steam: ST_Screens Screen.Continue (extracted/json/StringTables/ST_Screens.json)
 func continue_text() -> String:
 	return _continue_lbl.text if _continue_lbl != null else ""
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _push_modal() -> void:
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("push_modal"):
@@ -134,12 +158,16 @@ func _push_modal() -> void:
 		ctx.call("push_modal", CLUE_READER_MODAL_ID, disabled)
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _pop_modal() -> void:
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("pop_modal"):
 		ctx.call("pop_modal", CLUE_READER_MODAL_ID)
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _input_context() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -153,6 +181,8 @@ func _input_context() -> Node:
 ## Shared close path so direct `_input` calls in tests behave like the engine
 ## callback (a previous version only closed from `_input`, so a direct
 ## `_unhandled_input` drive in headless tests never fired).
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _handle_close_event(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -177,18 +207,24 @@ func _handle_close_event(event: InputEvent) -> void:
 			return
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _stamp_escape() -> void:
 	FocusNav.mark_escape_consumed()
 	if _owner_hud != null and is_instance_valid(_owner_hud):
 		_owner_hud.set("_pause_consumed_frame", Engine.get_process_frames())
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _mark_handled() -> void:
 	var vp: Viewport = get_viewport()
 	if vp != null:
 		vp.set_input_as_handled()
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _refresh_continue_hint() -> void:
 	if _continue_lbl == null:
 		return
@@ -198,6 +234,8 @@ func _refresh_continue_hint() -> void:
 	)
 
 
+## Port-only: parchment reader reconstruction (modal gate port-side;
+## BPUI_ReadableClue_Simple/BPUI_NPCClueDialogue UNUSED)
 func _ensure_built() -> void:
 	if _built:
 		return

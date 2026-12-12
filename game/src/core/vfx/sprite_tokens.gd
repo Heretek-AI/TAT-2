@@ -1,12 +1,14 @@
 extends RefCounted
 ## Runtime token resolver for level Niagara sprite renderers (W9-P1, A3b).
 ##
-## `tools/parse_vfx.py::_resolve_sprite_texture()` prefers albedo, emissive, normal
-## and orm, and never prefers opacity, so the catalogue's pre-baked
-## `renderers[].sprite_texture` is an opaque albedo or atlas page for 23 of the 29
-## sprite textures measured in `sprite_masks.gd`. Those systems keep the procedural
-## falloff. The producer is frozen for this wave, so the runtime re-resolves the
-## authored slot from the same `materials.json` record `level_loader` already loads.
+## `tools/parse_vfx.py::_resolve_sprite_texture()` NOW prefers opacity first
+## (TEX_PREFERENCE = ("opacity","albedo","emissive","normal","orm")), so the
+## catalogue's pre-baked `renderers[].sprite_texture` already carries the
+## authored opacity slot where one exists. This runtime re-resolve is kept as
+## belt-and-braces (REAP-VFX §f.11): the measured-mask gate in
+## `sprite_masks.gd` still owns the actual bind decision, and the SubUV
+## density-atlas handling below has no producer equivalent. Do not retire it
+## until a regenerated catalogue is byte-verified against this resolver.
 ##
 ## `resolve_sprite_texture()` returns `{path, slot, reason}` (plus `subuv` for an
 ## atlas) and applies this order:
@@ -25,7 +27,7 @@ extends RefCounted
 const MATERIALS_PATH: String = "res://data/generated/materials.json"
 const SpriteMasks := preload("res://src/core/vfx/sprite_masks.gd")
 ## Colour/alpha slots, strongest first. The authored opacity mask is the correct
-## sprite token and the producer never prefers it.
+## sprite token; the producer now prefers it first too (keep in sync).
 const STRONG_SLOTS: Array[String] = ["opacity", "albedo", "emissive"]
 ## Only consulted when no colour or alpha slot exists: a normal/orm page is a
 ## material input, not an effect sprite, but it still beats an empty sampler.
@@ -41,6 +43,8 @@ static var _cache: Dictionary = {}
 static var _stats: Dictionary = { "records": 0, "load_ms": 0, "load_error": "" }
 
 
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func ensure_loaded() -> bool:
 	if _loaded:
 		return not _materials.is_empty()
@@ -71,6 +75,8 @@ static func ensure_loaded() -> bool:
 ## returned unchanged when the material carries no usable token. The result always
 ## has `path`, `slot` and `reason`; `subuv` is present when the material is a
 ## SubUV atlas.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func resolve_sprite_texture(material_path: String, current: String) -> Dictionary:
 	var decision: Dictionary = _cache.get(material_path, {}) as Dictionary
 	if decision.is_empty():
@@ -84,6 +90,8 @@ static func resolve_sprite_texture(material_path: String, current: String) -> Di
 
 
 ## One-time parse cost and record count, for the probe's `ms=` field.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func stats() -> Dictionary:
 	return _stats
 
@@ -92,6 +100,8 @@ static func stats() -> Dictionary:
 ## `blend` is the authored `render.blend_mode`, `additive` says it is an additive
 ## family, and `slots` is the resolution order (`[{slot, path}]`, strong slots first).
 ## It never decides a bind — `resolve_sprite_texture()` owns that.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func material_tokens(material_path: String) -> Dictionary:
 	var out: Dictionary = { "blend": "", "additive": false, "slots": [] }
 	if material_path == "" or not ensure_loaded():
@@ -115,6 +125,8 @@ static func material_tokens(material_path: String) -> Dictionary:
 
 ## Drop the parsed table and every cached decision. Called by probes before they
 ## quit so a headless run holds no 2.7 MB dictionary past its last use.
+## Port-only: port runtime sprite-texture resolver over materials.json; no shipped Script
+## counterpart
 static func release() -> void:
 	_materials = {}
 	_cache = {}
@@ -122,6 +134,7 @@ static func release() -> void:
 	_stats = { "records": 0, "load_ms": 0, "load_error": "" }
 
 
+## Port-only: _decide() port decision glue over authored records; no shipped counterpart
 static func _decide(material_path: String) -> Dictionary:
 	if material_path == "":
 		return { "path": "", "slot": "", "reason": "no_material" }
@@ -185,6 +198,7 @@ static func _decide(material_path: String) -> Dictionary:
 
 ## Slot order for one record: the three colour/alpha slots, then normal/orm only
 ## when none of those exists.
+## Port-only: _candidate_order() port lookup/index helper; no shipped counterpart verified
 static func _candidate_order(texs: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for slot: String in STRONG_SLOTS:
@@ -198,6 +212,7 @@ static func _candidate_order(texs: Dictionary) -> Array[String]:
 
 
 ## `8x8` for a SubUV material, or "" when it is a single-image sprite.
+## Port-only: _subuv_tag() port sprite-token decision glue over material records; no s
 static func _subuv_tag(rec: Dictionary) -> String:
 	var params_v: Variant = rec.get("params", null)
 	if not (params_v is Dictionary):
@@ -210,6 +225,7 @@ static func _subuv_tag(rec: Dictionary) -> String:
 	return "%dx%d" % [int(h), int(v)]
 
 
+## Port-only: _add_subuv() Godot node/visual construction glue; shipped build is UE actor data
 static func _add_subuv(hit: Dictionary, rec: Dictionary) -> void:
 	var tag: String = _subuv_tag(rec)
 	if tag != "":
@@ -219,6 +235,7 @@ static func _add_subuv(hit: Dictionary, rec: Dictionary) -> void:
 ## Authored atlas playback params for a bindable SubUV decision (FluidNinja
 ## instance scalars, all verified in the extract). Defaults mirror the
 ## candle instance; unknown materials keep the same neutral defaults.
+## Port-only: _add_playback() Godot node/visual construction glue; shipped build is UE actor data
 static func _add_playback(decision: Dictionary, rec: Dictionary) -> void:
 	var params_v: Variant = rec.get("params", null)
 	var params: Dictionary = params_v as Dictionary if params_v is Dictionary else {}

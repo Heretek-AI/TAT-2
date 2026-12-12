@@ -6,6 +6,7 @@ extends IGdUnitExecutionStage
 const GdUnitTools := preload("res://addons/gdUnit4/src/core/GdUnitTools.gd")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute(context: GdUnitExecutionContext) -> void:
 	var test_suite := context.test_suite
 

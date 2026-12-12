@@ -8,12 +8,17 @@ var shortcut_type: GdUnitShortcut.ShortCut
 var is_running := false
 
 
-func _init(p_id: String, p_shortcut: GdUnitShortcut.ShortCut = GdUnitShortcut.ShortCut.NONE) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	p_id: String,
+	p_shortcut: GdUnitShortcut.ShortCut = GdUnitShortcut.ShortCut.NONE,
+) -> void:
 	id = p_id
 	shortcut_type = p_shortcut
 	_set_shortcut()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _shortcut_input(event: InputEvent) -> void:
 	if is_running:
 		return
@@ -23,6 +28,7 @@ func _shortcut_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _set_shortcut() -> void:
 	if shortcut_type == GdUnitShortcut.ShortCut.NONE:
 		return
@@ -38,6 +44,7 @@ func _set_shortcut() -> void:
 	shortcut.set_events([input_event])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _create_shortcut_input_even(key_codes: PackedInt32Array) -> InputEventKey:
 	var input_event := InputEventKey.new()
 	input_event.pressed = true
@@ -55,6 +62,7 @@ func _create_shortcut_input_even(key_codes: PackedInt32Array) -> InputEventKey:
 	return input_event
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stop() -> void:
 	if not is_running:
 		return
@@ -63,6 +71,7 @@ func stop() -> void:
 	await _do_stop()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_shortcut() -> void:
 	_set_shortcut()
 

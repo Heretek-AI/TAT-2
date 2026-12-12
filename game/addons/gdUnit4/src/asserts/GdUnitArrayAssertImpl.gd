@@ -6,6 +6,7 @@ var _current_value_provider: ValueProvider
 var _type_check: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant, type_check := true) -> void:
 	_type_check = type_check
 	_current_value_provider = DefaultValueProvider.new(current)
@@ -17,6 +18,7 @@ func _init(current: Variant, type_check := true) -> void:
 		report_error("GdUnitArrayAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -30,6 +32,7 @@ func report_success() -> GdUnitArrayAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_error(error: String) -> GdUnitArrayAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_error(error)
@@ -42,6 +45,7 @@ func override_failure_message(message: String) -> GdUnitArrayAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func append_failure_message(message: String) -> GdUnitArrayAssert:
 	@warning_ignore("return_value_discarded")
 	_base.append_failure_message(message)
@@ -52,6 +56,7 @@ func _validate_value_type(value: Variant) -> bool:
 	return value == null or GdArrayTools.is_array_type(value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_current_value() -> Variant:
 	return _current_value_provider.get_value()
 
@@ -62,6 +67,7 @@ func max_length(left: Variant, right: Variant) -> int:
 	return rs if ls < rs else ls
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_packed_string_array(value: Variant) -> PackedStringArray:
 	if GdArrayTools.is_array_type(value):
 		@warning_ignore("unsafe_cast")
@@ -93,7 +99,13 @@ func _array_equals_div(current: Variant, expected: Variant, case_sensitive: bool
 	return [current_value, expected_value, index_report]
 
 
-func _array_div(compare_mode: GdObjects.CompareMode, left: Array[Variant], right: Array[Variant], _same_order := false) -> Array[Variant]:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _array_div(
+	compare_mode: GdObjects.CompareMode,
+	left: Array[Variant],
+	right: Array[Variant],
+	_same_order := false,
+) -> Array[Variant]:
 	var not_expect := left.duplicate(true)
 	var not_found := right.duplicate(true)
 	for index_c in left.size():
@@ -107,6 +119,7 @@ func _array_div(compare_mode: GdObjects.CompareMode, left: Array[Variant], right
 	return [not_expect, not_found]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _contains(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitArrayAssert:
 	var by_reference := compare_mode == GdObjects.CompareMode.OBJECT_REFERENCE
 	var current_value: Variant = get_current_value()
@@ -117,7 +130,11 @@ func _contains(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitAr
 	if current_value == null:
 		return report_error(GdAssertMessages.error_arr_contains(current_value, expected_value, [], expected_value, by_reference))
 	@warning_ignore("unsafe_cast")
-	var diffs := _array_div(compare_mode, current_value as Array[Variant], expected_value as Array[Variant])
+	var diffs := _array_div(
+		compare_mode,
+		current_value as Array[Variant],
+		expected_value as Array[Variant],
+	)
 	#var not_expect := diffs[0] as Array
 	var not_found: Array = diffs[1]
 	if not not_found.is_empty():
@@ -125,6 +142,7 @@ func _contains(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitAr
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _contains_exactly(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
@@ -150,7 +168,11 @@ func _contains_exactly(expected: Array, compare_mode: GdObjects.CompareMode) -> 
 	return report_error(GdAssertMessages.error_arr_contains_exactly(current_value, expected_value, not_expect, not_found, compare_mode))
 
 
-func _contains_exactly_in_any_order(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitArrayAssert:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _contains_exactly_in_any_order(
+	expected: Array,
+	compare_mode: GdObjects.CompareMode,
+) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
 	if not _validate_value_type(expected_value):
@@ -161,7 +183,12 @@ func _contains_exactly_in_any_order(expected: Array, compare_mode: GdObjects.Com
 			expected_value, compare_mode))
 	# find the difference
 	@warning_ignore("unsafe_cast")
-	var diffs := _array_div(compare_mode, current_value as Array[Variant], expected_value as Array[Variant], false)
+	var diffs := _array_div(
+		compare_mode,
+		current_value as Array[Variant],
+		expected_value as Array[Variant],
+		false,
+	)
 	var not_expect: Array[Variant] = diffs[0]
 	var not_found: Array[Variant] = diffs[1]
 	if not_expect.is_empty() and not_found.is_empty():
@@ -170,6 +197,7 @@ func _contains_exactly_in_any_order(expected: Array, compare_mode: GdObjects.Com
 		not_found, compare_mode))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _not_contains(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
@@ -179,16 +207,25 @@ func _not_contains(expected: Array, compare_mode: GdObjects.CompareMode) -> GdUn
 		return report_error(GdAssertMessages.error_arr_contains_exactly_in_any_order(current_value, expected_value, [],
 			expected_value, compare_mode))
 	@warning_ignore("unsafe_cast")
-	var diffs := _array_div(compare_mode, current_value as Array[Variant], expected_value as Array[Variant])
+	var diffs := _array_div(
+		compare_mode,
+		current_value as Array[Variant],
+		expected_value as Array[Variant],
+	)
 	var found: Array[Variant] = diffs[0]
 	@warning_ignore("unsafe_cast")
 	if found.size() == (current_value as Array).size():
 		return report_success()
 	@warning_ignore("unsafe_cast")
-	var diffs2 := _array_div(compare_mode, expected_value as Array[Variant], diffs[1] as Array[Variant])
+	var diffs2 := _array_div(
+		compare_mode,
+		expected_value as Array[Variant],
+		diffs[1] as Array[Variant],
+	)
 	return report_error(GdAssertMessages.error_arr_not_contains(current_value, expected_value, diffs2[0], compare_mode))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitArrayAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -201,6 +238,7 @@ func is_not_null() -> GdUnitArrayAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(...expected: Array) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
@@ -219,6 +257,7 @@ func is_equal(...expected: Array) -> GdUnitArrayAssert:
 
 
 # Verifies that the current Array is equal to the given one, ignoring case considerations.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal_ignoring_case(...expected: Array) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
@@ -238,6 +277,7 @@ func is_equal_ignoring_case(...expected: Array) -> GdUnitArrayAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_equal(...expected: Array) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
@@ -249,6 +289,7 @@ func is_not_equal(...expected: Array) -> GdUnitArrayAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_equal_ignoring_case(...expected: Array) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	var expected_value: Variant = _extract_variadic_value(expected)
@@ -264,6 +305,7 @@ func is_not_equal_ignoring_case(...expected: Array) -> GdUnitArrayAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_empty() -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	@warning_ignore("unsafe_cast")
@@ -272,6 +314,7 @@ func is_empty() -> GdUnitArrayAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_empty() -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	@warning_ignore("unsafe_cast")
@@ -281,6 +324,7 @@ func is_not_empty() -> GdUnitArrayAssert:
 
 
 @warning_ignore("unused_parameter", "shadowed_global_identifier")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_same(expected: Variant) -> GdUnitArrayAssert:
 	if not _validate_value_type(expected):
 		return report_error("ERROR: expected value: <%s>\n is not a Array Type!" % GdObjects.typeof_as_string(expected))
@@ -291,6 +335,7 @@ func is_same(expected: Variant) -> GdUnitArrayAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_same(expected: Variant) -> GdUnitArrayAssert:
 	if not _validate_value_type(expected):
 		return report_error("ERROR: expected value: <%s>\n is not a Array Type!" % GdObjects.typeof_as_string(expected))
@@ -301,6 +346,7 @@ func is_not_same(expected: Variant) -> GdUnitArrayAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_size(expected: int) -> GdUnitArrayAssert:
 	var current_value: Variant = get_current_value()
 	@warning_ignore("unsafe_cast")
@@ -309,6 +355,7 @@ func has_size(expected: int) -> GdUnitArrayAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains(...expected: Array) -> GdUnitArrayAssert:
 	return _contains(expected, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
@@ -317,6 +364,7 @@ func contains_exactly(...expected: Array) -> GdUnitArrayAssert:
 	return _contains_exactly(expected, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_exactly_in_any_order(...expected: Array) -> GdUnitArrayAssert:
 	return _contains_exactly_in_any_order(expected, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
@@ -325,6 +373,7 @@ func contains_same(...expected: Array) -> GdUnitArrayAssert:
 	return _contains(expected, GdObjects.CompareMode.OBJECT_REFERENCE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_same_exactly(...expected: Array) -> GdUnitArrayAssert:
 	return _contains_exactly(expected, GdObjects.CompareMode.OBJECT_REFERENCE)
 
@@ -333,6 +382,7 @@ func contains_same_exactly_in_any_order(...expected: Array) -> GdUnitArrayAssert
 	return _contains_exactly_in_any_order(expected, GdObjects.CompareMode.OBJECT_REFERENCE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func not_contains(...expected: Array) -> GdUnitArrayAssert:
 	return _not_contains(expected, GdObjects.CompareMode.PARAMETER_DEEP_TEST)
 
@@ -341,6 +391,7 @@ func not_contains_same(...expected: Array) -> GdUnitArrayAssert:
 	return _not_contains(expected, GdObjects.CompareMode.OBJECT_REFERENCE)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_instanceof(expected: Variant) -> GdUnitAssert:
 	@warning_ignore("unsafe_method_access")
 	_base.is_instanceof(expected)
@@ -361,6 +412,7 @@ func extract(func_name: String, ...func_args: Array) -> GdUnitArrayAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func extractv(...extractors: Array) -> GdUnitArrayAssert:
 	var extracted_elements := Array()
 	var current: Variant = get_current_value()
@@ -381,6 +433,7 @@ func extractv(...extractors: Array) -> GdUnitArrayAssert:
 
 
 ## Small helper to support the old expected arguments as single array and variadic arguments
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _extract_variadic_value(values: Variant) -> Variant:
 	@warning_ignore("unsafe_method_access")
 	if values != null and values.size() == 1 and GdArrayTools.is_array_type(values[0]):
@@ -389,6 +442,7 @@ func _extract_variadic_value(values: Variant) -> Variant:
 
 
 @warning_ignore("incompatible_ternary")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _is_equal(
 	left: Variant,
 	right: Variant,
@@ -404,6 +458,7 @@ func _is_equal(
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _is_equals_sorted(
 	left: Variant,
 	right: Variant,

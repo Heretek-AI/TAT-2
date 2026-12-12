@@ -53,8 +53,10 @@ const ROW_KEYS: Array[String] = ["status", "instances", "covered", "blind", "not
 ##   Root -> Set Focus (Set Focus (Actor)) -> VO Line (Request Voice Line)
 ##        -> Delay (Delay Task) -> Succeeded (OnStateCompleted, to_kind Succeeded)
 ## `Set Focus (Actor)` and `Request Voice Line` are deliberate PORT GAPs: the
-## port has no focus subsystem and its VO is FSM-tag driven, so both are
-## immediately SUCCEEDED vacuously (`VACUOUS_TASKS` in `guard_bindings.gd`).
+## port has no focus subsystem and its VO is FSM-tag driven. Cycle6 reap:
+## both are now honestly UNSET at runtime (`VACUOUS_TASKS` in
+## `guard_bindings.gd` returns {} at enter, recorded as task_block) -- the
+## former immediate vacuous SUCCEEDED was cut as fabricated success.
 ## Only the literal `Delay Task` has a port effect. The tree therefore proves
 ## the coverage algebra (every instance has a handler) and nothing about
 ## behaviour. Removing the gap would need a focus subsystem, which 3B.1 does
@@ -66,7 +68,7 @@ const VACUOUS_TREES: Dictionary = {
 		"payload_states": ["Root", "Set Focus", "VO Line", "Delay"],
 		"tasks": ["Set Focus (Actor)", "Request Voice Line", "Delay Task"],
 		"vacuous_tasks": ["Set Focus (Actor)", "Request Voice Line"],
-		"why": "structurally covered but behaviourally vacuous: 2 of its 3 tasks are PORT GAPs (no focus subsystem, no tree-driven VO) that complete immediately and the leaf exits through a literal Delay Task; it proves the coverage algebra, not guard behaviour",
+		"why": "structurally covered but behaviourally vacuous: 2 of its 3 tasks are PORT GAPs (no focus subsystem, no tree-driven VO) that are honestly UNSET at runtime (cycle6 reap -- formerly fake immediate SUCCEEDED); it proves the coverage algebra, not guard behaviour",
 	},
 }
 
@@ -83,6 +85,7 @@ const VACUOUS_TREES: Dictionary = {
 ##                       conditions_covered, fully_covered,
 ##                       fully_parity_covered, parity_unknown, param_sources}},
 ## }
+## Port-only: coverage table over payload trees + binding predicate.
 static func build(trees: Dictionary, bindings: RefCounted) -> Dictionary:
 	var tasks: Dictionary = {}
 	var conditions: Dictionary = {}
@@ -206,6 +209,7 @@ static func build(trees: Dictionary, bindings: RefCounted) -> Dictionary:
 	}
 
 
+## Port-only: per-instance accumulation into coverage rows; port-authored.
 static func _accumulate(
 	table: Dictionary,
 	node: Dictionary,
@@ -289,6 +293,7 @@ static func _accumulate(
 
 ## Data parity for one instance. `uncovered` first: a tree can be structurally
 ## covered only if every instance is covered, so this never hides a gap.
+## Port-only: port data-parity classification (authored/runtime-fed/unknown).
 static func _parity(covered: bool, param_source: String) -> String:
 	if not covered:
 		return PARITY_UNCOVERED
@@ -306,6 +311,7 @@ static func _parity(covered: bool, param_source: String) -> String:
 	return PARITY_AUTHORED
 
 
+## Port-only: sums a counter column across a class table; port helper.
 static func _sum(table: Dictionary, key: String) -> int:
 	var total: int = 0
 	for name: Variant in table.keys():
@@ -314,6 +320,7 @@ static func _sum(table: Dictionary, key: String) -> int:
 
 
 ## Per-row parity histogram summed across a class table.
+## Port-only: sums a per-row parity histogram across a table; port helper.
 static func _sum_dict(table: Dictionary, key: String) -> Dictionary:
 	var out: Dictionary = {}
 	for name: Variant in table.keys():
@@ -325,6 +332,7 @@ static func _sum_dict(table: Dictionary, key: String) -> Dictionary:
 
 ## One line per vacuous tree, for the probe/report:
 ##   VACUOUS|tree|states|state_flow|reason
+## Port-only: VACUOUS| report-line formatter; port-authored.
 static func vacuous_lines(coverage: Dictionary) -> PackedStringArray:
 	var out: PackedStringArray = []
 	var totals: Dictionary = coverage.get("totals", {})
@@ -340,6 +348,7 @@ static func vacuous_lines(coverage: Dictionary) -> PackedStringArray:
 
 ## A stable human table for the report/probe:
 ##   TASK|name|status|instances|covered|blind|note|param_sources|parity
+## Port-only: TASK|/COND| report-line formatter; port-authored.
 static func table_lines(coverage: Dictionary, kind: String = "tasks") -> PackedStringArray:
 	var out: PackedStringArray = []
 	var table: Dictionary = coverage.get(kind, {})
@@ -356,6 +365,7 @@ static func table_lines(coverage: Dictionary, kind: String = "tasks") -> PackedS
 	return out
 
 
+## Port-only: sorted k=v histogram formatter; port helper.
 static func _compact(counts: Dictionary) -> String:
 	var keys: Array = counts.keys()
 	keys.sort()
@@ -366,6 +376,7 @@ static func _compact(counts: Dictionary) -> String:
 
 
 ## One-line machine summary used by the probe and the test.
+## Port-only: STATETREE_COVERAGE one-line machine summary; port-authored.
 static func summary_line(coverage: Dictionary) -> String:
 	var t: Dictionary = coverage["totals"]
 	var status: Dictionary = t["by_status"]

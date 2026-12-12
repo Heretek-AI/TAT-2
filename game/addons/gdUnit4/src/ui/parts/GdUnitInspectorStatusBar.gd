@@ -26,8 +26,14 @@ var icon_mappings := {
 	0x100 + GdUnitInspectorTreeConstants.SortMode.NAME_DESCENDING: GdUnitUiTools.get_flipped_icon("Sort"),
 	0x100 + GdUnitInspectorTreeConstants.SortMode.EXECUTION_TIME: GdUnitUiTools.get_icon("History"),
 	# tree view modes
-	0x200 + GdUnitInspectorTreeConstants.TreeViewMode.TREE: GdUnitUiTools.get_icon("Tree", Color.GHOST_WHITE),
-	0x200 + GdUnitInspectorTreeConstants.TreeViewMode.FLAT: GdUnitUiTools.get_icon("AnimationTrackGroup", Color.GHOST_WHITE),
+	0x200 + GdUnitInspectorTreeConstants.TreeViewMode.TREE: GdUnitUiTools.get_icon(
+		"Tree",
+		Color.GHOST_WHITE,
+	),
+	0x200 + GdUnitInspectorTreeConstants.TreeViewMode.FLAT: GdUnitUiTools.get_icon(
+		"AnimationTrackGroup",
+		Color.GHOST_WHITE,
+	),
 }
 var _timer: LocalTime
 
@@ -40,6 +46,7 @@ var _timer: LocalTime
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	_button_sync.icon = GdUnitUiTools.get_icon("Loop")
 	_set_sort_mode_menu_options()
@@ -52,6 +59,7 @@ func _ready() -> void:
 	GdUnitSignals.instance().gdunit_settings_changed.connect(_on_settings_changed)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process(_delta: float) -> void:
 	if _timer:
 		time_value.text = _timer.elapsed_since()
@@ -62,6 +70,7 @@ func _notification(what: int) -> void:
 		_init_status_pannels()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init_status_pannels() -> void:
 	_init_statistic_panels(STATE.FAILED)
 	_init_statistic_panels(STATE.ERROR)
@@ -70,6 +79,7 @@ func _init_status_pannels() -> void:
 	_init_statistic_panels(STATE.ORPHAN)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init_statistic_panels(state: STATE) -> void:
 	var panel: Control = find_child(str(STATE.keys()[state]), true, false)
 	var icon: TextureRect = panel.find_child("icon")
@@ -107,6 +117,7 @@ func _init_statistic_panels(state: STATE) -> void:
 		btn_down.pressed.connect(_on_button_down.bind(state))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_button_up(state: STATE) -> void:
 	match state:
 		STATE.FAILED:
@@ -121,6 +132,7 @@ func _on_button_up(state: STATE) -> void:
 			select_orphan_prevous.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_button_down(state: STATE) -> void:
 	match state:
 		STATE.FAILED:
@@ -135,6 +147,7 @@ func _on_button_down(state: STATE) -> void:
 			select_orphan_next.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _update_statistics(state: STATE, count: int) -> void:
 	var panel: Node = find_child(str(STATE.keys()[state]), true, false)
 	var value: LineEdit = panel.find_child("value")
@@ -159,6 +172,7 @@ func _set_sort_mode_menu_options() -> void:
 		context_menu.set_item_checked(enum_value, configured_sort_mode == enum_value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _set_view_mode_menu_options() -> void:
 	_button_view_mode.icon = GdUnitUiTools.get_icon("Tree", Color.GHOST_WHITE)
 	# construct context tree view menu according to the available modes
@@ -177,6 +191,7 @@ func _set_view_mode_menu_options() -> void:
 		context_menu.set_item_checked(enum_value, configured_tree_view_mode == enum_value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func normalise(value: String) -> String:
 	var parts := value.to_lower().split("_")
 	parts[0] = parts[0].capitalize()
@@ -196,6 +211,7 @@ func status_changed(errors: int, failed: int, flaky: int, skipped: int, orphans:
 	_update_statistics(STATE.ORPHAN, total_orphans)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func disable_buttons(value: bool) -> void:
 	_button_sync.set_disabled(value)
 	_button_sort_mode.set_disabled(value)
@@ -219,10 +235,22 @@ func _on_gdunit_event(event: GdUnitEvent) -> void:
 			status_changed(total_errors, total_failed, total_flaky, total_skipped, total_orphans)
 
 		GdUnitEvent.TESTCASE_AFTER:
-			status_changed(event.error_count(), event.failed_count(), event.is_flaky(), event.is_skipped(), event.orphan_nodes())
+			status_changed(
+				event.error_count(),
+				event.failed_count(),
+				event.is_flaky(),
+				event.is_skipped(),
+				event.orphan_nodes(),
+			)
 
 		GdUnitEvent.TESTSUITE_AFTER:
-			status_changed(event.error_count(), event.failed_count(), event.is_flaky(), 0, event.orphan_nodes())
+			status_changed(
+				event.error_count(),
+				event.failed_count(),
+				event.is_flaky(),
+				0,
+				event.orphan_nodes(),
+			)
 
 		GdUnitEvent.SESSION_START:
 			disable_buttons(true)
@@ -233,6 +261,7 @@ func _on_gdunit_event(event: GdUnitEvent) -> void:
 			_timer = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_error_up_pressed() -> void:
 	select_error_prevous.emit()
 
@@ -241,6 +270,7 @@ func _on_btn_error_down_pressed() -> void:
 	select_error_next.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_failure_up_pressed() -> void:
 	select_failure_prevous.emit()
 
@@ -249,6 +279,7 @@ func _on_failure_down_pressed() -> void:
 	select_failure_next.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_flaky_up_pressed() -> void:
 	select_flaky_prevous.emit()
 
@@ -257,6 +288,7 @@ func _on_btn_flaky_down_pressed() -> void:
 	select_flaky_next.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_skipped_up_pressed() -> void:
 	select_skipped_prevous.emit()
 
@@ -265,6 +297,7 @@ func _on_btn_skipped_down_pressed() -> void:
 	select_skipped_next.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_orphan_up_pressed() -> void:
 	select_orphan_prevous.emit()
 
@@ -273,6 +306,7 @@ func _on_btn_orphan_down_pressed() -> void:
 	select_orphan_next.emit()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_tree_sync_pressed() -> void:
 	await GdUnitTestDiscoverer.run()
 
@@ -282,6 +316,7 @@ func _on_sort_mode_changed(index: int) -> void:
 	GdUnitSettings.set_inspector_tree_sort_mode(selected_sort_mode)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_tree_view_mode_changed(index: int) -> void:
 	var selected_tree_mode: GdUnitInspectorTreeConstants.TreeViewMode = GdUnitInspectorTreeConstants.TreeViewMode.values()[index]
 	GdUnitSettings.set_inspector_tree_view_mode(selected_tree_mode)
@@ -290,6 +325,7 @@ func _on_tree_view_mode_changed(index: int) -> void:
 # ###############################################################################
 # external signal receiver
 # ###############################################################################
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_settings_changed(property: GdUnitProperty) -> void:
 	if property.name() == GdUnitSettings.INSPECTOR_TREE_SORT_MODE:
 		_set_sort_mode_menu_options()

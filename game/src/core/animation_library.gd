@@ -21,6 +21,8 @@ extends RefCounted
 const MANIFEST_PATH := "res://data/generated/anims_manifest.json"
 const META_PATH := "res://data/generated/anims_meta.json"
 const META_SCHEMA := "tat2.anims_meta/1"
+const ANIM_MAPS_PATH := "res://data/generated/anim_maps.json"
+const ANIM_MAPS_SCHEMA := "tat2.anim_maps/1"
 const ANIM_BASE := "res://assets/ue/Anims/"
 # Explicit clip names per weapon set, in priority order. Regex patterns in
 # ROLE_PATTERNS are the fallback when an explicit name is absent.
@@ -75,7 +77,6 @@ const LANTERN_CLIPS := {
 	"search": [
 		"AN_GuardEnforcer_Lantern_VigilantAlert_Search",
 		"AN_GuardEnforcer_Lantern_MindfulSuspicious_Search",
-		"AN_GuardEnforcer_Lantern_VigilantSuspicious_Search",
 	],
 	"knockdown": ["AN_GuardEnforcer_Club_Knockdown_Prone__Idle"],
 	"slip": ["AN_GuardEnforcer_Slip_MagicSlime_Montage"],
@@ -108,6 +109,150 @@ const ROLE_PATTERNS := {
 }
 # Roles whose `root`-bone translation is stripped (in-place locomotion).
 const STRIP_ROOT_TRANSLATION: Array[String] = ["neutral_walk", "suspicious_walk", "alert_run"]
+## Authored MotionWarping notify rows, verbatim (REAP-MOTION, dossier §a3):
+## exactly 5 montages in the whole extracted dump carry one
+## AnimNotifyState_MotionWarping instance each on a
+## RootMotionModifier_SkewWarp element. Only the LedgeTarget row authors
+## provider/transform/easing/rotation fields; the other four author only
+## WarpTargetName (absent fields are UE defaults, values UNKNOWN here —
+## never invented). Displacement evaluation is the native
+## URootMotionModifier_SkewWarp body (STILL_UNVERIFIED, see
+## motion_warp_evaluation); no lerp/weight maths is ported.
+## Steam: UMotionWarpingComponent field (TAT.hpp:4696, owner
+##   ATATCharacterAIBase TAT.hpp:4661); UAnimNotifyState_MotionWarping +
+##   URootMotionModifier_SkewWarp (tools/ue4ss/output/CXXHeaderDump/
+##   MotionWarping.hpp:82-96,166-172)
+## Steam: extracted/json/Art/Animation/CivMale/Anim/Locomotion/
+##   AN_CivMale_Idle_03_Montage.json (RootMotionModifier_SkewWarp
+##   Properties.WarpTargetName="Root")
+## Steam: extracted/json/Art/Animation/CivMale/Anim/Locomotion/
+##   AN_CivMale_Idle_04_Montage.json (WarpTargetName="Root")
+## Steam: extracted/json/Art/Animation/GuardEnforcer/Anim/Hauntstable/
+##   Interact/AN_Hauntstable_Alarm_Trigger_Montage.json ("StartPoint")
+## Steam: extracted/json/Art/Animation/GuardEnforcer/Anim/Club/Interact/
+##   AN_GuardEnforcer_Club_Alarm_Trigger_Montage.json ("StartPoint")
+## Steam: extracted/json/Art/Animation/Base/Anim/Traversal/
+##   AN_Climb_Ledge_Idle_Montage.json ("LedgeTarget", Static provider,
+##   Translation (0,-40,185), bIgnoreZAxis=false,
+##   AddTranslationEasingFunc=EAlphaBlendOption::CubicInOut,
+##   bWarpRotation=false)
+const MOTION_WARP_ROWS: Dictionary = {
+	"AN_CivMale_Idle_03_Montage": [{
+		"warp_target_name": "Root",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_CivMale_Idle_04_Montage": [{
+		"warp_target_name": "Root",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_Hauntstable_Alarm_Trigger_Montage": [{
+		"warp_target_name": "StartPoint",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_GuardEnforcer_Club_Alarm_Trigger_Montage": [{
+		"warp_target_name": "StartPoint",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+	}],
+	"AN_Climb_Ledge_Idle_Montage": [{
+		"warp_target_name": "LedgeTarget",
+		"notify_class": "AnimNotifyState_MotionWarping",
+		"modifier_class": "RootMotionModifier_SkewWarp",
+		"warp_point_anim_provider": "EWarpPointAnimProvider::Static",
+		"warp_point_anim_translation": Vector3(0.0, -40.0, 185.0),
+		"b_ignore_z_axis": false,
+		"add_translation_easing_func": "EAlphaBlendOption::CubicInOut",
+		"b_warp_rotation": false,
+	}],
+}
+## Authored AnimationWarping StrideWarping node params, verbatim (REAP-
+## MOTION, dossier §c1): identical across all 4 stride nodes in all 4 layer
+## templates. Graph inputs only — the per-frame evaluation algorithm is
+## engine-internal (STILL_UNVERIFIED, see stride_warp_evaluation).
+## Steam: AnimGraphNode_StrideWarping Properties @extracted/json/Art/
+##   Animation/Base/ABP/Layers/ABP_LayersTemplate_Player.json
+##   ([0].Properties.AnimGraphNode_StrideWarping; distinctStride=1 in all
+##   4 templates; StrideWarpingBlendInDurationScaled=0.2 in all 4 files)
+const STRIDE_WARP_PARAMS: Dictionary = {
+	"mode": "EWarpingEvaluationMode::Graph",
+	"stride_direction": Vector3(1.0, 0.0, 0.0),
+	"stride_scale": 1.0,
+	"locomotion_speed": 0.0,
+	"min_root_motion_speed_threshold": 10.0,
+	"pelvis_bone": "pelvis",
+	"ik_foot_root_bone": "ik_foot_root",
+	"foot_definitions": [
+		{ "ik_foot_bone": "ik_foot_r", "fk_foot_bone": "foot_r", "thigh_bone": "thigh_r" },
+		{ "ik_foot_bone": "ik_foot_l", "fk_foot_bone": "foot_l", "thigh_bone": "thigh_l" },
+	],
+	"stride_scale_modifier": {
+		"b_clamp_result": true,
+		"b_interp_result": true,
+		"clamp_min": 0.0,
+		"clamp_max": 1.5,
+		"interp_speed_increasing": 10.0,
+		"interp_speed_decreasing": 10.0,
+	},
+	"floor_normal_direction": Vector3(0.0, 0.0, 1.0),
+	"gravity_direction": Vector3(0.0, 0.0, -1.0),
+	"pelvis_ik_foot_solver": {
+		"stiffness_constant": 1.0,
+		"dampening_ratio": 1.0,
+		"pelvis_adjustment_interp_alpha": 0.5,
+		"pelvis_adjustment_max_distance": 10.0,
+		"pelvis_adjustment_error_tolerance": 0.01,
+		"pelvis_adjustment_max_iter": 3,
+	},
+	"b_orient_stride_direction_using_floor_normal": true,
+	"b_compensate_ik_using_fk_thigh_rotation": true,
+	"b_clamp_ik_using_fk_limits": true,
+	"b_disable_if_missing_root_motion": true,
+	"alpha": 1.0,
+	"blend_in_duration_scaled": 0.2,
+}
+## Authored OrientationWarping spine-bone lists per layer template
+## (REAP-MOTION, dossier §c1): Player/Guard/DBNO-main carry
+## camera_position, Civilian does not, DBNO's second (1P) node uses the
+## _1p spine bones. Shared node scalars are in ORIENTATION_WARP_PARAMS.
+## Steam: AnimGraphNode_OrientationWarping[_2] Properties.SpineBones
+##   @extracted/json/Art/Animation/Base/ABP/Layers/
+##   ABP_LayersTemplate_{Player,Civilian,Guard,DBNO}.json
+const ORIENTATION_SPINE_BONES: Dictionary = {
+	"Player": ["spine_01", "spine_02", "spine_03", "ik_hand_root", "camera_position"],
+	"Civilian": ["spine_01", "spine_02", "spine_03", "ik_hand_root"],
+	"Guard": ["spine_01", "spine_02", "spine_03", "ik_hand_root", "camera_position"],
+	"DBNO": ["spine_01", "spine_02", "spine_03", "ik_hand_root", "camera_position"],
+	"DBNO_1P": ["spine_01_1p", "spine_02_1p", "spine_03_1p", "ik_hand_root"],
+}
+## Authored OrientationWarping node params shared by all 4 templates
+## (verbatim; bCounterCompenstate* keeps the shipped spelling note).
+## Steam: AnimGraphNode_OrientationWarping Properties @extracted/json/Art/
+##   Animation/Base/ABP/Layers/ABP_LayersTemplate_Player.json
+##   ([0].Properties.AnimGraphNode_OrientationWarping)
+const ORIENTATION_WARP_PARAMS: Dictionary = {
+	"mode": "EWarpingEvaluationMode::Graph",
+	"target_time": 0.8,
+	"orientation_angle": 0.0,
+	"locomotion_angle": 0.0,
+	"min_root_motion_speed_threshold": 10.0,
+	"locomotion_angle_delta_threshold": 90.0,
+	"ik_foot_root_bone": "ik_foot_root",
+	"ik_foot_bones": ["ik_foot_l", "ik_foot_r"],
+	"rotation_axis": "EAxis::Z",
+	"distributed_bone_orientation_alpha": 0.5,
+	"rotation_interp_speed": 10.0,
+	"counter_compensate_interp_speed": 45.0,
+	"max_correction_degrees": 180.0,
+	"max_root_motion_delta_to_compensate_degrees": 45.0,
+	"b_counter_compensate_interpolation_by_root_motion": true,
+	"b_scale_by_global_blend_weight": false,
+	"b_use_manual_root_motion_velocity": false,
+	"warping_space": "EOrientationWarpingSpace::ComponentTransform",
+	"alpha": 1.0,
+}
 # First-person (ThiefNisha 1P) clip set. Explicit manifest names only: a name
 # absent from the manifest is skipped and the caller keeps its procedural
 # fallback. No motion is invented, and no guard regex fallback applies here.
@@ -176,6 +321,14 @@ const FP_TOOL_CLIPS := {
 	# forward montage — authored clip, no invented motion.
 	"dodge": { "clip": "AN_BlackJack_Dodge_F_Montage", "loop": false },
 	"jump_dodge": { "clip": "AN_BlackJack_Dodge_F_Montage", "loop": false },
+	# A11 dash: the FP caller in _use_dash passes the bare "dash" role.
+	# GA_Dash plays via PlayMontageAndWait the authored AN_Thief_Dash_F_
+	# Montage (0.283333 s; section Dash; AnimPlayRate 1.0; slot DefaultSlot;
+	# FOVBoost_C notify 15.0 over 0.22541317 s; linked sequence
+	# AN_Thief_Dash_F__Move 0.35 s root-motion on) — same pattern as "dodge"
+	# above (FP caller, mounted form already in the manifest), so bind the
+	# mounted stand-in; authored clip, no invented motion. Rate 1.0 default.
+	"dash": { "clip": "AN_Thief_Dash_F_Montage", "loop": false },
 	"zipwire_travel_up": { "clip": "AN_Zipwire_Travel_Up", "loop": true },
 	"zipwire_travel_up_start": { "clip": "AN_Zipwire_Travel_Up_Start", "loop": false },
 	"zipwire_travel_start": { "clip": "AN_Zipwire_Travel_Start_1P", "loop": false },
@@ -290,6 +443,7 @@ const PLAYED_MONTAGE_LENGTHS := {
 	"AN_GuardEnforcer_Club_Attack_Ranged_Montage": 2.0,
 	"AN_ThiefNisha_Zipwire__Reload_Montage": 4.353333,
 	"AN_TakedownOverhead_Front_Montage": 1.66667,
+	"AN_Thief_Dash_F_Montage": 0.283333,
 }
 ## #277 explicitly-unplayed montage families (reason recorded, not silent).
 ## DATA (Cycle-4 W-1 census): the authored *_Montage rows exist per family in
@@ -306,10 +460,10 @@ const UNUSED_MONTAGE_FAMILIES := {
 	"CivMale/CivFemale": "no civilian ambient-AI consumer (B2 dep)",
 	"GuardEnforcer search/investigate/react": "guard AI uses sequences/patterns (B2 dep)",
 	"Hauntstable": "astral enemy unimplemented",
-	"Disguise equip/steal": "PORT_DECISION: AN_Disguise_ApplySelf sequence plays",
-	"Pickpocket": "PORT_DECISION: AN_Pickpocket_Deploy sequence plays",
-	"Mantle/Climb": "PORT_DECISION: AN_Mantle_*CM / climb sequences play",
-	"SmokeBomb throw": "PORT_DECISION: AN_SmokeBomb__Throw sequence plays",
+	"Disguise equip/steal": "STILL_UNVERIFIED: AN_Disguise_ApplySelf sequence plays",
+	"Pickpocket": "STILL_UNVERIFIED: AN_Pickpocket_Deploy sequence plays",
+	"Mantle/Climb": "STILL_UNVERIFIED: AN_Mantle_*CM / climb sequences play",
+	"SmokeBomb throw": "STILL_UNVERIFIED: AN_SmokeBomb__Throw sequence plays",
 	"Gear_* (non-zipwire)": "tool VFX procedural; Dart/Daze/Bolas/Firecracker abilities unported",
 	"Lean/Shove/Kick": "no port caller (lean unported)",
 	"Sleep/Cower/Revive/Interact loops": "civilian/guard states unported",
@@ -338,10 +492,18 @@ static var _manifest_entries: Array = []
 static var _meta_loaded: bool = false
 static var _meta_ok: bool = false
 static var _meta_clips: Dictionary = {}
+# Authored blendspace rows from the same anims_meta.json root
+# ({asset_name: row}); soft-captured in load_meta, {} when absent.
+static var _meta_blendspaces: Dictionary = {}
 # clip_name -> {"anim": Animation, "bones": PackedStringArray}
 static var _source_cache: Dictionary = {}
 # clip_name + "|" + skeleton node name -> Animation (retargeted)
 static var _retarget_cache: Dictionary = {}
+# Authored DAM/AnimSet mapping rows from anim_maps.json (producer
+# tools/parse_class_assets.py): {section: {asset_name: row}}.
+static var _maps_loaded: bool = false
+static var _maps_ok: bool = false
+static var _maps: Dictionary = {}
 
 var weapon: String = "club"
 var skeleton_name: String = "Skeleton3D"
@@ -354,6 +516,8 @@ var _mesh_parents: Dictionary = {}
 var _mesh_global: Dictionary = {}
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func load_manifest() -> bool:
 	if _manifest_loaded:
 		return _manifest_ok
@@ -384,6 +548,8 @@ static func load_manifest() -> bool:
 	return _manifest_ok
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func manifest_clip_count() -> int:
 	return _manifest_by_name.size()
 
@@ -393,6 +559,8 @@ static func manifest_clip_count() -> int:
 ## while anims_meta.json carries UE's AnimNotify events, montage sections and
 ## slots. A missing or stale-schema file is a soft failure (accessors return
 ## empty) so gameplay keeps its clip retargeting and procedural fallbacks.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func load_meta() -> bool:
 	if _meta_loaded:
 		return _meta_ok
@@ -419,10 +587,17 @@ static func load_meta() -> bool:
 		push_warning("GuardAnimationLibrary: animation metadata has no clips dictionary")
 		return false
 	_meta_clips = clips as Dictionary
+	# Soft capture (REAP2-BLEND): blendspaces is additive in the same root;
+	# absent or non-dictionary leaves {} and never changes clips behavior
+	# above (load success still keys on the clips dictionary only).
+	var blendspaces = root.get("blendspaces", null)
+	_meta_blendspaces = blendspaces as Dictionary if blendspaces is Dictionary else {}
 	_meta_ok = not _meta_clips.is_empty()
 	return _meta_ok
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func meta_clip_count() -> int:
 	return _meta_clips.size() if load_meta() else 0
 
@@ -430,6 +605,8 @@ static func meta_clip_count() -> int:
 ## Authored metadata for one clip basename, or {} when the clip has no dump
 ## entry. The dictionary mirrors anims_meta.json's clip object:
 ## {asset, kind, length, notifies, sections, slots, source_file}.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func get_clip_meta(clip_name: String) -> Dictionary:
 	if not load_meta():
 		return {}
@@ -437,8 +614,144 @@ static func get_clip_meta(clip_name: String) -> Dictionary:
 	return clip as Dictionary if clip is Dictionary else {}
 
 
+## Authored blendspace row for one asset name from anims_meta.json, or {}
+## when the asset (or the whole blendspaces section) is absent. Row shape
+## (tools/parse_anim_meta.py:_blendspace_row): {name, type, skeleton,
+## blend_parameters:[{name,min,max,grid}], samples:[{clip,x,y,rate_scale}],
+## interpolation:{interpolation_time}?} — NO triangles/grid here.
+## Steam: tools/parse_anim_meta.py:324 (_blendspace_row), :375-392 (row +
+## interpolation), :603-609 (top-level "blendspaces" key)
+static func get_meta_blendspace(asset_name: String) -> Dictionary:
+	if not load_meta():
+		return {}
+	var row = _meta_blendspaces.get(asset_name, null)
+	return row as Dictionary if row is Dictionary else {}
+
+
+## Sorted authored blendspace asset names in anims_meta.json ([] on soft
+## failure, mirroring meta_clip_count's lazy-load contract).
+## Steam: tools/parse_anim_meta.py:603-609 ("blendspaces" top-level key)
+static func meta_blendspace_names() -> Array:
+	if not load_meta():
+		return []
+	var names: Array = _meta_blendspaces.keys()
+	names.sort()
+	return names
+
+
+## Authored blendspace count in anims_meta.json (0 on soft failure).
+## Steam: tools/parse_anim_meta.py:603-609 ("blendspaces" top-level key)
+static func meta_blendspace_count() -> int:
+	return _meta_blendspaces.size() if load_meta() else 0
+
+
+## Loads the authored DAM/AnimSet mapping rows lazily (mantle/ledge gates,
+## interact montages, character tag bindings, anim-set triggers, synced
+## sets/data, blendspace samples). Soft failure like load_meta: a missing
+## or stale-schema file leaves the accessors empty so hand tables and
+## procedural fallbacks keep working. Producer:
+## tools/parse_class_assets.py -> res://data/generated/anim_maps.json.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
+static func load_anim_maps() -> bool:
+	if _maps_loaded:
+		return _maps_ok
+	_maps_loaded = true
+	_maps_ok = false
+	if not FileAccess.file_exists(ANIM_MAPS_PATH):
+		push_warning("GuardAnimationLibrary: animation maps missing: " + ANIM_MAPS_PATH)
+		return false
+	var f := FileAccess.open(ANIM_MAPS_PATH, FileAccess.READ)
+	if f == null:
+		push_warning("GuardAnimationLibrary: cannot open animation maps")
+		return false
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		push_warning("GuardAnimationLibrary: animation maps JSON is not a dictionary")
+		return false
+	var root := parsed as Dictionary
+	if str(root.get("schema", "")) != ANIM_MAPS_SCHEMA:
+		push_warning(
+			"GuardAnimationLibrary: animation maps schema mismatch: "
+			+ str(root.get("schema", "")))
+		return false
+	_maps = root
+	_maps_ok = true
+	return _maps_ok
+
+
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
+static func anim_maps_loaded() -> bool:
+	return load_anim_maps()
+
+
+## Whole payload section ({asset: row}) for `section`, or {} when absent.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
+static func anim_map_section(section: String) -> Dictionary:
+	if not load_anim_maps():
+		return {}
+	var sec: Variant = _maps.get(section, null)
+	return sec as Dictionary if sec is Dictionary else {}
+
+
+## One authored mapping row by asset name (e.g. "DAM_Mantle_PlayerBase_Move_Jog").
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
+static func anim_map(name: String, section: String) -> Dictionary:
+	var row: Variant = anim_map_section(section).get(name, null)
+	return row as Dictionary if row is Dictionary else {}
+
+
+## Authored blendspace row for one asset name from anim_maps.json (the
+## "blendspaces" section, same lookup idiom as anim_map above), or {} when
+## absent. Row shape (tools/parse_class_assets.py:extract_blendspace):
+## blend_parameters[{display_name,min,max,grid_num,snap_to_grid}],
+## dimension_indices, interpolate_using_grid,
+## target_weight_interpolation_speed_per_sec, samples[{animation,
+## sample_value{x,y,z},rate_scale}], triangles[{sample_indices,vertices}],
+## segments[{sample_indices,vertices_uv}], grid_samples[{indices,weights}],
+## skeleton. It DROPS InterpolationTime — that comes only from anims_meta.
+## Steam: tools/parse_class_assets.py:459 (extract_blendspace), :476-534
+## (triangles/segments/grid_samples/row), :579-584,618-619 (section emit)
+static func anim_map_blendspace(asset_name: String) -> Dictionary:
+	return anim_map(asset_name, "blendspaces")
+
+
+## ONE merged blendspace row for `asset_name`, or {} when the asset is
+## absent from both generated files (counted by the caller, never
+## defaulted silently here). Merge policy (Port-only derivation over the
+## two generated rows; neither parser alone carries the full row):
+## the anim_maps row wins for triangles / segments / grid_samples /
+## dimension_indices / interpolate_using_grid /
+## target_weight_interpolation_speed_per_sec (and its samples and
+## blend_parameters); the anims_meta row fills `interpolation`
+## (interpolation_time, e.g. AimOffset 0.2, dropped by the anim_maps
+## parser) and fills `samples` only when the anim_maps row is absent.
+## A "name" key carrying `asset_name` is added to a maps-sourced row so a
+## bare row can report its asset (port glue, not an authored field).
+## Steam: row shapes tools/parse_anim_meta.py:324-392 and
+## tools/parse_class_assets.py:459-534 (see accessors above)
+static func blendspace_row(asset_name: String) -> Dictionary:
+	var maps_row: Dictionary = anim_map_blendspace(asset_name)
+	var meta_row: Dictionary = get_meta_blendspace(asset_name)
+	if maps_row.is_empty():
+		return meta_row.duplicate(true) if not meta_row.is_empty() else {}
+	var merged: Dictionary = maps_row.duplicate(true)
+	var interp = meta_row.get("interpolation", null)
+	if interp is Dictionary:
+		merged["interpolation"] = (interp as Dictionary).duplicate(true)
+	if not merged.has("name"):
+		merged["name"] = asset_name
+	return merged
+
+
 ## Authored FAnimNotifyEvent entries for a clip (name, class, time, duration,
 ## payload), in the order the dumps list them. Empty when no metadata.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func get_notifies(clip_name: String) -> Array:
 	var clip := get_clip_meta(clip_name)
 	var notifies = clip.get("notifies", [])
@@ -447,6 +760,8 @@ static func get_notifies(clip_name: String) -> Array:
 
 ## Authored montage sections (name, start, end); empty for sequences and for
 ## clips without metadata.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func get_sections(clip_name: String) -> Array:
 	var clip := get_clip_meta(clip_name)
 	var sections = clip.get("sections", [])
@@ -462,6 +777,8 @@ static func get_sections(clip_name: String) -> Array:
 ##   var n = GuardAnimationLibrary.notify_at(player.current_animation,
 ##       player.current_animation_position)
 ## and fire once when `n` changes across a frame boundary.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -> Variant:
 	var best = null
 	var best_delta: float = 0.0
@@ -477,6 +794,380 @@ static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -
 	return best
 
 
+## Authored MotionWarping notify rows for one clip basename (verbatim
+## MOTION_WARP_ROWS copy), or [] when the clip authors none. Data only.
+## Steam: MOTION_WARP_ROWS header cites (TAT.hpp:4696; extracted montages)
+static func motion_warp_rows(clip_name: String) -> Array:
+	var rows: Variant = MOTION_WARP_ROWS.get(clip_name, null)
+	if rows is Array:
+		return (rows as Array).duplicate(true)
+	return []
+
+
+## One authored MotionWarping row by warp target name (first row when
+## `warp_target_name` is ""), or {} when unauthored. {} == UNKNOWN:
+## callers must handle it explicitly, never treat it as an applied warp.
+## Steam: MOTION_WARP_ROWS header cites (TAT.hpp:4696; extracted montages)
+static func motion_warp_row(clip_name: String, warp_target_name: String = "") -> Dictionary:
+	for r in motion_warp_rows(clip_name):
+		var row: Dictionary = r as Dictionary
+		if warp_target_name == "" or str(row.get("warp_target_name", "")) == warp_target_name:
+			return row
+	return {}
+
+
+## MotionWarping evaluation seam: returns the authored row plus an explicit
+## STILL_UNVERIFIED status. The SkewWarp displacement (translation easing,
+## rotation) is the native URootMotionModifier_SkewWarp body, not dumped;
+## no lerp/weight maths is invented here and no warp is applied. Callers
+## must check `status` and keep their non-warped path on STILL_UNVERIFIED.
+## Port-only: STILL_UNVERIFIED evaluation stub over authored rows (native
+##   modifier body not in dumps; dossier §a3/a4)
+## Steam: row data per MOTION_WARP_ROWS header cites (TAT.hpp:4696;
+##   extracted montages; MotionWarping.hpp:166-172 modifier shape)
+static func motion_warp_evaluation(clip_name: String, warp_target_name: String = "") -> Dictionary:
+	var row: Dictionary = motion_warp_row(clip_name, warp_target_name)
+	if row.is_empty():
+		return { "status": "UNKNOWN", "row": {}, "clip": clip_name }
+	return {
+		"status": "STILL_UNVERIFIED",
+		"row": row,
+		"clip": clip_name,
+		"reason": "native SkewWarp displacement not dumped; warp not applied",
+	}
+
+
+## Authored StrideWarping node params (verbatim copy). Data only.
+## Steam: STRIDE_WARP_PARAMS header cite (ABP_LayersTemplate_Player.json)
+static func stride_warp_params() -> Dictionary:
+	return STRIDE_WARP_PARAMS.duplicate(true)
+
+
+## Authored OrientationWarping node params for one layer template
+## (shared scalars + that template's spine-bone list), or {} for an
+## unknown template (UNKNOWN handled explicitly by the caller).
+## Steam: ORIENTATION_WARP_PARAMS / ORIENTATION_SPINE_BONES header cites
+##   (ABP_LayersTemplate_*.json)
+static func orientation_warp_params(template: String = "Player") -> Dictionary:
+	var spines: Variant = ORIENTATION_SPINE_BONES.get(template, null)
+	if not (spines is Array):
+		return {}
+	var out: Dictionary = ORIENTATION_WARP_PARAMS.duplicate(true)
+	out["spine_bones"] = (spines as Array).duplicate()
+	return out
+
+
+## AnimationWarping evaluation seam: returns authored params plus an
+## explicit STILL_UNVERIFIED status. The per-frame stride/orientation
+## graph evaluation is engine-internal; thresholds/clamps above are
+## carried verbatim but no evaluation algorithm is invented here.
+## Port-only: STILL_UNVERIFIED evaluation stub over authored node params
+##   (engine-internal graph body; dossier §c1)
+## Steam: params per STRIDE_WARP_PARAMS / ORIENTATION_WARP_PARAMS cites
+static func animation_warping_evaluation(kind: String, template: String = "Player") -> Dictionary:
+	if kind == "stride":
+		return {
+			"status": "STILL_UNVERIFIED",
+			"params": stride_warp_params(),
+			"reason": "AnimGraphNode_StrideWarping evaluation is engine-internal",
+		}
+	if kind == "orientation":
+		var params: Dictionary = orientation_warp_params(template)
+		if params.is_empty():
+			return { "status": "UNKNOWN", "params": {}, "template": template }
+		return {
+			"status": "STILL_UNVERIFIED",
+			"params": params,
+			"reason": "AnimGraphNode_OrientationWarping evaluation is engine-internal",
+		}
+	return { "status": "UNKNOWN", "params": {}, "kind": kind }
+
+
+## --- Native recovery: authored clip-level fields from anims_meta.json ---
+## Producer (tools/parse_anim_meta.py:_clip_props) emits these only when the
+## dump authors them: root_motion (414 sequences, bEnableRootMotion),
+## rate_scale (2 montages), blend_in_s/blend_out_s (99/60 montages).
+## Absent field == UE default (false / 1.0 / 0.0); unknown clip is refused
+## (-1.0 length, "" kind) so callers keep their procedural fallback.
+## REAP-MOTION cut: clip_kind/clip_root_motion/clip_rate_scale/clip_blend
+## accessors deleted (0 callers in game/src+tools, grep-verified);
+## clip_rate_scale was superseded by FP_ROLE_RATES/fp_role_rate.
+
+
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
+static func clip_length_meta(clip_name: String) -> float:
+	var meta: Dictionary = get_clip_meta(clip_name)
+	if meta.is_empty():
+		return -1.0
+	return float(meta.get("length", -1.0))
+
+
+## --- DAM mapping resolvers over anim_maps.json ---
+## Steam: UOSEMantleAnimSet @extracted Mantle/DAM_Mantle_*.json
+##   (RequiredMode/RequiredSpeed/Animations[Height,Montage]; OSE module,
+##    absent from TAT.hpp)
+## Steam: UOSELedgeAnimSet @extracted Ledge/DAM_LedgeGrab_*.json
+##   (RequiredMode/Animations[HeightOffset,HeightRange,AutoEject,...])
+## Steam: UInteractMontageMappingAsset @extracted Interact/DAM_*.json
+##   (_instantInteractMontages/_fallbackInstantInteractMontage/_hold...)
+## Steam: UTATCharacterAnimationMappingAsset @0x0 (TAT.hpp:8717;
+##   extracted CharacterAnimations/DAM_CharacterAnimationMapping_*.json)
+## Steam: UTATAnimSetMapping @0x0 (TAT.hpp:8433;
+##   extracted AnimSets/DA_AnimSetMapping_*.json)
+## Steam: UTATAnimSetTagTriggerSet @0x0 (TAT.hpp:8447;
+##   extracted AnimSets/Triggers/DA_AnimSetTriggers_Player.json)
+## Steam: USyncedAnimationCharacterMontagesAsset + UOSESynced...DataAsset
+##   @extracted SyncedAnimation/DAM_SyncedAnimation_*.json +
+##   SyncedAnimationData/DA_SyncedAnimationData_*.json
+## All resolvers are pure lookups over the generated rows: no montage is
+## invented, widths (heights/ranges) compare in centimetres exactly as
+## authored, and an empty result means "no authored row" (caller keeps
+## its fallback). Mode strings are the enum tails the producer emits
+## (Falling/Scrambling/Crouching/MovingOnGround/WallClimb; Ledge/
+## MovingOnGround/Scrambling/WallClimb).
+
+
+## Every authored mantle set whose RequiredMode matches, in asset order.
+## Steam: UOSEMantleAnimSet::RequiredMode (see header above)
+static func mantle_sets_for_mode(mode: String) -> Array:
+	var out: Array = []
+	for name in anim_map_section("mantle").keys():
+		var row: Dictionary = anim_map(str(name), "mantle")
+		if str(row.get("required_mode", "")) == mode:
+			out.append(row)
+	return out
+
+
+## Authored mantle montage for (mode, speed, height), or {} when no set
+## matches. RequiredSpeed gates MovingOnGround: Jog authors 350 cm/s,
+## Run authors 550 cm/s, Walk authors none. Speed resolution (STILL_
+## UNVERIFIED boundary, needs native dump): an exact RequiredSpeed
+## match wins; otherwise the greatest authored RequiredSpeed <= the
+## query speed wins, else the no-speed set. The height pick is the
+## authored row with the greatest Height <= the query height, else the
+## smallest authored height (the shipped rows are discrete bands; the
+## <= rule is the resolver's documented convention, not a native fact).
+## Returns the CAMERA-agnostic row dict {asset, required_mode,
+## required_speed_cm_s, height_cm, montage} so thief_character maps
+## montage -> its FP role itself (HANDOFF below).
+## Steam: UOSEMantleAnimSet::RequiredSpeed (Jog 350.0 / Run 550.0 census)
+static func _mantle_speed_pick(
+	candidates: Array, speed_cm_s: float
+) -> Dictionary:
+	var best: Dictionary = {}
+	var best_speed: float = -1.0
+	var no_speed: Dictionary = {}
+	for c in candidates:
+		var cd := c as Dictionary
+		var rs2: Variant = cd.get("speed", null)
+		if rs2 == null:
+			no_speed = cd
+			continue
+		var sp: float = float(rs2)
+		var exact: bool = is_equal_approx(sp, speed_cm_s)
+		if (exact or sp < speed_cm_s) and sp > best_speed:
+			best = cd
+			best_speed = sp
+	return no_speed if best.is_empty() else best
+
+
+## Port-only: _mantle_height_pick() port retarget/clip-load glue over imported GLBs; s
+static func _mantle_height_pick(anims: Array, height_cm: float) -> Dictionary:
+	var picked: Dictionary = {}
+	var smallest: Dictionary = {}
+	for a in anims:
+		if not (a is Dictionary):
+			continue
+		var ad := a as Dictionary
+		var h: float = float(ad.get("height_cm", 0.0))
+		if smallest.is_empty() or h < float(smallest.get("height_cm", 0.0)):
+			smallest = ad
+		if h <= height_cm and (
+			picked.is_empty() or h > float(picked.get("height_cm", 0.0))
+		):
+			picked = ad
+	return picked if not picked.is_empty() else smallest
+
+
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
+static func mantle_montage(
+	mode: String,
+	speed_cm_s: float,
+	height_cm: float,
+) -> Dictionary:
+	var candidates: Array = []
+	for name in anim_map_section("mantle").keys():
+		var row: Dictionary = anim_map(str(name), "mantle")
+		if str(row.get("required_mode", "")) != mode:
+			continue
+		var rs: Variant = row.get("required_speed_cm_s", null)
+		candidates.append({ "asset": str(name), "row": row, "speed": rs })
+	if candidates.is_empty():
+		return {}
+	var best: Dictionary = _mantle_speed_pick(candidates, speed_cm_s)
+	if best.is_empty():
+		return {}
+	var brow: Dictionary = best.get("row", {}) as Dictionary
+	var picked: Dictionary = _mantle_height_pick(
+		brow.get("animations", []) as Array, height_cm)
+	if picked.is_empty():
+		return {}
+	return {
+		"asset": str(best.get("asset", "")),
+		"required_mode": mode,
+		"required_speed_cm_s": brow.get("required_speed_cm_s", null),
+		"height_cm": float(picked.get("height_cm", 0.0)),
+		"montage": str(picked.get("montage", "")),
+	}
+
+
+## Authored ledge row whose HeightRange contains `height_cm` for `mode`,
+## or {} when no authored band covers it. Range inclusion is authored
+## [min, max] on both ends (the OnGround 100 cm seam belongs to both the
+## 20-100 and 100-160 rows; first match in authored order wins).
+## Steam: UOSELedgeAnimSet::Animations.HeightRange (Mount 125-200 auto-eject)
+static func ledge_animation(mode: String, height_cm: float) -> Dictionary:
+	for name in anim_map_section("ledge").keys():
+		var row: Dictionary = anim_map(str(name), "ledge")
+		if str(row.get("required_mode", "")) != mode:
+			continue
+		for a in row.get("animations", []) as Array:
+			if not (a is Dictionary):
+				continue
+			var ad := a as Dictionary
+			var hr: Dictionary = ad.get("height_range_cm", {}) as Dictionary
+			var lo: float = float(hr.get("min", 0.0))
+			var hi: float = float(hr.get("max", 0.0))
+			if height_cm >= lo and height_cm <= hi:
+				return {
+					"asset": str(name),
+					"required_mode": mode,
+					"height_offset_cm": float(ad.get("height_offset_cm", 0.0)),
+					"height_range_cm": hr,
+					"auto_eject": bool(ad.get("auto_eject", false)),
+					"root_target_offset_cm": ad.get("root_target_offset_cm", {}),
+					"montage": str(ad.get("montage", "")),
+				}
+	return {}
+
+
+## Authored instant-interact montage for a tag on one character asset,
+## falling back to the authored _fallbackInstantInteractMontage (Player/
+## Civilian only; Guards author none). "" when neither exists. The
+## shipped Instance./Instant. spelling split is data, not normalized.
+## Steam: UInteractMontageMappingAsset::_instantInteractMontages
+static func interact_instant_montage(asset: String, tag: String) -> String:
+	var row: Dictionary = anim_map(asset, "interact")
+	var instant: Dictionary = row.get("instant", {}) as Dictionary
+	var hit: Variant = instant.get(tag, null)
+	if hit is String and str(hit) != "":
+		return str(hit)
+	var fb: Variant = row.get("fallback_instant", null)
+	return str(fb) if fb is String else ""
+
+
+## Authored hold-interact montage record {montage, asset_path, sub_path}
+## for a tag on one character asset, or {} when unauthored.
+## Steam: UInteractMontageMappingAsset::_holdInteractMontages
+static func interact_hold_montage(asset: String, tag: String) -> Dictionary:
+	var row: Dictionary = anim_map(asset, "interact")
+	var hold: Dictionary = row.get("hold", {}) as Dictionary
+	var hit: Variant = hold.get(tag, null)
+	return hit as Dictionary if hit is Dictionary else {}
+
+
+## Authored character tag -> montage binding, or "" when unauthored.
+## Steam: UTATCharacterAnimationMappingAsset::AnimationTagToMontage (TAT.hpp:8717)
+static func character_montage(asset: String, tag: String) -> String:
+	var row: Dictionary = anim_map(asset, "character_bindings")
+	var hit: Variant = row.get(tag, null)
+	return str(hit) if hit is String else ""
+
+
+## Authored AnimSet for a character mapping asset: the by-tag anim set
+## when `tag` is authored, else DefaultAnimSet. "" when unknown asset.
+## The GuardClubLantern Disguise -> Club cross-row is preserved data.
+## Steam: UTATAnimSetMapping::AnimSetsByTag (TAT.hpp:8433)
+static func anim_set_for(asset: String, tag: String = "") -> String:
+	var row: Dictionary = anim_map(asset, "anim_sets")
+	if row.is_empty():
+		return ""
+	if tag != "":
+		var by_tag: Dictionary = row.get("by_tag", {}) as Dictionary
+		var hit: Variant = by_tag.get(tag, null)
+		if hit is String and str(hit) != "":
+			return str(hit)
+	var dflt: Variant = row.get("default_anim_set", null)
+	return str(dflt) if dflt is String else ""
+
+
+## Highest-priority authored trigger whose RequiredTag is held.
+## Returns {anim_set_tag, priority, required_tag} or {}.
+## Steam: UTATAnimSetTagTriggerSet::AnimSetTriggers (Priority 5, TAT.hpp:8447)
+static func anim_set_trigger(held_tags: Array) -> Dictionary:
+	var best: Dictionary = {}
+	var best_pri: float = -1.0
+	for name in anim_map_section("anim_set_triggers").keys():
+		var sec_row: Variant = anim_map_section("anim_set_triggers").get(name, null)
+		var rows: Array = sec_row as Array if sec_row is Array else []
+		for t in rows:
+			if not (t is Dictionary):
+				continue
+			var td := t as Dictionary
+			var req: String = str(td.get("required_tag", ""))
+			if req == "" or not held_tags.has(req):
+				continue
+			var pri: float = float(td.get("priority", 0.0))
+			if pri > best_pri:
+				best_pri = pri
+				best = {
+					"anim_set_tag": str(td.get("anim_set_tag", "")),
+					"priority": pri,
+					"required_tag": req,
+				}
+	return best
+
+
+## Authored synced montage sets for one character asset: list of
+## {animation_type_tag, source_montages, target_montages}. [] when the
+## asset authors none.
+## Steam: USyncedAnimationCharacterMontagesAsset::CharacterMontageSets
+static func synced_sets(asset: String) -> Array:
+	var row: Variant = anim_map_section("synced").get(asset, null)
+	return row as Array if row is Array else []
+
+
+## Authored synced alignment/constraint row by animation-type tag
+## (e.g. "Ability.Synced.AnimationType.HelpUp"), or {} when unauthored.
+## bEnabled is emitted only where the dump authors it (Directional
+## Front/Left/Right false); absent means the shipped default.
+## Steam: UOSESyncedAnimationDataAsset::SyncedAnimationData.Alignment
+static func synced_data_for_tag(tag: String) -> Dictionary:
+	for name in anim_map_section("synced_data").keys():
+		var row: Dictionary = anim_map(str(name), "synced_data")
+		if str(row.get("animation_type_tag", "")) == tag:
+			var out := row.duplicate()
+			out["asset"] = str(name)
+			return out
+	return {}
+
+
+## Root-translation strip rule (REAP-MOTION, inlined at the ensure_*
+## call sites; the dead should_strip_root_translation wrapper was cut):
+## strip `root` translation ONLY for guard in-place locomotion
+## (STRIP_ROOT_TRANSLATION) and FP 1P roles (FP_CLIPS/FP_TOOL_CLIPS —
+## scripted velocity/camera drives displacement, the 1P arms must not
+## translate the camera rig). 3P traversal/mantle/climb/takedown/combat/
+## knockdown/crank clips KEEP it (authored displacement is the movement);
+## traversal-root warp behaviour itself stays STILL_UNVERIFIED until a
+## MotionWarping consumer exists (see motion_warp_evaluation). The
+## clip's authored root_motion flag alone never forces a strip.
+## Port-only: port retarget rule over authored clip tables (dossier §e CUT-4)
+
+
+## Steam: UTATAnimSetMapping (TAT.hpp:8433); clip role lookup for authored anim sets
 func _role_table() -> Dictionary:
 	if weapon == "hauntstable":
 		return HA_CLIPS
@@ -493,6 +1184,8 @@ func _role_table() -> Dictionary:
 ## Lantern locomotion rows (AN_GuardEnforcer_Lantern_* in anims_manifest.json)
 ## and the Security SK has no Security-specific anims, so both reuse the Club
 ## table until a lantern/security clip table is authored.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func setup(p_weapon: String, skeleton: Skeleton3D) -> bool:
 	if not load_manifest():
 		return false
@@ -506,6 +1199,7 @@ func setup(p_weapon: String, skeleton: Skeleton3D) -> bool:
 	return true
 
 
+## Port-only: _read_bone_names() port reader glue over Godot data; no shipped counterpart
 static func _read_bone_names(skeleton: Skeleton3D) -> PackedStringArray:
 	var out := PackedStringArray()
 	for i in range(skeleton.get_bone_count()):
@@ -516,6 +1210,7 @@ static func _read_bone_names(skeleton: Skeleton3D) -> PackedStringArray:
 ## Rest-space helpers. Source and mesh skeletons share bone names but were
 ## exported with different rest poses and units (cm vs m), so every animated
 ## value is converted as a deviation from its own rest pose.
+## Port-only: _read_local_rests() port reader glue over Godot data; no shipped counterpart
 static func _read_local_rests(skeleton: Skeleton3D) -> Dictionary:
 	var local := {}
 	for i in range(skeleton.get_bone_count()):
@@ -523,6 +1218,7 @@ static func _read_local_rests(skeleton: Skeleton3D) -> Dictionary:
 	return local
 
 
+## Port-only: _read_parents() port reader glue over Godot data; no shipped counterpart
 static func _read_parents(skeleton: Skeleton3D) -> Dictionary:
 	var parents := {}
 	for i in range(skeleton.get_bone_count()):
@@ -531,6 +1227,7 @@ static func _read_parents(skeleton: Skeleton3D) -> Dictionary:
 	return parents
 
 
+## Port-only: _global_rest_fk() port glue helper; no shipped UFunction counterpart verified
 static func _global_rest_fk(
 	bone: String,
 	local: Dictionary,
@@ -547,6 +1244,7 @@ static func _global_rest_fk(
 	return g
 
 
+## Port-only: _global_rests() port glue helper; no shipped UFunction counterpart verified
 static func _global_rests(local: Dictionary, parents: Dictionary) -> Dictionary:
 	var memo := {}
 	for b in local:
@@ -554,10 +1252,14 @@ static func _global_rests(local: Dictionary, parents: Dictionary) -> Dictionary:
 	return memo
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func has_clips() -> bool:
 	return load_manifest() and not applied.is_empty()
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func applied_clip_count() -> int:
 	return applied.size()
 
@@ -567,6 +1269,8 @@ func applied_clip_count() -> int:
 ## MindfulAlert / VigilantAlert / Combat + VigilantSuspicious search) and the
 ## DAM GuardBase tags (Guard.Idle, Guard.Search, Guard.Attack.Ranged, Alert.*).
 ## Returns "" when the role did not retarget; callers keep their fallback.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func clip_for_role(role: String, _weapon: String = "") -> String:
 	return str(applied.get(role, ""))
 
@@ -587,6 +1291,10 @@ func clip_for_role(role: String, _weapon: String = "") -> String:
 ## SEARCH while moving plays suspicious_walk: ST_Guard searches fan out
 ## (Move to nearby location / EQS), and the search clip is stationary, so
 ## sliding it under scripted velocity would be wrong motion.
+## (T03-09 cite fix: the stale :559/:568 cites pointed at the weapon-set
+## table comment and setup() — the EQS cites are :643/:652, here.)
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func clip_for_state(state_name: String, _weapon: String = "", moving: bool = false) -> String:
 	match String(state_name).to_upper():
 		"NEUTRAL":
@@ -606,10 +1314,14 @@ func clip_for_state(state_name: String, _weapon: String = "", moving: bool = fal
 	return ""
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func clip_length(key: String) -> float:
 	return float(anim_lengths.get(key, 0.0))
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func build_player(
 	skeleton: Skeleton3D,
 	skeleton_parent: Node,
@@ -648,6 +1360,7 @@ func build_player(
 	return player
 
 
+## Steam: UTATCharacterAnimationMappingAsset (TAT.hpp:8717); clip name resolution
 func _resolve_clip(role: String, table: Dictionary) -> String:
 	var explicit = table.get(role, [])
 	if explicit is Array:
@@ -680,6 +1393,8 @@ func _resolve_clip(role: String, table: Dictionary) -> String:
 ## differences between mesh and anim GLBs are properly rotated.
 ## Returns null when nothing retargeted so the caller keeps its procedural
 ## fallback.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func build_fp_player(
 	skeleton: Skeleton3D,
 	skeleton_parent: Node,
@@ -703,7 +1418,8 @@ func build_fp_player(
 		if clip_name == "" or not _manifest_by_name.has(clip_name):
 			missing_roles.append(role)
 			continue
-		var anim := _retarget_general(clip_name, true, true, true)
+		# FP_CLIPS roles strip per the strip rule above (in-place 1P loco).
+		var anim := _retarget_general(clip_name, FP_CLIPS.has(role), true, true)
 		if anim == null:
 			missing_roles.append(role)
 			continue
@@ -718,6 +1434,8 @@ func build_fp_player(
 	return player
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_fp_clip(player: AnimationPlayer, role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -738,7 +1456,11 @@ func ensure_fp_clip(player: AnimationPlayer, role: String) -> String:
 		loop = true
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, loop, true)
+	# FP 1P roles always strip (camera rig); FP traversal root behaviour
+	# stays STILL_UNVERIFIED (mantle/climb clips author root motion, but
+	# the 1P arms play under scripted displacement — see strip rule).
+	var anim := _retarget_general(
+		clip_name, FP_CLIPS.has(role) or FP_TOOL_CLIPS.has(role), loop, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -752,10 +1474,14 @@ func ensure_fp_clip(player: AnimationPlayer, role: String) -> String:
 	return clip_name
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func has_fp_role(role: String) -> bool:
 	return applied.has(role) or FP_TOOL_CLIPS.has(role) or FP_CLIPS.has(role)
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func fp_clip_for_role(role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -768,6 +1494,8 @@ func fp_clip_for_role(role: String) -> String:
 
 ## Authored playback rate for an FP role (AnimationPlayer.speed_scale). Only
 ## roles in FP_ROLE_RATES deviate from the UE default 1.0; see that table.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func fp_role_rate(role: String) -> float:
 	return float(FP_ROLE_RATES.get(role, 1.0))
 
@@ -779,6 +1507,8 @@ func fp_role_rate(role: String) -> float:
 ## cross-rig similarity path). Returns the animation name, or "" when the
 ## manifest lacks the clip or the skeletons share no bones. Dedicated library
 ## instance bound to the tool skeleton only (never the 1P/3P character instances).
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_gear_clip(player: AnimationPlayer, role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -812,6 +1542,8 @@ func ensure_gear_clip(player: AnimationPlayer, role: String) -> String:
 ## the manifest lacks the clip or the skeletons share no bones. The caller
 ## must use a dedicated library instance bound to the 3P skeleton: sharing
 ## the 1P instance would pollute its applied map with 3P bones.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 	if applied.has("zipwire_crank_3p"):
 		return str(applied["zipwire_crank_3p"])
@@ -821,7 +1553,8 @@ func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, true, true)
+	# 3P crank keeps root per the strip rule (not locomotion/FP).
+	var anim := _retarget_general(clip_name, false, true, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -837,11 +1570,13 @@ func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 
 ## Lazily retargets the 3P takedown attacker montage onto the 3P skeleton
 ## this instance was setup() with (mirrors ensure_tp_crank_clip; one-shot,
-## root stripped in-place, similarity retarget for the thief skeleton).
+## root KEPT per strip rule, similarity retarget for the thief skeleton).
 ## role defaults to the BlackJack GuardEnforcer FromBehind pair; alternates
 ## are TP_TAKEDOWN_CLIPS keys. Returns the animation name, or "" when the
 ## manifest lacks the clip or the skeletons share no bones. Dedicated library
 ## instance bound to the 3P skeleton only (never the 1P instance).
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_takedown_atk_clip(
 	player: AnimationPlayer,
 	role: String = "takedown_atk_3p",
@@ -856,7 +1591,8 @@ func ensure_tp_takedown_atk_clip(
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, false, true)
+	# Takedown keeps root per strip rule; warp displacement STILL_UNVERIFIED.
+	var anim := _retarget_general(clip_name, false, false, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -870,6 +1606,8 @@ func ensure_tp_takedown_atk_clip(
 	return clip_name
 
 
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_combat_clip(
 	player: AnimationPlayer,
 	role: String = "blackjack_light_r01_3p",
@@ -884,7 +1622,8 @@ func ensure_tp_combat_clip(
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, false, true)
+	# Combat one-shot keeps root per strip rule.
+	var anim := _retarget_general(clip_name, false, false, true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -901,6 +1640,8 @@ func ensure_tp_combat_clip(
 ## Swarm #45: bind the authored Base knockdown/crawl clip onto a 3P
 ## AnimationPlayer (same retarget contract as ensure_tp_takedown_atk_clip).
 ## Returns the animation name or "" when the manifest lacks the clip.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
 	if applied.has(role):
 		return str(applied[role])
@@ -912,7 +1653,8 @@ func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
-	var anim := _retarget_general(clip_name, true, bool(spec.get("loop", false)), true)
+	# Knockdown/crawl keeps root per strip rule (fall is the movement).
+	var anim := _retarget_general(clip_name, false, bool(spec.get("loop", false)), true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
@@ -926,6 +1668,7 @@ func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
 	return clip_name
 
 
+## Port-only: _retargeted() port retarget/clip-load glue over imported GLBs; shipped r
 func _retargeted(clip_name: String, role: String) -> Animation:
 	return _retarget_general(
 		clip_name,
@@ -950,6 +1693,7 @@ func _retargeted(clip_name: String, role: String) -> Animation:
 ## The generic similarity retarget rotates the crank axis from local +Y into
 ## local +Z because it compensates the root export difference; that is correct
 ## for cross-rig character retargets but wrong for this same-skeleton pair.
+## Port-only: _retarget_gear_clip() port retarget/clip-load glue over imported GLBs; s
 func _retarget_gear_clip(clip_name: String, loop: bool) -> Animation:
 	var key := clip_name + "|gear|" + skeleton_name
 	if _retarget_cache.has(key):
@@ -1001,13 +1745,15 @@ func _retarget_gear_clip(clip_name: String, loop: bool) -> Animation:
 	return out
 
 
+## Port-only: _retarget_general() port retarget/clip-load glue over imported GLBs; shi
 func _retarget_general(
 	clip_name: String,
 	strip_root: bool,
 	loop: bool,
 	use_similarity: bool = true,
 ) -> Animation:
-	var key := clip_name + "|" + skeleton_name + ("|sim" if use_similarity else "")
+	var key := clip_name + "|" + skeleton_name + ("|sim" if use_similarity else "") \
+		+ ("|strip" if strip_root else "|keep")
 	if _retarget_cache.has(key):
 		return _retarget_cache[key] as Animation
 	var info := _load_source(clip_name)
@@ -1116,6 +1862,7 @@ func _retarget_general(
 ## Pass 1: exact match. Pass 2: contains-match (importer renames). Else first
 ## with a loud warning naming the mismatch. Returns null when no player carries
 ## any animation.
+## Port-only: _pick_named_animation() port lookup/index helper; no shipped counterpart verified
 static func _pick_named_animation(players: Array, clip_name: String) -> Animation:
 	var fallback: Animation = null
 	var fallback_name := ""
@@ -1151,6 +1898,7 @@ static func _pick_named_animation(players: Array, clip_name: String) -> Animatio
 	return fallback
 
 
+## Port-only: _load_source() port data-load glue; authored data read via Godot resources/JSON
 static func _load_source(clip_name: String) -> Dictionary:
 	if _source_cache.has(clip_name):
 		return _source_cache[clip_name] as Dictionary
@@ -1232,6 +1980,8 @@ static func _load_source(clip_name: String) -> Dictionary:
 
 
 ## Drops manifest and retarget caches so animations do not survive shutdown.
+## Port-only: port retarget/manifest consumer; shipped mapping assets are data-only (see
+## per-function Steam rows where 1:1)
 static func cleanup_static_caches() -> void:
 	_manifest_loaded = false
 	_manifest_ok = false

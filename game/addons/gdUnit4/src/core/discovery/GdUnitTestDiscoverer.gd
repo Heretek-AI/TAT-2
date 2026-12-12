@@ -2,6 +2,7 @@ class_name GdUnitTestDiscoverer
 extends RefCounted
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func run() -> Array[GdUnitTestCase]:
 	console_log("Running test discovery ..")
 	await (Engine.get_main_loop() as SceneTree).process_frame
@@ -39,7 +40,10 @@ static func run() -> Array[GdUnitTestCase]:
 
 			console_log_discover_results(collected_tests)
 			if not recovered_tests.is_empty():
-				console_log("Recovered last test session successfully, %d tests restored." % recovered_tests.size(), true)
+				console_log(
+					"Recovered last test session successfully, %d tests restored." % recovered_tests.size(),
+					true,
+				)
 			return collected_tests
 	)
 	# wait unblocked to the tread is finished
@@ -52,6 +56,7 @@ static func run() -> Array[GdUnitTestCase]:
 
 
 ## Restores the last test run session by loading the test run config file and rediscover the tests
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func restore_last_session() -> void:
 	if GdUnitSettings.is_test_discover_enabled():
 		return
@@ -81,17 +86,25 @@ static func restore_last_session() -> void:
 			for test_case in test_cases:
 				GdUnitTestDiscoverSink.discover(test_case)
 			GdUnitSignals.instance().gdunit_event.emit(GdUnitEventTestDiscoverEnd.new(0, 0))
-			console_log("Recovered last test session successfully, %d tests restored." % test_cases.size(), true)
+			console_log(
+				"Recovered last test session successfully, %d tests restored." % test_cases.size(),
+				true,
+			)
 	)
 	t.wait_to_finish()
 
 
-static func recover_test_guid(current: GdUnitTestCase, recovered_tests: Array[GdUnitTestCase]) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func recover_test_guid(
+	current: GdUnitTestCase,
+	recovered_tests: Array[GdUnitTestCase],
+) -> void:
 	for recovered_test in recovered_tests:
 		if recovered_test.fully_qualified_name == current.fully_qualified_name:
 			current.guid = recovered_test.guid
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func console_log_discover_results(tests: Array[GdUnitTestCase]) -> void:
 	var grouped_by_suites := GdArrayTools.group_by(tests, func(test: GdUnitTestCase) -> String:
 		return test.source_file
@@ -103,6 +116,7 @@ static func console_log_discover_results(tests: Array[GdUnitTestCase]) -> void:
 	console_log("")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func console_log(message: String, on_console := false) -> void:
 	prints(message)
 	if on_console:
@@ -113,6 +127,7 @@ static func default_discover_sink(test_case: GdUnitTestCase) -> void:
 	GdUnitTestDiscoverSink.discover(test_case)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func discover_tests(source_script: Script, discover_sink := default_discover_sink) -> void:
 	if source_script is GDScript:
 		for test_case in discover_tests_from_gd_script(source_script as GDScript):
@@ -124,6 +139,7 @@ static func discover_tests(source_script: Script, discover_sink := default_disco
 			discover_sink.call(test_case)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func discover_tests_from_gd_script(script: GDScript) -> Array[GdUnitTestCase]:
 	# Filter by test case only
 	var test_names: Array[String] = []
@@ -147,7 +163,11 @@ static func discover_tests_from_gd_script(script: GDScript) -> Array[GdUnitTestC
 	return test_cases
 
 
-static func discover_parameterised_tests(source: Node, fd: GdFunctionDescriptor) -> Array[GdUnitTestCase]:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func discover_parameterised_tests(
+	source: Node,
+	fd: GdFunctionDescriptor,
+) -> Array[GdUnitTestCase]:
 	var fa := GdFunctionArgument.get_parameter_set(fd.args())
 	var parameter_expressions := fa.parameter_sets()
 	var count := parameter_expressions.size()
@@ -180,6 +200,7 @@ static func discover_parameterised_tests(source: Node, fd: GdFunctionDescriptor)
 	return test_cases
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func scan_all_test_directories(root: String) -> PackedStringArray:
 	var base_directory := "res://"
 	# If the test root folder is configured as blank, "/", or "res://", use the root folder as described in the settings panel
@@ -188,7 +209,12 @@ static func scan_all_test_directories(root: String) -> PackedStringArray:
 	return scan_test_directories(base_directory, root, [])
 
 
-static func scan_test_directories(base_directory: String, test_directory: String, test_suite_paths: PackedStringArray) -> PackedStringArray:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func scan_test_directories(
+	base_directory: String,
+	test_directory: String,
+	test_suite_paths: PackedStringArray,
+) -> PackedStringArray:
 	print_verbose("Scannning for test directory '%s' at %s" % [test_directory, base_directory])
 	for directory in DirAccess.get_directories_at(base_directory):
 		if directory.begins_with("."):
@@ -207,6 +233,7 @@ static func scan_test_directories(base_directory: String, test_directory: String
 	return test_suite_paths
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func normalize_path(path: String) -> String:
 	return path.replace("///", "//")
 

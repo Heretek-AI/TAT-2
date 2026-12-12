@@ -1,5 +1,5 @@
-extends RefCounted
 class_name MaterialGraphEvaluator
+extends RefCounted
 ## UE material-graph interpreter for the cooked-data subset that actually
 ## exists in this repo (docs/loop/cycle4_correctness/material_graph_census.md).
 ##
@@ -36,17 +36,21 @@ const SCALAR_RANGE_PAIRS: Array = [
 	["metallicmin", "metallicmax"],
 	["gradientmin", "gradientmax"],
 ]
-const RANGE_OPS: Array[String] = ["remapvaluerrange", "adjustroughness", "adjustmetallic"]
+const RANGE_OPS: Array[String] = ["remapvaluerange", "adjustroughness", "adjustmetallic"]
 
 static var unknown_class_count: int = 0
 static var _warned: Dictionary = {}
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func reset_counters() -> void:
 	unknown_class_count = 0
 	_warned.clear()
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func graph_classes_of(info: Dictionary) -> Array[String]:
 	var classes: Array[String] = []
 	for key: String in _norm_map(info.get("vectors", {})):
@@ -63,10 +67,14 @@ static func graph_classes_of(info: Dictionary) -> Array[String]:
 	return classes
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func is_graph_material(info: Dictionary) -> bool:
 	return not graph_classes_of(info).is_empty()
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func evaluate(info: Dictionary) -> Dictionary:
 	var vectors: Dictionary = _norm_map(info.get("vectors", {}))
 	var params: Dictionary = _norm_map(info.get("params", {}))
@@ -111,6 +119,8 @@ static func evaluate(info: Dictionary) -> Dictionary:
 	return out
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func apply_to_standard(mat: StandardMaterial3D, info: Dictionary) -> Dictionary:
 	var r: Dictionary = evaluate(info)
 	mat.set_meta("ue_graph_classes", r["classes"])
@@ -128,6 +138,7 @@ static func apply_to_standard(mat: StandardMaterial3D, info: Dictionary) -> Dict
 	return r
 
 
+## Steam: cooked CachedExpressionData vector ops (see header); Multiply/DiffuseMultiply
 static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Array) -> void:
 	var alb: Vector4 = out["albedo_linear"] as Vector4
 	for op: String in ["multiply", "diffusemultiplya", "diffusemultiplyb", "maskediffusemultiply"]:
@@ -145,7 +156,14 @@ static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Arr
 			var av: Vector4 = ad as Vector4
 			alb = Vector4(alb.x + av.x, alb.y + av.y, alb.z + av.z, alb.w)
 	out["albedo_linear"] = alb
-	var fh: Variant = _vec4(vectors, ["fresnelhighlight"])
+	# Fresnel rim colour: `Fresnel Highlight` (Xray family) and
+	# `FresnelColor` (Gem/GlassBulb/SecurityEye/goo families) are the same
+	# authored rim slot under two producer names; both feed
+	# `fresnel_highlight` so downstream meta/uniform consumers see one
+	# field. Highlight wins when both are authored (no record carries
+	# both today). The exponent scalars are extracted in
+	# _apply_scalar_ops (params live there).
+	var fh: Variant = _vec4(vectors, ["fresnelhighlight", "fresnelcolor"])
 	if fh is Vector4:
 		out["fresnel_highlight"] = fh
 	var em: Variant = _vec4(vectors, ["emissivecolor", "emissivecolorconst", "emissive"])
@@ -163,7 +181,13 @@ static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Arr
 		out["uniforms"]["specular"] = Vector3(sv.x, sv.y, sv.z)
 
 
-static func _apply_scalar_ops(out: Dictionary, params: Dictionary, vectors: Dictionary, unknown: Array) -> void:
+## Steam: cooked CachedExpressionData scalar params (see header); Roughness/specular
+static func _apply_scalar_ops(
+	out: Dictionary,
+	params: Dictionary,
+	vectors: Dictionary,
+	unknown: Array,
+) -> void:
 	if params.has("roughnesslow") or params.has("roughnesshigh"):
 		out["roughness_range"] = Vector2(
 			float(params.get("roughnesslow", 0.0)), float(params.get("roughnesshigh", 1.0)))
@@ -181,6 +205,14 @@ static func _apply_scalar_ops(out: Dictionary, params: Dictionary, vectors: Dict
 		"emissivemultiply", "emismultiply", "emissivepower"])
 	if estr != null:
 		out["emissive_strength"] = float(estr)
+	# Fresnel rim power (Gem FresnelExponentIn=4.5, LightBeam 1.0, Xray
+	# Fresnel Power=5.0): declared uniform only — no graph topology in
+	# the dumps proves how the master folds it, so the rim power stays
+	# STILL_UNVERIFIED beyond this hand-off.
+	var fexp: Variant = _lookup(params, [
+		"fresnelexponentin", "fresnelexponent", "fresnelexp", "fresnelpower"])
+	if fexp != null:
+		out["uniforms"]["fresnel_exponent"] = float(fexp)
 	var des: Variant = _lookup(params, ["desaturation"])
 	if des == null and vectors.has("desaturation"):
 		var dv: Variant = _vec4(vectors, ["desaturation"])
@@ -189,6 +221,7 @@ static func _apply_scalar_ops(out: Dictionary, params: Dictionary, vectors: Dict
 		out["desaturation"] = clampf(float(des), 0.0, 1.0)
 
 
+## Steam: cooked CachedExpressionData graph functions (see header); Fresnel etc.
 static func _apply_function_ops(out: Dictionary, info: Dictionary, unknown: Array) -> void:
 	var spec: Variant = info.get("graph_functions", null)
 	if not (spec is Array):
@@ -198,7 +231,7 @@ static func _apply_function_ops(out: Dictionary, info: Dictionary, unknown: Arra
 		var parts: PackedStringArray = fn.split("/")
 		var short: String = parts[parts.size() - 1].split(".")[0]
 		match short:
-			"remapvaluerrange", "mf_adjustroughness", "mf_adjustmetallic":
+			"remapvaluerange", "mf_adjustroughness", "mf_adjustmetallic":
 				pass  # scalar-range semantics already applied above
 			"mf_adjustemissive":
 				pass
@@ -213,6 +246,7 @@ static func _apply_function_ops(out: Dictionary, info: Dictionary, unknown: Arra
 				unknown.append("function:" + fn)
 
 
+## Port-only: _note_unknown() port diagnostic-note glue; no shipped counterpart
 static func _note_unknown(info: Dictionary, classes: Array, unknown: Array) -> void:
 	var path: String = str(info.get("path", "?"))
 	for cls_v: Variant in unknown:
@@ -224,6 +258,8 @@ static func _note_unknown(info: Dictionary, classes: Array, unknown: Array) -> v
 			push_warning("[material_graph] unknown class %s in %s: counted fallback to parameter binding" % [cls, path])
 
 
+## Port-only: port parameter-composition evaluator; cooked dumps carry no MaterialExpression
+## topology to mirror
 static func overlay_blend(base: float, over: float) -> float:
 	if base <= 0.5:
 		return 2.0 * base * over
@@ -236,11 +272,13 @@ static func _overlay(base: Vector4, over: Vector4) -> Vector4:
 		overlay_blend(base.z, over.z), base.w)
 
 
+## Port-only: _desaturate() port colour-math helper for material composition; no shipped counterpart
 static func _desaturate(c: Color, amt: float) -> Color:
 	var lum: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
 	return Color(lerpf(c.r, lum, amt), lerpf(c.g, lum, amt), lerpf(c.b, lum, amt), c.a)
 
 
+## Port-only: _brighter() port colour-math helper for material composition; no shipped counterpart
 static func _brighter(a: Variant, b: Variant) -> Variant:
 	var a_ok: bool = a is Vector4
 	var b_ok: bool = b is Vector4
@@ -257,6 +295,7 @@ static func _brighter(a: Variant, b: Variant) -> Variant:
 	return av if al >= bl else bv
 
 
+## Port-only: _encode_albedo() port colour-math helper for material composition; no sh
 static func _encode_albedo(c: Color) -> Color:
 	if maxf(c.r, maxf(c.g, c.b)) > 1.0:
 		return c
@@ -265,10 +304,12 @@ static func _encode_albedo(c: Color) -> Color:
 	return s
 
 
+## Port-only: _norm_key() port key-normalisation glue; no shipped counterpart
 static func _norm_key(k: String) -> String:
 	return k.to_lower().replace(" ", "").replace("_", "")
 
 
+## Port-only: _norm_map() port key-normalisation glue; no shipped counterpart
 static func _norm_map(d: Variant) -> Dictionary:
 	var out_d: Dictionary = {}
 	if not (d is Dictionary):
@@ -278,6 +319,7 @@ static func _norm_map(d: Variant) -> Dictionary:
 	return out_d
 
 
+## Port-only: _lookup() port value-conversion helper; no shipped counterpart
 static func _lookup(normed: Dictionary, names: Array) -> Variant:
 	for n: String in names:
 		if normed.has(n):
@@ -285,6 +327,7 @@ static func _lookup(normed: Dictionary, names: Array) -> Variant:
 	return null
 
 
+## Port-only: _vec4() port value-conversion helper; no shipped counterpart
 static func _vec4(normed: Dictionary, names: Array) -> Variant:
 	var v: Variant = _lookup(normed, names)
 	if v is Vector4:

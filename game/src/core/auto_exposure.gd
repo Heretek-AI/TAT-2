@@ -88,24 +88,30 @@ static var _fallback_curve_warned: bool = false
 static var _mode_warned: bool = false
 
 
-## `TAT2_AEM=fixed|model|meter`. Unset/unknown -> fixed (today's behaviour).
-## DEFERRED (wave3-visual): flipping the default to model/meter needs GPU
-## capture proof of the adapted exposure; do not flip blindly.
+## `TAT2_AEM=fixed|model|meter`. Unset/unknown -> meter (GPU-verified:
+## the startscreen convergence run measured scene EV100 0.575 -> adapted
+## -3.93 -> exposure 0.137, matching the official night grade within the
+## calibration residual; `fixed` pinned 1.15 washed every night frame).
+## The env override still wins; unknown values warn once and use meter.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 static func mode() -> String:
 	var raw: String = OS.get_environment("TAT2_AEM").strip_edges().to_lower()
 	if raw == "":
-		return MODE_FIXED
+		return MODE_METER
 	if MODES.has(raw):
 		return raw
 	if not _mode_warned:
 		_mode_warned = true
-		push_warning("TAT2_AEM='%s' is not one of %s; using fixed" % [raw, str(MODES)])
-	return MODE_FIXED
+		push_warning("TAT2_AEM='%s' is not one of %s; using meter" % [raw, str(MODES)])
+	return MODE_METER
 
 
 ## Configure from one generated weather preset. The authored chain values are
 ## the fallback, never a neutral zero: a stale preset must still meter with the
 ## shipped -10/+1, 0.2/2.0, 0 and V3 curve rather than an invented daytime one.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func configure(preset: Dictionary) -> void:
 	var pp_v: Variant = preset.get("postprocess", {})
 	var pp: Dictionary = pp_v as Dictionary if pp_v is Dictionary else {}
@@ -132,6 +138,8 @@ func configure(preset: Dictionary) -> void:
 
 
 ## Adapted EV100 for a converged model at `scene_ev100` (no transient).
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func reset(scene_ev100: float = 0.0) -> void:
 	_adapted_ev100 = target(scene_ev100)
 	_steps = 0
@@ -143,6 +151,8 @@ func reset(scene_ev100: float = 0.0) -> void:
 ## scene EV100. dt <= 0 is a no-op (never teleports the adaptation).
 ## Authored semantics: target RISING (delta > 0, dark -> bright) uses SpeedUp
 ## 0.2; target FALLING (delta < 0, bright -> dark) uses SpeedDown 2.0.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func step(dt: float, ev100: float) -> float:
 	if dt <= 0.0:
 		return _adapted_ev100
@@ -160,25 +170,35 @@ func step(dt: float, ev100: float) -> float:
 
 
 ## The authored clamp applied to scene EV100 + bias + bias curve.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func target(scene_ev100: float) -> float:
 	var raw: float = scene_ev100 + bias_at(scene_ev100)
 	return clampf(raw, min_brightness, max_brightness)
 
 
 ## Authored Bias + AutoExposureBiasCurve at the measured scene EV100.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func bias_at(scene_ev100: float) -> float:
 	return bias + curve_value(bias_curve, scene_ev100)
 
 
 ## Godot tonemap multiplier for the current adapted EV100 (see AEM_CALIBRATION).
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func exposure() -> float:
 	return AEM_CALIBRATION * pow(2.0, -_adapted_ev100)
 
 
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func adapted_ev100() -> float:
 	return _adapted_ev100
 
 
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 func state() -> Dictionary:
 	return {
 		"method": method,
@@ -200,12 +220,16 @@ func state() -> Dictionary:
 ## Authored V3 bias read through GameData's standalone curve index, with the
 ## transcribed keys as the fallback. This is what `WeatherProfile.ev_curve_bias`
 ## delegates to; the hard-coded table exists once, here.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 static func ev_curve_bias(ev100: float) -> float:
 	return curve_value(DEFAULT_BIAS_CURVE, ev100)
 
 
 ## Named authored curve evaluation. Unknown name / no index -> 0.0 EV unless the
 ## name is the V3 curve, whose transcribed keys are the documented fallback.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 static func curve_value(curve_name: String, ev100: float) -> float:
 	var gd: Node = _game_data()
 	if gd != null and gd.has_method("eval_standalone_curve"):
@@ -221,6 +245,8 @@ static func curve_value(curve_name: String, ev100: float) -> float:
 
 
 ## Piecewise-linear read with end clamps, matching the authored RCIM_Linear keys.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 static func eval_points(points: Array[Vector2], x: float) -> float:
 	if points.is_empty():
 		return 0.0
@@ -238,6 +264,8 @@ static func eval_points(points: Array[Vector2], x: float) -> float:
 
 ## Converged exposure for `preset` at a known/measured scene EV100. This is the
 ## static (no meter) use: it applies exactly the authored clamp + bias curve.
+## Port-only: port AEM_Basic pure model; shipped postprocess values are BP_WeatherPreset data,
+## engine AEM body not mirrored
 static func exposure_for_preset(preset: Dictionary, scene_ev100: float) -> float:
 	var m := new()
 	m.configure(preset)
@@ -245,12 +273,14 @@ static func exposure_for_preset(preset: Dictionary, scene_ev100: float) -> float
 	return m.exposure()
 
 
+## Port-only: _num() port numeric/text coercion glue; no shipped counterpart
 static func _num(v: Variant, fallback: float) -> float:
 	if v is float or v is int:
 		return float(v)
 	return fallback
 
 
+## Port-only: _game_data() port autoload lookup glue; UE has no Godot autoloads
 static func _game_data() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if loop is SceneTree:

@@ -2,8 +2,10 @@ class_name GdUnitTestDiscoverGuard
 extends Object
 ## Guards and tracks test case changes during test discovery and file modifications.[br]
 ## [br]
-## This guard maintains a cache of discovered tests to track changes between test runs and during[br]
-## file modifications. It is optimized for performance using simple but effective test identity checks.[br]
+## This guard maintains a cache of discovered tests to track changes between test runs and
+## during[br]
+## file modifications. It is optimized for performance using simple but effective test identity
+## checks.[br]
 ## [br]
 ## Test Change Detection:[br]
 ## - Moved tests: The test implementation remains at a different line number[br]
@@ -59,6 +61,7 @@ var _is_debug := false
 ## Creates a new guard instance.[br]
 ## [br]
 ## [param is_debug] When true, enables change tracking for debugging.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(is_debug := false) -> void:
 	_is_debug = is_debug
 	# Register for discovery events to sync the cache
@@ -69,6 +72,7 @@ func _init(is_debug := false) -> void:
 	GdUnitSignals.instance().gdunit_event.connect(handle_discover_events)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func instance() -> GdUnitTestDiscoverGuard:
 	return GdUnitSingleton.instance("GdUnitTestDiscoverGuard", func() -> GdUnitTestDiscoverGuard:
 		return GdUnitTestDiscoverGuard.new()
@@ -78,6 +82,7 @@ static func instance() -> GdUnitTestDiscoverGuard:
 ## Adds a discovered test to the cache.[br]
 ## [br]
 ## [param test_case] The test case to add to the cache.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func sync_test_added(test_case: GdUnitTestCase) -> void:
 	var test_cases: Array[GdUnitTestCase] = _discover_cache.get_or_add(test_case.source_file, Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase))
 	test_cases.append(test_case)
@@ -86,6 +91,7 @@ func sync_test_added(test_case: GdUnitTestCase) -> void:
 ## Removes a test from the cache.[br]
 ## [br]
 ## [param test_case] The test case to remove from the cache.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func sync_test_deleted(test_case: GdUnitTestCase) -> void:
 	var test_cases: Array[GdUnitTestCase] = _discover_cache.get_or_add(test_case.source_file, Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase))
 	test_cases.erase(test_case)
@@ -94,6 +100,7 @@ func sync_test_deleted(test_case: GdUnitTestCase) -> void:
 ## Updates a test from the cache.[br]
 ## [br]
 ## [param test_case] The test case to update from the cache.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func sync_test_modified(changed_test: GdUnitTestCase) -> void:
 	var test_cases: Array[GdUnitTestCase] = _discover_cache.get_or_add(changed_test.source_file, Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase))
 	for test in test_cases:
@@ -108,6 +115,7 @@ func sync_test_modified(changed_test: GdUnitTestCase) -> void:
 ## [br]
 ## Resets the cache when a new discovery starts.[br]
 ## [param event] The discovery event to handle.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func handle_discover_events(event: GdUnitEvent) -> void:
 	# reset the cache on fresh discovery
 	if event.type() == GdUnitEvent.DISCOVER_START:
@@ -117,6 +125,7 @@ func handle_discover_events(event: GdUnitEvent) -> void:
 ## Registers a callback for discovered tests.[br]
 ## [br]
 ## Default sink writes to [class GdUnitTestDiscoverSink].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func default_discover_sink(test_case: GdUnitTestCase) -> void:
 	GdUnitTestDiscoverSink.discover(test_case)
 
@@ -128,6 +137,7 @@ static func default_discover_sink(test_case: GdUnitTestCase) -> void:
 ## [br]
 ## [param id] The GUID of the test to find[br]
 ## Returns the matching test case or null if not found.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func find_test_by_id(id: GdUnitGUID) -> GdUnitTestCase:
 	for test_sets: Array[GdUnitTestCase] in _discover_cache.values():
 		for test in test_sets:
@@ -137,6 +147,7 @@ func find_test_by_id(id: GdUnitGUID) -> GdUnitTestCase:
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_discovered_tests() -> Array[GdUnitTestCase]:
 	var discovered_tests: Array[GdUnitTestCase] = []
 	for test_sets: Array[GdUnitTestCase] in _discover_cache.values():
@@ -151,6 +162,7 @@ func get_discovered_tests() -> Array[GdUnitTestCase]:
 ## [br]
 ## [param script] The test script to analyze[br]
 ## [param discover_sink] Optional callback for test discovery events
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func discover(script: Script, discover_sink: Callable = default_discover_sink) -> void:
 	# Verify the script has no errors before run test discovery
 	var result := script.reload(true)
@@ -195,6 +207,7 @@ func discover(script: Script, discover_sink: Callable = default_discover_sink) -
 ## [br]
 ## [param source_file] suite source path[br]
 ## [param discovered_tests] Newly discovered tests
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func sync_moved_tests(source_file: String, discovered_tests: Array[GdUnitTestCase]) -> void:
 	@warning_ignore("unsafe_method_access")
 	var cache: Array[GdUnitTestCase] = _discover_cache.get(source_file).duplicate()
@@ -209,7 +222,10 @@ func sync_moved_tests(source_file: String, discovered_tests: Array[GdUnitTestCas
 			if _is_debug:
 				prints("-> moved test id:%s  %s: line:(%d -> %d)" % [test.guid, test.display_name, line_number_before, test.line_number])
 				@warning_ignore("unsafe_method_access")
-				_discovered_changes.get_or_add("changed_tests", Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase)).append(test)
+				_discovered_changes.get_or_add(
+					"changed_tests",
+					Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase),
+				).append(test)
 
 
 ## Synchronizes renamed tests between discover cycles.[br]
@@ -220,6 +236,7 @@ func sync_moved_tests(source_file: String, discovered_tests: Array[GdUnitTestCas
 ## [br]
 ## [param source_file] suite source path[br]
 ## [param discovered_tests] Newly discovered tests
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func sync_renamed_tests(source_file: String, discovered_tests: Array[GdUnitTestCase]) -> void:
 	@warning_ignore("unsafe_method_access")
 	var cache: Array[GdUnitTestCase] = _discover_cache.get(source_file).duplicate()
@@ -235,7 +252,10 @@ func sync_renamed_tests(source_file: String, discovered_tests: Array[GdUnitTestC
 			if _is_debug:
 				prints("-> renamed test id:%s  %s -> %s" % [test.guid, original_display_name, test.display_name])
 				@warning_ignore("unsafe_method_access")
-				_discovered_changes.get_or_add("changed_tests", Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase)).append(test)
+				_discovered_changes.get_or_add(
+					"changed_tests",
+					Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase),
+				).append(test)
 
 
 ## Synchronizes deleted tests between discover cycles.[br]
@@ -246,6 +266,7 @@ func sync_renamed_tests(source_file: String, discovered_tests: Array[GdUnitTestC
 ## [br]
 ## [param source_file] suite source path[br]
 ## [param discovered_tests] Newly discovered tests
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func sync_deleted_tests(source_file: String, discovered_tests: Array[GdUnitTestCase]) -> void:
 	@warning_ignore("unsafe_method_access")
 	var cache: Array[GdUnitTestCase] = _discover_cache.get(source_file).duplicate()
@@ -256,7 +277,10 @@ func sync_deleted_tests(source_file: String, discovered_tests: Array[GdUnitTestC
 			if _is_debug:
 				prints("-> deleted test id:%s  %s:%d" % [test.guid, test.display_name, test.line_number])
 				@warning_ignore("unsafe_method_access")
-				_discovered_changes.get_or_add("deleted_tests", Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase)).append(test)
+				_discovered_changes.get_or_add(
+					"deleted_tests",
+					Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase),
+				).append(test)
 
 
 ## Synchronizes newly added tests between discover cycles.[br]
@@ -268,7 +292,12 @@ func sync_deleted_tests(source_file: String, discovered_tests: Array[GdUnitTestC
 ## [param source_file] suite source path[br]
 ## [param discovered_tests] Newly discovered tests[br]
 ## [param discover_sink] Callback to handle newly discovered tests
-func sync_added_tests(source_file: String, discovered_tests: Array[GdUnitTestCase], discover_sink: Callable) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func sync_added_tests(
+	source_file: String,
+	discovered_tests: Array[GdUnitTestCase],
+	discover_sink: Callable,
+) -> void:
 	@warning_ignore("unsafe_method_access")
 	var cache: Array[GdUnitTestCase] = _discover_cache.get(source_file).duplicate()
 	# lookup in cache
@@ -278,9 +307,13 @@ func sync_added_tests(source_file: String, discovered_tests: Array[GdUnitTestCas
 			if _is_debug:
 				prints("-> added test id:%s  %s:%d" % [test.guid, test.display_name, test.line_number])
 				@warning_ignore("unsafe_method_access")
-				_discovered_changes.get_or_add("added_tests", Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase)).append(test)
+				_discovered_changes.get_or_add(
+					"added_tests",
+					Array([], TYPE_OBJECT, "RefCounted", GdUnitTestCase),
+				).append(test)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_test_renamed(left: GdUnitTestCase, right: GdUnitTestCase) -> bool:
 	return left.line_number == right.line_number and left.test_name != right.test_name
 
@@ -289,11 +322,13 @@ func is_test_moved(left: GdUnitTestCase, right: GdUnitTestCase) -> bool:
 	return left.line_number != right.line_number and left.test_name == right.test_name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_equals(left: GdUnitTestCase, right: GdUnitTestCase) -> bool:
 	return left.display_name == right.display_name
 
 
-# do rebuild the entire project, there is actual no way to enforce the Godot engine itself to do this
+# do rebuild the entire project, there is actual no way to enforce the Godot engine itself to do
+# this
 func rebuild_project(script: Script) -> void:
 	var class_path := ProjectSettings.globalize_path(script.resource_path)
 	print_rich("[color=CORNFLOWER_BLUE]GdUnitTestDiscoverGuard: CSharpScript change detected on: '%s' [/color]" % class_path)

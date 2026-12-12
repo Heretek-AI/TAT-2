@@ -38,7 +38,7 @@ extends Node3D
 ##     `Play_Obj_WardZone_Ended` cue (`ward_end`),
 ##   * contact shatter: the player pressing into the active barrier for
 ##     IMPACT_DWELL_SECONDS breaks it. The shipped trigger is Kismet and not
-##     recoverable, so the dwell is a PORT_DECISION, labelled HL-3.
+##     recoverable, so the dwell is a STILL_UNVERIFIED, labelled HL-3.
 
 signal sealed(source: Node)
 signal shattered(source: Node)
@@ -60,7 +60,7 @@ const BLOCKER_CENTRE_Y_M: float = 1.68
 ## Authored MI_DoorWard_OneSided_Green Color vector, dump Hex 66FF00: the
 ## (0.1334, 1.0, 0.0) tuple is UE-linear (0.40 sRGB -> ~0.133 linear, H-M01).
 const VINE_COLOR: Color = Color(0.1334, 1.0, 0.0, 1.0)
-## PORT_DECISION (HL-3): contact dwell for the unrecoverable Kismet shatter.
+## STILL_UNVERIFIED (HL-3): contact dwell for the unrecoverable Kismet shatter.
 const IMPACT_DWELL_SECONDS: float = 0.35
 const WARD_BLOCKER_LAYER: int = 16
 const PLAYER_LAYER: int = 2
@@ -82,6 +82,7 @@ var _built: bool = false
 var _vine_3d_root: Node3D = null
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("vine_lock")
 	_build()
@@ -89,11 +90,13 @@ func _ready() -> void:
 
 ## The vine lock is mission-owned (not a device-layer record), so it runs its
 ## own contact tick while sealed. No per-frame work when hidden/inactive.
+## Port-only: _physics_process() Godot _physics_process glue; shipped tick is a UE actor tick
 func _physics_process(delta: float) -> void:
 	if active:
 		tick(delta)
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func configure(pos: Vector3, yaw: float) -> void:
 	global_position = pos
 	rotation.y = yaw
@@ -150,6 +153,7 @@ func _build() -> void:
 
 ## Lane C1: five curved thorny strands spanning the 2.56 m doorway width,
 ## glowing emerald. Sibling of _visual; hidden until activate().
+## Port-only: _build_vine_3d() Godot node/visual construction glue; shipped build is UE actor data
 func _build_vine_3d() -> void:
 	if _vine_3d_root != null:
 		return
@@ -193,15 +197,19 @@ func _build_vine_3d() -> void:
 	_vine_3d_root.visible = false
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func activate_from(source: Node = null) -> void:
 	trigger_source = source
 	activate()
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func activate() -> void:
 	if active:
 		return
@@ -217,6 +225,7 @@ func activate() -> void:
 
 
 ## Public shatter seam (mission lockdown / probe). Idempotent.
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func shatter(source: Node = null) -> void:
 	if not active:
 		return
@@ -234,6 +243,7 @@ func shatter(source: Node = null) -> void:
 	shattered.emit(self if source == null else source)
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func tick(delta: float) -> void:
 	if not active:
 		return
@@ -249,6 +259,7 @@ func tick(delta: float) -> void:
 		shatter(self)
 
 
+## Steam: BP_OneWayBarrier_C (extracted/json/Gameplay/Interactables/Doors/BP_OneWayBarrier.json)
 func is_sealed() -> bool:
 	return active
 
@@ -274,6 +285,7 @@ func _player_touching(target: Node3D) -> bool:
 	return bool(geo.call("segment_intersects_aabb", p0, p1, box))
 
 
+## Port-only: _resolve_player() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

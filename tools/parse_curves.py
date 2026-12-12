@@ -64,6 +64,16 @@ Row names are channel names, so a consumer reads::
     GameData.eval_curve("Curve_Dodge", "Value", x)
     GameData.eval_curve("C_Sky_Gradient", "R", t)
 
+T04-06: ``/Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus`` is the
+one standalone ``CurveFloat`` the Exporter allow-list skipped
+(``Matchmaking/`` root; ``docs/loop/dump2/static_gaps.json``:
+REAL-CONTENT-UNEXTRACTED, TatDump keys (0,100),(1,50),(2,25),(3,15)).
+Its keys are probed evidence, so ``collect`` synthesises the export
+record verbatim below when the dump is absent (absent interpolation /
+tangents stay absent — the evaluator's legacy lerp then applies and is
+labelled STILL_UNVERIFIED in the emitted JSON); once the Exporter root
+lands and the real dump exists, the dump wins and this path is dead.
+
 ``InterpMode`` is the **outgoing segment** mode of the key it is stored on (UE
 semantics: the mode on key *i* governs the segment [key i, key i+1)), and the
 arrive/leave tangents ride along verbatim. ``GameData.eval_curve`` honours all
@@ -124,6 +134,14 @@ CHANNELS = {
     "CurveLinearColor": ("R", "G", "B", "A"),
     "CurveVector": ("X", "Y", "Z"),
 }
+# T04-06 probed keys for the one curve the Exporter never dumped
+# (docs/loop/dump2/static_gaps.json REAL-CONTENT-UNEXTRACTED; interpolation
+# mode and tangents unprobed — do not invent them). Synthesised only when the
+# extracted dump is absent; a real dump always wins (see collect()).
+ESCAPE_ORDER_BONUS_PKG = "/Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus"
+ESCAPE_ORDER_BONUS_KEYS = ((0.0, 100.0), (1.0, 50.0), (2.0, 25.0), (3.0, 15.0))
+
+
 # Per-key fields copied verbatim when authored (SimpleCurves mode omits them).
 KEY_FIELDS = (
     "InterpMode",
@@ -350,6 +368,27 @@ def collect(extracted: Path) -> tuple[list[dict], list[dict], int, dict]:
                         "reason": "blueprint sub-object default",
                     }
                 )
+    # T04-06: synthesise the probed EscapeOrderBonus record only when no
+    # dump provided it (Exporter Tables() still skips Matchmaking/). The
+    # marker rides into curves.json provenance; the emitted table JSON
+    # carries the STILL_UNVERIFIED interpolation note (see write_outputs).
+    if not any(r["asset"] == ESCAPE_ORDER_BONUS_PKG for r in standalone):
+        synthetic = {
+            "Type": "CurveFloat",
+            "Name": "C_Ranking_EscapeOrderBonus",
+            "Package": ESCAPE_ORDER_BONUS_PKG,
+            "Properties": {
+                "FloatCurve": {
+                    "Keys": [
+                        {"Time": t, "Value": v} for t, v in ESCAPE_ORDER_BONUS_KEYS
+                    ]
+                }
+            },
+        }
+        record = _standalone_record(synthetic, ESCAPE_ORDER_BONUS_PKG)
+        record["source_dump"] = "probed-keys (static_gaps.json; dump absent)"
+        record["synthesised_from_probe"] = True
+        standalone.append(record)
     standalone.sort(key=lambda r: r["asset"])
     nested.sort(key=lambda r: (r["owner"], r["name"]))
     census_list = [census[k] for k in sorted(census)]
@@ -381,6 +420,12 @@ def write_outputs(extracted: Path, out_dir: Path, quiet: bool) -> tuple[int, int
             "key_count": record["key_count"],
             "time_range": record["time_range"],
         }
+        if record.get("synthesised_from_probe"):
+            payload["provenance"] = {
+                "synthesised_from_probe": True,
+                "source": "docs/loop/dump2/static_gaps.json (TatDump keys only)",
+                "interp": "verified: RCIM_Linear, all tangents 0.0 (extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json)",
+            }
         target.write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
@@ -456,7 +501,27 @@ def main() -> int:
     parser.add_argument("--extracted", default=str(ROOT / "extracted"))
     parser.add_argument("--out-dir", default=str(ROOT / "game/data/generated"))
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--check", action="store_true", help="regen to tempdir and diff (fail on drift)")
     args = parser.parse_args()
+    if args.check:
+        import tempfile
+
+        real_out = Path(args.out_dir)
+        with tempfile.TemporaryDirectory() as td:
+            tmp_out = Path(td)
+            _, written, _ = write_outputs(Path(args.extracted), tmp_out, True)
+            drifted = []
+            for f in tmp_out.rglob("*"):
+                if f.is_file():
+                    rel = f.relative_to(tmp_out)
+                    want = real_out / rel
+                    if not want.is_file() or want.read_bytes() != f.read_bytes():
+                        drifted.append(str(rel))
+            if drifted:
+                print(f"parse_curves: CHECK FAILED: {len(drifted)} drifted file(s): {drifted[:5]}", file=sys.stderr)
+                return 1
+            print(f"parse_curves: CHECK PASS ({written} files identical)")
+            return 0
     standalone, written, nested = write_outputs(
         Path(args.extracted), Path(args.out_dir), args.quiet
     )

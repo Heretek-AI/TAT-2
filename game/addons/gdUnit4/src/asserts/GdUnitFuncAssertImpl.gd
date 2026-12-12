@@ -12,6 +12,7 @@ var _interrupted := false
 var _sleep_timer: Timer = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(instance: Object, func_name: String, args := Array()) -> void:
 	_line_number = GdUnitStackTrace.new().get_line_number()
 	GdAssertReports.reset_last_error_line_number()
@@ -26,6 +27,7 @@ func _init(instance: Object, func_name: String, args := Array()) -> void:
 		_current_value_provider = CallBackValueProvider.new(instance, func_name, args)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		_interrupted = true
@@ -41,17 +43,23 @@ func _notification(what: int) -> void:
 			_sleep_timer = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitFuncAssert:
 	GdAssertReports.report_success()
 	return self
 
 
 func report_error(failure: String) -> GdUnitFuncAssert:
-	var failure_message := GdAssertMessages.build_failure_message(failure, _additional_failure_message, _custom_failure_message)
+	var failure_message := GdAssertMessages.build_failure_message(
+		failure,
+		_additional_failure_message,
+		_custom_failure_message,
+	)
 	GdAssertReports.report_error(GdUnitError.new(failure_message, _line_number, GdUnitStackTrace.new()))
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitFuncAssert:
 	_custom_failure_message = message
 	return self
@@ -62,6 +70,7 @@ func append_failure_message(message: String) -> GdUnitFuncAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func wait_until(timeout := 2000) -> GdUnitFuncAssert:
 	if timeout <= 0:
 		push_warning("Invalid timeout param, alloed timeouts must be grater than 0. Use default timeout instead")
@@ -71,6 +80,7 @@ func wait_until(timeout := 2000) -> GdUnitFuncAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitFuncAssert:
 	await _validate_callback(cb_is_null)
 	return self
@@ -81,6 +91,7 @@ func is_not_null() -> GdUnitFuncAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_false() -> GdUnitFuncAssert:
 	await _validate_callback(cb_is_false)
 	return self
@@ -91,6 +102,7 @@ func is_true() -> GdUnitFuncAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitFuncAssert:
 	await _validate_callback(cb_is_equal, expected)
 	return self
@@ -101,8 +113,10 @@ func is_not_equal(expected: Variant) -> GdUnitFuncAssert:
 	return self
 
 
-# we need actually to define this Callable as functions otherwise we results into leaked scripts here
+# we need actually to define this Callable as functions otherwise we results into leaked scripts
+# here
 # this is actually a Godot bug and needs this kind of workaround
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cb_is_null(c: Variant, _e: Variant) -> bool:
 	return c == null
 
@@ -111,6 +125,7 @@ func cb_is_not_null(c: Variant, _e: Variant) -> bool:
 	return c != null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cb_is_false(c: Variant, _e: Variant) -> bool:
 	return c == false
 
@@ -119,6 +134,7 @@ func cb_is_true(c: Variant, _e: Variant) -> bool:
 	return c == true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cb_is_equal(c: Variant, e: Variant) -> bool:
 	return GdObjects.equals(c, e)
 
@@ -127,6 +143,7 @@ func cb_is_not_equal(c: Variant, e: Variant) -> bool:
 	return not GdObjects.equals(c, e)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func do_interrupt() -> void:
 	_interrupted = true
 
@@ -179,6 +196,7 @@ func _validate_callback(predicate: Callable, expected: Variant = null) -> void:
 	GdUnitMemoryObserver.unguard_instance(self)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func next_current_value() -> Variant:
 	@warning_ignore("redundant_await")
 	if is_instance_valid(_current_value_provider):

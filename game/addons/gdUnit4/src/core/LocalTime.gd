@@ -7,10 +7,10 @@ enum TimeUnit {
 	MILLIS = 1,
 	SECOND = 2,
 	MINUTE = 3,
-	HOUR   = 4,
-	DAY    = 5,
-	MONTH  = 6,
-	YEAR   = 7,
+	HOUR = 4,
+	DAY = 5,
+	MONTH = 6,
+	YEAR = 7,
 }
 
 const SECONDS_PER_MINUTE: int = 60
@@ -27,6 +27,7 @@ var _second: int
 var _millisecond: int
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func now() -> LocalTime:
 	return LocalTime.new(_get_system_time_msecs())
 
@@ -35,6 +36,7 @@ static func of_unix_time(time_ms: int) -> LocalTime:
 	return LocalTime.new(time_ms)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func local_time(hours: int, minutes: int, seconds: int, milliseconds: int) -> LocalTime:
 	return LocalTime.new(MILLIS_PER_HOUR * hours\
 		+ MILLIS_PER_MINUTE * minutes\
@@ -46,6 +48,7 @@ func elapsed_since() -> String:
 	return LocalTime.elapsed(LocalTime._get_system_time_msecs() - _time)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func elapsed_since_ms() -> int:
 	return LocalTime._get_system_time_msecs() - _time
 
@@ -66,10 +69,16 @@ func plus(time_unit: TimeUnit, value: int) -> LocalTime:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func elapsed(p_time_ms: int) -> String:
 	var new_time := LocalTime.new(p_time_ms)
 	if new_time._hour > 0:
-		return "%dh %dmin %ds %dms" % [new_time._hour, new_time._minute, new_time._second, new_time._millisecond]
+		return "%dh %dmin %ds %dms" % [
+			new_time._hour,
+			new_time._minute,
+			new_time._second,
+			new_time._millisecond,
+		]
 	if new_time._minute > 0:
 		return "%dmin %ds %dms" % [new_time._minute, new_time._second, new_time._millisecond]
 	if new_time._second > 0:
@@ -78,6 +87,7 @@ static func elapsed(p_time_ms: int) -> String:
 
 
 # create from epoch timestamp in ms
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(time: int) -> void:
 	_time = time
 	@warning_ignore("integer_division")
@@ -89,6 +99,7 @@ func _init(time: int) -> void:
 	_millisecond = time % 1000
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func hour() -> int:
 	return _hour
 
@@ -97,6 +108,7 @@ func minute() -> int:
 	return _minute
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func second() -> int:
 	return _second
 
@@ -105,6 +117,7 @@ func millis() -> int:
 	return _millisecond
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return "%02d:%02d:%02d.%03d" % [_hour, _minute, _second, _millisecond]
 

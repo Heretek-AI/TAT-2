@@ -2,6 +2,7 @@ class_name GdUnitHtmlReportWriter
 extends GdUnitReportWriter
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func output_format() -> String:
 	return "HTML"
 
@@ -16,10 +17,14 @@ func write(report_path: String, report: GdUnitReportSummary) -> String:
 	var html_report_file := "%s/index.html" % report_path
 	FileAccess.open(html_report_file, FileAccess.WRITE).store_string(to_write)
 	@warning_ignore("return_value_discarded")
-	GdUnitFileAccess.copy_directory("res://addons/gdUnit4/src/reporters/html/template/css/", report_path + "/css")
+	GdUnitFileAccess.copy_directory(
+		"res://addons/gdUnit4/src/reporters/html/template/css/",
+		report_path + "/css",
+	)
 	return html_report_file
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _apply_path_reports(report_dir: String, template: String, report_summaries: Array) -> String:
 	# Dictionary[String, Array[GdUnitReportSummary]]
 	var path_report_mapping := GdUnitByPathReport.sort_reports_by_path(report_summaries)
@@ -36,7 +41,12 @@ func _apply_path_reports(report_dir: String, template: String, report_summaries:
 	return template.replace(GdUnitHtmlPatterns.TABLE_BY_PATHS, "\n".join(table_records))
 
 
-func _apply_testsuite_reports(report_dir: String, template: String, test_suite_reports: Array[GdUnitReportSummary]) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _apply_testsuite_reports(
+	report_dir: String,
+	template: String,
+	test_suite_reports: Array[GdUnitReportSummary],
+) -> String:
 	var table_records := PackedStringArray()
 	for report: GdUnitTestSuiteReport in test_suite_reports:
 		var report_link: String = _write(report_dir, report).replace(report_dir, ".")
@@ -45,11 +55,21 @@ func _apply_testsuite_reports(report_dir: String, template: String, test_suite_r
 	return template.replace(GdUnitHtmlPatterns.TABLE_BY_TESTSUITES, "\n".join(table_records))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _write(report_dir: String, report: GdUnitTestSuiteReport) -> String:
 	var template := GdUnitHtmlPatterns.load_template("res://addons/gdUnit4/src/reporters/html/template/suite_report.html")
-	template = GdUnitHtmlPatterns.build(template, report, "", GdUnitHtmlPatterns.get_path_as_link(report))
+	template = GdUnitHtmlPatterns.build(
+		template,
+		report,
+		"",
+		GdUnitHtmlPatterns.get_path_as_link(report),
+	)
 
-	var report_output_path := GdUnitHtmlPatterns.create_suite_output_path(report_dir, report.path(), report.name())
+	var report_output_path := GdUnitHtmlPatterns.create_suite_output_path(
+		report_dir,
+		report.path(),
+		report.name(),
+	)
 	var test_report_table := PackedStringArray()
 	if not report._failure_reports.is_empty():
 		@warning_ignore("return_value_discarded")

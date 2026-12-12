@@ -27,9 +27,19 @@ extends "res://src/ai/statetree/bindings.gd"
 ## WHAT THIS CANNOT DRIVE, AND SAYS SO:
 ##   * every smart-object task (no smart-object system in the port), including
 ##     `PatrolPointData.SmartObjectComponent`, which stays UNKNOWN;
-##   * every targeting-group / individual-knowledge / attitude task (no
-##     knowledge subsystem; `Extract Target From Targeting Group` cannot answer
-##     "which target");
+##   * every targeting-group task (no targeting-group registry). The
+##     per-guard attitude/knowledge stores now exist (individual_attitudes.gd /
+##     individual_knowledge.gd, held by this binding; see targeting_score()),
+##     but the tree tasks that would write them stay UNSUPPORTED: e.g.
+##     `Set Individual Attitude To Target` -- 7 task-node instances in the
+##     generated guard_behavior.json trees, every one with
+##     parameters.Attitude == "EOSEIndividualAttitude::Hostile" (the class
+##     asset's CDO authors no default attitude:
+##     extracted/json/AI/StateTrees/Tasks/Knowledge/STT_SetAttitudeToTarget.json
+##     is a 4-entry dump with no Hostile value) -- binds TargetActor with
+##     value UNKNOWN, so no honest write path exists;
+##     declared-but-unmodelled tasks are honestly UNSET at tree level, never
+##     fake SUCCEEDED (cycle6 reap -- see task_enter());
 ##   * every EQS (`Run Env Query`), gameplay-ability, lockdown, revive and
 ##     combat-positioning task;
 ##   * every `Setup Patrol` output (`PatrolData`, `PatrolWorldLocation`,
@@ -53,6 +63,13 @@ extends "res://src/ai/statetree/bindings.gd"
 
 const TreeModel = preload("res://src/ai/statetree/tree_model.gd")
 const BindingsBase = preload("res://src/ai/statetree/bindings.gd")
+## T02-06: targeting consideration scoring skeleton (feat facts -> DA score).
+const TargetingScoring = preload("res://src/ai/targeting_scoring.gd")
+## Cycle6 REAP-AI: per-guard individual attitude/knowledge stores (the
+## shipped components live on the pawn/controller -- TAT.hpp:4708 / :4398;
+## here the binding holds one instance of each per guard, shadow-only).
+const IndividualAttitudes = preload("res://src/ai/individual_attitudes.gd")
+const IndividualKnowledge = preload("res://src/ai/individual_knowledge.gd")
 ## Class-level declarations. `parameter_blind` is kept for compatibility with
 ## the W9 declaration table; the coverage table now derives per-instance
 ## `param_source`/`parity` from the node itself, so a class-level flag can no
@@ -64,7 +81,7 @@ const GUARD_TASK_DECL: Dictionary = {
 	},
 	"TATState Tree Task Persist Patrol Data": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "the port persists patrol state in guard fields (wp_index/_patrol_wait_left); the node has no value parameter",
+		"note": "PORT GAP (UNSET at runtime): no patrol snapshot is modelled by this binding (mutates() is false) and it writes no guard fields; the node has no value parameter",
 	},
 	"TATState Tree Task Set Alertness": {
 		"status": "mapped-to-port", "parameter_blind": false,
@@ -84,51 +101,51 @@ const GUARD_TASK_DECL: Dictionary = {
 	},
 	"Complete Patrol Segment": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "the FSM advances the authored path index itself; completion is observed, not commanded",
+		"note": "PORT GAP (UNSET at runtime): the FSM advances the authored path index itself; this binding models no completion effect and honestly does not fake SUCCEEDED",
 	},
 	"Complete Broken Segment": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "the port has no broken-patrol-segment concept, so this branch is unreachable",
+		"note": "PORT GAP (UNSET at runtime): the port has no broken-patrol-segment concept, so this branch is unreachable and honestly UNSET",
 	},
 	"Clear Focus": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "PORT GAP (vacuous): the port has no focus subsystem, so clearing focus completes immediately",
+		"note": "PORT GAP (UNSET at runtime): the port has no focus subsystem; clearing focus is honestly UNSET, not fake SUCCEEDED",
 	},
 	"Set Focus (Actor)": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): no focus subsystem; the Target binding is a GlobalParameterData slot with no serialized value",
+		"note": "PORT GAP (UNSET at runtime): no focus subsystem; the Target binding is a GlobalParameterData slot with no serialized value",
 	},
 	"Set Focus (Location)": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): no focus subsystem; the Target binding is a state parameter with no serialized value",
+		"note": "PORT GAP (UNSET at runtime): no focus subsystem; the Target binding is a state parameter with no serialized value",
 	},
 	"STT Set Focus": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): no focus subsystem",
+		"note": "PORT GAP (UNSET at runtime): no focus subsystem",
 	},
 	"Request Voice Line": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "PORT GAP: the port's VO is tag-driven from the FSM, not from the tree; the authored VOLineTag is carried but not played",
+		"note": "PORT GAP (UNSET at runtime): the port's VO is tag-driven from the FSM, not from the tree; the authored VOLineTag is carried but not played",
 	},
 	"Request Conditional Voice Line": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "PORT GAP: as Request Voice Line; the tag parameter is authored but not played",
+		"note": "PORT GAP (UNSET at runtime): as Request Voice Line; the tag parameter is authored but not played",
 	},
 	"Request Conditional Voice Line Copy": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "PORT GAP: as Request Voice Line",
+		"note": "PORT GAP (UNSET at runtime): as Request Voice Line",
 	},
 	"Repeatedly Trigger VO": {
 		"status": "mapped-to-port", "parameter_blind": false,
-		"note": "PORT GAP: the tag/delay parameters are authored; the port completes it as a one-shot",
+		"note": "PORT GAP (UNSET at runtime): the tag/delay parameters are authored but nothing is played",
 	},
 	"Add Targeting Groups": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): the port keeps no targeting-group registry at the tree level; ReactionRoles covers only the combat role cap",
+		"note": "PORT GAP (UNSET at tree level): no targeting-group registry feeds observe(); targeting_scoring.gd scores the 9 shipped DAs when facts are supplied (targeting_score())",
 	},
 	"Track Targeting Groups": {
 		"status": "mapped-to-port", "parameter_blind": true,
-		"note": "PORT GAP (vacuous): no targeting-group registry",
+		"note": "PORT GAP (UNSET at tree level): no targeting-group registry; see targeting_score() skeleton in targeting_scoring.gd",
 	},
 }
 const GUARD_COND_DECL: Dictionary = {
@@ -157,7 +174,11 @@ const GUARD_COND_DECL: Dictionary = {
 		"note": "false where the port has no smart object; otherwise UNKNOWN (the bound object is not serialized)",
 	},
 }
-## Tasks whose completion is immediate and has no port effect.
+## Tasks declared for structural coverage but with no port effect. Cycle6
+## reap: task_enter() returns {} for these (and for Persist Patrol Data), so
+## the interpreter honestly records them UNSET/task_block -- never the
+## former fake immediate SUCCEEDED. Kept declared so coverage.gd's structural
+## census is unchanged; runtime behaviour is the honest gap.
 const VACUOUS_TASKS: Array[String] = [
 	"Complete Patrol Segment",
 	"Complete Broken Segment",
@@ -174,6 +195,16 @@ const VACUOUS_TASKS: Array[String] = [
 ]
 
 var guard: Node = null
+## Per-guard OSE individual-attitude store, created in setup(). Shadow-only
+## observation: read via resolve_attitude_fact()/targeting_score(); mutates()
+## stays false, so this never drives the FSM (#442).
+## Steam: UOSEIndividualAttitudeComponent _individualAttitudes
+## (OSEIndividualAttitudes.hpp:24; owner TAT.hpp:4708)
+var attitude_store: RefCounted = null
+## Per-guard OSE individual-knowledge store, created in setup().
+## Steam: UOSEIndividualKnowledgeComponent _knowledgeMap
+## (OSEIndividualKnowledge.hpp:24; owner TAT.hpp:4398)
+var knowledge_store: RefCounted = null
 var trees: Dictionary = {}
 var observed: Dictionary = {}
 var events_matched: int = 0
@@ -185,12 +216,18 @@ var stationary_s: float = 0.0
 var _slot_cache: Dictionary = {}
 
 
+## Port-only: stores guard + payload trees for shadow observation, and
+## creates this guard's attitude/knowledge stores (shadow-only, see fields).
+## Steam: attitude store owner TAT.hpp:4708; knowledge store owner TAT.hpp:4398
 func setup(p_guard: Node, p_trees: Dictionary) -> void:
 	guard = p_guard
 	trees = p_trees
 	_slot_cache.clear()
+	attitude_store = IndividualAttitudes.new(guard)
+	knowledge_store = IndividualKnowledge.new(guard)
 
 
+## Port-only: shadow-mode safety contract (false; read-only observation).
 func mutates() -> bool:
 	return false
 
@@ -200,6 +237,7 @@ func mutates() -> bool:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: guard task/condition declaration table lookup; port-authored.
 func declaration(kind: String, name: String) -> Dictionary:
 	var table: Dictionary = GUARD_TASK_DECL if kind == "task" else GUARD_COND_DECL
 	var row: Dictionary = table.get(name, {})
@@ -220,9 +258,59 @@ func declaration(kind: String, name: String) -> Dictionary:
 	}
 
 
+## Targeting consideration scoring (T02-06 skeleton). Delegates to
+## targeting_scoring.gd over the 9 shipped DAs in guard_behavior.json.
+## Tree-level targeting tasks stay honestly UNSET (no group registry);
+## this is the closer callable, not a tree-level claim.
+##
+## Store seam (cycle6 REAP-AI): when `facts` lacks "attitude_ok" but carries
+## "attitude_target" (Object) + "attitude_expected" (int EOSEIndividualAttitude),
+## attitude_ok is resolved from this guard's attitude_store; likewise
+## "knowledge_target" + "knowledge_tag" (String) resolve knowledge_ok from
+## knowledge_store. No target in facts -> the fact stays unresolved (honest).
+## `now_s` is the explicit world-time seam forwarded to the stores (no
+## hidden clock in either store). Read-only: stores never drive the FSM.
+## Steam: TATStateTreeTargetingConsiderationsAsset Considerations[]
+## (extracted/json/AI/StateTrees/Targeting/)
+func targeting_score(da_name: String, facts: Dictionary, now_s: float = 0.0) -> Dictionary:
+	var filled: Dictionary = facts.duplicate()
+	if not filled.has("attitude_ok") and filled.has("attitude_target") \
+			and filled.has("attitude_expected"):
+		filled["attitude_ok"] = resolve_attitude_fact(
+			filled["attitude_target"] as Object, int(filled["attitude_expected"]), now_s)
+	if not filled.has("knowledge_ok") and filled.has("knowledge_target") \
+			and filled.has("knowledge_tag"):
+		filled["knowledge_ok"] = resolve_knowledge_fact(
+			filled["knowledge_target"] as Object, str(filled["knowledge_tag"]), now_s)
+	return TargetingScoring.new().score(da_name, filled)
+
+
+## Read seam for the IsAttitude targeting input: true iff this guard's
+## attitude store holds exactly `expected_attitude` for `target` at `now_s`
+## (absent/expired reads UNKNOWN=0, so an expected UNKNOWN matches absence --
+## that input semantics is STILL_UNVERIFIED, equality itself is plain).
+## Steam: EOSEIndividualAttitude (OSEIndividualAttitudes_enums.hpp);
+## SetIndividualAttitude (OSEIndividualAttitudes.hpp:32)
+func resolve_attitude_fact(target: Object, expected_attitude: int, now_s: float = 0.0) -> bool:
+	if attitude_store == null or target == null or not is_instance_valid(target):
+		return false
+	return int(attitude_store.get_individual_attitude(target, now_s)) == expected_attitude
+
+
+## Read seam for the HasIndividualKnowledgeOfTarget targeting input: true
+## iff this guard's knowledge store holds `tag` for `target` at `now_s`
+## (expired tags are pruned by the store's has()).
+## Steam: HasIndividualKnowledge (OSEIndividualKnowledge.hpp:17)
+func resolve_knowledge_fact(target: Object, tag: String, now_s: float = 0.0) -> bool:
+	if knowledge_store == null or target == null or not is_instance_valid(target):
+		return false
+	return bool(knowledge_store.has_individual_knowledge(target, tag, now_s))
+
+
 ## Narrow a class-level declaration to one authored INSTANCE. Everything not
 ## explicitly reachable is excluded, so the coverage table cannot claim a class
 ## is covered because one of its instances happens to be.
+## Port-only: narrows class declarations to reachable authored instances.
 func covers(
 	kind: String,
 	name: String,
@@ -282,6 +370,7 @@ func covers(
 
 ## Take a read-only snapshot of the guard. Called once per shadow tick before
 ## `interpreter.tick`, so a task/condition always sees the same frame.
+## Port-only: read-only guard snapshot for one shadow tick; port-authored.
 func observe(delta: float) -> void:
 	observed = {}
 	if guard == null or not is_instance_valid(guard):
@@ -363,6 +452,7 @@ func observe(delta: float) -> void:
 	}
 
 
+## Port-only: port alertness-int to state-name table; port helper.
 static func _alertness_name(value: int) -> String:
 	match value:
 		0:
@@ -388,6 +478,7 @@ static func _alertness_name(value: int) -> String:
 ## Which `StateParameterData` slots the tree's nodes bind on `state_index`. The
 ## slot index comes from the payload (`source_index`), never from a guess; for
 ## ST_Patrol state 3 the 13 bindings all name slot 3.
+## Port-only: StateParameterData slot indices bound by a state; port-authored.
 func _state_parameter_slots(tree_name: String, state_index: int) -> Array:
 	var cache_key: String = "%s|%d" % [tree_name, state_index]
 	if _slot_cache.has(cache_key):
@@ -415,6 +506,7 @@ func _state_parameter_slots(tree_name: String, state_index: int) -> Array:
 ## fields are exactly the six `AUTHORED_RECORD_PATHS`; `SmartObjectComponent`
 ## stays UNKNOWN (no smart-object system), and the four `Setup Patrol` outputs
 ## are not supplied because the payload carries them as `RefAccessIndex` slots.
+## Steam: ST_Patrol (extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json)
 func state_bags(tree_name: String, state_index: int) -> Dictionary:
 	if observed.is_empty():
 		return {}
@@ -454,6 +546,7 @@ func state_bags(tree_name: String, state_index: int) -> Dictionary:
 	return { "StateParameterData": by_slot }
 
 
+## Port-only: wraps a patrol-record value as authored/fallback bag leaf.
 func _bag_leaf(value: Variant, authored: bool) -> Dictionary:
 	if not authored:
 		return { "value": VALUE_UNKNOWN, "source": SOURCE_PORT_FALLBACK }
@@ -465,6 +558,7 @@ func _bag_leaf(value: Variant, authored: bool) -> Dictionary:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: guard condition evaluation over resolved authored operands.
 func condition_state(node: Dictionary, ctx: Dictionary) -> int:
 	if guard == null or not is_instance_valid(guard):
 		return COND_UNKNOWN
@@ -524,6 +618,7 @@ func condition_state(node: Dictionary, ctx: Dictionary) -> int:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: guard task instantiation gated by covers(); port-authored.
 func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 	var name: String = str(node.get("name", ""))
 	var tree_name: String = str(ctx.get("tree", ""))
@@ -533,6 +628,13 @@ func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 	# A literal `Delay Task` is fully drivable by the generic base handler.
 	if name == "Delay Task" and BindingsBase.param_source(node) != "bound-authored-record":
 		return super.task_enter(node, ctx)
+	# Cycle6 reap: declared-but-unmodelled tasks honestly do not drive.
+	# Returning {} makes the interpreter record UNSET + task_block
+	# (interpreter.gd _enter_tasks) instead of the former fake SUCCEEDED.
+	# Persist Patrol Data likewise modelled no snapshot (verified: enter
+	# only set SUCCEEDED, wrote nothing), so it joins the UNSET set.
+	if VACUOUS_TASKS.has(name) or name == "TATState Tree Task Persist Patrol Data":
+		return {}
 	task_instances[name] = int(task_instances.get(name, 0)) + 1
 	var instance: Dictionary = {
 		"task": name,
@@ -545,15 +647,10 @@ func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
 		"wait_at_enter": float(observed.get("wait_left", 0.0)),
 		"status": RUNNING,
 	}
-	if VACUOUS_TASKS.has(name):
-		instance["status"] = SUCCEEDED
-	elif name == "TATState Tree Task Setup Patrol":
-		instance["status"] = RUNNING
-	elif name == "TATState Tree Task Persist Patrol Data":
-		instance["status"] = SUCCEEDED
 	return instance
 
 
+## Port-only: guard task tick observing FSM progress; port-authored.
 func task_tick(instance: Dictionary, delta: float) -> int:
 	if instance.has("duration_s"):
 		return super.task_tick(instance, delta)
@@ -592,12 +689,15 @@ func task_tick(instance: Dictionary, delta: float) -> int:
 			if float(observed.get("wait_left", 0.0)) <= 0.0:
 				return SUCCEEDED
 			return RUNNING
-	return SUCCEEDED
+	# Cycle6 reap: no modelled tick semantics -- honestly UNSET, matching
+	# the base binding, never the former blanket fake SUCCEEDED.
+	return UNSET
 
 
 ## `Set Alertness`: compare the AUTHORED `EAlertnessLevel` with the FSM's current
 ## alertness. The state-name inference survives only as the fallback for a node
 ## whose level is missing (none in the payload: 20/20 carry it).
+## Steam: FTATStateTreeTaskSetAlertness AlertnessLevel (TAT.hpp:3509)
 func _tick_set_alertness(instance: Dictionary) -> int:
 	var node: Dictionary = instance.get("node", {})
 	var level: Dictionary = resolve(node, "AlertnessLevel", {})
@@ -615,6 +715,7 @@ func _tick_set_alertness(instance: Dictionary) -> int:
 	return SUCCEEDED if current == "Neutral" else RUNNING
 
 
+## Port-only: FSM yaw-error helper (UE->Godot yaw conversion); port-authored.
 func _yaw_error() -> float:
 	if guard == null or not is_instance_valid(guard):
 		return 0.0
@@ -628,6 +729,7 @@ func _yaw_error() -> float:
 	return absf(angle_difference(guard_yaw, target))
 
 
+## Port-only: guard task release hook (no-op); port binding surface.
 func task_exit(_instance: Dictionary) -> void:
 	pass
 
@@ -643,6 +745,7 @@ func task_exit(_instance: Dictionary) -> void:
 ## unreachable -- not a data gap in the payload. Returning FALSE (not UNKNOWN)
 ## keeps that meaning precise. This method is what the one live tag goes
 ## through; suite 110 drives the same gates with synthetic events.
+## Port-only: authored OnEvent gate tag vs live event match; port-authored.
 func event_matches(transition: Dictionary, event: Dictionary) -> int:
 	if str(transition.get("required_event", "")) == str(event.get("tag", "")):
 		events_matched += 1
@@ -651,5 +754,6 @@ func event_matches(transition: Dictionary, event: Dictionary) -> int:
 	return COND_FALSE
 
 
+## Port-only: post-tick hook (no-op in guard binding); port-authored.
 func after_tick(_interpreter: RefCounted) -> void:
 	pass

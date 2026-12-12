@@ -4,6 +4,7 @@ extends GdUnitBaseCommand
 const ID := "Create Test"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super(ID, GdUnitShortcut.ShortCut.CREATE_TEST)
 	icon = GdUnitUiTools.get_icon("New")
@@ -24,6 +25,7 @@ func execute(..._parameters: Array) -> void:
 	GdUnitScriptEditorControls.edit_script(script_path, script_line)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _do_stop() -> void:
 	pass
 
@@ -32,6 +34,7 @@ func _is_active_script_editor() -> bool:
 	return EditorInterface.get_script_editor().get_current_editor() != null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _active_base_editor() -> TextEdit:
 	return EditorInterface.get_script_editor().get_current_editor().get_base_editor()
 

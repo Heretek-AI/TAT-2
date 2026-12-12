@@ -48,12 +48,14 @@ var _pending: bool = false
 var _failed: bool = false
 
 
+## Port-only: _init() Godot _init lifecycle glue; shipped construction is UE CDO/ctor
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
 	access_resolved_color = true
 	enabled = true
 
 
+## Port-only: _notification() Godot _notification lifecycle glue; no shipped counterpart
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_PREDELETE:
 		return
@@ -65,6 +67,7 @@ func _notification(what: int) -> void:
 			rd.free_rid(rid)
 
 
+## Port-only: _render_callback() port glue helper; no shipped UFunction counterpart verified
 func _render_callback(_effect_callback_type: int, render_data: RenderData) -> void:
 	if not enabled or _failed or _pending:
 		return
@@ -111,6 +114,7 @@ func _render_callback(_effect_callback_type: int, render_data: RenderData) -> vo
 		last_error = "buffer_get_data_async error %d" % int(err)
 
 
+## Port-only: _on_readback() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_readback(data: PackedByteArray) -> void:
 	_pending = false
 	readbacks += 1
@@ -132,15 +136,18 @@ func _on_readback(data: PackedByteArray) -> void:
 
 
 ## Last measured scene EV100, or NAN before the first readback.
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 func read_ev100() -> float:
 	return ev100
 
 
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 func has_measurement() -> bool:
 	return not is_nan(ev100) and not is_inf(ev100)
 
 
 ## Diagnostic snapshot (no per-frame allocation in the render path).
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 func state() -> Dictionary:
 	return {
 		"ev100": ev100,
@@ -157,6 +164,7 @@ func state() -> Dictionary:
 ## `pixels` is one luminance per pixel, row-major. This is what the synthetic
 ## harness compares against known EV100 values; the GPU shader runs the same
 ## arithmetic. Returns {ev100, groups, samples, group_avg}.
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 static func reduce_log_luminance(pixels: PackedFloat32Array, width: int, height: int) -> Dictionary:
 	if width <= 0 or height <= 0 or pixels.size() < width * height:
 		return { "ev100": NAN, "groups": 0, "samples": 0, "group_avg": PackedFloat32Array() }
@@ -193,6 +201,7 @@ static func reduce_log_luminance(pixels: PackedFloat32Array, width: int, height:
 
 
 ## Luminance used by the shader and the mirror (Rec.709, matching the GLSL).
+## Port-only: port GPU log-luminance meter compositor; no shipped Script counterpart
 static func luminance(rgb: Color) -> float:
 	return 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b
 
@@ -231,6 +240,7 @@ func _ensure_pipeline(rd: RenderingDevice) -> bool:
 	return true
 
 
+## Port-only: _ensure_buffer() port lazy-init glue; no shipped counterpart
 func _ensure_buffer(rd: RenderingDevice, groups: int) -> void:
 	if _buffer.is_valid() and _buffer_groups == groups:
 		return
@@ -243,6 +253,7 @@ func _ensure_buffer(rd: RenderingDevice, groups: int) -> void:
 	_uniform_set = RID()
 
 
+## Port-only: _ensure_uniform_set() port lazy-init glue; no shipped counterpart
 func _ensure_uniform_set(
 	rd: RenderingDevice,
 	color: RID,

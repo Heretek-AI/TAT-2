@@ -14,6 +14,7 @@ var _connected: bool
 var _stream: StreamPeerTCP
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(client_name := "GdUnit4 TCP Client", debug := false) -> void:
 	_client_name = client_name
 	_debug = debug
@@ -25,6 +26,7 @@ func _ready() -> void:
 	#_stream.set_big_endian(true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process(_delta: float) -> void:
 	match _stream.get_status():
 		StreamPeerTCP.STATUS_NONE:
@@ -68,6 +70,7 @@ func _process(_delta: float) -> void:
 			return
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stop() -> void:
 	console("Disconnecting from server")
 	if _stream != null:
@@ -77,6 +80,7 @@ func stop() -> void:
 	_connected = false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func start(host: String, port: int) -> GdUnitResult:
 	_host = host
 	_port = port
@@ -92,6 +96,7 @@ func start(host: String, port: int) -> GdUnitResult:
 	return GdUnitResult.success("GdUnit4: Client connected checked port %d" % port)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_client_connected() -> bool:
 	return _connected
 
@@ -104,6 +109,7 @@ func process_rpc() -> void:
 			GdUnitSignals.instance().gdunit_test_session_terminate.emit.call_deferred()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func send(data: RPC) -> void:
 	rpc_send(_stream, data)
 
@@ -112,6 +118,7 @@ func rpc_receive() -> RPC:
 	return receive_packages(_stream).front()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func console(value: Variant) -> void:
 	if _debug:
 		print(_client_name, ":	", value)
@@ -121,5 +128,6 @@ func _on_connection_failed(message: String) -> void:
 	console("Connection faild by: " + message)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_connection_succeeded(message: String) -> void:
 	console("Connected: " + message)

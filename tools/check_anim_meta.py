@@ -22,6 +22,7 @@ failure prints `FAIL: ...` and exits 1.
 """
 
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -42,6 +43,25 @@ def _class_of(ref) -> str:
     if not isinstance(obj_name, str) or "'" not in obj_name:
         return ""
     return obj_name.split("'", 1)[0]
+
+
+# Mirror of parse_anim_meta._ref_object_name: the checker must resolve the
+# same outer-export target as the producer, or notify_payload_missing
+# diverges (subobject refs like "Notify_0.X" must key to "Notify_0", not to
+# the full dotted name, which is never an export name). Keep in sync.
+OBJECT_NAME_RE = re.compile(r"^[^']*'([^']+)'$")
+
+
+def _ref_object_name(ref) -> str:
+    if not isinstance(ref, dict):
+        return ""
+    obj_name = ref.get("ObjectName")
+    if not isinstance(obj_name, str):
+        return ""
+    match = OBJECT_NAME_RE.match(obj_name)
+    if not match:
+        return ""
+    return match.group(1).split(":", 1)[-1].split(".", 1)[0]
 
 
 def _scan_dumps():
@@ -92,7 +112,7 @@ def _scan_dumps():
                 _cls = _class_of(_ref)
                 if not _cls:
                     continue
-                _on = str(_ref.get("ObjectName", "")).split("'")[-1].rstrip("'") if "'" in str(_ref.get("ObjectName", "")) else ""
+                _on = _ref_object_name(_ref)
                 _tgt = objects.get(_on)
                 if _tgt is not None and not isinstance(_tgt.get("Properties"), dict):
                     _pm += 1
@@ -363,7 +383,9 @@ def main() -> int:
     # A1-L5-01/03: authored clip props + payload-missing census must match.
     for name, info in dump_clips.items():
         rec = clips.get(name) or {}
-        if rec.get("notify_payload_missing") is not None and rec.get("notify_payload_missing") != int(info.get("notify_payload_missing", 0)):
+        if rec.get("notify_payload_missing") is not None and rec.get(
+            "notify_payload_missing"
+        ) != int(info.get("notify_payload_missing", 0)):
             # per-clip stat is not emitted; aggregate checked via stats below.
             pass
     if len(clips) != len(dump_clips):

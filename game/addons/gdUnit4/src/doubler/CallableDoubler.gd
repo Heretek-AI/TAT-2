@@ -14,22 +14,25 @@ const DOUBLER_SCRIPT: Script = preload("res://addons/gdUnit4/src/doubler/Callabl
 var _cb: Callable
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(cb: Callable) -> void:
 	assert(cb != null, "Invalid argument <cb> must not be null")
 	_cb = cb
 
 
-## --- helpers -----------------------------------------------------------------------------------------------------------------------------
+## --- helpers
+## -----------------------------------------------------------------------------------------------------------------------------
 static func map_func_name(method_info: Dictionary) -> String:
 	return method_info["name"]
 
 
 ## We do not want to double all functions based on Object for this class
 ## Is used on SpyBuilder to excluding functions to be doubled for Callable
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func excluded_functions() -> PackedStringArray:
 	return ClassDB.class_get_method_list("Object")\
 		.map(CallableDoubler.map_func_name)\
-		.filter(func (name: String) -> bool:
+		.filter(func(name: String) -> bool:
 			return not CallableDoubler.callable_functions().has(name))
 
 
@@ -44,6 +47,7 @@ static func non_callable_functions(name: String) -> bool:
 
 
 ## Returns the list of supported Callable functions
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func callable_functions() -> PackedStringArray:
 	var supported_functions: Array = DOUBLER_SCRIPT.get_script_method_list()\
 		.map(CallableDoubler.map_func_name)\
@@ -58,6 +62,7 @@ static func callable_functions() -> PackedStringArray:
 ## -----------------------------------------------------------------------------------------------------------------------------------------
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func bind(...varargs: Array) -> Callable:
 	_cb = _cb.bindv(varargs)
 	return _cb
@@ -69,6 +74,7 @@ func bindv(caller_args: Array) -> Callable:
 
 
 @warning_ignore("native_method_override")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func call(...varargs: Array) -> Variant:
 	return _cb.callv(varargs)
 
@@ -82,6 +88,7 @@ func call(...varargs: Array) -> Variant:
 #	return _cb.callv(arguments)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_bound_arguments() -> Array:
 	return _cb.get_bound_arguments()
 
@@ -90,6 +97,7 @@ func get_bound_arguments_count() -> int:
 	return _cb.get_bound_arguments_count()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_method() -> StringName:
 	return _cb.get_method()
 
@@ -98,6 +106,7 @@ func get_object() -> Object:
 	return _cb.get_object()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_object_id() -> int:
 	return _cb.get_object_id()
 
@@ -106,6 +115,7 @@ func hash() -> int:
 	return _cb.hash()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_custom() -> bool:
 	return _cb.is_custom()
 
@@ -114,6 +124,7 @@ func is_null() -> bool:
 	return _cb.is_null()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_standard() -> bool:
 	return _cb.is_standard()
 
@@ -122,6 +133,7 @@ func is_valid() -> bool:
 	return _cb.is_valid()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func rpc(...varargs: Array) -> void:
 	match varargs.size():
 		0: _cb.rpc()
@@ -130,27 +142,117 @@ func rpc(...varargs: Array) -> void:
 		3: _cb.rpc(varargs[0], varargs[1], varargs[2])
 		4: _cb.rpc(varargs[0], varargs[1], varargs[2], varargs[3], varargs[4])
 		5: _cb.rpc(varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5])
-		6: _cb.rpc(varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6])
-		7: _cb.rpc(varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6], varargs[7])
-		8: _cb.rpc(varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6], varargs[7], varargs[8])
-		9: _cb.rpc(varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6], varargs[7], varargs[8], varargs[9])
+		6: _cb.rpc(
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+		)
+		7: _cb.rpc(
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+			varargs[7],
+		)
+		8: _cb.rpc(
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+			varargs[7],
+			varargs[8],
+		)
+		9: _cb.rpc(
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+			varargs[7],
+			varargs[8],
+			varargs[9],
+		)
 
 
 @warning_ignore("untyped_declaration")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func rpc_id(peer_id: int, ...varargs: Array) -> void:
 	match varargs.size():
-		0: _cb.rpc_id(peer_id )
+		0: _cb.rpc_id(peer_id)
 		1: _cb.rpc_id(peer_id, varargs[0])
 		2: _cb.rpc_id(peer_id, varargs[0], varargs[1])
 		3: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2])
 		4: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2], varargs[3], varargs[4])
-		5: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5])
-		6: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6])
-		7: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6], varargs[7])
-		8: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6], varargs[7], varargs[8])
-		9: _cb.rpc_id(peer_id, varargs[0], varargs[1], varargs[2], varargs[3], varargs[4], varargs[5], varargs[6], varargs[7], varargs[8], varargs[9])
+		5: _cb.rpc_id(
+			peer_id,
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+		)
+		6: _cb.rpc_id(
+			peer_id,
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+		)
+		7: _cb.rpc_id(
+			peer_id,
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+			varargs[7],
+		)
+		8: _cb.rpc_id(
+			peer_id,
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+			varargs[7],
+			varargs[8],
+		)
+		9: _cb.rpc_id(
+			peer_id,
+			varargs[0],
+			varargs[1],
+			varargs[2],
+			varargs[3],
+			varargs[4],
+			varargs[5],
+			varargs[6],
+			varargs[7],
+			varargs[8],
+			varargs[9],
+		)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func unbind(argcount: int) -> Callable:
 	_cb = _cb.unbind(argcount)
 	return _cb

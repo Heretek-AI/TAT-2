@@ -15,13 +15,13 @@ extends RefCounted
 ## widen the band to bind them: an opaque 2048 px atlas sampled as a billboard reads
 ## as a box.
 ##
-## H-H02 / producer scope: the 23 opaque rows are a producer defect, not a shader
-## one. `tools/parse_vfx.py::_resolve_sprite_texture()` prefers albedo/emissive and
-## never the authored opacity slot, so a packed page lands where a mask belongs.
-## Binding them needs the producer to prefer opacity and to slice SubUV atlases
-## (see `sprite_tokens.gd` for the runtime stopgap that already re-resolves the
-## authored slot). That producer change is tracked with the Wave 4 producer work;
-## this table only ever accepts textures whose measured alpha really is a mask.
+## Producer scope (updated REAP-VFX): `tools/parse_vfx.py` now prefers the
+## authored opacity slot first (TEX_PREFERENCE), so new opaque rows are no
+## longer a producer-preference defect. They remain unbindable here for a
+## different reason: most are opaque albedo/atlas pages (no alpha mask to
+## sample), and `acceptable()` only ever accepts textures whose measured
+## alpha really is a mask. SubUV atlas slicing stays `sprite_tokens.gd` +
+## `level_niagara.gdshader` territory.
 
 ## Luminance-coded SubUV density atlases (FluidNinja family): alpha is
 ## opaque; the flame shape is luminance on near-black. Accepted for SubUV
@@ -128,6 +128,8 @@ const COVERAGE_MAX: float = 0.85
 
 
 ## True when [param path] is a measured luminance-coded SubUV density atlas.
+## Port-only: port measured-mask table (headless probe results); no shipped counterpart by
+## construction
 static func acceptable_luminance_subuv(path: String) -> bool:
 	var row_v: Variant = LUMINANCE_SUBUV.get(path, null)
 	if not (row_v is Array) or (row_v as Array).size() < 3:
@@ -137,6 +139,8 @@ static func acceptable_luminance_subuv(path: String) -> bool:
 
 
 ## True when [param path] was measured and sits inside the soft-mask band.
+## Port-only: port measured-mask table (headless probe results); no shipped counterpart by
+## construction
 static func acceptable(path: String) -> bool:
 	var row_v: Variant = MEASURED.get(path, null)
 	if not (row_v is Array) or (row_v as Array).size() < 3:
@@ -147,6 +151,8 @@ static func acceptable(path: String) -> bool:
 
 
 ## The measured row, or an empty array when the texture was never measured.
+## Port-only: port measured-mask table (headless probe results); no shipped counterpart by
+## construction
 static func row(path: String) -> Array:
 	var v: Variant = MEASURED.get(path, [])
 	return v as Array if v is Array else []
@@ -154,6 +160,8 @@ static func row(path: String) -> Array:
 
 ## Every measured texture that is a usable soft mask (the bind set for
 ## `level_niagara.gdshader`'s `use_sprite` switch). Sorted for stable tests.
+## Port-only: port measured-mask table (headless probe results); no shipped counterpart by
+## construction
 static func acceptable_paths() -> Array[String]:
 	var out: Array[String] = []
 	for path_v: Variant in MEASURED.keys():
@@ -168,6 +176,8 @@ static func acceptable_paths() -> Array[String]:
 ## "opaque_border", "coverage_low" or "coverage_high". The thresholds live in
 ## one place (`acceptable`) and this only reports the deciding rule, so probes
 ## can audit the 6-acceptable / 23-opaque split without copying the band.
+## Port-only: port measured-mask table (headless probe results); no shipped counterpart by
+## construction
 static func rejection(path: String) -> String:
 	var v: Variant = MEASURED.get(path, null)
 	if not (v is Array) or (v as Array).size() < 3:

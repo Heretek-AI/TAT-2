@@ -8,6 +8,7 @@ var _tween: Tween
 var _input_event: InputEventKey
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	reset()
 	self_modulate = Color.WHITE
@@ -15,9 +16,15 @@ func _ready() -> void:
 	@warning_ignore("return_value_discarded")
 	_tween.set_loops()
 	@warning_ignore("return_value_discarded")
-	_tween.tween_property(%Label, "self_modulate", Color(1, 1, 1, .8), 1.0).from_current().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_property(
+		%Label,
+		"self_modulate",
+		Color(1, 1, 1, 0.8),
+		1.0,
+	).from_current().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN_OUT)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -42,6 +49,7 @@ func _input(event: InputEvent) -> void:
 		hide()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reset() -> void:
 	_input_event = InputEventKey.new()
 

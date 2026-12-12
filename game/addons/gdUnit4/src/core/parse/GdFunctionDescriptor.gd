@@ -38,6 +38,7 @@ var _args: Array[GdFunctionArgument]
 var _varargs: Array[GdFunctionArgument]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_name: String,
 	p_is_virtual: bool,
 	p_is_static: bool,
@@ -57,6 +58,7 @@ func _init(p_name: String,
 	_varargs = p_varargs
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func with_return_class(clazz_name: String) -> GdFunctionDescriptor:
 	_return_class = clazz_name
 	return self
@@ -66,6 +68,7 @@ func name() -> String:
 	return _name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func source_path() -> String:
 	return _source_path
 
@@ -74,6 +77,7 @@ func begin_line() -> int:
 	return _begin_line
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func end_line() -> int:
 	return _end_line
 
@@ -82,6 +86,7 @@ func is_virtual() -> bool:
 	return _is_virtual
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_static() -> bool:
 	return _is_static
 
@@ -90,6 +95,7 @@ func is_engine() -> bool:
 	return _is_engine
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_vararg() -> bool:
 	return not _varargs.is_empty()
 
@@ -98,6 +104,7 @@ func is_coroutine() -> bool:
 	return _is_coroutine
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_parameterized() -> bool:
 	for current in _args:
 		var arg: GdFunctionArgument = current
@@ -106,6 +113,7 @@ func is_parameterized() -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_private() -> bool:
 	return name().begins_with("_") and not is_virtual()
 
@@ -114,14 +122,17 @@ func return_type() -> int:
 	return _return_type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func return_type_as_string() -> String:
 	if return_type() == TYPE_NIL:
 		return "void"
-	if (return_type() == TYPE_OBJECT or return_type() == GdObjects.TYPE_ENUM) and not _return_class.is_empty():
+	if ((return_type() == TYPE_OBJECT or return_type() == GdObjects.TYPE_ENUM)
+			and not _return_class.is_empty()):
 		return _return_class
 	return GdObjects.type_as_string(return_type())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_argument_value(arg_name: String, value: String) -> void:
 	var argument: GdFunctionArgument = _args.filter(func(arg: GdFunctionArgument) -> bool:
 		return arg.name() == arg_name
@@ -130,6 +141,7 @@ func set_argument_value(arg_name: String, value: String) -> void:
 		argument.set_value(value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func enrich_arguments(arguments: Array[Dictionary]) -> void:
 	for arg_index: int in arguments.size():
 		var arg: Dictionary = arguments[arg_index]
@@ -139,6 +151,7 @@ func enrich_arguments(arguments: Array[Dictionary]) -> void:
 			set_argument_value(arg_name, arg_value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func enrich_file_info(p_source_path: String, p_begin_line: int, p_end_line: int) -> void:
 	_source_path = p_source_path
 	_begin_line = p_begin_line
@@ -149,6 +162,7 @@ func args() -> Array[GdFunctionArgument]:
 	return _args
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func varargs() -> Array[GdFunctionArgument]:
 	return _varargs
 
@@ -164,10 +178,16 @@ func typed_args() -> String:
 	return ", ".join(collect)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	var fsignature := "virtual " if is_virtual() else ""
 	if _return_type == TYPE_NIL:
-		return fsignature + "[Line:(%d,%d)] func %s(%s):" % [begin_line(), end_line(), name(), typed_args()]
+		return fsignature + "[Line:(%d,%d)] func %s(%s):" % [
+			begin_line(),
+			end_line(),
+			name(),
+			typed_args(),
+		]
 	var func_template := fsignature + "[Line:(%d,%d)] func %s(%s) -> %s:"
 	if is_static():
 		func_template = "[Line:(%d,%d)] static func %s(%s) -> %s:"
@@ -175,6 +195,7 @@ func _to_string() -> String:
 
 
 # extract function description given by Object.get_method_list()
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func extract_from(descriptor: Dictionary, p_is_engine := true) -> GdFunctionDescriptor:
 	var func_name: String = descriptor["name"]
 	var function_flags: int = descriptor["flags"]
@@ -202,6 +223,7 @@ static func extract_from(descriptor: Dictionary, p_is_engine := true) -> GdFunct
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _extract_return_type(return_info: Dictionary) -> int:
 	var type: int = return_info["type"]
 	var usage: int = return_info["usage"]
@@ -214,6 +236,7 @@ static func _extract_return_type(return_info: Dictionary) -> int:
 	return type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _extract_args(descriptor: Dictionary) -> Array[GdFunctionArgument]:
 	var func_args: Array[GdFunctionArgument] = []
 	var arguments: Array = descriptor["args"]
@@ -235,6 +258,7 @@ static func _extract_args(descriptor: Dictionary) -> Array[GdFunctionArgument]:
 	return func_args
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _build_varargs(p_is_vararg: bool) -> Array[GdFunctionArgument]:
 	var func_varargs: Array[GdFunctionArgument] = []
 	if not p_is_vararg:
@@ -243,6 +267,7 @@ static func _build_varargs(p_is_vararg: bool) -> Array[GdFunctionArgument]:
 	return func_varargs
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _argument_name(arg: Dictionary) -> String:
 	return arg["name"]
 
@@ -263,6 +288,7 @@ static func _argument_type(arg: Dictionary) -> int:
 	return type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _is_typed_dictionary(arg: Dictionary) -> bool:
 	var hint: int = arg["hint"]
 
@@ -280,6 +306,7 @@ static func _argument_hint(arg: Dictionary) -> int:
 			return 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _argument_dictionary_types(arg: Dictionary) -> Array[int]:
 	var dict_types: Array[int] = [TYPE_NIL, TYPE_NIL]
 	var hint: int = arg["hint"]
@@ -297,6 +324,7 @@ static func _argument_dictionary_types(arg: Dictionary) -> Array[int]:
 	return dict_types
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _argument_type_as_string(arg: Dictionary) -> String:
 	var type := _argument_type(arg)
 	match type:

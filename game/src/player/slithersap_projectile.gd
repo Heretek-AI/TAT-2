@@ -24,7 +24,7 @@ const MIN_EXPLOSION_VELOCITY_M_S: float = 5.0  # 500 cm/s authored
 # eligible impact, so this const is intentionally unused (05-24).
 const EXPLOSION_DELAY_S: float = 0.0  # authored
 const PUDDLE_RADIUS_M: float = 2.0  # authored 200 cm (slip_puddle owns it)
-# 05-24 PORT_DECISION: an unfused (below-threshold) settled projectile
+# 05-24 STILL_UNVERIFIED: an unfused (below-threshold) settled projectile
 # silently despawns after this long instead of persisting forever.
 const SETTLE_DESPAWN_S: float = 2.0
 
@@ -40,6 +40,7 @@ var _settle_age_s: float = 0.0
 var _pre_collision_speed: float = 0.0
 
 
+## Port-only: Godot RigidBody3D setup (class anchor ATATExplodingProjectile TAT.hpp:5001)
 func _ready() -> void:
 	name = "SlithersapProjectile"
 	collision_layer = 0
@@ -68,6 +69,7 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 
+## Port-only: ballistic integration glue; SETTLE_DESPAWN_S STILL_UNVERIFIED
 func _physics_process(delta: float) -> void:
 	# CR457 #05: record pre-collision speed first; the physics step runs
 	# after this callback, so this is the speed preceding any body_entered
@@ -75,13 +77,15 @@ func _physics_process(delta: float) -> void:
 	if not _detonated:
 		_pre_collision_speed = linear_velocity.length()
 	# 05-24: a settled (unfused) projectile must not persist forever --
-	# silently despawn after SETTLE_DESPAWN_S (PORT_DECISION).
+	# silently despawn after SETTLE_DESPAWN_S (STILL_UNVERIFIED).
 	if _settled and not _detonated:
 		_settle_age_s += delta
 		if _settle_age_s >= SETTLE_DESPAWN_S:
 			queue_free()
 
 
+## Port-only: spawn seam (throw velocity from port viewmodel arc; shipped cooked component
+## serializes no InitialSpeed)
 static func throw_from(
 	parent: Node,
 	origin: Vector3,
@@ -104,6 +108,8 @@ static func throw_from(
 	return proj
 
 
+## Steam: ATATExplodingProjectile MinExplosionVelocity 500cm/s (TAT.hpp:5004;
+## extracted/json/Gameplay/Tools/PrimaryTools/MagicSlime/BP_MagicSlime_ExplodingProjectile.json)
 func _on_body_entered(_body: Node) -> void:
 	if _detonated:
 		return
@@ -121,6 +127,8 @@ func _on_body_entered(_body: Node) -> void:
 	_detonate()
 
 
+## Steam: ATATExplodingProjectile TriggerExplosion @ ExplosionDelayTime 0.0 (TAT.hpp:5006,5008;
+## extracted/json/Gameplay/Tools/PrimaryTools/MagicSlime/BP_MagicSlime_ExplodingProjectile.json)
 func _detonate() -> void:
 	if _detonated:
 		return

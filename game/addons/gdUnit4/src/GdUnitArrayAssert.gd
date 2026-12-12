@@ -58,17 +58,22 @@ extends GdUnitAssert
 
 
 ## Verifies that the current Array contains the given values, in any order.[br]
-## The values are compared by deep parameter comparision, for object reference compare you have to use [method contains_same]
+## The values are compared by deep parameter comparision, for object reference compare you have to
+## use [method contains_same]
 @abstract func contains(...expected: Array) -> GdUnitArrayAssert
 
 
-## Verifies that the current Array contains exactly only the given values and nothing else, in same order.[br]
-## The values are compared by deep parameter comparision, for object reference compare you have to use [method contains_same_exactly]
+## Verifies that the current Array contains exactly only the given values and nothing else, in same
+## order.[br]
+## The values are compared by deep parameter comparision, for object reference compare you have to
+## use [method contains_same_exactly]
 @abstract func contains_exactly(...expected: Array) -> GdUnitArrayAssert
 
 
-## Verifies that the current Array contains exactly only the given values and nothing else, in any order.[br]
-## The values are compared by deep parameter comparision, for object reference compare you have to use [method contains_same_exactly_in_any_order]
+## Verifies that the current Array contains exactly only the given values and nothing else, in any
+## order.[br]
+## The values are compared by deep parameter comparision, for object reference compare you have to
+## use [method contains_same_exactly_in_any_order]
 @abstract func contains_exactly_in_any_order(...expected: Array) -> GdUnitArrayAssert
 
 
@@ -77,18 +82,23 @@ extends GdUnitAssert
 @abstract func contains_same(...expected: Array) -> GdUnitArrayAssert
 
 
-## Verifies that the current Array contains exactly only the given values and nothing else, in same order.[br]
-## The values are compared by object reference, for deep parameter comparision use [method contains_exactly]
+## Verifies that the current Array contains exactly only the given values and nothing else, in same
+## order.[br]
+## The values are compared by object reference, for deep parameter comparision use [method
+## contains_exactly]
 @abstract func contains_same_exactly(...expected: Array) -> GdUnitArrayAssert
 
 
-## Verifies that the current Array contains exactly only the given values and nothing else, in any order.[br]
-## The values are compared by object reference, for deep parameter comparision use [method contains_exactly_in_any_order]
+## Verifies that the current Array contains exactly only the given values and nothing else, in any
+## order.[br]
+## The values are compared by object reference, for deep parameter comparision use [method
+## contains_exactly_in_any_order]
 @abstract func contains_same_exactly_in_any_order(...expected: Array) -> GdUnitArrayAssert
 
 
 ## Verifies that the current Array do NOT contains the given values, in any order.[br]
-## The values are compared by deep parameter comparision, for object reference compare you have to use [method not_contains_same]
+## The values are compared by deep parameter comparision, for object reference compare you have to
+## use [method not_contains_same]
 ## [b]Example:[/b]
 ## [codeblock]
 ## # will succeed
@@ -100,7 +110,8 @@ extends GdUnitAssert
 
 
 ## Verifies that the current Array do NOT contains the given values, in any order.[br]
-## The values are compared by object reference, for deep parameter comparision use [method not_contains]
+## The values are compared by object reference, for deep parameter comparision use [method
+## not_contains]
 ## [b]Example:[/b]
 ## [codeblock]
 ## # will succeed
@@ -112,7 +123,8 @@ extends GdUnitAssert
 
 
 ## Extracts all values by given function name and optional arguments into a new ArrayAssert.
-## If the elements not accessible by `func_name` the value is converted to `"n.a"`, expecting null values
+## If the elements not accessible by `func_name` the value is converted to `"n.a"`, expecting null
+## values
 @abstract func extract(func_name: String, ...func_args: Array) -> GdUnitArrayAssert
 
 

@@ -4,11 +4,16 @@ extends GdUnitMonitor
 var _logger: GdUnitLogger
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super("GdUnitLoggerMonitor")
-	_logger = GdUnitLogger.new(GdUnitSettings.is_report_push_errors(), GdUnitSettings.is_report_script_errors())
+	_logger = GdUnitLogger.new(
+		GdUnitSettings.is_report_push_errors(),
+		GdUnitSettings.is_report_script_errors(),
+	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func start() -> void:
 	clear_logs()
 
@@ -17,6 +22,7 @@ func stop() -> void:
 	pass
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func dispose() -> void:
 	_logger.dispose()
 
@@ -25,6 +31,7 @@ func log_entries() -> Array[ErrorLogEntry]:
 	return _logger.entries()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func erase_log_entry(log_entry: ErrorLogEntry) -> void:
 	_logger.erase_log_entry(log_entry)
 
@@ -37,6 +44,7 @@ func to_reports() -> Array[GdUnitReport]:
 	return error_reports
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _to_report(error_log: ErrorLogEntry) -> GdUnitReport:
 
 	var failure := "%s\n  %s" % [
@@ -46,6 +54,7 @@ static func _to_report(error_log: ErrorLogEntry) -> GdUnitReport:
 	return GdUnitReport.new().from_error(GdUnitReport.ABORT, error)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clear_logs() -> void:
 	log_entries().clear()
 

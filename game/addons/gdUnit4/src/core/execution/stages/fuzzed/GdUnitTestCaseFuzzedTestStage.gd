@@ -8,6 +8,7 @@ var _expression_runner := GdUnitExpressionRunner.new()
 ## Executes a test case with given fuzzers 'test_<name>(<fuzzer>)' iterative.[br]
 ## It executes synchronized following stages[br]
 ##  -> test_case() [br]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute(context: GdUnitExecutionContext) -> void:
 	var test_suite := context.test_suite
 	var test_case := context.test_case
@@ -31,7 +32,11 @@ func _execute(context: GdUnitExecutionContext) -> void:
 		if not reports.is_empty():
 			var report: GdUnitReport = reports.pop_front()
 			reports.append(GdUnitReport.new() \
-				.create(GdUnitReport.FAILURE, report.line_number(), GdAssertMessages.fuzzer_interuped(iteration, report.message())))
+				.create(
+					GdUnitReport.FAILURE,
+					report.line_number(),
+					GdAssertMessages.fuzzer_interuped(iteration, report.message()),
+				))
 			break
 
 	await context.gc(GdUnitExecutionContext.GcOrphansCheck.TEST_CASE)
@@ -42,6 +47,7 @@ func _execute(context: GdUnitExecutionContext) -> void:
 			GdUnitMemoryObserver.unguard_instance(fuzzer)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func create_fuzzers(test_suite: GdUnitTestSuite, test_case: GdUnitTestCaseImpl) -> Array[Fuzzer]:
 	if not test_case.is_fuzzed():
 		return Array()
@@ -49,7 +55,10 @@ func create_fuzzers(test_suite: GdUnitTestSuite, test_case: GdUnitTestCaseImpl) 
 	var fuzzers: Array[Fuzzer] = []
 	for fuzzer_arg in test_case.fuzzer_arguments():
 		@warning_ignore("unsafe_cast")
-		var fuzzer := _expression_runner.to_fuzzer(test_suite.get_script() as GDScript, fuzzer_arg.plain_value() as String)
+		var fuzzer := _expression_runner.to_fuzzer(
+			test_suite.get_script() as GDScript,
+			fuzzer_arg.plain_value() as String,
+		)
 		fuzzer._iteration_index = 0
 		fuzzer._iteration_limit = test_case.iterations()
 		fuzzers.append(fuzzer)

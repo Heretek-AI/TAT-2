@@ -84,6 +84,23 @@ const LEAN_WALL_CHECK_DIST: float = 0.6
 # game/data/generated/gameplay/*.json "sources"). Curve-table overrides via
 # GameData.eval_curve are kept only for rows the real data defines.
 const AIR_CONTROL: float = 0.5 # TATCharacterMovement CharMoveComp.AirControl
+## Native UCharacterMovementComponent equation defaults (UE 5.5 engine ctor;
+## tools/ue4ss/output/CXXHeaderDump/Engine.hpp:13135-13144: MaxAcceleration
+## 0x027C, BrakingDecelerationWalking 0x0290, BrakingDecelerationFalling
+## 0x0294). CharMoveComp[133] serializes none of them (BP_Player_Base.json,
+## 28 keys), so no BP override exists; cited for the accel-model audit. The
+## shipped port steers by lerp (GROUND_STEER_RATE), NOT by these rates.
+const MAX_ACCELERATION_M_S2: float = 20.48 # 2048 cm/s^2
+const BRAKING_DECELERATION_WALKING_M_S2: float = 20.48 # 2048 cm/s^2
+const BRAKING_DECELERATION_FALLING_M_S2: float = 10.24 # 1024 cm/s^2
+## Port steer rate (1/s) for the ground lerp; air = rate * AIR_CONTROL.
+## STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label —
+## downgraded
+## 2026-12-11, not an expansion/never-implemented feature): no native source
+## yet — the BP serializes no ground-accel field and the binary FProperty
+## table (TAT-Win64-Shipping.exe .rdata) confirms the fields exist but
+## carries no defaults; the shipped 14.0 is retained pending RE.
+const GROUND_STEER_RATE: float = 14.0
 ## CharMoveComp.WalkableFloorAngle is authored 60.0. The port had retuned it to
 ## 50.0 to hide the missing step-up on the 37 deg civic flight; with the real
 ## step-up in place the authored 60 is safe again (W5A: 55 deg rally slopes stay
@@ -173,11 +190,13 @@ const WIRE_RANGE: float = 20.0 # DA_StandardToolSettings "Hotwire Range" 2000cm
 const WIRE_PULL_SPEED: float = 23.0 # DA_StandardToolSettings "Hotwire Speed" 2300cm/s
 const WIRE_CRANK_MIN_TIME: float = 0.5 # GA_Hotwire_Crank.MinimumCrankTime
 const WIRE_CRANK_DURATION_FALLBACK: float = 6.0 # CT_WireCrank.CrankDuration (lvl 0)
-## PORT_DECISION (#280): CT_WireCrank.CrankDuration is keyed on the
+## STILL_UNVERIFIED RE gap (#280, needs dump; was the old port-decision
+## label — downgraded 2026-12-11): CT_WireCrank.CrankDuration is keyed on the
 ## Upgrade.Wire.CrankTime upgrade rank (0..2 -> 6.0/5.0/4.0 s). The port has no
 ## upgrade-rank tracking, so the level is not derivable from authored port data;
 ## base rank 0 (6.0 s) is used. Authored levels 1/2 (5.0/4.0 s) are unreachable
-## until upgrade tracking lands. Extracted row:
+## until upgrade tracking lands. Closer: Upgrade.Wire.CrankTime rank-
+## source dump (upgrade tracking). Extracted row:
 ## extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json
 ## CrankDuration Keys [{Time 0.0, Value 6.0}, {Time 2.0, Value 4.0}].
 const WIRE_CRANK_LEVEL: float = 0.0
@@ -335,7 +354,6 @@ var _capsule_half_height_m: float = CAPSULE_HALF_HEIGHT_M
 var _capsule_radius_m: float = CAPSULE_RADIUS_M
 var _stand_head_m: float = STAND_HEAD_HEIGHT
 var _crouch_head_h: float = CROUCH_HEAD_HEIGHT
-
 var max_health: float = 300.0
 var health: float = 300.0
 var max_stamina: float = 260.0
@@ -464,10 +482,33 @@ var _mantle_max_angle_deg: float = MANTLE_MAX_ANGLE_DEG
 var _allow_mantle_from_crouch: bool = true
 var _ledge_climb_max_m: float = 2.5 # _ledgeSettings.ClimbHeight.max 250cm fallback
 var _wall_climb_accel_m_s2: float = WALL_CLIMB_ACCEL
-var _wire_range_m: float = WIRE_RANGE
+var _wire_range_m: float = WIRE_RANGE # DA datum; not read by GetHotwireRange
 var _wire_pull_speed_m_s: float = WIRE_PULL_SPEED
 var _wire_max_charges: float = float(GRAPPLE_MAX_CHARGES)
 var _wire_length_m: float = 10.0 # CT_WireLength rank-0 datum (1000cm) fallback
+## T01-04: CT_WireLength is keyed on the Upgrade.Wire.Length rank
+## (0->1000 cm, 2->1600 cm). The port has no upgrade-rank tracking, so the
+## rank is STILL_UNVERIFIED and pinned at authored rank 0; ranks 1-2
+## (13.0/16.0 m on the linear curve) are unreachable until upgrade
+## tracking lands. Closer: upgrade-rank source dump (Upgrade.Wire.Length).
+var wire_length_rank: int = 0
+## Authored HotwireArrivalThreshold binding (player_tools.json
+## zipwire.arrival_threshold_m, 100 cm); fallback GRAPPLE_ARRIVE_DIST.
+var _wire_arrival_threshold_m: float = 1.0
+## T01-02 VelocityFOV: FOVBoostSettings.VelocityMin bound from the generated
+## character_movement.json row (producer emits BP_CameraModifier_VelocityFOV
+## CDO VelocityMin 350.0). The remaining FOVBoostSettings fields are native
+## struct defaults, NOT serialized in the CDO dump — they stay as the
+## consts below (amount 5.0 deg, VelocityMax 700, Ramp 1.5, InterpSpeed 10.0),
+## proven by the port hardcode history + static_gaps formula, honestly
+## labelled; only VelocityMin is data-bound.
+var _velocity_fov_min_cm_s: float = 350.0
+
+const VELOCITY_FOV_AMT_DEG: float = 5.0 # native FOVBoostSettings default (not in CDO dump)
+const VELOCITY_FOV_MAX_CM_S: float = 700.0 # native default (not in CDO dump)
+const VELOCITY_FOV_RAMP: float = 1.5 # native default (not in CDO dump)
+const VELOCITY_FOV_INTERP_SPEED: float = 10.0 # native default (not in CDO dump)
+
 var _wire_data: Dictionary = {}
 ## C4 ledge-grab hang (B3-15): authored _ledgeSettings.ClimbHeight.max band.
 var is_ledge_grabbing: bool = false
@@ -488,7 +529,19 @@ var _coop_broadcast_accum: float = 0.0
 var is_sprinting: bool = false
 var _sprint_toggled: bool = false
 var invert_y: bool = false
-var sprint_toggle_mode: bool = false
+var _sprint_toggle_mode_storage: bool = false
+## Set when a host/tests sets sprint_toggle_mode directly; the saved
+## setting (authored default true) must not stomp an explicit choice on
+## every physics tick (apply_saved_settings runs per-frame).
+var _sprint_mode_explicit: bool = false
+
+var sprint_toggle_mode: bool:
+	get:
+		return _sprint_toggle_mode_storage
+	set(value):
+		_sprint_toggle_mode_storage = value
+		_sprint_mode_explicit = true
+
 var reduced_camera_bounce: bool = false
 var base_fov: float = CAMERA_FOV
 ## Authored gamepad look (IA_LookGamepad): 0.12 axial deadzone / 0.98 upper,
@@ -517,7 +570,7 @@ var thief_vision_on: bool = false
 var thief_vision: bool = false
 
 const DISGUISE_STEAL_RANGE: float = 2.8 # retained approximation: no UE source; interaction targeter range is 1.75
-const GRAPPLE_ARRIVE_DIST: float = 1.0 # authored player_tools.json zipwire.arrival_threshold_m (HotwireArrivalThreshold); was 1.8 unlabelled port decision (#280)
+const GRAPPLE_ARRIVE_DIST: float = 1.0 # fallback for _wire_arrival_threshold_m (100cm)
 const GRAPPLE_VAULT_Y: float = 6.5
 const GRAPPLE_MIN_RANGE: float = 3.0
 const GRAPPLE_MAX_RANGE: float = WIRE_RANGE
@@ -725,16 +778,19 @@ var step_down_query_shrink_m: float = STEP_DOWN_QUERY_SHRINK_M
 ## back down and stall a climb after one step. Measured on the authored civic
 ## flight: without this guard the shrink stops the ascent at 0.32 m.
 var _step_up_guard: float = 0.0
-## M2 (PORT_DECISION): coyote + jump-buffer timers. No Coyote/JumpBuffer
+
+## M2 STILL_UNVERIFIED RE gap (needs dump): coyote + jump-buffer timers.
+## No Coyote/JumpBuffer
 ## fields exist in the UE dumps (CharMoveComp[133] has neither); 0.10 s
 ## windows match the traversal feel of the authored jump. See _fresh_05 M2.
 ## B3-05 STILL_UNVERIFIED: re-checked live — grep Coyote in
 ## extracted/json/Character/Player + CXX headers = 0 hits, and the
 ## 28-key CharMoveComp[133] list carries neither field. Values stay
-## 0.10 s as an honest PORT_DECISION, never authored. Closer:
+## 0.10 s as an honest unlabelled port stand-in, never authored. Closer:
 ## bytecode/Ghidra dump of the native jump path.
 const COYOTE_SEC: float = 0.10
 const JUMP_BUFFER_SEC: float = 0.10
+
 var _coyote_t: float = 0.0
 var _jump_buffer_t: float = 0.0
 
@@ -745,9 +801,28 @@ var _jump_buffer_t: float = 0.0
 ## by an early return used to fire a stale jump on landing after a
 ## mantle/grapple/wire/climb. Clear both on every such entry (bounded:
 ## one helper, called at each early-return head + climb tick).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _clear_jump_windows() -> void:
 	_coyote_t = 0.0
 	_jump_buffer_t = 0.0
+
+
+## Horizontal steer step for the grounded/airborne lerp. Clamps the blend
+## factor to [0,1] so a large delta (hitch, time-scale spike) can never
+## overshoot the target velocity and reverse it; at 60 Hz physics the
+## factor is 14/60 on the ground, so this is identity for shipped rates.
+## Y is carried through untouched (gravity owns Y).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+func _steer_velocity(current: Vector3, desired: Vector3, delta: float, on_floor: bool) -> Vector3:
+	var rate: float = GROUND_STEER_RATE if on_floor else GROUND_STEER_RATE * AIR_CONTROL
+	var t: float = clampf(delta * rate, 0.0, 1.0)
+	return Vector3(
+		lerpf(current.x, desired.x, t),
+		current.y,
+		lerpf(current.z, desired.z, t),
+	)
+
+
 ## W7H D5 telemetry: real landings (drop above LANDING_COALESCE_M) since spawn,
 ## with the drop that caused the last one. Step-down re-seats are silent and are
 ## never counted, so a debug overlay or a test can tell a hop from a walk.
@@ -786,6 +861,9 @@ var charges: Dictionary = {
 	"dash": 999,
 }
 var pickpocket_cooldown: float = 0.0
+## Authored Ability.Pickpocket.Deployed (Infinite GE): while a fairy is
+## live, a second deploy is blocked even after the 0.5 s cooldown expires.
+var _pickpocket_fairy_deployed: bool = false
 ## Lane C3 (issue #338, KF091): physically carried world prop (bottle). While
 ## set, secondary_action drops it ([LT] DROP / [RMB] DROP) instead of throwing
 ## a bottle charge, and _is_carrying() reports true (dash/dodge stay blocked).
@@ -803,10 +881,11 @@ var dash_cooldown: float = 0.0
 var dash_active: bool = false
 var dash_timer: float = 0.0
 
-## PORT_DECISION (05-02/03): DASH_DURATION 0.2 s and DASH_SPEED_BOOST
+## STILL_UNVERIFIED RE gap (05-02/03, needs dump; downgraded 2026-12-11):
+## DASH_DURATION 0.2 s and DASH_SPEED_BOOST
 ## 8.0 m/s are INVENTED_IN_PORT / terminal-undecidable — no Duration,
 ## Speed or MaxEndSpeed value in the GA_Dash / BP_Dash_Tool /
-## DT_GearMetadata dumps. Retained as explicit PORT_DECISION pending a GA
+## DT_GearMetadata dumps. Retained as labelled stand-in pending a GA
 ## ubergraph dump or Steam footage measurement (values unchanged).
 const DASH_DURATION: float = 0.2
 const DASH_SPEED_BOOST: float = 8.0
@@ -887,6 +966,7 @@ var light_sector_strength: float = 0.0
 var _light_sector_refresh: float = 0.0
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _ready() -> void:
 	add_to_group("player")
 	collision_layer = 2
@@ -920,7 +1000,17 @@ func _ready() -> void:
 ## InputMap.has_action — accepts it like slots 1-4. project.godot pins
 ## tool_1..4, so the port still registers tool_5 at runtime from the same
 ## table shape instead of editing the shipped input map.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _ensure_dash_binding() -> void:
+	# B2-09: register the port-only manual-senses action so the touch button
+	# and the toggle branch have a real action (no shipped key binds it — no
+	# authored senses IA exists; HeightenedSenses is an ability and sight
+	# comes from equipping Vistara, tool_4). Registered UNCONDITIONALLY w.r.t.
+	# tool_5: the tool_5 guard below must not starve it (dead registration
+	# made every _unhandled_input event error on the missing action).
+	if not InputMap.has_action("thief_vision"):
+		InputMap.add_action("thief_vision")
+		InputMap.action_set_deadzone("thief_vision", 0.2)
 	# B2-10(map): the generated table binds tool_5 (IA_Ability07 -> Five);
 	# this fallback only fires when the generated table is missing, which is
 	# exactly the fail-closed case — warn instead of silently inventing a key.
@@ -929,13 +1019,9 @@ func _ensure_dash_binding() -> void:
 	push_warning("[thief] tool_5 unbound: generated input table missing (no transcription fallback)")
 	InputMap.add_action("tool_5")
 	InputMap.action_set_deadzone("tool_5", 0.2)
-	# B2-09: register the port-only manual-senses action so the touch button
-	# and the toggle branch have a real action (no shipped key binds it).
-	if not InputMap.has_action("thief_vision"):
-		InputMap.add_action("thief_vision")
-		InputMap.action_set_deadzone("thief_vision", 0.2)
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _exit_tree() -> void:
 	# #385: clear fp surface overrides before teardown frees the instances
 	# together with their fresh wrapper materials.
@@ -960,6 +1046,7 @@ const _SAVE_TOOL_TO_GAMEPLAY: Dictionary = {
 }
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 static func _gameplay_tool_id(raw: String) -> String:
 	return str(_SAVE_TOOL_TO_GAMEPLAY.get(raw.strip_edges().to_lower(), ""))
 
@@ -983,6 +1070,7 @@ const _GAMEPLAY_TO_SAVE_TOOL: Dictionary = {
 ## £0 no-gate catalog rows; blackjack unlocks.json built-in). Purchasables
 ## (slithersap, fairy) are owned iff their SAVE id is in the profile's
 ## unlocked_tools on SaveSystem.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tool_owned_at_apply(gameplay_id: String, ss: Node) -> bool:
 	if gameplay_id in ["smoke_bomb", "dash", "zipwire", "blackjack", "disguise"]:
 		return true
@@ -998,6 +1086,10 @@ func _tool_owned_at_apply(gameplay_id: String, ss: Node) -> bool:
 ## (empty secondary allowed, per DA DefaultLoadout length 2) instead of the
 ## hardcoded trio; roster-validated so a stale save cannot seat an
 ## off-roster tool. Vistara (tools[3]) is NOT a seat — it stays an overlay.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATCharactersMetadata (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:8858);
+## DA_CharactersMetadata DefaultLoadout/LoadoutSlotBlocks
+## (extracted/json/Character/Player/DA_CharactersMetadata.json) — loadout seats port-side
 func _apply_save_loadout_seats() -> void:
 	var ss: Node = get_node_or_null("/root/SaveSystem")
 	if ss == null or not ss.has_method("get_loadout"):
@@ -1034,6 +1126,9 @@ func _apply_save_loadout_seats() -> void:
 		_loadout_secondary_b = seat_b
 
 
+## Steam: UTATCharactersMetadata (TAT.hpp:8858); DA_CharactersMetadata LoadoutSlotBlocks
+## (extracted/json/Character/Player/DA_CharactersMetadata.json); CT_PlayerStats curves
+## (extracted/json/Gameplay/Tuning/CT_PlayerStats.json) — defaults port-side
 func _apply_tuning() -> void:
 	# Sprint Wave-3 W2 (audit 05): authored per-character defaults
 	# (Spider Zipwire+Smoke, Chameleon Glamour+Smoke). Moth has no authored
@@ -1055,7 +1150,8 @@ func _apply_tuning() -> void:
 	health = max_health
 	# Per-thief GE stat mods (05-12/13/16): GE_Nisha_StatMods (Spider) adds
 	# StaminaMax +20, Stamina +20, StaminaRegenRate +1.5; GE_Cotter_StatMods
-	# (Chameleon) adds StaminaRegenRate +1.0 only. PORT_DECISION (05-14):
+	# (Chameleon) adds StaminaRegenRate +1.0 only. STILL_UNVERIFIED RE gap
+	# (05-14, needs dump; downgraded 2026-12-11):
 	# GE duration policy is terminal-unverified in the dumps, so permanence
 	# is retained and no 30s expiry is invented.
 	# GE_Stamina_Regen: 0.25 x StaminaRegenRate per 0.1s tick -> rate x 2.5/s.
@@ -1085,6 +1181,11 @@ func _apply_tuning() -> void:
 ## Real fall/downed/health-block values from generated gameplay JSON.
 ## Member fallbacks are the extracted UE numbers; they apply only when the
 ## JSON files are missing or unreadable.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base _safeFallHeight/_deathFallHeight + Curve_FallingDamage
+## (extracted/json/Character/Player/Curve_FallingDamage.json); ATATCharacter HealthBlockPercentages
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4594), DownedTemporaryEffect (TAT.hpp:4580) — combat
+## tuning port-side
 func _load_combat_tuning() -> void:
 	_fall_data = _read_generated_json(FALL_DAMAGE_PATH)
 	_downed_data = _read_generated_json(DOWNED_PATH)
@@ -1100,6 +1201,9 @@ func _load_combat_tuning() -> void:
 ## generated character_movement.json (producer: tools/parse_gameplay.py).
 ## Member fallbacks are the extracted UE values; they apply only when the JSON
 ## is missing or unreadable.
+## Steam: BP_Player_Base/Thief_Spider CharMoveComp
+## (extracted/json/Character/Player/BP_Player_Base.json; BP_Player_Thief_Spider.json:147
+## CapsuleHalfHeight) — traversal binds port-side
 func _load_traversal_tuning() -> void:
 	_traversal_data = _read_generated_json(CHARACTER_MOVEMENT_PATH)
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
@@ -1115,8 +1219,11 @@ func _load_traversal_tuning() -> void:
 
 ## C4 (B3-17): authored zipwire bindings from generated player_tools.json
 ## (DA_StandardToolSettings Hotwire Range 2000 / Speed 2300; BP_Hotwire_Tool
-## MaxAmmo 4) plus the CT_WireLength rank-0 datum. Fallbacks are the same
-## extracted constants; a missing row warns (counted fallback, never silent).
+## MaxAmmo 4) plus the CT_WireLength rank datum (rank pinned 0, see
+## wire_length_rank) and arrival_threshold_m (HotwireArrivalThreshold).
+## Fallbacks are the same extracted constants; a missing row warns
+## (counted fallback, never silent).
+## Steam: UTATAimAssistComponent MaxVrilwireDistance (TAT.hpp:8339) — wire binds port-side
 func _load_wire_tuning() -> void:
 	_wire_data = _read_generated_json(PLAYER_TOOLS_PATH)
 	var zw: Dictionary = (_wire_data.get("zipwire", {}) as Dictionary) if _wire_data is Dictionary else {}
@@ -1125,7 +1232,8 @@ func _load_wire_tuning() -> void:
 	_wire_range_m = float(zw.get("range_m", WIRE_RANGE))
 	_wire_pull_speed_m_s = float(zw.get("pull_speed_m_s", WIRE_PULL_SPEED))
 	_wire_max_charges = float(zw.get("charges", GRAPPLE_MAX_CHARGES))
-	_wire_length_m = wire_length_for_rank(0)
+	_wire_arrival_threshold_m = float(zw.get("arrival_threshold_m", GRAPPLE_ARRIVE_DIST))
+	_wire_length_m = wire_length_for_rank(wire_length_rank)
 	if charges.has("grapple"):
 		charges["grapple"] = int(_wire_max_charges)
 
@@ -1133,6 +1241,8 @@ func _load_wire_tuning() -> void:
 ## CT_WireLength rank curve (extracted CT_WireLength.json: Keys
 ## (0.0->1000.0), (2.0->1600.0) cm, RCIM_Linear, RCCE_Constant clamp on both
 ## ends, so rank>=2 pins at 16.0 m). Rank is the authored curve time axis.
+## Steam: CT_WireLength curve
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireLength.json) — rank read port-side
 func wire_length_for_rank(rank: int) -> float:
 	if GameData == null:
 		return 10.0
@@ -1149,6 +1259,8 @@ func wire_length_for_rank(rank: int) -> float:
 ## producer value contradicted by DefaultEngine.ini:654 (-1500 cm/s^2),
 ## so it falls back to the authored 15.0 (counted) until `make normalize`
 ## regenerates the row at merge.
+## Steam: UTATCharactersMetadata (TAT.hpp:8858); DA_CharactersMetadata LoadoutSlotBlocks
+## (extracted/json/Character/Player/DA_CharactersMetadata.json)
 func _bind_character_movement(row: Dictionary) -> void:
 	_movement_binding_fallbacks = 0
 	walk_speed = _bound_float(row, "max_walk_m_s", walk_speed)
@@ -1164,6 +1276,8 @@ func _bind_character_movement(row: Dictionary) -> void:
 	# (V5). The applied sprint_speed (5.4) is UNCHANGED pending native
 	# evidence; closer: bytecode/Ghidra or a live read of the sprint path.
 	sprint_speed = _bound_float(row, "sprint_speed_m_s", sprint_speed)
+	_velocity_fov_min_cm_s = _bound_float(
+			row, "velocity_fov_min_cm_s", _velocity_fov_min_cm_s)
 	var grav_v: Variant = row.get("gravity_m_s2")
 	if grav_v is int or grav_v is float:
 		if is_equal_approx(float(grav_v), 9.8):
@@ -1177,6 +1291,7 @@ func _bind_character_movement(row: Dictionary) -> void:
 		push_warning("[thief] character_movement gravity_m_s2 missing; using authored fallback %.4f" % gravity)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _bound_float(row: Dictionary, key: String, fallback: float) -> float:
 	var v: Variant = row.get(key)
 	if v is int or v is float:
@@ -1196,16 +1311,35 @@ func _bound_float(row: Dictionary, key: String, fallback: float) -> float:
 ## -> stand head 0.91+0.79625 = 1.70625, crouch head 0.50+0.38625 =
 ## 0.88625. Any other thief id has no authored row: Spider fallback +
 ## STILL_UNVERIFIED warning, never invented dims.
+## Steam: BP_Player_Thief_Spider/Base capsule+eye authority (extracted/json/Character/Player/)
+## — per-variant authored values port-side
 func _variant_capsule_params() -> Dictionary:
 	match str(GameState.thief_id):
 		"spider":
-			return {"half_height_m": 0.89, "radius_m": 0.32, "stand_head_m": 1.66875, "crouch_head_m": 0.88875}
+			return {
+				"half_height_m": 0.89,
+				"radius_m": 0.32,
+				"stand_head_m": 1.66875,
+				"crouch_head_m": 0.88875,
+			}
 		"chameleon":
-			return {"half_height_m": 0.91, "radius_m": 0.32, "stand_head_m": 1.70625, "crouch_head_m": 0.88625}
+			return {
+				"half_height_m": 0.91,
+				"radius_m": 0.32,
+				"stand_head_m": 1.70625,
+				"crouch_head_m": 0.88625,
+			}
 	push_warning("[thief] STILL_UNVERIFIED capsule for thief_id=%s; using Spider authority" % str(GameState.thief_id))
-	return {"half_height_m": 0.89, "radius_m": 0.32, "stand_head_m": 1.66875, "crouch_head_m": 0.88875}
+	return {
+		"half_height_m": 0.89,
+		"radius_m": 0.32,
+		"stand_head_m": 1.66875,
+		"crouch_head_m": 0.88875,
+	}
 
 
+## Steam: BP_Player_Thief_Spider/Base capsule+eye authority (extracted/json/Character/Player/)
+## — per-variant authored values port-side
 func _apply_variant_capsule() -> void:
 	var p: Dictionary = _variant_capsule_params()
 	_capsule_half_height_m = float(p.get("half_height_m", CAPSULE_HALF_HEIGHT_M))
@@ -1217,6 +1351,7 @@ func _apply_variant_capsule() -> void:
 
 ## Lower-case, punctuation-free form (mirrors SurfaceResolver._norm so gate
 ## evidence and the authored allow-list compare on the same terms).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 static func _norm_token(text: String) -> String:
 	var out: String = ""
 	for ch: String in text.to_lower():
@@ -1227,6 +1362,9 @@ static func _norm_token(text: String) -> String:
 
 ## True when the authored gate allows climbing at all (CharMoveComp
 ## _allowWallClimbOnlyOnSomeSurfaces; authored true, JSON wins when present).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _allowWallClimbOnlyOnSomeSurfaces/_wallClimbableSurfaces
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb gate port-side
 func _wall_climb_only_on_surfaces() -> bool:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	return bool(player.get("wall_climb_only_on_some_surfaces", WALL_CLIMB_ONLY_ON_SURFACES_FALLBACK))
@@ -1236,6 +1374,9 @@ func _wall_climb_only_on_surfaces() -> bool:
 ## names (JSON wall_climbable_surfaces + wall_climbable_surface_names, else the
 ## authored fallbacks). E2E tags climb walls with the raw key ("SurfaceType12")
 ## while shipped meshes resolve by name ("Lattice"); both must pass.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _wallClimbableSurfaces
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb allow-list port-side
 func _wall_climb_allowed_norms() -> Array:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var raw_v: Variant = player.get("wall_climbable_surfaces", WALL_CLIMBABLE_SURFACES_FALLBACK)
@@ -1253,6 +1394,8 @@ func _wall_climb_allowed_norms() -> Array:
 ## Every surface evidence string for a wall ray hit: the resolved surface plus
 ## the raw override metas and mesh/material names behind it (raw "SurfaceType12"
 ## never resolves through SurfaceResolver, so the raw form must be evidence too).
+## Steam: ATATCharacter climb-material hook (TAT.hpp:4658) — evidence gather port-side
+## evidence gather port-side
 func _wall_climb_evidence(hit: Dictionary) -> Array:
 	var evidence: Array = []
 	var detail: Dictionary = SurfaceResolver.surface_detail_for_hit(hit)
@@ -1292,6 +1435,9 @@ func _wall_climb_evidence(hit: Dictionary) -> Array:
 ## Issue #92 Defect1: the resolved wall-face surface (or a raw SurfaceTypeNN
 ## tag, or a climbable mesh name) must be in the authored climbable set.
 ## Stone/MetalSheet/Glass/Wood walls are not climbable, whatever the wish input.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _wallClimbableSurfaces
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb-surface gate port-side
 func _wall_climb_surface_allowed(hit: Dictionary) -> bool:
 	if not _wall_climb_only_on_surfaces():
 		return true
@@ -1305,9 +1451,32 @@ func _wall_climb_surface_allowed(hit: Dictionary) -> bool:
 
 
 ## Resolved surface name for per-surface climb-speed lookup ("Ivy", "Lattice",
-## "ClimbablePipe", ...). Falls back to the stone default when unknown.
+## "ClimbablePipe", ...). The authored allow-list pairs each raw
+## physmat key with its resolved name via wall_climbable_surface_names
+## (character_movement.json: SurfaceType12 -> Lattice, /13 -> Ivy,
+## /24 -> ClimbablePipe); a raw-tagged hit (raw "SurfaceType12" evidence
+## never resolves through SurfaceResolver, which answers Stone) must map
+## back to its authored name so the scramble lookup finds the override row
+## instead of silently taking the base 1.0 m/s / 0.25 s settings. Falls back
+## to the stone default when unknown.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Player_Base CharMoveComp _wallClimbableSurfaces pairing
+## (extracted/json/Character/Player/BP_Player_Base.json) — climb surface-name port-side
 func _wall_climb_surface_name(hit: Dictionary) -> String:
-	return SurfaceResolver.surface_for_hit(hit)
+	var resolved: String = SurfaceResolver.surface_for_hit(hit)
+	if resolved != "Stone":
+		return resolved
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	var raw_v: Variant = player.get("wall_climbable_surfaces", WALL_CLIMBABLE_SURFACES_FALLBACK)
+	var names_v: Variant = player.get("wall_climbable_surface_names", WALL_CLIMBABLE_NAMES_FALLBACK)
+	var raw: Array = raw_v if raw_v is Array else WALL_CLIMBABLE_SURFACES_FALLBACK
+	var names: Array = names_v if names_v is Array else WALL_CLIMBABLE_NAMES_FALLBACK
+	for e_v: Variant in _wall_climb_evidence(hit):
+		var norm: String = _norm_token(str(e_v))
+		for i: int in range(raw.size()):
+			if i < names.size() and _norm_token(str(raw[i])) == norm:
+				return str(names[i])
+	return resolved
 
 
 ## Authored scramble settings for a resolved surface name (Cycle-4 consumer
@@ -1316,6 +1485,7 @@ func _wall_climb_surface_name(hit: Dictionary) -> String:
 ## MaxAngleFacing 40), overridden by `_surfaceScrambleSettingOverrides`
 ## (Lattice/ST12 250 cm/s for 120 s; Ivy/ST13 125 cm/s for 120 s). Only
 ## surfaces the gate admits climb at all; this never widens the gate.
+## Steam: UTATCharacterMovement (TAT.hpp:8803) — scramble settings port-side
 func _scramble_settings(surface: String) -> Dictionary:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var base_v: Variant = player.get("scramble", {})
@@ -1353,6 +1523,7 @@ func _scramble_settings(surface: String) -> Dictionary:
 ## 125 cm/s) carry a sustained speed. C4 (B3-12): for override surfaces this
 ## datum DRIVES the climb velocity (dash speed in the dash window, sustained
 ## face after); other surfaces keep the `_scramble_settings()` path.
+## Steam: ATATCharacter _defaultClimbStaminaBurnPerSecond (TAT.hpp:4601) — climb speeds port-side
 func _wall_climb_speeds(surface: String) -> Dictionary:
 	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
 	var by_name_v: Variant = player.get("surface_wall_climb_by_name", {})
@@ -1382,6 +1553,7 @@ func _wall_climb_speeds(surface: String) -> Dictionary:
 	}
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 static func _read_generated_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
@@ -1396,6 +1568,7 @@ static func _read_generated_json(path: String) -> Dictionary:
 
 ## Godot Curve (cubic interpolation) built from the three real
 ## Curve_FallingDamage keys, tangents included for the UE RCIM_Cubic shape.
+## Steam: Curve_FallingDamage 3-key curve (generated fall data) — curve build port-side
 func _build_fall_curve() -> Curve:
 	var c := Curve.new()
 	c.bake_resolution = 64
@@ -1424,6 +1597,9 @@ func _build_fall_curve() -> Curve:
 ## Damage for a vertical fall of drop_m meters: 0 at/below the safe height,
 ## max_health at/above the death height, and the real 3-key curve as a
 ## fraction of max_health in between.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: Curve_FallingDamage 3-key curve (extracted/json/Character/Player/Curve_FallingDamage.json)
+## via _build_fall_curve — fall damage port-side
 func fall_damage_for_drop(drop_m: float) -> float:
 	if _fall_curve == null:
 		_load_combat_tuning()
@@ -1451,6 +1627,7 @@ const AIR_GRAPPLE_CHAIN_LIMIT: int = 2
 ## starts (grapple fire) without a grounded reset. Starting
 ## link 3+ revokes the immunity so release-at-apex + re-grapple loops pay
 ## normal fall damage (UE path: none authored; retained tuning, fail-loud).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _note_air_link_start() -> void:
 	if is_on_floor():
 		_air_grapple_chains = 1
@@ -1468,6 +1645,7 @@ func _note_air_link_start() -> void:
 		)
 
 
+## Steam: Curve_FallingDamage via fall_damage_for_drop (generated fall data) — apply port-side
 func _apply_fall_damage(drop_m: float) -> float:
 	# H-M13: honor the climb-down immunity metadata. _try_climb_down sets
 	# fall_immunity for the controlled descent; without this read the flag was
@@ -1497,6 +1675,7 @@ func _apply_fall_damage(drop_m: float) -> float:
 ## pre-seat move_and_slide). Those transitions stay silent — no jump_land pose,
 ## no airborne viewmodel — while a real fall still plays the landing and takes
 ## fall damage.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _track_fall_state() -> void:
 	var on_floor_now: bool = is_on_floor()
 	_fp_airborne = not on_floor_now
@@ -1531,6 +1710,7 @@ func _track_fall_state() -> void:
 ## four Status.* tags; InputContext carries that set (RE-H-11). The parchment
 ## clue reader (INF-M05) is queried directly through the existing HUD method
 ## because InputContext has no clue-reader modal binding yet.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func can_act() -> bool:
 	if is_downed:
 		return false
@@ -1541,6 +1721,7 @@ func can_act() -> bool:
 	return true
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _is_gameplay_modal_open() -> bool:
 	var hud_node: Node = _find_hud()
 	if (hud_node != null
@@ -1556,6 +1737,7 @@ func _is_gameplay_modal_open() -> bool:
 
 ## Resolve the live HUD (mission-owned first, then the "hud" group) without
 ## creating a hard dependency on the HUD script; null outside the tree.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null
@@ -1571,6 +1753,9 @@ func _find_hud() -> Node:
 	return null
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: ATATCharacter DownedTemporaryEffect (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4580) —
+## downed timer port-side
 func downed_remaining() -> float:
 	if not is_downed:
 		return 0.0
@@ -1580,6 +1765,7 @@ func downed_remaining() -> float:
 ## Health-block split for the current thief (Spider 4x25, Chameleon
 ## 30/30/20/20). Moth has no extracted row and falls back to Spider;
 ## documented assumption, not a UE value.
+## Steam: ATATCharacter HealthBlockPercentages (TAT.hpp:4594); GetHealthBarBlocks (TAT.hpp:4634)
 func health_block_percentages() -> Array:
 	var picked: Array = []
 	var blocks: Variant = _health_block_data.get("blocks", {})
@@ -1596,6 +1782,7 @@ func health_block_percentages() -> Array:
 	return out
 
 
+## Steam: ATATCharacter DownedTemporaryEffect (TAT.hpp:4580) — downed entry port-side
 func _enter_downed() -> void:
 	if is_downed:
 		return
@@ -1611,7 +1798,9 @@ func _enter_downed() -> void:
 	_hold_target = null
 	_hold_required_sec = 0.0
 	interact_hold_progress = 0.0
-	# PORT_DECISION #338: a held prop cannot ride the KO presentation; drop it.
+	# STILL_UNVERIFIED RE gap #338 (needs dump; downgraded 2026-12-11): a held
+	# prop cannot ride the KO presentation; drop it. Closer: KO-presentation
+	# held-prop carry dump/footage pin.
 	if carried_prop != null:
 		drop_carried_prop()
 	downed_timer = _downed_duration
@@ -1629,6 +1818,7 @@ func _enter_downed() -> void:
 		AudioManager.set_state("Player_Downed", "Downed")
 
 
+## Steam: ATATCharacter DownedTemporaryEffect (TAT.hpp:4580) — downed tick port-side
 func _tick_downed(delta: float) -> void:
 	if not is_downed or _downed_fired:
 		return
@@ -1638,6 +1828,7 @@ func _tick_downed(delta: float) -> void:
 		downed.emit()
 
 
+## Steam: ATATCharacter DownedTemporaryEffect (TAT.hpp:4580) — post-revive tick port-side
 func _tick_post_revive(delta: float) -> void:
 	if post_revive_ttl > 0.0:
 		post_revive_ttl = maxf(0.0, post_revive_ttl - delta)
@@ -1657,9 +1848,11 @@ const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFrom
 
 ## Swarm #45: authored downed presentation — 3P body visible under a temp
 ## elevated camera (KF054/KF055 detached framing), AN_Knockdown_Prone fall
-## then crawl-idle hold. PORT_DECISION: exact camera offset/orbit and the
+## then crawl-idle hold. STILL_UNVERIFIED RE gap (needs dump; downgraded
+## 2026-12-11): exact camera offset/orbit and the
 ## prone-vs-crawl hold are ambiguous in the dump (frames prove the result,
-## not the driver); clip choice is the authored Base set.
+## not the driver); clip choice is the authored Base set. Closer:
+## AN_Knockdown_Prone/KF054-KF055 camera-driver dump.
 var _downed_presenting: bool = false
 var _down_yaw_deg: float = 0.0
 var _down_pitch_deg: float = 28.0
@@ -1667,6 +1860,7 @@ var _downed_portal: MeshInstance3D = null
 var _downed_prev_visible: bool = false
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _start_downed_presentation() -> void:
 	if _downed_presenting:
 		return
@@ -1716,6 +1910,7 @@ func _start_downed_presentation() -> void:
 
 ## DownedCam orbit placement (W2): elevated detached spectator over the
 ## prone body; yaw/pitch from live look input (KF054/KF055).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _apply_downed_cam() -> void:
 	if _tp_takedown_cam == null or not is_instance_valid(_tp_takedown_cam):
 		return
@@ -1731,6 +1926,7 @@ func _apply_downed_cam() -> void:
 	_tp_takedown_cam.look_at(global_position + Vector3.UP * 0.4)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _stop_downed_presentation() -> void:
 	if not _downed_presenting:
 		return
@@ -1751,6 +1947,7 @@ func _stop_downed_presentation() -> void:
 		fp_rig.visible = true
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func revive() -> void:
 	_stop_downed_presentation()
 	# #45: a revive/respawn starts level. The camera pitch lives on the head
@@ -1773,6 +1970,7 @@ func revive() -> void:
 		AudioManager.set_state("Player_Downed", "Normal")
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_body() -> void:
 	col_shape = CollisionShape3D.new()
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
@@ -1845,6 +2043,7 @@ func _build_body() -> void:
 		ose_renderer.name = "OSERenderer"
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func apply_saved_settings(sync_cam: bool = false) -> void:
 	var save_node: Node = get_node_or_null("/root/SaveSystem")
 	if save_node == null:
@@ -1871,8 +2070,11 @@ func apply_saved_settings(sync_cam: bool = false) -> void:
 	gamepad_look_invert = bool(s.get("gamepad_invert_y", false))
 	if s.has("invert_y"):
 		invert_y = bool(s["invert_y"])
-	if s.has("sprint_toggle"):
-		sprint_toggle_mode = bool(s["sprint_toggle"])
+	if s.has("sprint_toggle") and not _sprint_mode_explicit:
+		# Write storage directly: the property setter marks the mode
+		# explicit, which would freeze this first adoption and ignore
+		# every later Settings-UI change for the rest of the session.
+		_sprint_toggle_mode_storage = bool(s["sprint_toggle"])
 	if s.has("reduced_camera_bounce"):
 		reduced_camera_bounce = bool(s["reduced_camera_bounce"])
 	if s.has("fov"):
@@ -1881,6 +2083,7 @@ func apply_saved_settings(sync_cam: bool = false) -> void:
 		cam.fov = base_fov
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _unhandled_input(event: InputEvent) -> void:
 	_ensure_dash_binding() # H-M12: keep slot 5 registered across rebinder rebuilds.
 	# B2-20: Enhanced Input has no echo concept — every authored toggle row
@@ -2144,6 +2347,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## B2-22: pad move shaping — authored response curve (magnitude) then the
 ## GamepadMoveSensitivity ladder, magnitude-preserving. Keyboard input
 ## passes through untouched (the curve binds only the Gamepad_Left2D row).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func shaped_move_input(inp: Vector2, on_pad: bool) -> Vector2:
 	if not on_pad:
 		return inp
@@ -2155,6 +2359,7 @@ func shaped_move_input(inp: Vector2, on_pad: bool) -> Vector2:
 	return inp * (shaped_mag / inp.length())
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_gamepad_look(delta: float) -> void:
 	if head == null:
 		return
@@ -2188,6 +2393,7 @@ func _tick_gamepad_look(delta: float) -> void:
 
 ## Authored axial deadzone: rescale each axis independently from the 0.12 floor
 ## to the 0.98 ceiling (EDeadZoneType::Axial), so the centre is a square, not a disc.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 static func _axi_deadzone(value: float) -> float:
 	var a: float = absf(value)
 	if a <= InputActions.DEADZONE_LOOK:
@@ -2203,6 +2409,7 @@ static func _axi_deadzone(value: float) -> float:
 ## B2-26: single crouch-pose writer (toggle key, hold key). Keeps
 ## `is_crouching`, the toggle flag, and the capsule in agreement; the M1
 ## headroom gate lives at the toggle call site.
+## Steam: ATATCharacter ForceCrouch (TAT.hpp:4637) — crouch capsule toggle port-side
 func _set_crouching(value: bool) -> void:
 	is_crouching = value
 	_crouch_toggled = value and not _crouch_hold_active
@@ -2219,6 +2426,7 @@ func _set_crouching(value: bool) -> void:
 ## them; empty secondary seats are skipped and Vistara is never a seat.
 ## Slug leg B2-03; tested via synthetic InputEventKey presses in
 ## test_cycle4_input_audit2.gd.
+## Steam: UTATToolSetComponent ToggleEquippedTool (TAT.hpp:13309,13320)
 func cycle_tool(direction: int) -> void:
 	var seats: Array[String] = [_loadout_primary, _loadout_secondary_a, _loadout_secondary_b]
 	var filled: Array[String] = []
@@ -2235,6 +2443,9 @@ func cycle_tool(direction: int) -> void:
 	equip_tool(filled[idx])
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATCharactersMetadata LoadoutSlotBlocks (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:8858;
+## extracted/json/Character/Player/DA_CharactersMetadata.json) — tool seat port-side
 func _slot_for_tool(tool_id: String) -> int:
 	# 05-44/45: seat = index within the current 3-seat loadout (1 Primary,
 	# 2/3 Secondary); 4 = Vistara toggle overlay. No slot 5 (Dash is a
@@ -2258,6 +2469,8 @@ func _slot_for_tool(tool_id: String) -> int:
 			return 0
 
 
+## Steam: UTATThiefVisionSubsystem IsThiefVisionEnabled (TAT.hpp:13134) — public seam
+## is_thief_vision_active; this is its port-side state writer
 func _sync_thief_vision() -> void:
 	var next_on: bool = _vistara_vision_active or _manual_vision_active
 	if next_on != thief_vision_on:
@@ -2267,26 +2480,21 @@ func _sync_thief_vision() -> void:
 		_update_thief_vision()
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func set_npr_effect(enabled: bool) -> void:
 	_npr_enabled = enabled
 	if ose_renderer != null and ose_renderer.has_method("set_npr"):
 		ose_renderer.call("set_npr", enabled)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func set_snn_effect(enabled: bool, intensity: float = 0.65) -> void:
 	_snn_enabled = enabled
 	if ose_renderer != null and ose_renderer.has_method("set_snn"):
 		ose_renderer.call("set_snn", enabled, intensity)
 
 
-func is_npr_effect_active() -> bool:
-	return _npr_enabled
-
-
-func is_snn_effect_active() -> bool:
-	return _snn_enabled
-
-
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _audio_gait() -> String:
 	if is_crouching:
 		return "crouch"
@@ -2301,6 +2509,7 @@ func _audio_gait() -> String:
 ## pool, so they can never disagree. Replaces the old map rule (contract 1 =
 ## wood, everything else = stone) that left 20 of the 22 authored surfaces
 ## unreachable.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _refresh_audio_surface() -> void:
 	var r: Dictionary = SurfaceResolver.surface_under(self, SURFACE_PROBE_DOWN_M, [get_rid()])
 	if (r.get("hit", {}) as Dictionary).is_empty() and _surface_name != "":
@@ -2311,6 +2520,7 @@ func _refresh_audio_surface() -> void:
 
 ## AU3 footstep surface for AudioManager variation pools (PG-6): the authored
 ## surface resolved by the down-ray, mapped onto the seven pool tokens.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _audio_surface() -> String:
 	if _surface_audio == "":
 		_refresh_audio_surface()
@@ -2318,6 +2528,7 @@ func _audio_surface() -> String:
 
 
 ## W7H: authored surface name for the hearing stimulus (exact row, not a token).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func footstep_surface() -> String:
 	if _surface_name == "":
 		_refresh_audio_surface()
@@ -2328,6 +2539,7 @@ func footstep_surface() -> String:
 ## Reuses the stealth probe's registered light set and its falloff shape
 ## ((1 - d/range)^2 * energy); no extra raycast, since the HUD only needs
 ## direction and relative strength.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _refresh_light_sector() -> void:
 	light_sector_dir = Vector3.ZERO
 	light_sector_strength = 0.0
@@ -2390,6 +2602,8 @@ func _refresh_light_sector() -> void:
 		light_sector_strength = clampf(best / 1.2, 0.2, 1.0)
 
 
+## Steam: UTATToolSetComponent (TAT.hpp:13309); ATATCharacter _recentlyEquippedToolClass
+## (TAT.hpp:4607) — gating logic port-side
 func equip_tool(tool_id: String) -> void:
 	# Sprint Wave-3 W2 (audit 05 P1): authored loadout contract. equip is
 	# GATED on the per-character roster -- a tool outside the character's
@@ -2407,7 +2621,8 @@ func equip_tool(tool_id: String) -> void:
 	# DA DefaultLoadout/AvailableLoadout. An unseated dash may take ONLY an
 	# EMPTY secondary seat (prefer B, the authored-empty seat); a non-empty
 	# authored seat is NEVER overwritten. Both occupied -> refused.
-	# PORT_DECISION (C2-05-15): the prefer-B / refuse-when-both-occupied
+	# STILL_UNVERIFIED RE gap (C2-05-15, needs dump; downgraded 2026-12-11):
+	# the prefer-B / refuse-when-both-occupied
 	# seating ORDER below is invented in port. UE proof covers category
 	# ONLY (DT_GearMetadata: Dash SlotCategory=Loadout.Slot.SecondaryTool;
 	# DA Available/Default Loadout contain Dash in NEITHER, MovementAbility
@@ -2417,7 +2632,10 @@ func equip_tool(tool_id: String) -> void:
 	# and TAT.hpp carries signatures only. Behaviour kept as-is pending
 	# RE (G2 candidate: UTATLoadoutWidget::AssignLoadoutEntryByLoadoutTag
 	# / FindFreeSlotForCategory search direction + refusal branch).
-	if tool_id == "dash" and tool_id != _loadout_primary and tool_id != _loadout_secondary_a and tool_id != _loadout_secondary_b:
+	if (tool_id == "dash"
+			and tool_id != _loadout_primary
+			and tool_id != _loadout_secondary_a
+			and tool_id != _loadout_secondary_b):
 		if _loadout_secondary_b == "":
 			_loadout_secondary_b = "dash"
 		elif _loadout_secondary_a == "":
@@ -2454,9 +2672,17 @@ func equip_tool(tool_id: String) -> void:
 ## (smoke/dash) and the two signature primaries stay equippable so a fresh
 ## save can always equip its defaults. Returns false for off-roster tools
 ## (Spider+disguise and Chameleon+zipwire are refused).
+## Steam: DA_UnlockableContentEntries gates via generated unlocks.json
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func is_tool_available(tool_id: String) -> bool:
 	var tid: String = _gameplay_tool_id(tool_id)
 	if tid == "":
+		# T2-09-A: an empty/unknown id must never match a seat. The
+		# authored Secondary-B seat ships EMPTY (""), so an unbridged ""
+		# would collide with that seat-default-empty value and wrongly
+		# report available; reject before any seat/roster check.
+		if tool_id.strip_edges() == "":
+			return false
 		tid = tool_id
 	if STARTER_TOOLS.has(tid) or tid == "vistara_diamond":
 		return true
@@ -2473,6 +2699,8 @@ func is_tool_available(tool_id: String) -> bool:
 
 ## Vistara toggle overlay (Ability_17 HideInUI toggle; PrimaryTool):
 ## flips thief vision without changing equipped_tool.
+## Steam: UTATThiefVisionSubsystem IsThiefVisionEnabled (TAT.hpp:13134) — public seam
+## is_thief_vision_active; Vistara toggle overlay port-side
 func _toggle_vistara() -> void:
 	_vistara_vision_active = not _vistara_vision_active
 	if _vistara_vision_active:
@@ -2489,6 +2717,7 @@ func _toggle_vistara() -> void:
 			AudioManager.call("play_cue", "vistara_equip", global_position)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _use_equipped_primary() -> void:
 	match equipped_tool:
 		"zipwire":
@@ -2519,6 +2748,8 @@ func _use_equipped_primary() -> void:
 ## through to _try_blackjack(). Extracted verbatim from
 ## _trigger_thief_ability's chameleon branch so the ability key and the
 ## primary-tool action share one activation path.
+## Steam: UTATDisguiseComponent (TAT.hpp:9354); ATATCharacter _disguiseComponent (TAT.hpp:4611) —
+## disguise toggle port-side
 func _use_disguise() -> void:
 	if not can_act():
 		return
@@ -2537,16 +2768,7 @@ func _use_disguise() -> void:
 	disguise_cooldown = DISGUISE_COOLDOWN
 
 
-## 05-49: launch no longer arms a hold — tap fires _try_spider_grapple()
-## directly from _use_equipped_primary. These seams are retained as no-ops
-## so existing callers/tests referencing _arm_wire_launch/_tick_wire_launch
-## stay valid; the hold verb now belongs to crank while hanging. The 0.2 s
-## was the IMC hold threshold for IA_Ability_Action_Primary_Hold (crank).
-func _arm_wire_launch() -> void:
-	_wire_launch_arming = false
-	_wire_launch_hold_sec = 0.0
-
-
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_wire_launch(_delta: float) -> void:
 	_wire_launch_arming = false
 	_wire_launch_hold_sec = 0.0
@@ -2555,11 +2777,19 @@ func _tick_wire_launch(_delta: float) -> void:
 ## 05-40: fairy acquire hold-arm. Press arms; _tick_fairy_hold completes the
 ## 0.5 s GA_Pickpocket_AcquireTarget RequiredHoldDuration, then deploys.
 ## Release/move/stagger before completion cancels (no deploy).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Pickpocket_AcquireTarget RequiredHoldDuration 0.5
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/GA_Pickpocket_AcquireTarget.json) — fairy
+## hold-arm port-side
 func _arm_fairy_acquire() -> void:
 	_fairy_hold_arming = true
 	_fairy_hold_sec = 0.0
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Pickpocket_AcquireTarget RequiredHoldDuration
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/GA_Pickpocket_AcquireTarget.json) — fairy
+## hold tick port-side
 func _tick_fairy_hold(delta: float) -> void:
 	if not _fairy_hold_arming:
 		return
@@ -2581,12 +2811,15 @@ func _tick_fairy_hold(delta: float) -> void:
 	_deploy_fairy_now()
 
 
+## Steam: ATATCharacter GetRecentlyEquippedToolClass (TAT.hpp:4631); UTATToolFunctionLibrary
+## GetEquippedToolComponentFromActor (TAT.hpp:13302)
 func get_equipped_tool() -> String:
 	return equipped_tool
 
 
 ## CR457 #32: charge count by tool ID (-1 = infinite/no-ammo), resolving
 ## saved spellings through the same gameplay-id table as the seats.
+## Steam: UTATToolSetComponent GetAmmoCostByUsageType (TAT.hpp:13325) — charge count port-side
 func _charge_count_for_tool(tool_id: String) -> int:
 	var tid: String = _gameplay_tool_id(tool_id)
 	if tid == "":
@@ -2599,6 +2832,8 @@ func _charge_count_for_tool(tool_id: String) -> int:
 	return -1
 
 
+## Steam: DA_CharactersMetadata LoadoutSlotBlocks
+## (extracted/json/Character/Player/DA_CharactersMetadata.json)
 func get_tool_slots() -> Array[Dictionary]:
 	# Sprint Wave-3 W2 (audit 05 P1): authored 1 Primary + 2 Secondary +
 	# Vistara overlay + Dash seats. Slot ids follow the LIVE roster seats
@@ -2638,10 +2873,7 @@ func get_tool_slots() -> Array[Dictionary]:
 	return slots
 
 
-func _reticle_hints() -> Array:
-	return (get_active_reticle_state().get("hints", []) as Array)
-
-
+## Steam: UTATReticleStateComponent (TAT.hpp:12234) — reticle state mapping port-side
 func get_active_reticle_state() -> Dictionary:
 	var target_valid: bool = false
 	var hints: Array[Dictionary] = []
@@ -2679,7 +2911,8 @@ func get_active_reticle_state() -> Dictionary:
 			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": FAIRY_ACQUIRE_HINT_LABEL, "enabled": pickpocket_cooldown <= 0.0 })
 		"vistara_diamond":
 			target_valid = true
-			# PORT_DECISION (#283): authored input is IA_ToolSelect_EquipVistaraDiamond
+			# STILL_UNVERIFIED RE gap (#283, needs dump; downgraded 2026-12-11):
+			# authored input is IA_ToolSelect_EquipVistaraDiamond
 			# (Ability_17 -> GA_ToggleVistaraDiamondTool) which equips the diamond and
 			# grants Status.ThiefVision (GE_VistaraDiamond_Equipped, infinite duration);
 			# the authored description/FTUE infographic both describe vision ("see traps
@@ -2713,6 +2946,7 @@ func get_active_reticle_state() -> Dictionary:
 	}
 
 
+## Steam: UTATThiefVisionSubsystem IsThiefVisionEnabled (TAT.hpp:13121,13134)
 func is_thief_vision_active() -> bool:
 	# P2 dual vision vars: thief_vision_on is the single source of truth;
 	# thief_vision mirrors it for legacy readers. New code must call this.
@@ -2720,6 +2954,7 @@ func is_thief_vision_active() -> bool:
 
 
 ## Touch look hook used by src/ui/mobile_touch_ui.gd: mouse look is unavailable on Android.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func add_look_pixel_delta(delta_px: Vector2) -> void:
 	if GameState.state != "playing":
 		return
@@ -2738,6 +2973,7 @@ func add_look_pixel_delta(delta_px: Vector2) -> void:
 
 ## W6b co-op transport: publish this thief's pose so the other peer's cosmetic
 ## RemotePeer_* visual follows. Solo play is one bool check per physics tick.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_coop_broadcast(delta: float) -> void:
 	# #385: never broadcast from outside the tree (global_position would
 	# emit the `!is_inside_tree()` engine ERROR and return identity).
@@ -2757,6 +2993,7 @@ func _tick_coop_broadcast(delta: float) -> void:
 	)
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _physics_process(delta: float) -> void:
 	# C10-2: authored hold-to-crouch poll (GA_Traversal_CrouchHold). The
 	# _unhandled_input edge sets the pose; this poll keeps it true while
@@ -2784,9 +3021,16 @@ func _physics_process(delta: float) -> void:
 	_stamina_regen_delay_s = maxf(0.0, _stamina_regen_delay_s - delta)
 	disguise_cooldown = maxf(0.0, disguise_cooldown - delta)
 	pickpocket_cooldown = maxf(0.0, pickpocket_cooldown - delta)
-	dash_cooldown = maxf(0.0, dash_cooldown - delta)
-	if _gas != null:
-		_gas.call("tick", delta) # UE-GAS: Cooldown.Dash tag expiry
+	if _gas != null and bool(_gas.call("has_ability_def", "GA_Dash_C")):
+		# Single clock: tick the GAS cooldown instance and mirror its
+		# remaining seconds into dash_cooldown (hint readers only).
+		_gas.call("tick", delta)
+		var gas_rem: float = float(_gas.call("cooldown_remaining", "GA_Dash_C"))
+		dash_cooldown = gas_rem if gas_rem >= 0.0 else 0.0
+	else:
+		dash_cooldown = maxf(0.0, dash_cooldown - delta)
+		if _gas != null:
+			_gas.call("tick", delta)
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
 	if dash_active:
 		dash_timer = maxf(0.0, dash_timer - delta)
@@ -2955,7 +3199,7 @@ func _physics_process(delta: float) -> void:
 		var released: bool = raw_released and grapple_time >= GRAPPLE_MIN_HOLD_SEC
 		var winch: float = clampf(grapple_time / GRAPPLE_WINCH_TIME, 0.3, 1.0)
 		var pull_dir: Vector3 = to_anchor.normalized() if anchor_dist > 0.05 else Vector3.ZERO
-		if anchor_dist < GRAPPLE_ARRIVE_DIST or released:
+		if anchor_dist < _wire_arrival_threshold_m or released:
 			# LMB held/pressed at arrival attaches to the cable instead of
 			# dropping it: the winch becomes a hang and cranking starts.
 			if Input.is_action_pressed("primary_action"):
@@ -3063,16 +3307,23 @@ func _physics_process(delta: float) -> void:
 	_emit_stamina_if_changed()
 
 	# Sprint Wave-3 W2 (audit 05 + appendix FOVBoost settlement): authored
-	# UOSECameraModifier_VelocityFOV -- amount 5.0 degrees, VelocityMin=350
-	# (CDO override; native 200), VelocityMax=700, VelocityRamp=1.5,
-	# InterpolationSpeed=10.0. boost = 5 * clamp01((vel-350)/350) ^ 1.5
-	# degrees (~+2 deg at 540 cm/s sprint). The old binary +4 sprint gate
-	# at lerp 8.0 overstates steady sprint; replaced by the ramp.
+	# UOSECameraModifier_VelocityFOV -- amount 5.0 degrees, VelocityMin bound
+	# from data (_velocity_fov_min_cm_s, CDO 350; native default 200),
+	# VelocityMax/Ramp/InterpSpeed native defaults (see consts above).
+	# boost = 5 * clamp01((vel-min)/(max-min)) ^ 1.5 degrees (~+2 deg at
+	# 540 cm/s sprint). The old binary +4 sprint gate at lerp 8.0 overstates
+	# steady sprint; replaced by the ramp.
+	# Steam: UOSECameraModifier_VelocityFOV (BP_CameraModifier_VelocityFOV_C
+	# CDO FOVBoostSettings.VelocityMin=350.0, extracted/json/Camera/
+	# BP_CameraModifier_VelocityFOV.json; native body addr STILL_UNVERIFIED)
 	var _vel_cm_s: float = Vector3(velocity.x, 0.0, velocity.z).length() * 100.0
-	var _fov_t: float = clampf((_vel_cm_s - 350.0) / 350.0, 0.0, 1.0)
-	var _fov_boost: float = 5.0 * pow(_fov_t, 1.5)
+	var _fov_span: float = VELOCITY_FOV_MAX_CM_S - _velocity_fov_min_cm_s
+	var _fov_t: float = 0.0
+	if _fov_span > 0.0:
+		_fov_t = clampf((_vel_cm_s - _velocity_fov_min_cm_s) / _fov_span, 0.0, 1.0)
+	var _fov_boost: float = VELOCITY_FOV_AMT_DEG * pow(_fov_t, VELOCITY_FOV_RAMP)
 	var target_fov: float = base_fov + _fov_boost
-	cam.fov = lerpf(cam.fov, target_fov, clampf(delta * 10.0, 0.0, 1.0))
+	cam.fov = lerpf(cam.fov, target_fov, clampf(delta * VELOCITY_FOV_INTERP_SPEED, 0.0, 1.0))
 
 	if not climbing_now:
 		# M2: refill coyote while grounded, decay both windows per tick,
@@ -3081,7 +3332,8 @@ func _physics_process(delta: float) -> void:
 			_coyote_t = COYOTE_SEC
 		else:
 			_coyote_t = maxf(_coyote_t - delta, 0.0)
-		if Input.is_action_just_pressed("jump") and (is_on_floor() or _coyote_t > 0.0 or velocity.y != 0.0):
+		if (Input.is_action_just_pressed("jump")
+				and (is_on_floor() or _coyote_t > 0.0 or velocity.y != 0.0)):
 			_jump_buffer_t = JUMP_BUFFER_SEC
 		else:
 			_jump_buffer_t = maxf(_jump_buffer_t - delta, 0.0)
@@ -3097,7 +3349,6 @@ func _physics_process(delta: float) -> void:
 			_fp_play_action("jump_inair")
 			_jump_buffer_t = 0.0
 			_coyote_t = 0.0
-		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
 		if staggered or stagger_active:
 			# A stagger is an authored movement lock: the body cannot steer or
 			# slide while it is active.
@@ -3105,10 +3356,14 @@ func _physics_process(delta: float) -> void:
 			velocity.z = 0.0
 		elif not dash_active and not dodge_active:
 			# Dash/dodge set their horizontal impulse once in _use_dash() /
-			# _do_dodge(); the steer lerp must not overwrite it on the next
+			# _do_dodge(); the steer step must not overwrite it on the next
 			# physics frame. Every other state steers normally.
-			velocity.x = lerpf(velocity.x, wish.x * speed, delta * steer)
-			velocity.z = lerpf(velocity.z, wish.z * speed, delta * steer)
+			velocity = _steer_velocity(
+				velocity,
+				Vector3(wish.x * speed, 0.0, wish.z * speed),
+				delta,
+				is_on_floor(),
+			)
 	# W5A UE-shaped step-up (CharMoveComp.MaxStepHeight 45 cm), evaluated before
 	# the slide so the horizontal move runs from the raised pose. This is the
 	# traversal the authored stair flights were built for; auto-mantle must not
@@ -3204,6 +3459,7 @@ func _physics_process(delta: float) -> void:
 ## local scan, so guard-call-vs-tick ordering no longer matters.
 ## P2 two-clock hold: progress accumulates from physics delta (pause-safe).
 ## P2 signal spam: stamina/disguise emit only on change (see _emit_*).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_sustained_systems(delta: float) -> void:
 	# Chameleon Disguise Integrity drain. Per-second rates are summed from all 6
 	# enabled rows of DT_DisguiseV3IntegrityReduction (DisguiseTimer, Sprinting,
@@ -3270,6 +3526,7 @@ const RTPC_FALL_MAX_CM_S: float = 500.0
 ##     is m/s, so it is scaled by 100 and clamped to the authored -5000..500).
 ## The disguise-integrity parameter is pushed by AudioManager's
 ## `disguise_changed` handler, which owns that signal's lifetime.
+## Steam: ATATCharacter _staminaRtpc (TAT.hpp:4603) — authored RTPC pushes port-side
 func _push_audio_rtpcs(delta: float) -> void:
 	if AudioManager == null or not AudioManager.has_method("set_rtpc"):
 		return
@@ -3289,6 +3546,7 @@ func _push_audio_rtpcs(delta: float) -> void:
 
 
 ## P2 per-tick signal spam: stamina_changed fires only when the value moved.
+## Steam: ATATCharacter _staminaRtpc (TAT.hpp:4603) — stamina signal port-side
 func _emit_stamina_if_changed() -> void:
 	if absf(stamina - _last_stamina_emitted) > 0.01:
 		_last_stamina_emitted = stamina
@@ -3299,12 +3557,18 @@ func _emit_stamina_if_changed() -> void:
 ## per tick where the controller picks walk/crouch/sprint speed, so the hook
 ## cannot be bypassed by a later speed assignment. 1.0 keeps the authored
 ## behaviour untouched.
+## Steam: FTATWardZoneGameplayEffect WardGameplayEffect (TAT.hpp:4194,4196) — speed multiplier
+## semantics PORT-ONLY (no shipped value)
 func apply_ward_slow(multiplier: float, seconds: float) -> void:
 	speed_multiplier = clampf(multiplier, 0.0, 4.0)
 	_ward_slow_seconds = maxf(_ward_slow_seconds, seconds)
 	speed_multiplier_changed.emit(speed_multiplier)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: FTATWardZoneGameplayEffect WardGameplayEffect
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:4194,4196); BP_WardZone_Slow
+## (extracted/json/Gameplay/MagicTraps/BP_WardZone_Slow.json) — ward expiry port-side
 func _tick_ward_slow(delta: float) -> void:
 	if _ward_slow_seconds <= 0.0:
 		return
@@ -3316,12 +3580,14 @@ func _tick_ward_slow(delta: float) -> void:
 
 ## Authored body height used by the device layer's detector/ward geometry.
 ## B3-02: the built per-variant capsule (Spider 1.78 / Chameleon-Base 1.82).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func body_height_m() -> float:
 	return BODY_HEIGHT_CROUCH if is_crouching else _capsule_half_height_m * 2.0
 
 
 ## B3-06: GE_CarryingLargeCarryLoot (SprintingDisabled) blocks the sprint
 ## stamina drain while capped; a free sprint drains as authored.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _sprint_drain_allowed(sprinting: bool, carry_mult: float) -> bool:
 	return sprinting and carry_mult >= 1.0
 
@@ -3330,6 +3596,7 @@ func _sprint_drain_allowed(sprinting: bool, carry_mult: float) -> bool:
 ## 05-35: GE_CarryingLargeCarryLoot's Status.SprintingDisabled caps a carrying
 ## sprint at the authored walk cap BEFORE the 0.6 multiplier (2.16, not 3.24).
 ## Default (sprinting=false) preserves the generic multiplier contract.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func effective_speed(base_speed: float, sprinting: bool = false) -> float:
 	var capped: float = base_speed
 	var carry_mult: float = LootInventoryScript.carry_speed_multiplier()
@@ -3342,10 +3609,6 @@ func effective_speed(base_speed: float, sprinting: bool = false) -> float:
 	) * carry_mult
 
 
-func ward_slow_remaining() -> float:
-	return _ward_slow_seconds
-
-
 ## Issue #90: player-side half of the RangedAttack shock contract
 ## (ranged_attack.gd PLAYER_SHOCK_METHOD). Stores the authored
 ## GE_Melee_RangedAttack_Shock debuff, plays the authored electric montage on
@@ -3355,6 +3618,11 @@ func ward_slow_remaining() -> float:
 ## event at reaction start. Guarded AudioManager call, same as guard_ai's
 ## _play_exertion_vo. take_damage stays HP-only for every other source: no
 ## other caller authors an electric reaction.
+## Port-only: shock composite (no TAT.hpp shock class anchor verified)
+## Steam: GE_Melee_RangedAttack_Shock
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GE_Melee_RangedAttack_Shock.json);
+## AN_Damage_Electric_Montage + Play_Player_VO_Exertion_Brawling_Damage_Shocked (thief header
+## :233-250) — shock apply port-side
 func apply_shock(seconds: float, multiplier: float) -> void:
 	shock_seconds_remaining = maxf(shock_seconds_remaining, seconds)
 	shock_damage_mult = multiplier
@@ -3367,6 +3635,7 @@ func apply_shock(seconds: float, multiplier: float) -> void:
 ## a warning (never a crash, never a fallback clip) when the rig or clip is
 ## absent -- e.g. a headless fixture has no skeleton, and the FP arms have no
 ## authored electric clip, so there is nothing honest to play there.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _play_shock_montage() -> void:
 	var skel := _tp_crank_body_skel()
 	if skel == null:
@@ -3386,18 +3655,18 @@ func _play_shock_montage() -> void:
 	player.play(SHOCK_MONTAGE, FP_ANIM_BLEND)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GE_Melee_RangedAttack_Shock
+## (extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/GE_Melee_RangedAttack_Shock.json) —
+## shock tick port-side
 func _tick_shock(delta: float) -> void:
 	if shock_seconds_remaining <= 0.0:
 		return
 	shock_seconds_remaining = maxf(0.0, shock_seconds_remaining - delta)
 
 
-## Test/QA seam: true while the authored shock debuff is live.
-func is_shocked() -> bool:
-	return shock_seconds_remaining > 0.0
-
-
 ## P2 per-tick signal spam: disguise_changed fires only when integrity or state moved.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _emit_disguise_if_changed() -> void:
 	if (absf(disguise_integrity - _last_disguise_emitted) > 0.01
 			or disguise_active != _last_disguise_active_emitted):
@@ -3408,6 +3677,7 @@ func _emit_disguise_if_changed() -> void:
 
 ## P1 viewcone call-order: consume the queued external decay (one drain per
 ## tick no matter how many guards called, no ordering dependence).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _consume_pending_viewcone() -> bool:
 	var pending: bool = _pending_viewcone_in_cone
 	_pending_viewcone_in_cone = false
@@ -3417,6 +3687,7 @@ func _consume_pending_viewcone() -> bool:
 
 ## Single choke point for the FP tool-swing suppression flag so it can never be
 ## stranded by an early return (see #254 F1/F2).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _set_fp_tool_swing_suppressed(v: bool) -> void:
 	_fp_swing_suppressed = v
 
@@ -3424,6 +3695,7 @@ func _set_fp_tool_swing_suppressed(v: bool) -> void:
 ## Attaches to the live fired cable (LMB during travel, or within the arrival
 ## grace window). Launch/travel remains is_grappling; the hang owns position
 ## and cranking until completion or an explicit exit.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _begin_wire_hang() -> void:
 	if not can_act() or equipped_tool != "zipwire":
 		return
@@ -3461,6 +3733,11 @@ func _begin_wire_hang() -> void:
 ## grace) the first press attaches to the cable; a connected hang preserves
 ## crank progress across release/re-press. Grounded crank keeps the legacy
 ## channel that restores a charge after a full hold.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Hotwire_Crank
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/Abilities/GA_Hotwire_Crank.json);
+## CT_WireCrank CrankDuration (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json)
+## — crank start port-side
 func _begin_wire_crank() -> void:
 	# P1 crank-on-wall-climb: GA_Hotwire_Crank never authorizes crank while
 	# climbing (UE crank is a grounded/channelled action); wall-climb excluded
@@ -3503,6 +3780,7 @@ func _begin_wire_crank() -> void:
 ## Also starts the 3P drive (_tp_crank_start): the AN_Zipwire_Crank_Montage
 ## player on the firing thief rig plus the crank-handle spin, so the handle
 ## moves when cranking after firing even where the 1P viewmodel is hidden.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _play_wire_crank_clip() -> void:
 	if not _fp_use_real_arms or fp_anim_player == null or _fp_anim_lib == null:
 		push_warning("ZipwireCrank: crank clip no-op without real arms (UE clip TAT/Content/Art/Animation/ThiefNisha/Anim/Zipwire/AN_ThiefNisha_Zipwire__Reload_Loop)")
@@ -3517,6 +3795,11 @@ func _play_wire_crank_clip() -> void:
 	_tp_crank_start()
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Hotwire_Crank MinimumCrankTime/full-crank
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/Abilities/GA_Hotwire_Crank.json);
+## CT_WireCrank (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json) — crank tick
+## port-side
 func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	if not _is_cranking:
 		return
@@ -3575,6 +3858,7 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 ## Collision-safe along-cable pull during a hanging crank: move_and_collide
 ## stops at the first contact, so the body can never tunnel or teleport. The
 ## attach-time speed covers the remaining cable room over one full crank.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _move_along_cable(delta: float) -> void:
 	if _wire_hang_travel_speed <= 0.0:
 		return
@@ -3592,6 +3876,7 @@ func _move_along_cable(delta: float) -> void:
 
 ## Full hanging crank: grant the charge, drop the cable, reset gear/handle and
 ## push a small collision-safe arrival hop toward the anchor.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _finish_wire_hang_arrival() -> void:
 	var to_target: Vector3 = grapple_target - global_position
 	var horiz: Vector3 = Vector3(to_target.x, 0.0, to_target.z)
@@ -3612,6 +3897,7 @@ func _finish_wire_hang_arrival() -> void:
 ## presentation, clears the suppression flag, drops the hang and lets gravity
 ## apply. Used by both the input-event path and the polled physics path so a
 ## real release can never strand the player.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _detach_wire_hang() -> void:
 	# UE-AUDIO zipwire_detach pin (Play_Ability_Hotwire_Detach).
 	if AudioManager != null and AudioManager.has_method("play_cue"):
@@ -3630,6 +3916,7 @@ func _detach_wire_hang() -> void:
 
 
 ## Drops hang + crank + cable (tool switch, downed, astral, new grapple).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _exit_wire_states() -> void:
 	if _is_cranking:
 		_end_wire_crank()
@@ -3643,6 +3930,10 @@ func _exit_wire_states() -> void:
 	_update_zipwire_cable()
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Hotwire_Crank
+## (extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/Abilities/GA_Hotwire_Crank.json) — crank end
+## port-side
 func _end_wire_crank(keep_hang: bool = false) -> void:
 	_set_fp_tool_swing_suppressed(false)
 	if not _is_cranking:
@@ -3666,6 +3957,7 @@ func _end_wire_crank(keep_hang: bool = false) -> void:
 	crank_progress = 0.0
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_zipwire_cable() -> void:
 	if not (is_grappling or is_wire_hanging or _wire_arrival_grace > 0.0):
 		if _zipwire_cable_mesh != null and is_instance_valid(_zipwire_cable_mesh):
@@ -3748,6 +4040,7 @@ func _update_zipwire_cable() -> void:
 ##   forward reach), not at the origin. The old origin test demanded a
 ##   MaxStepHeight lift in place, which both rejected legal landings under a
 ##   high soffit and accepted a soffit only the landing would hit.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _try_step_up(planar_velocity: Vector3) -> float:
 	if planar_velocity.length() < 0.05:
 		return 0.0
@@ -3832,6 +4125,7 @@ func _try_step_up(planar_velocity: Vector3) -> float:
 ## or above origin - STEP_DOWN_ACCEPT_M (0.30 m), so the next tread is seen
 ## before the capsule has cleared the edge while a 0.45 m ledge still produces
 ## one genuine airborne interval.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _try_step_down() -> void:
 	# Never cancel a jump: a positive vertical speed is a deliberate rise, and
 	# a fall that has accelerated past -0.8 m/s is a real drop, not a step.
@@ -3890,6 +4184,7 @@ func _try_step_down() -> void:
 ## grapple anchors. Every traversal probe (mantle, wall climb, zipwire, step-up)
 ## must treat a hit on one as no hit, while real walls, LevelCollision_* bodies
 ## and landscape collision stay climbable.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _is_blocking_volume_hit(hit: Dictionary) -> bool:
 	if hit.is_empty():
 		return false
@@ -3898,6 +4193,7 @@ func _is_blocking_volume_hit(hit: Dictionary) -> bool:
 
 ## Collider-only form of the blocking-volume contract, for KinematicCollision3D
 ## results (test_move) which hand back a collider rather than a ray dictionary.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _is_blocking_volume_collider(collider_v: Variant) -> bool:
 	if not (collider_v is Node):
 		return false
@@ -3905,8 +4201,116 @@ func _is_blocking_volume_collider(collider_v: Variant) -> bool:
 	return is_instance_valid(collider) and collider.is_in_group("blocking_volume")
 
 
+## Steam: UTATCharacterMovement mantle selection (TAT.hpp:8803 TryToAutoMantleDuringScramble) —
+## native body address STILL_UNVERIFIED, DAM data
+## extracted/json/Art/Animation/AnimationDataAssetMaps/Mantle/DAM_*.json
+## Per-DAM mantle gating (T01-03): the shipped OSEMantleAnimSet DAMs gate
+## by RequiredMode (+ RequiredSpeed on the MovingOnGround sets) and authored
+## Height points. Verified sets:
+##   Falling (Air) {100,150,200}; Scrambling (Climb) {150,200,250,300};
+##   Crouching (Move_Crouch) {50,100,150,200,250,300} (100 -> "vault",
+##   AN_CrouchMantle_100); MovingOnGround Walk (no RequiredSpeed)
+##   {50..300}, Jog RequiredSpeed 350 {50,100,150,200}, Run RequiredSpeed
+##   550 {50,100,150,200}; WallClimb {100}.
+## Height semantics: reject above the set max, else nearest authored Height
+## point (ties to lower) — STILL_UNVERIFIED (an exact-match or floor/ceil
+## read of Height is not proven by the dumps). RequiredSpeed semantics
+## (exact vs minimum) is likewise STILL_UNVERIFIED; the ground branch below
+## treats 350/550 as minimums (>=550 Run, >=350 Jog, else Walk), the only
+## reading under which the three MovingOnGround sets tile the speed axis.
+## Pure helper (no state): returns "" when no DAM entry covers the input.
+## Port mode strings: "falling", "scrambling", "crouching",
+## "moving_on_ground", "wall_climb" (the WallClimb DAM set is covered here
+## for purity; current try_auto_mantle wiring maps the port's single
+## wall-climb state to Scrambling, see there).
+## Steam: DAM_Mantle_* band selection (extracted/json/Art/Animation/AnimationDataAssetMaps/Mantle/)
+## — native body STILL_UNVERIFIED
+static func mantle_role_for(mode: String, horiz_speed_cm_s: float, height_cm: float) -> String:
+	if height_cm < 0.0:
+		return ""
+	var heights: Array[float] = []
+	match mode:
+		"falling":
+			heights = [100.0, 150.0, 200.0]
+		"scrambling":
+			heights = [150.0, 200.0, 250.0, 300.0]
+		"crouching":
+			heights = [50.0, 100.0, 150.0, 200.0, 250.0, 300.0]
+		"wall_climb":
+			heights = [100.0]
+		"moving_on_ground":
+			if horiz_speed_cm_s >= 550.0:
+				heights = [50.0, 100.0, 150.0, 200.0]
+			elif horiz_speed_cm_s >= 350.0:
+				heights = [50.0, 100.0, 150.0, 200.0]
+			else:
+				heights = [50.0, 100.0, 150.0, 200.0, 250.0, 300.0]
+		_:
+			return ""
+	if heights.is_empty() or height_cm > heights[heights.size() - 1]:
+		return ""
+	var best: float = heights[0]
+	var best_dist: float = absf(height_cm - best)
+	for h: float in heights:
+		var dist: float = absf(height_cm - h)
+		if dist < best_dist:
+			best = h
+			best_dist = dist
+	if mode == "crouching" and is_equal_approx(best, 100.0):
+		return "vault"
+	return "mantle_%03d" % int(best)
+
+
+## Per-DAM ledge-grab gating (T01-03): shipped OSELedgeAnimSet DAMs
+## (extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/DAM_LedgeGrab_*.json):
+##   Mount (RequiredMode Ledge): HeightRange 125-200, HeightOffset 100,
+##     AutoEject=true, RootTargetOffset Z 100 -> AN_Climb_Ledge_ToMantle
+##     (port role "climb_to_mantle").
+##   OnGround (MovingOnGround): 20-100 AE=true -> AN_Mantle_100CM
+##     ("mantle_100"); 100-160 AE=true -> AN_Mantle_200CM ("mantle_200");
+##     160-220 AE=false -> AN_Climb_Ledge_Idle ("climb_idle", hang).
+##   Scramble (Scrambling): 20-200 AE=false -> climb_idle (hang).
+##   WallClimb: 150-200 AE=true -> AN_Climb_WallToMantle_200CM
+##     (port role "climb_wall").
+## Band-boundary inclusivity (shared edges 100/160/200) is STILL_UNVERIFIED;
+## bands below are min<=h<=max with the lower band owning each shared edge,
+## first authored match wins. Pure helper: returns "" when no band covers
+## mode+height. The native band-selection body address is
+## STILL_UNVERIFIED (the DAM data above is the authored source).
+## Steam: DAM_LedgeGrab_* band selection — native body address STILL_UNVERIFIED, data
+## extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/DAM_LedgeGrab_*.json
+## Steam: DAM_LedgeGrab_PlayerBase_* (extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/) —
+## native body STILL_UNVERIFIED
+static func ledge_role_for(mode: String, height_cm: float) -> String:
+	var role: String = ""
+	match mode:
+		"ledge":
+			if height_cm >= 125.0 and height_cm <= 200.0:
+				role = "climb_to_mantle"
+		"moving_on_ground":
+			if height_cm >= 20.0 and height_cm <= 100.0:
+				role = "mantle_100"
+			elif height_cm > 100.0 and height_cm <= 160.0:
+				role = "mantle_200"
+			elif height_cm > 160.0 and height_cm <= 220.0:
+				role = "climb_idle"
+		"scrambling":
+			if height_cm >= 20.0 and height_cm <= 200.0:
+				role = "climb_idle"
+		"wall_climb":
+			if height_cm >= 150.0 and height_cm <= 200.0:
+				role = "climb_wall"
+	return role
+
+
+## Steam: UTATCharacterMovement TryToAutoMantleDuringScramble (TAT.hpp:8799,8803)
 func try_auto_mantle() -> bool:
-	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or not is_inside_tree():
+	if (not can_act()
+			or is_grappling
+			or is_wire_hanging
+			or is_mantling
+			or is_ledge_grabbing
+			or not is_inside_tree()):
 		return false
 	# C4 (B3-15): authored _allowMantleFromCrouch (generated row, fallback true).
 	if is_crouching and not _allow_mantle_from_crouch:
@@ -4041,31 +4445,41 @@ func try_auto_mantle() -> bool:
 				ledge_ok = true
 		if not ledge_ok:
 			return false
+	# T01-03 per-DAM gating (mantle_role_for): no DAM entry covering this
+	# mode/speed/height means no mantle — the old mode-blind height ladder
+	# is deleted, with no fallback to it. The _mantleSettings MaxHeight /
+	# MaxAngleFacing gates above still apply first. Port mode mapping (the
+	# port has one wall-climb state): crest grace inside the Ledge Mount
+	# 125-200 cm band keeps climb_to_mantle (DAM_LedgeGrab Mount,
+	# AN_Climb_Ledge_ToMantle); any other crest / is_wall_climbing /
+	# _was_wall_climbing state maps to Scrambling; crouching next;
+	# airborne (not on floor) is Falling; grounded splits MovingOnGround
+	# by horizontal velocity cm/s (velocity is the honest source;
+	# is_sprinting is not consulted). Role selection runs before any
+	# state mutation so a "" reject leaves the body untouched.
+	var height_cm: float = ledge_h * 100.0
+	var horiz_speed_cm_s: float = Vector2(velocity.x, velocity.z).length() * 100.0
+	var mantle_role: String = ""
+	if _climb_crest_grace > 0.0 and height_cm >= 125.0 and height_cm <= 200.0:
+		mantle_role = "climb_to_mantle" # DAM_LedgeGrab Mount AN_Climb_Ledge_ToMantle
+	else:
+		var mantle_mode: String = "moving_on_ground"
+		if _climb_crest_grace > 0.0 or is_wall_climbing or _was_wall_climbing:
+			mantle_mode = "scrambling"
+		elif is_crouching:
+			mantle_mode = "crouching"
+		elif not is_on_floor():
+			mantle_mode = "falling"
+		mantle_role = mantle_role_for(mantle_mode, horiz_speed_cm_s, height_cm)
+	if mantle_role == "":
+		return false
 	is_mantling = true
 	is_wall_climbing = false
 	_mantle_t = 0.0
 	_mantle_start = m_start
 	_mantle_end = m_end
 	_fall_peak_y = ledge_pos.y
-	if ledge_h < 0.75:
-		_mantle_clip_role = "mantle_050"
-	elif ledge_h < 1.25:
-		_mantle_clip_role = "mantle_100"
-	elif ledge_h < 1.75:
-		_mantle_clip_role = "mantle_150"
-	elif ledge_h < 2.25:
-		_mantle_clip_role = "mantle_200"
-	elif ledge_h < 2.75:
-		_mantle_clip_role = "mantle_250"
-	else:
-		_mantle_clip_role = "mantle_300"
-	# RE-F-14: the authored ledge->mantle handoff and the crouch mantle are
-	# real 1P clips that no code path could select. Prefer them when the state
-	# they were authored for is the one that triggered the mantle.
-	if _climb_crest_grace > 0.0:
-		_mantle_clip_role = "climb_to_mantle" # AN_Climb_Ledge_ToMantle
-	elif is_crouching:
-		_mantle_clip_role = "vault" # AN_CrouchMantle_100
+	_mantle_clip_role = mantle_role
 	_climb_crest_grace = 0.0
 	# Order matters: _fp_play_action sets _fp_current_clip, and the duration is
 	# read from the clip that is actually playing.
@@ -4079,11 +4493,25 @@ func try_auto_mantle() -> bool:
 ## and at/below mantle MaxHeight catches a hang instead of an instant mantle
 ## when reached airborne (DAM_LedgeGrab_* hang sets; AN_Climb_Ledge_Idle).
 ## Grounded walk-in keeps the direct-mantle pin (probe_mantle_clips). Hang
-## origin (feet at ledge_top - standing capsule height) is a PORT_DECISION:
-## no authored hang-offset constant exists in the dumps. Jump/crouch in the
+## origin (feet at ledge_top - standing capsule height) is a
+## STILL_UNVERIFIED RE gap (needs dump; downgraded 2026-12-11):
+## no authored hang-offset constant exists in the dumps. Closer: authored
+## hang-offset constant dump (DAM_LedgeGrab_*). Jump/crouch in the
 ## grab tick transitions to mantle/drop.
+## T01-03: the per-DAM ledge bands (ledge_role_for) own the short bands —
+## an AutoEject/mantle role returns false here so try_auto_mantle handles
+## it; only AE=false climb_idle bands and heights no ledge set covers
+## (the >2.5 m hang band gated below) actually hang.
+## Steam: DAM_LedgeGrab_* (extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/) —
+## native body STILL_UNVERIFIED; gating port-side (ledge_role_for seam)
 func _try_ledge_grab() -> bool:
-	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or is_wall_climbing or not is_inside_tree():
+	if (not can_act()
+			or is_grappling
+			or is_wire_hanging
+			or is_mantling
+			or is_ledge_grabbing
+			or is_wall_climbing
+			or not is_inside_tree()):
 		return false
 	var w3d := get_world_3d()
 	if w3d == null:
@@ -4132,6 +4560,16 @@ func _try_ledge_grab() -> bool:
 	var ledge_h: float = ledge_pos.y - global_position.y
 	if ledge_h <= _ledge_climb_max_m or ledge_h > _mantle_max_height_m:
 		return false
+	# T01-03 per-DAM ledge bands: AutoEject/mantle roles (Mount
+	# climb_to_mantle, OnGround mantle_100/200, WallClimb climb_wall) must
+	# not hang — return false so the caller falls through to
+	# try_auto_mantle. AE=false climb_idle (incl. Scramble) and "" (no
+	# ledge set covers this height, e.g. the >2.5 m hang band) hang.
+	var ledge_role: String = ledge_role_for(
+			"scrambling" if _was_wall_climbing else "ledge", ledge_h * 100.0)
+	if ledge_role == "climb_to_mantle" or ledge_role == "climb_wall" \
+			or ledge_role.begins_with("mantle_"):
+		return false
 	var hang_h: float = BODY_HEIGHT_CROUCH if is_crouching else BODY_HEIGHT_STANDING
 	var hang_pos: Vector3 = Vector3(
 		wp.x - fwd.x * (CAPSULE_RADIUS_M + 0.02),
@@ -4148,6 +4586,8 @@ func _try_ledge_grab() -> bool:
 	return true
 
 
+## Steam: DAM_LedgeGrab_* (extracted/json/Art/Animation/AnimationDataAssetMaps/Ledge/) —
+## native body STILL_UNVERIFIED; release port-side
 func _release_ledge_grab() -> void:
 	is_ledge_grabbing = false
 	_ledge_grab_top = Vector3.ZERO
@@ -4161,6 +4601,8 @@ func _release_ledge_grab() -> void:
 ## _fp_current_clip untouched when a role fails to resolve, so a stale clip
 ## from the previous action would otherwise drive this mantle at the wrong
 ## speed (e.g. a 050 band gliding at the previous 250 length).
+## Steam: DAM_Mantle_* (extracted/json/Art/Animation/AnimationDataAssetMaps/Mantle/) —
+## native body STILL_UNVERIFIED; clip-length read port-side
 func _mantle_move_duration(role: String) -> float:
 	if _fp_use_real_arms and fp_anim_player != null and _fp_current_clip != "" \
 			and fp_anim_player.has_animation(_fp_current_clip):
@@ -4183,6 +4625,7 @@ func _mantle_move_duration(role: String) -> float:
 ## controlled descent ends WITH its fall-immunity metadata. The floor landing
 ## keeps its own order (_track_fall_state applies damage first, then ends the
 ## descent), so the helper skips the clear when already on the floor.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _detach_wall_climb() -> void:
 	is_wall_climbing = false
 	_wall_climb_surface = ""
@@ -4197,6 +4640,7 @@ func _detach_wall_climb() -> void:
 ## detaching. Source: extracted/json/Character/Player/BP_Player_Base.json
 ## CharMoveComp:10608-10670, producer tools/parse_gameplay.py
 ## build_scramble_ledge -> character_movement.json scramble rows.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	var was_climbing: bool = is_wall_climbing
 	if (is_on_floor()
@@ -4275,8 +4719,10 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 		if _cdp_point_active:
 			# C4 (B3-22): placed-point descent drives toward the authored
 			# IntermediatePoint then FinalPoint. The 2.0 m/s rate is retained
-			# PORT_DECISION: GA_ClimbDown/BP_ClimbDownPoint dumps author no
-			# descent-speed constant (only GE_ImmuneToFallDamage).
+			# STILL_UNVERIFIED RE gap (needs dump; downgraded 2026-12-11):
+			# GA_ClimbDown/BP_ClimbDownPoint dumps author no
+			# descent-speed constant (only GE_ImmuneToFallDamage). Closer:
+			# GA_ClimbDown descent-speed dump.
 			var cdp_tgt: Vector3 = _cdp_intermediate_pos
 			if global_position.distance_to(_cdp_intermediate_pos) <= 0.05:
 				cdp_tgt = _cdp_final_pos
@@ -4325,6 +4771,7 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	return is_wall_climbing
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _get_lean_wall_factor(side_sign: float) -> float:
 	if head == null:
 		return 1.0
@@ -4348,6 +4795,7 @@ func _get_lean_wall_factor(side_sign: float) -> float:
 	return clampf(dist / LEAN_WALL_CHECK_DIST, 0.0, 1.0)
 
 
+## Steam: ATATCharacter BP_CanBeSneakAttackedByActor (TAT.hpp:4639) — guard-proximity port-side
 func _is_guard_within(dist_max: float) -> bool:
 	var guards: Array[Node] = get_tree().get_nodes_in_group("guards")
 	for g: Node in guards:
@@ -4362,6 +4810,7 @@ func _is_guard_within(dist_max: float) -> bool:
 ## DT_DisguiseV3IntegrityReduction: DisguiseTimer (1.0/s), Sprinting (40.0/s),
 ## GuardProximity (5.0/s <= 1.0 m), Lockpicking (5.0/s, Status.Lockpicking),
 ## GuardViewCone (10.0/s <= 10.0 m & <= 65 deg); DamageTaken (40.0) in take_damage.
+## Steam: UTATDisguiseComponent (TAT.hpp:9354) — drain rate port-side
 static func disguise_drain_rate(
 	sprinting: bool,
 	guard_near: bool,
@@ -4380,6 +4829,9 @@ static func disguise_drain_rate(
 	return rate
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATGameplayAbility_Lockpick (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10008); GA_Lockpick
+## (extracted/json/Gameplay/Interactables/Locks/GA_Lockpick.json) — lockpicking state port-side
 func set_lockpicking_active(active: bool) -> void:
 	is_lockpicking = active
 	# W9-P2 D1: show/clear the labelled procedural stand-in (no authored
@@ -4392,6 +4844,7 @@ func set_lockpicking_active(active: bool) -> void:
 ## base when picking ends. Null-safe: with no 1P rig (third person, headless
 ## rig build failure) it is a no-op. This is presentation stand-in only, never
 ## authored TAT content.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _set_lockpick_standin(active: bool) -> void:
 	if not active:
 		if _lockpick_standin != null and is_instance_valid(_lockpick_standin):
@@ -4467,6 +4920,7 @@ func _set_lockpick_standin(active: bool) -> void:
 	fp_base_rig_pos = _lockpick_base_rig_pos + LOCKPICK_POSE_RIG_OFFSET
 
 
+## Steam: UTATDisguiseComponent (TAT.hpp:9354) — viewcone decay port-side
 func apply_guard_viewcone_disguise_decay(delta: float, in_cone: bool) -> void:
 	# P1 viewcone call-order: the old code drained immediately AND set the
 	# handled flag, so correctness depended on the external call landing before
@@ -4478,6 +4932,7 @@ func apply_guard_viewcone_disguise_decay(delta: float, in_cone: bool) -> void:
 	_pending_viewcone_in_cone = true
 
 
+## Steam: UTATDisguiseComponent (TAT.hpp:9354) — viewcone/disguise seam port-side
 func _is_in_guard_viewcone() -> bool:
 	if not is_inside_tree():
 		return false
@@ -4510,6 +4965,8 @@ func _is_in_guard_viewcone() -> bool:
 	return false
 
 
+## Steam: ATATCharacter (TAT.hpp:4560); FTATDisguiseIntegrityReductionDataRow (TAT.hpp:1053) —
+## damage-to-integrity port-side
 func take_damage(amount: float, source: String = "") -> void:
 	if is_downed:
 		return
@@ -4537,6 +4994,7 @@ func take_damage(amount: float, source: String = "") -> void:
 ## INF-H05 (#337): short visual baton-hit flash used by guard_ai. Purely
 ## cosmetic: health, stagger, disguise and downed state are untouched, and the
 ## method exists on the real player so the guarded caller is no longer dead.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func trigger_damage_flash(color: Color) -> void:
 	if _damage_flash_light == null or not is_instance_valid(_damage_flash_light):
 		var light: OmniLight3D = OmniLight3D.new()
@@ -4559,6 +5017,8 @@ func trigger_damage_flash(color: Color) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291);
+## MaxInteractionRange (TAT.hpp:10273) — scan algorithm port-side
 func get_nearest_interactable() -> Node:
 	var best: Node = null
 	var best_ground_d: float = INF
@@ -4604,6 +5064,8 @@ func get_nearest_interactable() -> Node:
 ## LOS against intervening walls are unaffected. Shared by
 ## get_nearest_interactable() and the KO carried-loot arbitration (an
 ## occluded carried item must never suppress a disguise steal).
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; world-LOS gate port-side
 func _interactable_los_clear(node3d: Node3D) -> bool:
 	var eye: Vector3 = _player_eye_position()
 	var point: Vector3 = _interactable_point(node3d)
@@ -4624,6 +5086,9 @@ func _interactable_los_clear(node3d: Node3D) -> bool:
 ## INTERACT reach consumer (prompt, steal-hold, pickpocket) measures from here,
 ## so the prompt and the action outcome can never disagree. Takedown is NOT an
 ## interact consumer: it is the documented BLACKJACK_REACH_M combat exception.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10271,10291) — reach origin port-side
 func interaction_reach_origin() -> Vector3:
 	return global_position + Vector3.UP * (body_height_m() * 0.5)
 
@@ -4632,6 +5097,9 @@ func interaction_reach_origin() -> Vector3:
 ## interactable's node origin (or an explicit point). The prompt selection and
 ## guard_ai's pickpocket outcome both call this, so a visible [F] PICK POCKET
 ## always lands on a reachable guard.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget/MaxInteractionRange
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10271,10273,10291) — reach predicate port-side
 func can_reach_interactable(target: Variant) -> bool:
 	var point: Vector3
 	if target is Node3D:
@@ -4646,6 +5114,8 @@ func can_reach_interactable(target: Variant) -> bool:
 ## Eye used by interaction / pickpocket / takedown LOS. The live camera is the
 ## authored 1P eye when present; a headless or detached body falls back to the
 ## chest height so the checks stay meaningful.
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; eye-position source port-side
 func _player_eye_position() -> Vector3:
 	if cam != null and is_instance_valid(cam) and cam.is_inside_tree():
 		return cam.global_position
@@ -4654,6 +5124,8 @@ func _player_eye_position() -> Vector3:
 
 ## True when nothing on the given physics layers blocks the segment. A missing
 ## world (off-tree fixture) fails open so spawn/UI code never hard-locks.
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; segment-clear probe port-side
 func _los_clear(from: Vector3, to: Vector3, exclude: Array[RID], mask: int = 1) -> bool:
 	if not is_inside_tree():
 		return true
@@ -4667,6 +5139,8 @@ func _los_clear(from: Vector3, to: Vector3, exclude: Array[RID], mask: int = 1) 
 ## Interaction point a node exposes: get_interact_point()/interaction point
 ## method first, then the "interaction_point" meta (global position), else the
 ## node origin + 0.5 m (a readable torso/chest target for containers/doors).
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; target point port-side
 func _interactable_point(node3d: Node3D) -> Vector3:
 	if node3d.has_method("get_interact_point"):
 		var p: Variant = node3d.call("get_interact_point")
@@ -4681,6 +5155,8 @@ func _interactable_point(node3d: Node3D) -> Vector3:
 
 ## Wave 4 H-H24: device-aware prompts. The keycap follows the bound
 ## `interact` action (KBM [F], pad [X]); the verbs are unchanged port copy.
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt (TAT.hpp:10292) — prompt strings
+## port-side
 func get_look_interact_prompt() -> String:
 	var ko_guard: Node = _get_nearest_ko_guard()
 	if ko_guard != null:
@@ -4700,6 +5176,7 @@ func get_look_interact_prompt() -> String:
 ## prompt: [F] [HOLD] TAKEDOWN over a guard, [F] [HOLD] LOCK on a closed
 ## unlocked door. Empty when no hold action is available. The carried-prop
 ## [RMB]/[LT] DROP hint is display-only: F owns the hold-secondary actions.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func get_look_secondary_prompt() -> String:
 	if not can_act():
 		return ""
@@ -4715,6 +5192,9 @@ func get_look_secondary_prompt() -> String:
 ## (INF-H10). Empty when no genuine hold-secondary is offered.
 ## Wave 4 H-H24: device-aware hold prompt. The keycap follows the bound
 ## `interact` action (KBM [F], pad [X]); the verb is unchanged port copy.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10292) — hold prompt port-side
 func get_hold_secondary_prompt() -> String:
 	if _find_nearest_guard(BLACKJACK_REACH_M) != null:
 		return InputGlyphs.prompt("interact", "[HOLD] TAKEDOWN")
@@ -4725,6 +5205,8 @@ func get_hold_secondary_prompt() -> String:
 
 
 ## Runs the stacked secondary action on F release after HOLD_INTERACT_SEC.
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt (TAT.hpp:10292) — prompt strings
+## port-side; hold-secondary dispatch port-side
 func _perform_hold_action() -> void:
 	if not can_act():
 		return
@@ -4738,6 +5220,8 @@ func _perform_hold_action() -> void:
 		interacted.emit(n)
 
 
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; KO-guard arbitration port-side
 func _get_nearest_ko_guard() -> Node:
 	if GameState.thief_id != "chameleon" or disguise_active:
 		return null
@@ -4805,6 +5289,8 @@ func _get_nearest_ko_guard() -> Node:
 	return best_d_node
 
 
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt (TAT.hpp:10292) — prompt strings
+## port-side; disguise-steal dispatch port-side
 func _try_steal_disguise(guard: Node) -> bool:
 	if guard == null or not is_instance_valid(guard):
 		return false
@@ -4821,6 +5307,8 @@ func _try_steal_disguise(guard: Node) -> bool:
 	return true
 
 
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; interact dispatch port-side
 func _try_interact() -> void:
 	if not can_act():
 		return
@@ -4836,6 +5324,10 @@ func _try_interact() -> void:
 
 ## R10: the aimed interactable when it authors a hold-to-steal beat
 ## (DT_LootInfo TimeTakenToSteal > one frame). null keeps the tap contract.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:10292); DT_LootInfo TimeTakenToSteal
+## (extracted/json/Gameplay/Loot/Data/DT_LootInfo_Quest.json family) — hold interactable port-side
 func get_hold_interactable() -> Node:
 	var n: Node = get_nearest_interactable()
 	if n == null or not n.has_method("get_interact_hold_seconds"):
@@ -4850,6 +5342,8 @@ func get_hold_interactable() -> Node:
 ## hold (world_pickup HEALTH, duck-typed via is_health_pickup). The press
 ## dispatch consults this before the hold-secondary deferral so the health
 ## hold cannot be bypassed by an incidental takedown prompt.
+## Steam: UTATInteractionTargeterComponent GetCurrentPrompt (TAT.hpp:10292) — prompt strings
+## port-side; health-hold route port-side
 func _health_hold_interactable() -> Node:
 	var n: Node = get_hold_interactable()
 	if n == null or not n.has_method("is_health_pickup"):
@@ -4860,10 +5354,13 @@ func _health_hold_interactable() -> Node:
 ## The authored steal hold needs the player to stay on the prop: the same
 ## 1.75 m authored interaction reach decides whether the release lands. It uses
 ## the one shared predicate, so the hold prompt and release agree.
+## Steam: UTATInteractionTargeterComponent GetCurrentTarget (TAT.hpp:10271,10291) — public seam
+## get_nearest_interactable; reach predicate port-side
 func _hold_target_reachable(target: Node) -> bool:
 	return can_reach_interactable(target)
 
 
+## Steam: UTATAimAssistComponent (TAT.hpp:8339) — ability-key dispatch port-side
 func _trigger_thief_ability() -> void:
 	if not can_act():
 		return
@@ -4888,6 +5385,22 @@ func _trigger_thief_ability() -> void:
 				_try_spider_grapple()
 
 
+## Authored zipwire anchor trace (T01-04): the trace length is the authored
+## CT_WireLength curve value alone (_wire_length_m) — the shipped
+## GetHotwireRange never reads a DA range, so the old invented
+## min(_wire_range_m, _wire_length_m) cap is deleted. _wire_range_m still
+## binds the DA_StandardToolSettings Hotwire Range datum (2000 cm) for
+## data fidelity but must NOT cap this trace.
+## Steam: BP_Hotwire_Tool_C::GetHotwireRange (BP graph in
+## extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/BP_Hotwire_Tool.json
+## GetUpgradeValue->ScalableFloat.GetValueAtLevel over CT_WireLength WireLength (0->1000),(2->1600)
+## cm; no DA Hotwire Range read; native addr STILL_UNVERIFIED)
+func _zipwire_trace_length_m() -> float:
+	return _wire_length_m
+
+
+## Steam: UTATAimAssistComponent Vrilwire fields MaxVrilwireDistance (TAT.hpp:8331,8339) — reject
+## rules port-only
 func validate_zipwire_target() -> Dictionary:
 	if cam == null or not is_inside_tree():
 		return { "valid": false, "pos": Vector3.ZERO, "reason": "no_camera" }
@@ -4897,7 +5410,7 @@ func validate_zipwire_target() -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	var from: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z
-	var to: Vector3 = from + fwd * _wire_range_m
+	var to: Vector3 = from + fwd * _zipwire_trace_length_m()
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		from,
 		to,
@@ -4941,6 +5454,7 @@ func validate_zipwire_target() -> Dictionary:
 ## authored invalid-action cue (Play_UI_Invalid, same family as the
 ## pickpocket-failure cue). The reason string is probe/debug only; no authored
 ## text exists for it, so none is surfaced.
+## Steam: UTATAimAssistComponent (TAT.hpp:8339) — deny flash port-side
 func _flag_zipwire_deny(reason: String) -> void:
 	_zipwire_deny_ttl = ZIPWIRE_DENY_FLASH_SEC
 	_zipwire_deny_reason = reason
@@ -4948,6 +5462,7 @@ func _flag_zipwire_deny(reason: String) -> void:
 		AudioManager.call("play_ui", "error")
 
 
+## Steam: UTATAimAssistComponent (TAT.hpp:8339) — grapple port-side
 func _try_spider_grapple() -> bool:
 	# 05-54: ability-self equip gate (GA_Hotwire_Child_Launch blocked tags) —
 	# deny inside the ability, never auto-equip from a caller.
@@ -5000,8 +5515,13 @@ func _try_spider_grapple() -> bool:
 ## immunity (KnockedDown/Stunned/Condition.Negative). Dispatches to the
 ## target's apply_stagger/apply_stun when present and always returns an
 ## {applied, reason, duration_s} report — never a silent no-op.
+## Steam: UTATAimAssistComponent (TAT.hpp:8339) — anchor stun port-side
 func _apply_wire_stun_on_anchor(collider: Variant) -> Dictionary:
-	var report: Dictionary = {"applied": false, "reason": "no_target", "duration_s": WIRE_STUN_DURATION}
+	var report: Dictionary = {
+		"applied": false,
+		"reason": "no_target",
+		"duration_s": WIRE_STUN_DURATION,
+	}
 	if collider == null or not (collider is Node):
 		return report
 	var target: Node = collider as Node
@@ -5030,6 +5550,9 @@ func _apply_wire_stun_on_anchor(collider: Variant) -> Dictionary:
 	return report
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: UTATParticleSimulationComponent ExplosionDelayTime/MinExplosionVelocity
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:5004,5006) — slithersap projectile port-side
 func _use_slithersap() -> void:
 	if not can_act():
 		return
@@ -5065,6 +5588,7 @@ func _use_slithersap() -> void:
 ## Sprint Wave-3 W2: the arm-delay teleport path is retired (projectile
 ## owns detonation). Kept as a counted no-op seam for the M2 stale-timer
 ## contract: a stale seq still refunds at most MaxAmmo, never spawns.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _on_sap_armed(seq: int, aim: Vector3) -> void:
 	if seq == _sap_seq:
 		push_warning("[thief] sap arm callback is retired (W2 projectile path); no puddle spawned")
@@ -5072,6 +5596,12 @@ func _on_sap_armed(seq: int, aim: Vector3) -> void:
 	charges["slithersap"] = mini(int(charges.get("slithersap", 0)) + 1, SLITHERSAP_CHARGES)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_SmokeBomb_Bomb_Tool
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_SmokeBomb_Bomb_Tool.json);
+## BP_SmokeBomb_WorldActor
+## (extracted/json/Gameplay/Tools/Bombs/SmokeBomb/BP_SmokeBomb_WorldActor.json) — smoke throw
+## port-side
 func _use_smoke_bomb() -> void:
 	if not can_act():
 		return
@@ -5112,6 +5642,10 @@ func _use_smoke_bomb() -> void:
 ## Throws a distraction bottle (secondary_action) when a bottle charge is
 ## held. Speed/noise are documented approximations (see thrown_bottle.gd);
 ## charges decrement and the HUD bottle count follows the charges dict.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: BP_Tool_Throwable_Distraction_Bottle3
+## (extracted/json/Gameplay/Tools/EquippedItems/ThrowableDistraction/BP_Tool_Throwable_Distraction_Bottle3.json)
+## — bottle throw port-side
 func _throw_bottle() -> void:
 	if not can_act():
 		return
@@ -5135,6 +5669,7 @@ func _throw_bottle() -> void:
 ## collision while held, and reports it via _is_carrying() + the [LT]/[RMB]
 ## DROP secondary prompt. Returns false when already carrying (or when the
 ## prop cannot attach) so the caller falls back to its +1 bottle grant.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func pickup_prop(prop: Node) -> bool:
 	if not (prop is Node3D):
 		return false
@@ -5179,6 +5714,7 @@ func pickup_prop(prop: Node) -> bool:
 ## True when the carried prop is a throwable bottle pickup (world_pickup
 ## THROWABLE kind). Grants use the same authored +1 rate; carrying does
 ## not consume a bottle charge (the prop IS the charge).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _is_carried_bottle() -> bool:
 	if carried_prop == null or not is_instance_valid(carried_prop):
 		return false
@@ -5190,6 +5726,7 @@ func _is_carried_bottle() -> bool:
 
 ## Throw the physically carried bottle prop (W2): detach, restore
 ## collision, launch via ThrownBottle, grant nothing extra.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _throw_carried_bottle() -> void:
 	var prop3d: Node3D = carried_prop
 	carried_prop = null
@@ -5215,6 +5752,7 @@ func _throw_carried_bottle() -> void:
 	tool_used.emit("bottle", int(charges.get("bottle", 0)))
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func drop_carried_prop() -> void:
 	if carried_prop == null or not is_instance_valid(carried_prop):
 		carried_prop = null
@@ -5281,6 +5819,8 @@ func drop_carried_prop() -> void:
 
 
 ## Nearest guard inside the real 25 m / 9 deg cone. Returns null when empty.
+## Steam: BP_Pickpocket_Tool TargetMaxRange/view-angle consts (see header :842-843) — selection
+## algorithm port-side
 func pickpocket_select_target(candidates: Array, from_pos: Vector3, fwd: Vector3) -> Node:
 	var flat_fwd: Vector3 = Vector3(fwd.x, 0.0, fwd.z)
 	if flat_fwd.length() < 0.1:
@@ -5309,6 +5849,8 @@ func pickpocket_select_target(candidates: Array, from_pos: Vector3, fwd: Vector3
 
 ## True when the mark is facing the player within MaximumFacingAngleToBlock
 ## (30 deg): the attempt fails.
+## Steam: BP_PickpocketFairy_FollowActor MaximumFacingAngleToBlock 30deg
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func pickpocket_is_blocked(guard: Node3D, player_pos: Vector3) -> bool:
 	if guard == null:
 		return true
@@ -5323,11 +5865,8 @@ func pickpocket_is_blocked(guard: Node3D, player_pos: Vector3) -> bool:
 	return rad_to_deg(gf.normalized().angle_to(to_player.normalized())) <= FAIRY_BLOCK_ANGLE_DEG
 
 
-## Fairy flight time for a steal run (m/s, capped at FairyLifeDuration).
-func fairy_travel_time(dist: float) -> float:
-	return minf(maxf(dist, 0.0) / FAIRY_SPEED, FAIRY_LIFE)
-
-
+## Steam: GA_Dash_C blocked tags (extracted/json/Gameplay/Defensive/Dash/GA_Dash.json) — carry gate
+## port-side
 func _is_carrying() -> bool:
 	# H1-1: only a physically carried world prop gates traversal, and that gate
 	# is authored: GA_Dash_C authors blocked tags [Condition.Negative,
@@ -5353,6 +5892,7 @@ func _is_carrying() -> bool:
 var _gas: RefCounted = null
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _gas_asc() -> RefCounted:
 	if _gas == null:
 		_gas = AbilitySystemScript.new()
@@ -5364,6 +5904,7 @@ func _gas_asc() -> RefCounted:
 	return _gas
 
 
+## Steam: GA_Dash_C cooldown GE (extracted/json) — authored cooldown read port-side
 func _authored_dash_cooldown() -> float:
 	var gd: Node = get_node_or_null("/root/GameData")
 	if gd != null and gd.has_method("get_ability_record") and gd.has_method("get_effect_record"):
@@ -5379,13 +5920,24 @@ func _authored_dash_cooldown() -> float:
 	return DASH_COOLDOWN
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+## Steam: GA_Dash_C (extracted/json/Gameplay/Defensive/Dash/GA_Dash.json:
+##   ActivationRequiresMoveInput, blocked [Condition.Negative,
+##   Status.Carrying, Status.AbilitiesDisabled], no cost, cooldown
+##   GE_Dash_Cooldown_C HasDuration 10.0 s granting Cooldown.Dash)
+##   — single gate (REAP-MOTION): when gas.json authored GA_Dash data is
+##   loaded, try_activate's result IS the gate (null blocks, instance
+##   remaining mirrors into dash_cooldown for hint readers only, ticked
+##   from the GAS instance in _physics_process). The float fallback runs
+##   only when gas.json/GA_Dash data is absent. No dual clocks.
+## Steam: UTATStaminaAttributeSet Stamina (TAT.hpp:12780) — dash port-side
 func _use_dash() -> void:
 	if not can_act():
 		return
 	var gas = _gas_asc()
-	var gas_blocked: bool = bool(gas.call("has_tag", "Cooldown.Dash")) \
-		if gas != null else false
-	if dash_cooldown > 0.0 or gas_blocked:
+	var gas_authoritative: bool = gas != null \
+		and bool(gas.call("has_ability_def", "GA_Dash_C"))
+	if not gas_authoritative and dash_cooldown > 0.0:
 		return
 	if _is_carrying():
 		return
@@ -5405,6 +5957,14 @@ func _use_dash() -> void:
 	# own threshold; a real moving dash starts from walk speed ~3.6 m/s).
 	if _move_in.length() < 0.1 and _planar_now < 0.01:
 		return
+	if gas_authoritative:
+		# Authoritative gate, before any impulse: null == blocked or on
+		# the authored 10.0 s GE_Dash_Cooldown. Result is used, not ignored.
+		var cd_inst = gas.call("try_activate", "GA_Dash_C")
+		if cd_inst == null:
+			return
+		var rem: float = float(gas.call("cooldown_remaining", "GA_Dash_C"))
+		dash_cooldown = rem if rem >= 0.0 else _authored_dash_cooldown()
 	set_meta("fall_immunity", true)
 	_exit_wire_states()
 	is_grappling = false
@@ -5427,12 +5987,12 @@ func _use_dash() -> void:
 	velocity = Vector3(horiz_vel.x, fall_y, horiz_vel.z)
 	dash_active = true
 	dash_timer = DASH_DURATION
-	dash_cooldown = _authored_dash_cooldown()
-	if gas != null:
-		gas.call("try_activate", "GA_Dash_C") # applies GE_Dash_Cooldown_C (10.0 s)
+	if not gas_authoritative:
+		dash_cooldown = _authored_dash_cooldown()
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
-	# PORT_DECISION (05-02/03): 3.0 m "dash" noise is invented (no Noise
+	# STILL_UNVERIFIED RE gap (05-02/03, needs dump; downgraded 2026-12-11):
+	# 3.0 m "dash" noise is invented (no Noise
 	# property in GA_Dash/BP_Dash_Tool/DT_GearMetadata dumps); retained
 	# pending GA ubergraph dump or Steam footage measurement.
 	NoiseBus.emit_noise(global_position, 3.0, self, "dash")
@@ -5441,6 +6001,7 @@ func _use_dash() -> void:
 ## True when this dodge press event ALSO matches the `sprint` action (the
 ## authored Shift/L3 double-bind). Mouse side buttons are dodge-only and
 ## return false, so they keep the instant path.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _dodge_press_also_sprints(event: InputEvent) -> bool:
 	if event.is_action_pressed("sprint"):
 		return true
@@ -5453,6 +6014,7 @@ func _dodge_press_also_sprints(event: InputEvent) -> bool:
 ## Advance the deferred shared-key dodge (called every physics tick). Past
 ## DODGE_SPRINT_HOLD_SEC the press belongs to sprint; the release must not
 ## fire a late dodge.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_dodge_tap(delta: float) -> void:
 	if _dodge_tap_elapsed < 0.0:
 		return
@@ -5465,6 +6027,7 @@ func _tick_dodge_tap(delta: float) -> void:
 ## would otherwise freeze mid-hold (sprint poll, wire crank, dodge tap,
 ## crouch-hold). Called by InputContext.on_focus_lost() and the HUD pause
 ## path; InputContext releases the actions themselves.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func reset_input_gesture_state() -> void:
 	_dodge_tap_elapsed = -1.0
 	_dodge_tap_expired = false
@@ -5481,6 +6044,7 @@ func reset_input_gesture_state() -> void:
 	interact_hold_progress = 0.0
 
 
+## Steam: UTATGameplayAbility_Dodge (TAT.hpp:9959) — dodge ability port-side
 func _do_dodge() -> void:
 	if not can_act():
 		return
@@ -5517,6 +6081,7 @@ func _do_dodge() -> void:
 	NoiseBus.emit_noise(global_position, 2.0, self, "dodge")
 
 
+## Steam: UTATGameplayAbility_Dodge (TAT.hpp:9959) — air dodge port-side
 func _do_jump_dodge(dir: Vector3) -> void:
 	# #348: the air-dodge path cancels an in-flight dash like _do_dodge does.
 	dash_active = false
@@ -5529,6 +6094,7 @@ func _do_jump_dodge(dir: Vector3) -> void:
 	_fp_play_action("jump_dodge")
 
 
+## Steam: GA_ClimbDown (extracted/json) — controlled descent port-side
 func _try_climb_down() -> bool:
 	if not can_act():
 		return false
@@ -5538,6 +6104,8 @@ func _try_climb_down() -> bool:
 	return true
 
 
+## Steam: GA_ClimbDown (extracted/json/Gameplay/Traversal/ClimbDown/GA_ClimbDown.json) — descent end
+## port-side
 func _end_climb_down() -> void:
 	climb_down_active = false
 	_cdp_point_active = false
@@ -5552,8 +6120,10 @@ func _end_climb_down() -> void:
 ## C4 (B3-22): nearest authored ClimbDownPoint (meta-tagged node carrying
 ## cdp_intermediate_pos/cdp_final_pos, shaped from BP_ClimbDownPoint_Base
 ## IntermediatePoint/FinalPoint transforms) within interaction reach.
-## Search radius 2.5 m is a PORT_DECISION stand-in for the authored
+## Search radius 2.5 m is a STILL_UNVERIFIED RE gap stand-in (needs dump;
+## downgraded 2026-12-11) for the authored
 ## InteractionBoxTrigger volume until level serialization stamps it.
+## Steam: BP_ClimbDownPoint_Base Intermediate/FinalPoint (extracted/json) — point search port-side
 func _find_climb_down_point() -> Node3D:
 	if not is_inside_tree():
 		return null
@@ -5577,13 +6147,17 @@ func _find_climb_down_point() -> Node3D:
 
 ## C4 (B3-22): start the placed-point descent (GA_ClimbDown owns
 ## GE_ImmuneToFallDamage; no point = refuse, no invented fall).
+## Steam: BP_ClimbDownPoint_Base + GA_ClimbDown (extracted/json) — descent start port-side
 func _try_climb_down_point() -> bool:
 	if not can_act():
 		return false
 	var pt: Node3D = _find_climb_down_point()
 	if pt == null:
 		return false
-	_cdp_intermediate_pos = pt.get_meta("cdp_intermediate_pos", pt.get_meta("cdp_final_pos")) as Vector3
+	_cdp_intermediate_pos = pt.get_meta(
+		"cdp_intermediate_pos",
+		pt.get_meta("cdp_final_pos"),
+	) as Vector3
 	_cdp_final_pos = pt.get_meta("cdp_final_pos") as Vector3
 	_cdp_point_active = true
 	climb_down_active = true
@@ -5593,11 +6167,13 @@ func _try_climb_down_point() -> bool:
 	return true
 
 
+## Steam: UTATGameplayAbility_HeightenedSenses (TAT.hpp:10000) — ability class port-side
 func _toggle_heightened_senses() -> void:
 	heightened_senses_active = not heightened_senses_active
 	_update_heightened_senses()
 
 
+## Steam: UTATGameplayAbility_HeightenedSenses (TAT.hpp:10000) — ability class port-side
 func _update_heightened_senses() -> void:
 	var am: Node = get_node_or_null("/root/AudioManager")
 	if am == null:
@@ -5608,15 +6184,9 @@ func _update_heightened_senses() -> void:
 
 
 # B2 authored stagger/combat abilities (issue #276).
-## H-M13 caller census (full repo, not just player/): the core apply_stagger /
-## end_stagger HAVE gameplay callers (guard_ai.gd:888 guard melee, ranged_attack.gd:155
-## guard ranged, thief line ~3060 fall damage, cause_stagger_from_body_check).
-## The thin aliases below (start/begin/_apply/_start/_do/stagger, the five
-## apply_stagger_* variant shims, _end/is/get/caused/apply_to) have no gameplay
-## callers outside probes; they are kept as delegate shims (no divergent logic:
-## every one forwards to apply_stagger) and pinned by probe_abilities_b2 +
-## probe_player_ai_wave5. _apply_fall_damage honors the fall_immunity metadata
-## set by _try_climb_down.
+## H-M13 caller census: apply_stagger/end_stagger have callers; aliases cut as zero-caller.
+## _apply_fall_damage honors the fall_immunity metadata set by _try_climb_down.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _set_stagger_variant(variant: String, active: bool) -> void:
 	staggered_base_active = (variant == "base") and active
 	staggered_aoe_active = (variant == "aoe") and active
@@ -5625,6 +6195,7 @@ func _set_stagger_variant(variant: String, active: bool) -> void:
 	staggered_from_chain_active = (variant == "from_chain") and active
 
 
+## Port-only: stagger composite (no TAT.hpp stagger class anchor verified)
 func apply_stagger(
 	duration: float = STAGGER_DURATION_DEFAULT,
 	source: String = "",
@@ -5653,66 +6224,7 @@ func apply_stagger(
 	_end_climb_down()
 
 
-func start_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-func begin_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-func _apply_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-func _start_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-func _do_stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-func stagger(
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> void:
-	apply_stagger(duration, source, variant)
-
-
-func apply_stagger_base(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
-	apply_stagger(duration, source, "base")
-
-
-func apply_stagger_aoe(duration: float = STAGGER_DURATION_AOE, source: String = "") -> void:
-	apply_stagger(duration, source, "aoe")
-
-
-func apply_stagger_default(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
-	apply_stagger(duration, source, "default")
-
-
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func apply_stagger_fall_damage(
 	duration: float = STAGGER_DURATION_FALL,
 	source: String = "fall",
@@ -5720,13 +6232,7 @@ func apply_stagger_fall_damage(
 	apply_stagger(duration, source, "fall_damage")
 
 
-func apply_stagger_from_chain(
-	duration: float = STAGGER_DURATION_CHAIN,
-	source: String = "chain",
-) -> void:
-	apply_stagger(duration, source, "from_chain")
-
-
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func end_stagger() -> void:
 	staggered = false
 	stagger_active = false
@@ -5737,57 +6243,23 @@ func end_stagger() -> void:
 	_set_stagger_variant("", false)
 
 
-func _end_stagger() -> void:
-	end_stagger()
-
-
-func is_staggered() -> bool:
-	return staggered or stagger_active
-
-
-func get_staggered() -> bool:
-	return staggered or stagger_active
-
-
-func cause_stagger_from_body_check(target: Node) -> bool:
-	if target == null or not is_instance_valid(target):
-		return false
-	if target.has_method("apply_stagger"):
-		target.call("apply_stagger", STAGGER_DURATION_DEFAULT, "body_check", "from_body_check")
-		return true
-	if target.has_method("apply_stagger_default"):
-		target.call("apply_stagger_default", STAGGER_DURATION_DEFAULT, "body_check")
-		return true
-	return false
-
-
-func _cause_stagger_from_body_check(target: Node) -> bool:
-	return cause_stagger_from_body_check(target)
-
-
-func apply_stagger_to(
-	target: Node,
-	duration: float = STAGGER_DURATION_DEFAULT,
-	source: String = "",
-	variant: String = "base",
-) -> bool:
-	if target == null or not is_instance_valid(target):
-		return false
-	if target.has_method("apply_stagger"):
-		target.call("apply_stagger", duration, source, variant)
-		return true
-	return false
-
-
 ## 05-40 seam: tap entry-point retained for direct-drive probes/tests.
 ## Normal play arms via _arm_fairy_acquire and reaches here only after the
 ## 0.5 s hold completes (_tick_fairy_hold -> _deploy_fairy_now).
+## Steam: BP_PickpocketFairy_FollowActor CDO
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json);
+## UTATPickpocketableComponent (TAT.hpp:11418)
 func _use_pickpocket_fairy() -> void:
 	_deploy_fairy_now()
 
 
+## Steam: BP_PickpocketFairy_FollowActor CDO
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json) —
+## deploy mechanics port-side
 func _deploy_fairy_now() -> void:
 	if not can_act():
+		return
+	if _pickpocket_fairy_deployed:
 		return
 	if pickpocket_cooldown > 0.0:
 		return
@@ -5821,23 +6293,27 @@ func _deploy_fairy_now() -> void:
 	_fairy_seq += 1
 	# 05-39: invented 3.0 m "fairy" spawn emit deleted with the fail radius
 	# (no Noise source in the Pickpocket CDOs); deploy is silent.
-	PickpocketFairyScript.deploy(get_parent(), global_position, mark, self)
+	var fairy: Node3D = PickpocketFairyScript.deploy(
+		get_parent(),
+		global_position,
+		mark,
+		self,
+	) as Node3D
+	if fairy != null:
+		_pickpocket_fairy_deployed = true
+		fairy.tree_exited.connect(_on_pickpocket_fairy_tree_exited, CONNECT_ONE_SHOT)
 	tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
 
 
-## 05-39: _on_fairy_arrived retired (the follow-actor in pickpocket_fairy.gd
-## owns chase/block/steal). Kept as a silent no-op seam for direct-drive
-## probes: the invented FAIRY_FAIL_RADIUS_M emit is deleted at every site
-## (no FailRadius/Noise property in any Pickpocket CDO), so a blocked mark
-## here produces no noise and no steal.
-func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
-	if seq != _fairy_seq:
-		return
-	if not is_instance_valid(mark) or not (mark is Node3D):
-		return
-	pickpocket_is_blocked(mark as Node3D, throw_pos) # evaluated; emit deleted (05-39)
+## Deployed gate release: the live fairy ended (arrived/failed/freed), so
+## the Infinite GE lifts and a new deploy is allowed again.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
+func _on_pickpocket_fairy_tree_exited() -> void:
+	_pickpocket_fairy_deployed = false
 
 
+## Steam: UTATCombatFunctionLibrary FindStealthTakedownTarget (TAT.hpp:9077) — nearest-target
+## port-side
 func _find_nearest_guard(max_dist: float) -> Node3D:
 	var best: Node3D = null
 	var best_d: float = max_dist
@@ -5860,6 +6336,8 @@ func _find_nearest_guard(max_dist: float) -> Node3D:
 ## is -Z (same convention as guard_ai._can_see_player); a forward dot above
 ## 0.35 means the player is in front -> refuse. Behind and side are allowed,
 ## and no facing cone is imposed on pickpocketing.
+## Steam: UTATCombatFunctionLibrary CanPerformStealthTakedownAgainst (TAT.hpp:9078) —
+## geometry gate port-side
 func _takedown_geometry_ok(guard_node: Node3D) -> bool:
 	if guard_node == null or not is_instance_valid(guard_node):
 		return false
@@ -5889,6 +6367,7 @@ func _takedown_geometry_ok(guard_node: Node3D) -> bool:
 ## Dodge -5, WeaponAttack.Light -10 (Heavy -20 exists but unwired).
 ## Dash spends 0 (GA_Dash has no CostGameplayEffectClass; cooldown only).
 ## Regen delay 1.0 s after any spend (GE_Stamina_Regen gate).
+## Steam: ATATCharacter _staminaRtpc (TAT.hpp:4603) — stamina spend port-side
 func _spend_stamina(curve_key: String, fallback_cost: float) -> void:
 	var cost: float = absf(GameData.eval_curve("CT_StaminaSystem", curve_key, 1.0, -fallback_cost))
 	stamina = maxf(0.0, stamina - cost)
@@ -5896,6 +6375,7 @@ func _spend_stamina(curve_key: String, fallback_cost: float) -> void:
 	_emit_stamina_if_changed()
 
 
+## Steam: UTATCombatFunctionLibrary PerformStealthTakedown (TAT.hpp:9065) — takedown port-side
 func _try_blackjack(preferred: Node3D = null) -> void:
 	# P1 prompt/target mismatch: the hold action prompts off _find_nearest_guard
 	# but the old loop struck group-order first, so the struck guard could differ
@@ -5953,6 +6433,7 @@ func _try_blackjack(preferred: Node3D = null) -> void:
 
 
 ## P1 prompt/target mismatch: prompted (nearest) guard first, group order after.
+## Steam: UTATCombatFunctionLibrary FindStealthTakedownTarget (TAT.hpp:9077) — candidates port-side
 func _blackjack_candidates(preferred: Node3D) -> Array[Node]:
 	var candidates: Array[Node] = []
 	if preferred != null and is_instance_valid(preferred):
@@ -5963,6 +6444,7 @@ func _blackjack_candidates(preferred: Node3D) -> Array[Node]:
 	return candidates
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _play_blackjack_camera_punch() -> void:
 	if cam == null:
 		return
@@ -5987,6 +6469,7 @@ func _play_blackjack_camera_punch() -> void:
 ## camera. No-op (loud UE-path warning, never a crash) when the 3P body failed
 ## to load, the manifest lacks the clip, or the skeletons share no bones -- the
 ## strike path still applies.
+## Steam: UTATCombatFunctionLibrary (TAT.hpp:9065) — attacker montage port-side
 func _tp_takedown_atk_start(target: Node3D = null) -> void:
 	_tp_takedown_stop() # P2: kill a stale attacker montage before replaying so swings never layer.
 	var skel := _tp_crank_body_skel()
@@ -6017,6 +6500,7 @@ func _tp_takedown_atk_start(target: Node3D = null) -> void:
 	_tp_takedown_present(player.get_animation(clip_name).length, target)
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _process(delta: float) -> void:
 	_update_first_person(delta)
 	# Authored notify timing (RE-F-06/RE-F-12) and the takedown presentation
@@ -6032,6 +6516,8 @@ func _process(delta: float) -> void:
 		_update_smoke_trajectory()
 
 
+## Steam: BP_Player_Thief_Spider first-person meshes
+## (extracted/json/Character/Player/BP_Player_Thief_Spider.json) — rig build port-side
 func _build_first_person_rig() -> void:
 	if cam == null:
 		return
@@ -6060,6 +6546,7 @@ func _build_first_person_rig() -> void:
 		_update_fp_anim_state()
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _get_fp_mat_loader() -> Node:
 	if _fp_mat_loader == null or not is_instance_valid(_fp_mat_loader):
 		_fp_mat_loader = LevelLoaderScript.new()
@@ -6068,6 +6555,7 @@ func _get_fp_mat_loader() -> Node:
 	return _fp_mat_loader
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _bind_ue_mesh_materials(root_node: Node, ue_mesh_path: String) -> void:
 	if root_node == null or ue_mesh_path == "":
 		return
@@ -6097,6 +6585,7 @@ func _bind_ue_mesh_materials(root_node: Node, ue_mesh_path: String) -> void:
 				mi.set_surface_override_material(s, mat)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _set_cast_shadow_recursive(
 	root_node: Node,
 	mode: GeometryInstance3D.ShadowCastingSetting,
@@ -6107,6 +6596,7 @@ func _set_cast_shadow_recursive(
 		_set_cast_shadow_recursive(child, mode)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 static func _ensure_vm_shaders() -> void:
 	if _vm_opaque_shader == null:
 		_vm_opaque_shader = Shader.new()
@@ -6243,6 +6733,7 @@ void fragment() {
 """
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _wrap_material_for_vm(src_mat: Material) -> ShaderMaterial:
 	const VM_EMISSION_CAP := 0.65
 	_ensure_vm_shaders()
@@ -6320,6 +6811,7 @@ func _wrap_material_for_vm(src_mat: Material) -> ShaderMaterial:
 	return smat
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _apply_viewmodel_isolation(root_node: Node) -> void:
 	if root_node == null:
 		return
@@ -6343,6 +6835,7 @@ func _apply_viewmodel_isolation(root_node: Node) -> void:
 ## (instead of inverting camera_position's +90 deg X root basis, which pitched
 ## the torso onto its back). Identity scale is kept (mesh bounds already in
 ## meters).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _try_build_real_fp_arms() -> bool:
 	_fp_arm_skel = null
 	_fp_arm_holder = null
@@ -6405,6 +6898,7 @@ func _try_build_real_fp_arms() -> bool:
 
 ## Retargets the 1P clips onto the 1P arm skeleton. Any failure
 ## (manifest, GLB, zero shared bones) returns false for the fallback path.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _setup_fp_anims() -> bool:
 	fp_anim_player = null
 	_fp_anim_lib = null
@@ -6429,6 +6923,7 @@ func _setup_fp_anims() -> bool:
 ## (weapon_r_1p first, then hand fallbacks). Without a matching bone the
 ## tool root stays parentless and the caller keeps the camera-relative
 ## fallback.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _attach_fp_tool_to_hand() -> void:
 	_fp_tool_on_bone = false
 	if _fp_arm_skel == null or not is_instance_valid(_fp_arm_skel):
@@ -6455,12 +6950,14 @@ func _attach_fp_tool_to_hand() -> void:
 ## only mantle_300 deviates from 1.0 at 1.5). Role-driven rates keep the
 ## one-shot parkour clips (mantle/vault/climb/dash/scramble) at authored speed
 ## on every play site, including the state-machine path in _fp_play_fp_clip.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_role_speed_scale(role: String) -> float:
 	if _fp_anim_lib != null and _fp_anim_lib.has_method("fp_role_rate"):
 		return maxf(float(_fp_anim_lib.call("fp_role_rate", role)), 0.01)
 	return 1.0
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_play_action(role: String) -> void:
 	if not _fp_use_real_arms or fp_anim_player == null or _fp_anim_lib == null:
 		return
@@ -6476,6 +6973,7 @@ func _fp_play_action(role: String) -> void:
 	fp_anim_player.play(clip_name, 0.08)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _select_fp_anim_role(moving: bool) -> String:
 	if is_mantling:
 		return _mantle_clip_role
@@ -6554,12 +7052,16 @@ func _select_fp_anim_role(moving: bool) -> String:
 
 ## Drives the real 1P clip state machine using verified tool idle/loco/crank/
 ## disguise clips (respecting R3 L6: no fabricated unarmed 1P jump/idle clips).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_fp_anim_state() -> void:
 	if not _fp_use_real_arms or fp_anim_player == null or _fp_anim_lib == null:
 		return
 	if _fp_action_ttl > 0.0 and fp_anim_player.is_playing():
 		return
 	var planar: float = Vector2(velocity.x, velocity.z).length()
+	# STILL_UNVERIFIED (REAP-MOTION CUT-6): the 0.5 m/s moving threshold
+	# has no shipped AnimBP anchor (authored speeds are 350/550 cm/s DAM
+	# gates); cosmetic 1P clip choice only, kept explicitly unverified.
 	var moving: bool = is_on_floor() and planar > 0.5
 	var role: String = _select_fp_anim_role(moving)
 	var clip_name: String = str(_fp_anim_lib.call("ensure_fp_clip", fp_anim_player, role))
@@ -6570,9 +7072,14 @@ func _update_fp_anim_state() -> void:
 		var fallback_role: String = "crouch" if is_crouching else ("sprint" if is_sprinting else "walk")
 		clip_name = str(_fp_anim_lib.clip_for_role(fallback_role))
 	if clip_name != "":
-		_fp_play_fp_clip(clip_name, _is_cranking and role == "zipwire_crank", _fp_role_speed_scale(role))
+		_fp_play_fp_clip(
+			clip_name,
+			_is_cranking and role == "zipwire_crank",
+			_fp_role_speed_scale(role),
+		)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_play_fp_clip(clip_name: String, sustained: bool = false, rate: float = 1.0) -> void:
 	if fp_anim_player == null or clip_name == "":
 		return
@@ -6599,6 +7106,7 @@ func _fp_play_fp_clip(clip_name: String, sustained: bool = false, rate: float = 
 ## and AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_* drives the tool skeleton's
 ## gear/arrow/spring/blade/hinge/trigger joints. Without this second player the
 ## crank hand moved but the mechanism stayed frozen.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _setup_gear_anim(loaded: Node) -> void:
 	_gear_anim_player = null
 	_gear_anim_lib = null
@@ -6634,6 +7142,7 @@ func _setup_gear_anim(loaded: Node) -> void:
 
 ## Plays the 4.35 s authored reload montage once, then the 1.32 s crank loop
 ## for the remainder of the 6 s hold (CT_WireCrank.CrankDuration lvl 0).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _start_gear_crank() -> void:
 	if (_gear_anim_player == null
 			or not is_instance_valid(_gear_anim_player)
@@ -6650,6 +7159,7 @@ func _start_gear_crank() -> void:
 		_gear_anim_player.play(loop_clip, 0.0)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_gear_crank() -> void:
 	if _gear_anim_player == null or not is_instance_valid(_gear_anim_player):
 		return
@@ -6660,6 +7170,7 @@ func _tick_gear_crank() -> void:
 		_gear_anim_player.play(_gear_loop_clip, 0.0)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _stop_gear_crank() -> void:
 	if (_gear_anim_player != null
 			and is_instance_valid(_gear_anim_player)
@@ -6678,6 +7189,7 @@ func _stop_gear_crank() -> void:
 ## manual _tp_crank_tick spin is then skipped so the authored UE rotation (and
 ## its arrow/gear phase) is not overwritten; the probe still gets the manual
 ## path because it calls _tp_crank_tick without starting a crank.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _gear_drives_crank_arm() -> bool:
 	if (_gear_anim_player == null
 			or not is_instance_valid(_gear_anim_player)
@@ -6703,6 +7215,7 @@ func _gear_drives_crank_arm() -> bool:
 ## (real SK_Zipwire crank_handle bone, else the ZipwireCrankHandle fallback
 ## sub-node) for the per-tick spin. Never touches fp_anim_player: the hidden
 ## 1P viewmodel keeps its own reload loop (animation_library.gd:84 untouched).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_crank_body_skel() -> Skeleton3D:
 	if mesh_root == null or not is_instance_valid(mesh_root):
 		return null
@@ -6717,6 +7230,7 @@ func _tp_crank_body_skel() -> Skeleton3D:
 ## (never a crash) when the 3P body failed to load, the manifest lacks the
 ## clip, or the skeletons share no bones; the fallback handle still spins
 ## procedurally via _tp_crank_tick in that case.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_crank_start() -> void:
 	_stop_gear_crank()
 	_tp_crank_reset_handle()
@@ -6756,6 +7270,7 @@ func _tp_crank_start() -> void:
 const ZIPWIRE_CRANK_BONES: Array[String] = ["crank_arm", "crank_handle", "crank"]
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_crank_tick() -> void:
 	if fp_tool_root == null or not is_instance_valid(fp_tool_root):
 		return
@@ -6777,6 +7292,7 @@ func _tp_crank_tick() -> void:
 
 
 ## Resets the handle to rest pose (identity bone pose / zero pivot rotation).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_crank_reset_handle() -> void:
 	if fp_tool_root == null or not is_instance_valid(fp_tool_root):
 		return
@@ -6796,6 +7312,7 @@ func _tp_crank_reset_handle() -> void:
 
 ## Stops the 3P crank montage player; the handle keeps its final pose until
 ## the next crank resets it.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_crank_stop() -> void:
 	_stop_gear_crank()
 	_tp_crank_reset_handle()
@@ -6810,6 +7327,7 @@ func _tp_crank_stop() -> void:
 ## P2 TPTakedownPlayer never stopped: overlapping crank+takedown montages
 ## fought on the same rig. Stops the attacker montage (never a crash when the
 ## rig failed to load) and restores the first-person presentation (RE-F-11).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_takedown_stop() -> void:
 	_tp_takedown_restore()
 	if mesh_root == null or not is_instance_valid(mesh_root):
@@ -6823,6 +7341,7 @@ func _tp_takedown_stop() -> void:
 ## Presents the authored grapple: the 3P body becomes visible for the montage
 ## and a temporary over-the-shoulder camera replaces the first-person view, so
 ## the synced attacker/victim choreography is actually on screen (RE-F-11).
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_takedown_present(duration: float, target: Node3D = null) -> void:
 	_tp_takedown_ttl = maxf(duration, 0.5)
 	_tp_takedown_presenting = true
@@ -6857,6 +7376,7 @@ func _tp_takedown_present(duration: float, target: Node3D = null) -> void:
 	_tp_takedown_cam.current = true
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tp_takedown_restore() -> void:
 	if not _tp_takedown_presenting:
 		_tp_takedown_ttl = 0.0
@@ -6875,6 +7395,7 @@ func _tp_takedown_restore() -> void:
 		fp_rig.visible = true
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _tick_takedown_presentation(delta: float) -> void:
 	if not _tp_takedown_presenting:
 		return
@@ -6885,6 +7406,7 @@ func _tick_takedown_presentation(delta: float) -> void:
 
 ## Authored blackjack contact (RE-F-12). Queues the KO for the swing's authored
 ## CombatHitbox window instead of applying it the frame the key is pressed.
+## Steam: UTATCombatFunctionLibrary (TAT.hpp:9065) — swing-window queue port-side
 func _queue_blackjack_hit(target: Node3D, dmg: float) -> void:
 	var at: float = AnimNotify.hit_time(BLACKJACK_SWING_CLIP)
 	if at <= 0.0:
@@ -6896,6 +7418,7 @@ func _queue_blackjack_hit(target: Node3D, dmg: float) -> void:
 	_bj_pending.append({ "guard": target, "dmg": dmg, "clip": BLACKJACK_SWING_CLIP, "at": at, "elapsed": 0.0 })
 
 
+## Steam: UTATCombatFunctionLibrary (TAT.hpp:9065) — pending-hit tick port-side
 func _tick_pending_melee(delta: float) -> void:
 	if _bj_pending.is_empty():
 		return
@@ -6916,6 +7439,7 @@ func _tick_pending_melee(delta: float) -> void:
 	_bj_pending = remaining
 
 
+## Steam: UTATCombatFunctionLibrary PerformStealthTakedown (TAT.hpp:9065) — takedown hit port-side
 func _apply_blackjack_hit(target: Node3D, dmg: float) -> void:
 	if not is_instance_valid(target) or not target.has_method("take_knockout"):
 		return
@@ -6933,6 +7457,7 @@ func _apply_blackjack_hit(target: Node3D, dmg: float) -> void:
 
 ## Small procedural swing offset for the bone-attached tool when no real
 ## one-shot action animation is driving the wrist/socket.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_fp_tool_on_bone(swing_k: float) -> void:
 	if not _fp_tool_on_bone or fp_tool_root == null:
 		return
@@ -6947,6 +7472,7 @@ func _update_fp_tool_on_bone(swing_k: float) -> void:
 ## Procedural fallback rig (box gloves). Built only when the real ThiefNisha
 ## 1P mesh or clips fail to load, so machines without the assets see no
 ## regression.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_procedural_fp_hands() -> void:
 	var glove_mat: StandardMaterial3D = StandardMaterial3D.new()
 	glove_mat.albedo_color = Color(0.07, 0.075, 0.10)
@@ -6966,6 +7492,7 @@ func _build_procedural_fp_hands() -> void:
 	_make_glove_hand(fp_hand_r_root, glove_mat, true)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _make_glove_hand(parent: Node3D, glove_mat: StandardMaterial3D, is_right: bool) -> void:
 	var palm_mesh: BoxMesh = BoxMesh.new()
 	palm_mesh.size = Vector3(0.09, 0.055, 0.15)
@@ -7000,6 +7527,7 @@ func _make_glove_hand(parent: Node3D, glove_mat: StandardMaterial3D, is_right: b
 	parent.add_child(cuff)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_clear_tool() -> void:
 	_stop_gear_crank()
 	_gear_anim_player = null
@@ -7020,6 +7548,7 @@ func _fp_clear_tool() -> void:
 ## same teardown as their MeshInstance emit the dummy-RS
 ## `Parameter "material" is null.` ERROR; clearing first lets the mesh
 ## surface material carry the instance out.
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _clear_surface_overrides(root_node: Node) -> void:
 	if root_node is MeshInstance3D:
 		var mi := root_node as MeshInstance3D
@@ -7031,6 +7560,7 @@ func _clear_surface_overrides(root_node: Node) -> void:
 		_clear_surface_overrides(child)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_set_tool(tool_id: String) -> void:
 	fp_tool_id = tool_id
 	if fp_tool_root == null:
@@ -7059,12 +7589,14 @@ func _fp_set_tool(tool_id: String) -> void:
 			_build_fp_blackjack_fallback()
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _load_raw_tex(path: String) -> Texture2D:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
 	return ResourceLoader.load(path) as Texture2D
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _apply_blackjack_materials(root_node: Node) -> void:
 	# Mi_Blackjack is null in materials.json (lowercase Mi_ skipped by parser);
 	# bind T_Blackjack_{D,N,ORM}.png directly per Mi_Blackjack.json.
@@ -7092,6 +7624,7 @@ func _apply_blackjack_materials(root_node: Node) -> void:
 				mi.set_surface_override_material(s, mat)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _apply_vistara_materials(root_node: Node) -> void:
 	# SK_VistaraDiamond.json SkeletalMaterials (verified in dump): slot 0
 	# M_VistaraDiamond1 -> /Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond
@@ -7145,10 +7678,14 @@ func _apply_vistara_materials(root_node: Node) -> void:
 			continue
 		if mi.mesh.get_surface_count() >= 1:
 			mi.set_surface_override_material(0, gem_mat)
-		if mi.mesh.get_surface_count() >= 2 and tong_mat != null:
-			mi.set_surface_override_material(1, tong_mat)
+		if mi.mesh.get_surface_count() >= 2:
+			# Authored slot 1 is the tongs MI (SK_VistaraDiamond.json
+			# SkeletalMaterials[1]): never leave the gem's surface-0
+			# override bleeding onto it when the loader seam is absent.
+			mi.set_surface_override_material(1, tong_mat if tong_mat != null else gem_mat)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _apply_fairy_materials(root_node: Node) -> void:
 	const FAIRY_ORB_ENERGY_CAP := 0.65
 	# SK_PickpocketFairy has 5 surfaces: [0] bubble orb & [2] jar had stem
@@ -7198,6 +7735,7 @@ func _apply_fairy_materials(root_node: Node) -> void:
 			mi.set_surface_override_material(2, jar_mat)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_try_load_tool_glb(tool_id: String) -> Node:
 	var specs: Dictionary = {
 		"zipwire": {
@@ -7257,6 +7795,7 @@ func _fp_try_load_tool_glb(tool_id: String) -> Node:
 const FP_FALLBACK_ENERGY_CAP := 0.65
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_fallback_mat(base: Color, emission: Color, energy: float) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = base
@@ -7281,6 +7820,7 @@ func _fp_fallback_mat(base: Color, emission: Color, energy: float) -> StandardMa
 	return mat
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_fp_blackjack_fallback() -> void:
 	var leather: StandardMaterial3D = _fp_fallback_mat(Color(0.12, 0.09, 0.07), Color(0, 0, 0), 0.0)
 	var handle_mesh: CylinderMesh = CylinderMesh.new()
@@ -7309,6 +7849,7 @@ func _build_fp_blackjack_fallback() -> void:
 	fp_tool_root.add_child(club_head)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_fp_zipwire_fallback() -> void:
 	const ZIPWIRE_TIP_ENERGY_CAP := 0.65
 	var frame_mat: StandardMaterial3D = _fp_fallback_mat(
@@ -7393,6 +7934,7 @@ func _build_fp_zipwire_fallback() -> void:
 	crank_pivot.add_child(knob)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_fp_smoke_fallback() -> void:
 	var bomb_mat: StandardMaterial3D = _fp_fallback_mat(
 		Color(0.10, 0.10, 0.12),
@@ -7424,6 +7966,7 @@ func _build_fp_smoke_fallback() -> void:
 	fp_tool_root.add_child(fuse)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_fp_sap_fallback() -> void:
 	const SAP_VIAL_ENERGY_CAP := 0.65
 	var vial_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -7457,6 +8000,7 @@ func _build_fp_sap_fallback() -> void:
 	fp_tool_root.add_child(vial)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _build_fp_fairy_fallback() -> void:
 	const FAIRY_FALLBACK_ENERGY_CAP := 0.65
 	var glow_mat: StandardMaterial3D = _fp_fallback_mat(
@@ -7489,10 +8033,12 @@ func _build_fp_fairy_fallback() -> void:
 	fp_tool_root.add_child(orb)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _fp_play_swing() -> void:
 	fp_swing_t = 0.32
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_smoke_trajectory() -> void:
 	const SMOKE_TRAJ_ENERGY_CAP := 0.65
 	# Swarm #25: the arc is an aim/throw preview — visible only while the
@@ -7585,6 +8131,7 @@ func _update_smoke_trajectory() -> void:
 	mesh_im.surface_end()
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_first_person(delta: float) -> void:
 	if fp_rig == null or cam == null:
 		return
@@ -7629,6 +8176,7 @@ func _update_first_person(delta: float) -> void:
 		fp_hand_l_root.position.y = -0.24 + cos(fp_bob_phase * 2.0 + 1.2) * bob_amp * 0.7
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_prop_highlight() -> void:
 	var best: Node = _get_nearest_ko_guard()
 	if best == null:
@@ -7642,6 +8190,7 @@ func _update_prop_highlight() -> void:
 		VfxManager.set_prop_highlight(fp_highlight_target, true)
 
 
+## Port-only: port composite/presentation helper (anchored subsystems cited at public seams)
 func _update_thief_vision() -> void:
 	thief_vision = thief_vision_on
 	if not is_inside_tree():
@@ -7672,144 +8221,180 @@ func _update_thief_vision() -> void:
 #   get_test_zipwire_cable_mesh / get_test_smoke_traj_mesh.
 # ---------------------------------------------------------------------------
 ## Test seam: drive one wall-climb tick. Returns the private tick's result.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	return _tick_wall_climb(delta, wish)
 
 
 ## Test seam (Cycle-4): authored scramble settings resolver for a surface.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_scramble_settings_for(surface: String) -> Dictionary:
 	return _scramble_settings(surface)
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_try_climb_down_point() -> bool:
 	return _try_climb_down_point()
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_end_climb_down() -> void:
 	_end_climb_down()
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_apply_wire_stun(target: Variant) -> Dictionary:
 	return _apply_wire_stun_on_anchor(target)
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_wire_length_for_rank(rank: int) -> float:
 	return wire_length_for_rank(rank)
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_try_ledge_grab() -> bool:
 	return _try_ledge_grab()
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_release_ledge_grab() -> void:
 	_release_ledge_grab()
 
 
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_wall_climb_speeds_for(surface: String) -> Dictionary:
 	return _wall_climb_speeds(surface)
 
 
+## Test seam (T1-10-E): resolved climb surface name for a hit dictionary.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
+func test_wall_climb_surface_name_for(hit: Dictionary) -> String:
+	return _wall_climb_surface_name(hit)
+
+
 ## Test seam: enter the wire-crank channel.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_begin_wire_crank() -> void:
 	_begin_wire_crank()
 
 
 ## Test seam: advance the wire-crank channel by delta.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	_tick_wire_crank(delta, force_holding)
 
 
 ## Test seam: exit the wire-crank channel (keep_hang holds the cable).
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_end_wire_crank(keep_hang: bool = false) -> void:
 	_end_wire_crank(keep_hang)
 	_test_keep_wire_hang = keep_hang and is_wire_hanging
 
 
 ## Test seam: refresh zipwire cable visibility/transform.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_update_zipwire_cable() -> void:
 	_update_zipwire_cable()
 
 
 ## Test seam: run one sustained-systems (disguise/viewcone) tick.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tick_sustained_systems(delta: float) -> void:
 	_tick_sustained_systems(delta)
 
 
 ## Test seam: run one shock-debuff tick.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tick_shock(delta: float) -> void:
 	_tick_shock(delta)
 
 
 ## Test seam: throw one smoke bomb through the production spawn path.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_use_smoke_bomb() -> void:
 	_use_smoke_bomb()
 
 
 ## Test seam: attempt a spider-grapple launch. Returns the private result.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_try_spider_grapple() -> bool:
 	return _try_spider_grapple()
 
 
 ## Test seam: deliver a (possibly stale) sap arm-timer callback.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_on_sap_armed(seq: int, aim: Vector3) -> void:
 	_on_sap_armed(seq, aim)
 
 
 ## Test seam: start the 3P takedown attacker presentation.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tp_takedown_atk_start(target: Node3D = null) -> void:
 	_tp_takedown_atk_start(target)
 
 
 ## Test seam: resolve the 3P crank/takedown body skeleton.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tp_crank_body_skel() -> Skeleton3D:
 	return _tp_crank_body_skel()
 
 
 ## Test seam: stop the 3P takedown presentation and restore first person.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_tp_takedown_stop() -> void:
 	_tp_takedown_stop()
 
 
 ## Test seam: refresh the smoke-trajectory preview arc.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func test_update_smoke_trajectory() -> void:
 	_update_smoke_trajectory()
 
 
 ## Test seam: current 1P arm clip name.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func get_test_fp_current_clip() -> String:
 	return _fp_current_clip
 
 
 ## Test seam: current gear crank clip name.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func get_test_gear_current_clip() -> String:
 	return _gear_current_clip
 
 
 ## Test seam: true while the 3P takedown is presenting.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func is_test_takedown_presenting() -> bool:
 	return _tp_takedown_presenting
 
 
 ## Test seam: true while the wire-crank channel is held.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func is_test_cranking() -> bool:
 	return _is_cranking
 
 
 ## Test seam: true when the real BodyUpper1P rig is active.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func is_test_fp_use_real_arms() -> bool:
 	return _fp_use_real_arms
 
 
 ## Test seam: 1P arm holder node.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func get_test_fp_arm_holder() -> Node3D:
 	return _fp_arm_holder
 
 
 ## Test seam: persistent zipwire cable mesh.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func get_test_zipwire_cable_mesh() -> MeshInstance3D:
 	return _zipwire_cable_mesh
 
 
 ## Test seam: smoke-trajectory preview mesh.
+## Port-only: test seam wrapper (forwards to private impl; no shipped counterpart)
 func get_test_smoke_traj_mesh() -> MeshInstance3D:
 	return _smoke_traj_mesh

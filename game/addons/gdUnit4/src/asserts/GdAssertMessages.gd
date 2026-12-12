@@ -1,8 +1,8 @@
 class_name GdAssertMessages
 extends Resource  # gdstyle:ignore-file=quality/max-public-methods
 
-const SUB_COLOR := Color(1, 0, 0, .15)
-const ADD_COLOR := Color(0, 1, 0, .15)
+const SUB_COLOR := Color(1, 0, 0, 0.15)
+const ADD_COLOR := Color(0, 1, 0, 0.15)
 const NO_ORPHAN_DETAILS := "⚠️No details available. Run tests in debug mode to collect details."
 # Dictionary of control characters and their readable representations
 const CONTROL_CHARS = {
@@ -22,6 +22,7 @@ static var _error_color := GdUnitEditorColorTheme.state_failure.to_html()
 static var _value_color := GdUnitEditorColorTheme.value_color.to_html()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func format_dict(value: Variant) -> String:
 	if not value is Dictionary:
 		return str(value)
@@ -37,6 +38,7 @@ static func format_dict(value: Variant) -> String:
 
 
 # improved version of InputEvent as text
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func input_event_as_text(event: InputEvent) -> String:
 	var text := ""
 	if event is InputEventKey:
@@ -77,7 +79,12 @@ static func input_event_as_text(event: InputEvent) -> String:
 	return text.dedent()
 
 
-static func colored_diff(current: String, expected: String, hunks: Array[GdDiffTool.Hunk]) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func colored_diff(
+	current: String,
+	expected: String,
+	hunks: Array[GdDiffTool.Hunk],
+) -> String:
 	if current.is_empty() and hunks.is_empty():
 		return "<empty>"
 	var result := PackedStringArray()
@@ -85,7 +92,8 @@ static func colored_diff(current: String, expected: String, hunks: Array[GdDiffT
 	@warning_ignore_start("return_value_discarded")
 	for hunk: GdDiffTool.Hunk in hunks:
 		result.append(current.substr(position, hunk.current_start - position))
-		# characters only found in the expected value are missing, characters only found in the current value are additional
+		# characters only found in the expected value are missing, characters only found in the
+		# current value are additional
 		if hunk.expected_len > 0:
 			result.append(format_chars(expected.substr(hunk.expected_start, hunk.expected_len), SUB_COLOR))
 		if hunk.current_len > 0:
@@ -96,6 +104,7 @@ static func colored_diff(current: String, expected: String, hunks: Array[GdDiffT
 	return "".join(result)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _typed_value(value: Variant) -> String:
 	return GdDefaultValueDecoder.decode(value)
 
@@ -104,6 +113,7 @@ static func _warning(error: String) -> String:
 	return "[color=%s]%s[/color]" % [_warn_color, error]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _error(error: String) -> String:
 	return "[color=%s]%s[/color]" % [_error_color, error]
 
@@ -118,6 +128,7 @@ static func _nerror(number: Variant) -> String:
 			return "[color=%s]%s[/color]" % [_error_color, str(number)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _colored(value: Variant, color: Color) -> String:
 	return "[color=%s]%s[/color]" % [color.to_html(), value]
 
@@ -151,19 +162,27 @@ static func _colored_value(value: Variant) -> String:  # gdstyle:ignore=quality/
 			return "'[color=%s]%s[/color]'" % [_value_color, value]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _index_report_as_table(index_reports: Array) -> String:
 	var table := "[table=3]$cells[/table]"
 	var header := "[cell][right][b]$text[/b][/right]\t[/cell]"
 	var cell := "[cell][right]$text[/right]\t[/cell]"
-	var cells := header.replace("$text", "Index") + header.replace("$text", "Current") + header.replace("$text", "Expected")
+	var cells := header.replace(
+		"$text",
+		"Index",
+	) + header.replace("$text", "Current") + header.replace("$text", "Expected")
 	for report: Variant in index_reports:
 		var index: String = str(report["index"])
 		var current: String = str(report["current"])
 		var expected: String = str(report["expected"])
-		cells += cell.replace("$text", index) + cell.replace("$text", current) + cell.replace("$text", expected)
+		cells += cell.replace(
+			"$text",
+			index,
+		) + cell.replace("$text", current) + cell.replace("$text", expected)
 	return table.replace("$cells", cells)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func orphan_warning(orphans_count: int, info: String) -> String:
 	if EngineDebugger.is_active():
 		return """
@@ -185,6 +204,7 @@ static func orphan_warning(orphans_count: int, info: String) -> String:
 		]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func orphan_detected(orphan_count: int) -> String:
 	if EngineDebugger.is_active():
 		return "%s Detected %s orphan nodes." % [
@@ -200,6 +220,7 @@ static func orphan_detected(orphan_count: int) -> String:
 		]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func orphan_node_info(orphan_info: GdUnitOrphanNodeInfo) -> String:
 	var message := "<%s> Id:%s" % [
 		_colored(orphan_info._type, GdUnitEditorColorTheme.engine_type_color),
@@ -210,6 +231,7 @@ static func orphan_node_info(orphan_info: GdUnitOrphanNodeInfo) -> String:
 	return message
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func fuzzer_interuped(iterations: int, error: String) -> String:
 	return "%s %s %s\n %s" % [
 		_error("Found an error after"),
@@ -218,23 +240,33 @@ static func fuzzer_interuped(iterations: int, error: String) -> String:
 		error]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func test_timeout(timeout: int) -> String:
-	return "%s\n %s" % [_error("Timeout !"), _colored_value("Test timed out after %s" % LocalTime.elapsed(timeout))]
+	return "%s\n %s" % [
+		_error("Timeout !"),
+		_colored_value("Test timed out after %s" % LocalTime.elapsed(timeout)),
+	]
 
 
 static func test_session_terminated() -> String:
 	return "%s" % _error("Test Session Terminated")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func test_suite_skipped(hint: String, skip_count: int) -> String:
 	return """
 		%s
 		  Skipped %s tests
 		  Reason: %s
 		""".dedent().trim_prefix("\n")\
-		% [_error("The Entire test-suite is skipped!"), _colored_value(skip_count), _colored_value(hint)]
+		% [
+			_error("The Entire test-suite is skipped!"),
+			_colored_value(skip_count),
+			_colored_value(hint),
+		]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func test_skipped(hint: String) -> String:
 	return """
 		%s
@@ -243,6 +275,7 @@ static func test_skipped(hint: String) -> String:
 		% [_error("This test is skipped!"), _colored_value(hint)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_not_implemented() -> String:
 	return _error("Test not implemented!")
 
@@ -251,10 +284,16 @@ static func error_with_message(message: String) -> String:
 	return _error(message)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_null(current: Variant) -> String:
-	return "%s %s but was %s" % [_error("Expecting:"), _colored_value(null), _colored_value(current)]
+	return "%s %s but was %s" % [
+		_error("Expecting:"),
+		_colored_value(null),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_not_null() -> String:
 	return "%s %s" % [_error("Expecting: not to be"), _colored_value(null)]
 
@@ -266,14 +305,23 @@ static func error_equal(current: Variant, expected: Variant, index_reports: Arra
 		 but was
 		 %s""".dedent().trim_prefix("\n") % [_error("Expecting:"), _colored_value(expected), _colored_value(current)]
 	if not index_reports.is_empty():
-		report += "\n\n%s\n%s" % [_error("Differences found:"), _index_report_as_table(index_reports)]
+		report += "\n\n%s\n%s" % [
+			_error("Differences found:"),
+			_index_report_as_table(index_reports),
+		]
 	return report
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_not_equal(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n not equal to\n %s" % [_error("Expecting:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n not equal to\n %s" % [
+		_error("Expecting:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_not_equal_case_insensetiv(current: Variant, expected: Variant) -> String:
 	return "%s\n %s\n not equal to (case insensitiv)\n %s" % [
 			_error("Expecting:"), _colored_value(expected), _colored_value(current)]
@@ -283,23 +331,34 @@ static func error_is_empty(current: Variant) -> String:
 	return "%s\n must be empty but was\n %s" % [_error("Expecting:"), _colored_value(current)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_not_empty() -> String:
 	return "%s\n must not be empty" % [_error("Expecting:")]
 
 
 static func error_is_same(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n to refer to the same object\n %s" % [_error("Expecting:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n to refer to the same object\n %s" % [
+		_error("Expecting:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
 @warning_ignore("unused_parameter")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_not_same(_current: Variant, expected: Variant) -> String:
 	return "%s\n %s" % [_error("Expecting not same:"), _colored_value(expected)]
 
 
 static func error_not_same_error(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n but was\n %s" % [_error("Expecting error message:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n but was\n %s" % [
+		_error("Expecting error message:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_instanceof(current: GdUnitResult, expected: GdUnitResult) -> String:
 	return "%s\n %s\n But it was %s" % [_error("Expected instance of:"), \
 		_colored_value(expected.or_else(null)), _colored_value(current.or_else(null))]
@@ -310,13 +369,19 @@ static func error_is_true(current: Variant) -> String:
 	return "%s %s but is %s" % [_error("Expecting:"), _colored_value(true), _colored_value(current)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_false(current: Variant) -> String:
-	return "%s %s but is %s" % [_error("Expecting:"), _colored_value(false), _colored_value(current)]
+	return "%s %s but is %s" % [
+		_error("Expecting:"),
+		_colored_value(false),
+		_colored_value(current),
+	]
 
 
 # - Integer/Float Assert specific messages -----------------------------------------------------
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_even(current: Variant) -> String:
 	return "%s\n %s must be even" % [_error("Expecting:"), _colored_value(current)]
 
@@ -325,6 +390,7 @@ static func error_is_odd(current: Variant) -> String:
 	return "%s\n %s must be odd" % [_error("Expecting:"), _colored_value(current)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_negative(current: Variant) -> String:
 	return "%s\n %s be negative" % [_error("Expecting:"), _colored_value(current)]
 
@@ -333,6 +399,7 @@ static func error_is_not_negative(current: Variant) -> String:
 	return "%s\n %s be not negative" % [_error("Expecting:"), _colored_value(current)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_zero(current: Variant) -> String:
 	return "%s\n equal to 0 but is %s" % [_error("Expecting:"), _colored_value(current)]
 
@@ -341,6 +408,7 @@ static func error_is_not_zero() -> String:
 	return "%s\n not equal to 0" % [_error("Expecting:")]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_wrong_type(current_type: Variant.Type, expected_type: Variant.Type) -> String:
 	return "%s\n Expecting type %s but is %s" % [
 		_error("Unexpected type comparison:"),
@@ -348,18 +416,43 @@ static func error_is_wrong_type(current_type: Variant.Type, expected_type: Varia
 		_colored_value(GdObjects.type_as_string(expected_type))]
 
 
-static func error_is_value(operation: int, current: Variant, expected: Variant, expected2: Variant = null) -> String:  # gdstyle:ignore=quality/max-returns
+static func error_is_value(
+	operation: int,
+	current: Variant,
+	expected: Variant,
+	expected2: Variant = null,
+) -> String:  # gdstyle:ignore=quality/max-returns
 	match operation:
 		Comparator.EQUAL:
-			return "%s\n %s but was %s" % [_error("Expecting:"), _colored_value(expected), _colored_value(current)]
+			return "%s\n %s but was %s" % [
+				_error("Expecting:"),
+				_colored_value(expected),
+				_colored_value(current),
+			]
 		Comparator.LESS_THAN:
-			return "%s\n %s but was %s" % [_error("Expecting to be less than:"), _colored_value(expected), _colored_value(current)]
+			return "%s\n %s but was %s" % [
+				_error("Expecting to be less than:"),
+				_colored_value(expected),
+				_colored_value(current),
+			]
 		Comparator.LESS_EQUAL:
-			return "%s\n %s but was %s" % [_error("Expecting to be less than or equal:"), _colored_value(expected), _colored_value(current)]
+			return "%s\n %s but was %s" % [
+				_error("Expecting to be less than or equal:"),
+				_colored_value(expected),
+				_colored_value(current),
+			]
 		Comparator.GREATER_THAN:
-			return "%s\n %s but was %s" % [_error("Expecting to be greater than:"), _colored_value(expected), _colored_value(current)]
+			return "%s\n %s but was %s" % [
+				_error("Expecting to be greater than:"),
+				_colored_value(expected),
+				_colored_value(current),
+			]
 		Comparator.GREATER_EQUAL:
-			return "%s\n %s but was %s" % [_error("Expecting to be greater than or equal:"), _colored_value(expected), _colored_value(current)]
+			return "%s\n %s but was %s" % [
+				_error("Expecting to be greater than or equal:"),
+				_colored_value(expected),
+				_colored_value(current),
+			]
 		Comparator.BETWEEN_EQUAL:
 			return "%s\n %s\n in range between\n %s <> %s" % [
 					_error("Expecting:"), _colored_value(current), _colored_value(expected), _colored_value(expected2)]
@@ -369,43 +462,89 @@ static func error_is_value(operation: int, current: Variant, expected: Variant, 
 	return "TODO create expected message"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_in(current: Variant, expected: Array) -> String:
-	return "%s\n %s\n is in\n %s" % [_error("Expecting:"), _colored_value(current), _colored_value(str(expected))]
+	return "%s\n %s\n is in\n %s" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(str(expected)),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_is_not_in(current: Variant, expected: Array) -> String:
-	return "%s\n %s\n is not in\n %s" % [_error("Expecting:"), _colored_value(current), _colored_value(str(expected))]
+	return "%s\n %s\n is not in\n %s" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(str(expected)),
+	]
 
 
 # - StringAssert ---------------------------------------------------------------------------------
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_equal_ignoring_case(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n but was\n %s (ignoring case)" % [_error("Expecting:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n but was\n %s (ignoring case)" % [
+		_error("Expecting:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_contains(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n do contains\n %s" % [_error("Expecting:"), _colored_value(current), _colored_value(expected)]
+	return "%s\n %s\n do contains\n %s" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(expected),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_not_contains(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n not do contain\n %s" % [_error("Expecting:"), _colored_value(current), _colored_value(expected)]
+	return "%s\n %s\n not do contain\n %s" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(expected),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_contains_ignoring_case(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n contains\n %s\n (ignoring case)" % [_error("Expecting:"), _colored_value(current), _colored_value(expected)]
+	return "%s\n %s\n contains\n %s\n (ignoring case)" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(expected),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_not_contains_ignoring_case(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n not do contains\n %s\n (ignoring case)" % [_error("Expecting:"), _colored_value(current), _colored_value(expected)]
+	return "%s\n %s\n not do contains\n %s\n (ignoring case)" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(expected),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_starts_with(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n to start with\n %s" % [_error("Expecting:"), _colored_value(current), _colored_value(expected)]
+	return "%s\n %s\n to start with\n %s" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(expected),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_ends_with(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n to end with\n %s" % [_error("Expecting:"), _colored_value(current), _colored_value(expected)]
+	return "%s\n %s\n to end with\n %s" % [
+		_error("Expecting:"),
+		_colored_value(current),
+		_colored_value(expected),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_has_length(current: Variant, expected: int, compare_operator: int) -> String:
 	@warning_ignore("unsafe_method_access")
 	var current_length: Variant = current.length() if current != null else null
@@ -434,7 +573,14 @@ static func error_has_length(current: Variant, expected: int, compare_operator: 
 # - ArrayAssert specific messgaes ---------------------------------------------------
 
 
-static func error_arr_contains(current: Variant, expected: Variant, not_expect: Variant, not_found: Variant, by_reference: bool) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_arr_contains(
+	current: Variant,
+	expected: Variant,
+	not_expect: Variant,
+	not_found: Variant,
+	by_reference: bool,
+) -> String:
 	var failure_message := "Expecting contains SAME elements:" if by_reference else "Expecting contains elements:"
 	var error := "%s\n %s\n do contains (in any order)\n %s" % [
 					_error(failure_message), _colored_value(current), _colored_value(expected)]
@@ -446,6 +592,7 @@ static func error_arr_contains(current: Variant, expected: Variant, not_expect: 
 	return error
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_arr_contains_exactly(
 	current: Variant,
 	expected: Variant,
@@ -459,7 +606,7 @@ static func error_arr_contains_exactly(
 		var arr_current: Array = current
 		var arr_expected: Array = expected
 		var diff := _find_first_diff(arr_current, arr_expected)
-		return "%s\n %s\n do contains (in same order)\n %s\n but has different order %s"  % [
+		return "%s\n %s\n do contains (in same order)\n %s\n but has different order %s" % [
 					_error(failure_message), _colored_value(current), _colored_value(expected), diff]
 
 	var error := "%s\n %s\n do contains (in same order)\n %s" % [
@@ -472,6 +619,7 @@ static func error_arr_contains_exactly(
 	return error
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_arr_contains_exactly_in_any_order(
 	current: Variant,
 	expected: Variant,
@@ -493,7 +641,13 @@ static func error_arr_contains_exactly_in_any_order(
 	return error
 
 
-static func error_arr_not_contains(current: Variant, expected: Variant, found: Variant, compare_mode: GdObjects.CompareMode) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_arr_not_contains(
+	current: Variant,
+	expected: Variant,
+	found: Variant,
+	compare_mode: GdObjects.CompareMode,
+) -> String:
 	var failure_message := "Expecting:" if compare_mode == GdObjects.CompareMode.PARAMETER_DEEP_TEST else "Expecting SAME:"
 	var error := "%s\n %s\n do not contains\n %s" % [
 					_error(failure_message), _colored_value(current), _colored_value(expected)]
@@ -503,7 +657,13 @@ static func error_arr_not_contains(current: Variant, expected: Variant, found: V
 
 
 # - DictionaryAssert specific messages ----------------------------------------------
-static func error_contains_keys(current: Array, expected: Array, keys_not_found: Array, compare_mode: GdObjects.CompareMode) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_contains_keys(
+	current: Array,
+	expected: Array,
+	keys_not_found: Array,
+	compare_mode: GdObjects.CompareMode,
+) -> String:
 	var failure := (
 		"Expecting contains keys:" if compare_mode == GdObjects.CompareMode.PARAMETER_DEEP_TEST
 		else "Expecting contains SAME keys:"
@@ -512,7 +672,13 @@ static func error_contains_keys(current: Array, expected: Array, keys_not_found:
 			_error(failure), _colored_value(current), _colored_value(expected), _colored_value(keys_not_found)]
 
 
-static func error_not_contains_keys(current: Array, expected: Array, keys_not_found: Array, compare_mode: GdObjects.CompareMode) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_not_contains_keys(
+	current: Array,
+	expected: Array,
+	keys_not_found: Array,
+	compare_mode: GdObjects.CompareMode,
+) -> String:
 	var failure := (
 		"Expecting NOT contains keys:" if compare_mode == GdObjects.CompareMode.PARAMETER_DEEP_TEST
 		else "Expecting NOT contains SAME keys"
@@ -521,7 +687,13 @@ static func error_not_contains_keys(current: Array, expected: Array, keys_not_fo
 			_error(failure), _colored_value(current), _colored_value(expected), _colored_value(keys_not_found)]
 
 
-static func error_contains_key_value(key: Variant, value: Variant, current_value: Variant, compare_mode: GdObjects.CompareMode) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_contains_key_value(
+	key: Variant,
+	value: Variant,
+	current_value: Variant,
+	compare_mode: GdObjects.CompareMode,
+) -> String:
 	var failure := (
 		"Expecting contains key and value:" if compare_mode == GdObjects.CompareMode.PARAMETER_DEEP_TEST
 		else "Expecting contains SAME key and value:"
@@ -531,6 +703,7 @@ static func error_contains_key_value(key: Variant, value: Variant, current_value
 
 
 # - ResultAssert specific errors ----------------------------------------------------
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_result_is_empty(current: GdUnitResult) -> String:
 	return _result_error_message(current, GdUnitResult.EMPTY)
 
@@ -539,6 +712,7 @@ static func error_result_is_success(current: GdUnitResult) -> String:
 	return _result_error_message(current, GdUnitResult.SUCCESS)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_result_is_warning(current: GdUnitResult) -> String:
 	return _result_error_message(current, GdUnitResult.WARN)
 
@@ -547,34 +721,58 @@ static func error_result_is_error(current: GdUnitResult) -> String:
 	return _result_error_message(current, GdUnitResult.ERROR)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_result_has_message(current: String, expected: String) -> String:
-	return "%s\n %s\n but was\n %s." % [_error("Expecting:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n but was\n %s." % [
+		_error("Expecting:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_result_has_message_on_success(expected: String) -> String:
-	return "%s\n %s\n but the GdUnitResult is a success." % [_error("Expecting:"), _colored_value(expected)]
+	return "%s\n %s\n but the GdUnitResult is a success." % [
+		_error("Expecting:"),
+		_colored_value(expected),
+	]
 
 
 static func error_result_is_value(current: Variant, expected: Variant) -> String:
-	return "%s\n %s\n but was\n %s." % [_error("Expecting to contain same value:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n but was\n %s." % [
+		_error("Expecting to contain same value:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _result_error_message(current: GdUnitResult, expected_type: int) -> String:
 	if current == null:
 		return _error("Expecting the result must be a %s but was <null>." % result_type(expected_type))
 	if current.is_success():
 		return _error("Expecting the result must be a %s but was SUCCESS." % result_type(expected_type))
-	var error := "Expecting the result must be a %s but was %s:" % [result_type(expected_type), result_type(current._state)]
+	var error := "Expecting the result must be a %s but was %s:" % [
+		result_type(expected_type),
+		result_type(current._state),
+	]
 	return "%s\n %s" % [_error(error), _colored_value(result_message(current))]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_interrupted(func_name: String, expected: Variant, elapsed: String) -> String:
 	func_name = humanized(func_name)
 	if expected == null:
 		return "%s %s but timed out after %s" % [_error("Expected:"), func_name, elapsed]
-	return "%s %s %s but timed out after %s" % [_error("Expected:"), func_name, _colored_value(expected), elapsed]
+	return "%s %s %s but timed out after %s" % [
+		_error("Expected:"),
+		func_name,
+		_colored_value(expected),
+		elapsed,
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_wait_signal(signal_name: String, args: Array, elapsed: String) -> String:
 	if args.is_empty():
 		return "%s %s but timed out after %s" % [
@@ -583,6 +781,7 @@ static func error_wait_signal(signal_name: String, args: Array, elapsed: String)
 			_error("Expecting emit signal:"), _colored_value(signal_name + "(" + str(args) + ")"), elapsed]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_signal_emitted(signal_name: String, args: Array, elapsed: String) -> String:
 	if args.is_empty():
 		return "%s %s but is emitted after %s" % [
@@ -591,11 +790,17 @@ static func error_signal_emitted(signal_name: String, args: Array, elapsed: Stri
 			_error("Expecting do not emit signal:"), _colored_value(signal_name + "(" + str(args) + ")"), elapsed]
 
 
-static func error_await_signal_on_invalid_instance(source: Variant, signal_name: String, args: Array) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_await_signal_on_invalid_instance(
+	source: Variant,
+	signal_name: String,
+	args: Array,
+) -> String:
 	return "%s\n await_signal_on(%s, %s, %s)" % [
 			_error("Invalid source! Can't await on signal:"), _colored_value(source), signal_name, args]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func result_type(type: int) -> String:
 	match type:
 		GdUnitResult.SUCCESS: return "SUCCESS"
@@ -605,6 +810,7 @@ static func result_type(type: int) -> String:
 	return "UNKNOWN"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func result_message(result: GdUnitResult) -> String:
 	match result._state:
 		GdUnitResult.SUCCESS: return ""
@@ -618,16 +824,25 @@ static func result_message(result: GdUnitResult) -> String:
 
 
 # - Spy|Mock specific errors ----------------------------------------------------
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_no_more_interactions(summary: Dictionary) -> String:
 	var interactions := PackedStringArray()
 	for args: Array in summary.keys():
 		var times: int = summary[args]
 		@warning_ignore("return_value_discarded")
 		interactions.append(_format_arguments(args, times))
-	return "%s\n%s\n%s" % [_error("Expecting no more interactions!"), _error("But found interactions on:"), "\n".join(interactions)]
+	return "%s\n%s\n%s" % [
+		_error("Expecting no more interactions!"),
+		_error("But found interactions on:"),
+		"\n".join(interactions),
+	]
 
 
-static func error_validate_interactions(current_interactions: Dictionary, expected_interactions: Dictionary) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func error_validate_interactions(
+	current_interactions: Dictionary,
+	expected_interactions: Dictionary,
+) -> String:
 	var collected_interactions := PackedStringArray()
 	for args: Array in current_interactions.keys():
 		var times: int = current_interactions[args]
@@ -641,6 +856,7 @@ static func error_validate_interactions(current_interactions: Dictionary, expect
 			_error("Expecting interaction on:"), expected_interaction, _error("But found interactions on:"), "\n".join(collected_interactions)]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _format_arguments(args: Array, times: int) -> String:
 	var fname: String = args[0]
 	var fargs := args.slice(1) as Array
@@ -649,6 +865,7 @@ static func _format_arguments(args: Array, times: int) -> String:
 	return "	%s	%d time's" % [fsignature, times]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _to_typed_args(args: Array) -> PackedStringArray:
 	var typed := PackedStringArray()
 	for arg: Variant in args:
@@ -657,6 +874,7 @@ static func _to_typed_args(args: Array) -> PackedStringArray:
 	return typed
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _format_arg(arg: Variant) -> String:
 	if arg is InputEvent:
 		var ie: InputEvent = arg
@@ -669,20 +887,35 @@ static func _find_first_diff(left: Array, right: Array) -> String:
 		var l: Variant = left[index]
 		var r: Variant = "<no entry>" if index >= right.size() else right[index]
 		if not GdObjects.equals(l, r):
-			return "at position %s\n '%s' vs '%s'" % [_colored_value(index), _typed_value(l), _typed_value(r)]
+			return "at position %s\n '%s' vs '%s'" % [
+				_colored_value(index),
+				_typed_value(l),
+				_typed_value(r),
+			]
 	return ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_has_size(current: Variant, expected: int) -> String:
 	@warning_ignore("unsafe_method_access")
 	var current_size: Variant = null if current == null else current.size()
-	return "%s\n %s\n but was\n %s" % [_error("Expecting size:"), _colored_value(expected), _colored_value(current_size)]
+	return "%s\n %s\n but was\n %s" % [
+		_error("Expecting size:"),
+		_colored_value(expected),
+		_colored_value(current_size),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func error_contains_exactly(current: Array, expected: Array) -> String:
-	return "%s\n %s\n but was\n %s" % [_error("Expecting exactly equal:"), _colored_value(expected), _colored_value(current)]
+	return "%s\n %s\n but was\n %s" % [
+		_error("Expecting exactly equal:"),
+		_colored_value(expected),
+		_colored_value(current),
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func format_chars(characters: String, type: Color) -> String:
 	if characters.is_empty():
 		return characters
@@ -694,17 +927,22 @@ static func format_chars(characters: String, type: Color) -> String:
 		formatted_text = formatted_text.replace(control_char, replace_text)
 
 	# Handle special ASCII control characters (0x00-0x1F, 0x7F) not handled above.
-	# Collect the distinct characters first, a replace per character is much faster than visiting every character of a large text.
+	# Collect the distinct characters first, a replace per character is much faster than visiting
+	# every character of a large text.
 	var found_control_chars := {}
 	for control_match in _control_char_regex.search_all(formatted_text):
 		found_control_chars[control_match.get_string()] = true
 	for control_char: String in found_control_chars:
 		var code := control_char.unicode_at(0)
-		formatted_text = formatted_text.replace(control_char, "<DEL>" if code == 0x7f else "<0x%02X>" % code)
+		formatted_text = formatted_text.replace(
+			control_char,
+			"<DEL>" if code == 0x7f else "<0x%02X>" % code,
+		)
 
 	return "[bgcolor=#%s][color=white]%s[/color][/bgcolor]" % [type.to_html(), formatted_text]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func format_invalid(value: String) -> String:
 	return "[bgcolor=#%s][color=with]%s[/color][/bgcolor]" % [SUB_COLOR.to_html(), value]
 
@@ -713,7 +951,12 @@ static func humanized(value: String) -> String:
 	return value.replace("_", " ")
 
 
-static func build_failure_message(failure: String, additional_failure_message: String, custom_failure_message: String) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func build_failure_message(
+	failure: String,
+	additional_failure_message: String,
+	custom_failure_message: String,
+) -> String:
 	var message := failure if custom_failure_message.is_empty() else custom_failure_message
 	if additional_failure_message.is_empty():
 		return message
@@ -723,6 +966,7 @@ static func build_failure_message(failure: String, additional_failure_message: S
 		 %s""".dedent().trim_prefix("\n") % [message, additional_failure_message]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_empty(value: Variant) -> bool:
 	var arry_value: Array = value
 	return arry_value != null and arry_value.is_empty()

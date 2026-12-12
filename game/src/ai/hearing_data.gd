@@ -107,7 +107,7 @@ const PORT_TAG_TO_STIM: Dictionary = {
 ## One port tag, two authored rows. Crouch has no authored row of its own, so it
 ## uses Walking (the quietest authored footstep) rather than silencing it here:
 ## the surface loudness multiplier still zeroes it on carpet/grass/dirt.
-## PORT_DECISION (06-42 leg): crouch -> Walking is a port decision — DT authors
+## STILL_UNVERIFIED (06-42 leg): crouch -> Walking is a port decision — DT authors
 ## no crouch row among the 54 (Footstep.Walking 400 cm / Footstep.Running
 ## 2000 cm are the only footstep rows); gait comes from emitter flags only
 ## (noise_bus resolve_gait, 06-16), never from loudness bands.
@@ -161,6 +161,7 @@ static var _loaded: bool = false
 static var _anomaly_logged: bool = false
 
 
+## Port-only: generated-JSON read helper for hearing tables; no shipped counterpart
 static func _read_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
@@ -170,6 +171,7 @@ static func _read_json(path: String) -> Variant:
 	return JSON.parse_string(f.get_as_text())
 
 
+## Port-only: clears the static generated-table caches; no shipped counterpart
 static func reload_cache() -> void:
 	_hearing = {}
 	_perception = {}
@@ -182,6 +184,8 @@ static func reload_cache() -> void:
 	_anomaly_logged = false
 
 
+## Port-only: lazy load/latch of generated hearing tables;
+## shipped tables are DTs loaded by UE
 static func ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -207,6 +211,7 @@ static func ensure_loaded() -> void:
 	_loaded = hearing_v is Dictionary
 
 
+## Port-only: metric-mirror-or-cm/100 conversion; shipped DT stores cm natively
 static func _metres(
 	metric: Dictionary,
 	metric_key: String,
@@ -218,6 +223,8 @@ static func _metres(
 	return float(row.get(cm_key, 0.0)) / 100.0
 
 
+## Steam: DT_HearingStimProperties /Game/AI/Data/DT_HearingStimProperties
+## (extracted/json/AI/Data/DT_HearingStimProperties.json)
 static func _build_stimuli() -> void:
 	_stimuli = {}
 	_stimuli_lower = {}
@@ -301,6 +308,7 @@ static func _build_stimuli() -> void:
 
 
 ## Loud, one-line anomaly report. The per-row detail is in anomalies().
+## Port-only: one-shot warning for clamped authored range anomalies; no shipped counterpart
 static func _log_anomalies_once() -> void:
 	if _anomaly_logged or _anomalies.is_empty():
 		return
@@ -308,11 +316,13 @@ static func _log_anomalies_once() -> void:
 	push_warning("[hearing_data] " + str(_anomalies.size()) + " authored investigation-range anomalies clamped: " + "; ".join(_anomalies))
 
 
+## Port-only: clamped-anomaly list accessor from _build_stimuli; no shipped counterpart
 static func anomalies() -> Array[String]:
 	ensure_loaded()
 	return _anomalies.duplicate()
 
 
+## Port-only: generated stats passthrough plus anomaly/stim counts; no shipped counterpart
 static func stats() -> Dictionary:
 	ensure_loaded()
 	var out: Dictionary = {}
@@ -324,12 +334,14 @@ static func stats() -> Dictionary:
 	return out
 
 
+## Port-only: raw generated hearing.json stats accessor; no shipped counterpart
 static func hearing_stats_raw() -> Dictionary:
 	ensure_loaded()
 	var stats_v: Variant = _hearing.get("stats", {})
 	return (stats_v as Dictionary).duplicate(true) if stats_v is Dictionary else {}
 
 
+## Port-only: count of normalised authored stim rows (54); no shipped counterpart
 static func stim_count() -> int:
 	ensure_loaded()
 	return _stimuli.size()
@@ -337,6 +349,8 @@ static func stim_count() -> int:
 
 ## Authored stim row, normalised to metres. `tag` may be the full authored tag or
 ## its short form (Combat.Block). Unknown -> {}.
+## Steam: DT_HearingStimProperties /Game/AI/Data/DT_HearingStimProperties
+## (extracted/json/AI/Data/DT_HearingStimProperties.json)
 static func stim(tag: String) -> Dictionary:
 	ensure_loaded()
 	var key: String = tag.strip_edges()
@@ -352,12 +366,16 @@ static func stim(tag: String) -> Dictionary:
 	return {}
 
 
+## Steam: DT_HearingStimProperties /Game/AI/Data/DT_HearingStimProperties
+## (extracted/json/AI/Data/DT_HearingStimProperties.json)
 static func has_stim(tag: String) -> bool:
 	return not stim(tag).is_empty()
 
 
 ## Port emitter tag -> authored stim tag ("" when the tag stays on the legacy
 ## loudness path). Accepts the authored tag itself and the short form.
+## Port-only: port emitter tag -> authored stim tag map;
+## shipped emitters already carry authored tags
 static func resolve_port_tag(tag: String) -> String:
 	ensure_loaded()
 	var key: String = tag.strip_edges()
@@ -375,6 +393,8 @@ static func resolve_port_tag(tag: String) -> String:
 ## Resolved, normalised stim for an emitter tag. `gait` only matters for the
 ## footstep tag ("crouch" / "walk" / "run"; "" falls back to walk). Returns {}
 ## when the tag is legacy or unknown.
+## Steam: DT_HearingStimProperties /Game/AI/Data/DT_HearingStimProperties
+## (extracted/json/AI/Data/DT_HearingStimProperties.json)
 static func resolve_stim(tag: String, gait: String = "") -> Dictionary:
 	ensure_loaded()
 	var key: String = tag.strip_edges().to_lower()
@@ -388,32 +408,39 @@ static func resolve_stim(tag: String, gait: String = "") -> Dictionary:
 	return stim(resolved)
 
 
+## Steam: FTATHearingEventStimSettings::MaxRange (TAT.hpp:1298)
 static func max_range_m(tag: String, gait: String = "") -> float:
 	var row: Dictionary = resolve_stim(tag, gait)
 	return float(row.get("max_range_m", 0.0))
 
 
+## Steam: FTATHearingEventStimSettings::InnerInvestigationRange (TAT.hpp:1299)
 static func inner_range_m(tag: String, gait: String = "") -> float:
 	var row: Dictionary = resolve_stim(tag, gait)
 	return float(row.get("inner_range_m", 0.0))
 
 
+## Steam: FTATHearingEventStimSettings::OuterInvestigationRange (TAT.hpp:1300)
 static func outer_range_m(tag: String, gait: String = "") -> float:
 	var row: Dictionary = resolve_stim(tag, gait)
 	return float(row.get("outer_range_m", 0.0))
 
 
+## Steam: FTATHearingEventStimSettings::Severity (TAT.hpp:1295)
 static func severity(tag: String, gait: String = "") -> String:
 	return str(resolve_stim(tag, gait).get("severity", ""))
 
 
 ## "short" / "long" investigation kind (ST_InvestigateStims_Guard routes these
 ## to the Short/Long Investigation subtree states).
+## Port-only: reduces authored Behaviors to short/long kind;
+## shipped state tree routes the tag (ST_InvestigateStims_Guard)
 static func behaviour(tag: String, gait: String = "") -> String:
 	return str(resolve_stim(tag, gait).get("behaviour", BEHAVIOUR_SHORT))
 
 
 ## Authored heard-by flag for a faction. Unknown stim/faction -> false.
+## Steam: FTATHearingEventStimSettings::HeardBy (TAT.hpp:1297)
 static func heard_by(stim_or_tag: Variant, faction: String) -> bool:
 	var row: Dictionary = {}
 	if stim_or_tag is Dictionary:
@@ -435,6 +462,7 @@ static func heard_by(stim_or_tag: Variant, faction: String) -> bool:
 ## TERMINAL leg (06-62): the native per-bit predicate construction and the
 ## authored listener-side masks are not in the dumps — the shared-bit predicate
 ## below is the port's approximation, not a recovered native query.
+## Steam: FTATHearingEventStimSettings::QueryBitmask (TAT.hpp:1302)
 static func accepts_query(stim_or_row: Variant, listener_mask: int) -> bool:
 	var row: Dictionary = stim_or_row as Dictionary if stim_or_row is Dictionary else stim(str(stim_or_row))
 	if row.is_empty():
@@ -450,6 +478,8 @@ static func accepts_query(stim_or_row: Variant, listener_mask: int) -> bool:
 ## band. This is an inference from the property names: the shipped state tree
 ## moves to the stim location and then runs EQS for nearby locations, it does not
 ## expose the runtime pick.
+## Port-only: midpoint-of-band target inference from Inner/Outer ranges;
+## shipped runtime pick is EQS in the state tree (unproven here)
 static func investigation_point(
 	stim_or_row: Variant,
 	origin: Vector3,
@@ -471,6 +501,7 @@ static func investigation_point(
 ## Legacy radius for a tag with no authored row: the emitter's loudness capped by
 ## the authored sense range. This is the port contract the authored path
 ## replaces, kept for the LEGACY_TAGS list.
+## Port-only: legacy-tag radius (loudness capped by sense range); port contract
 static func unknown_fallback_range(loudness_m: float, sense_range_m: float) -> float:
 	return minf(maxf(loudness_m, 0.0), maxf(sense_range_m, 0.0))
 
@@ -478,6 +509,8 @@ static func unknown_fallback_range(loudness_m: float, sense_range_m: float) -> f
 # --- Shared perception config (perception.json) ------------------------------
 
 
+## Steam: OSEAISenseSharedConfigData /Game/AI/Perception/DA_PerceptionSharedConfig_Hearing
+## (extracted/json/AI/Perception/DA_PerceptionSharedConfig_Hearing.json)
 static func perception_modifiers(sense: String) -> Array:
 	ensure_loaded()
 	var senses_v: Variant = _perception.get("senses", {})
@@ -492,6 +525,8 @@ static func perception_modifiers(sense: String) -> Array:
 
 ## Product of every authored range modifier whose gameplay tag is active.
 ## Unknown sense/tags -> 1.0 (never a guessed multiplier).
+## Steam: OSEAISenseSharedConfigData /Game/AI/Perception/DA_PerceptionSharedConfig_Hearing
+## (extracted/json/AI/Perception/DA_PerceptionSharedConfig_Hearing.json)
 static func perception_range_multiplier(sense: String, active_tags: Array) -> float:
 	if active_tags.is_empty():
 		return 1.0
@@ -505,6 +540,8 @@ static func perception_range_multiplier(sense: String, active_tags: Array) -> fl
 	return maxf(0.0, mult)
 
 
+## Steam: OSEAISenseSharedConfigData /Game/AI/Perception/DA_PerceptionSharedConfig_Vision_Guard
+## (extracted/json/AI/Perception/DA_PerceptionSharedConfig_Vision_Guard.json)
 static func drowsy_vision_multiplier() -> float:
 	return perception_range_multiplier(SENSE_VISION_GUARD, [DROWSY_VISION_TAG])
 
@@ -512,6 +549,8 @@ static func drowsy_vision_multiplier() -> float:
 # --- Weather sound carry -----------------------------------------------------
 
 
+## Port-only: generated weather row accessor (indoors/outdoors side);
+## shipped config is DA_PerceptionSharedConfig_Hearing tags
 static func weather_sound_carry_row(weather_tag: String, indoors: bool) -> Dictionary:
 	ensure_loaded()
 	var table_v: Variant = _hearing.get("weather_sound_carry", {})
@@ -524,6 +563,7 @@ static func weather_sound_carry_row(weather_tag: String, indoors: bool) -> Dicti
 	return (side_v as Dictionary).duplicate(true) if side_v is Dictionary else {}
 
 
+## Port-only: weather multiplier passthrough, 1.0 when row absent; no shipped func
 static func weather_sound_carry_multiplier(weather_tag: String, indoors: bool) -> float:
 	var row: Dictionary = weather_sound_carry_row(weather_tag, indoors)
 	if row.is_empty():
@@ -531,6 +571,7 @@ static func weather_sound_carry_multiplier(weather_tag: String, indoors: bool) -
 	return maxf(0.0, float(row.get("range_multiplier", 1.0)))
 
 
+## Port-only: keys of the generated weather_sound_carry table; no shipped counterpart
 static func weather_types() -> Array[String]:
 	ensure_loaded()
 	var out: Array[String] = []
@@ -547,6 +588,8 @@ static func weather_types() -> Array[String]:
 ## DA_LoudnessModifiers multiplier for a physical surface. Accepts the authored
 ## name (Carpet, MetalThick, ...) and the seven AudioManager tokens via the same
 ## aliases GameData uses. "" / unknown -> 1.0.
+## Steam: TATHearingStimLoudnessModifiers /Game/AI/Data/DA_LoudnessModifiers
+## (extracted/json/AI/Data/DA_LoudnessModifiers.json)
 static func surface_loudness(surface: String) -> float:
 	ensure_loaded()
 	var key: String = surface.strip_edges().split("/")[-1].split(".")[-1].to_lower()
@@ -562,6 +605,8 @@ static func surface_loudness(surface: String) -> float:
 
 ## hearing.json and guard_ai.json are produced from the same
 ## DA_LoudnessModifiers asset by two producers. True when all 22 rows match.
+## Port-only: cross-producer DA parity check (hearing.json vs guard_ai.json)
+## (no shipped counterpart)
 static func surface_parity() -> bool:
 	ensure_loaded()
 	var other_v: Variant = _read_json(GUARD_AI_PATH)
@@ -585,6 +630,8 @@ static func surface_parity() -> bool:
 # --- Acoustic portals (W6.3 runtime layer deferred) --------------------------
 
 
+## Steam: BP_TATAcousticPortal_C /Game/Audio/Audio_BPs/BP_TATAcousticPortal
+## (extracted/json/Audio/Audio_BPs/BP_TATAcousticPortal.json)
 static func acoustic_portal_count() -> int:
 	ensure_loaded()
 	var portals_v: Variant = _hearing.get("acoustic_portals", {})
@@ -595,6 +642,8 @@ static func acoustic_portal_count() -> int:
 
 ## Read-only authored portal rows (Godot metres + column-major basis + box
 ## scale). No occlusion behaviour is derived from them in W6G.
+## Steam: BP_TATAcousticPortal_C /Game/Audio/Audio_BPs/BP_TATAcousticPortal
+## (extracted/json/Audio/Audio_BPs/BP_TATAcousticPortal.json)
 static func acoustic_portals() -> Array:
 	ensure_loaded()
 	var portals_v: Variant = _hearing.get("acoustic_portals", {})
@@ -610,6 +659,8 @@ static func acoustic_portals() -> Array:
 ## emitter in `game/src` produces a tag that resolves to it. This function makes
 ## that measurable instead of a claim, and `test_ai_perception.gd` pins the count
 ## so a new emitter (or a lost one) is a gate result, not a doc drift.
+## Port-only: emitter-tag reachability census over the 54 rows;
+## shipped reachability is by BP emitters, not this func
 static func reachable_stim_tags(emitter_tags: Array) -> Array[String]:
 	ensure_loaded()
 	var out: Array[String] = []
@@ -634,6 +685,7 @@ static func reachable_stim_tags(emitter_tags: Array) -> Array[String]:
 
 
 ## Authored rows with no reachable emitter (the complement of the above).
+## Port-only: complement of reachable_stim_tags; test/QA census helper, no shipped counterpart
 static func unreachable_stim_tags(emitter_tags: Array) -> Array[String]:
 	ensure_loaded()
 	var reachable: Array[String] = reachable_stim_tags(emitter_tags)
@@ -648,6 +700,8 @@ static func unreachable_stim_tags(emitter_tags: Array) -> Array[String]:
 ## Escalation rows authored in guard_ai.json (`escalation_tables`). Kept here so
 ## the guard and the hearing tests read the same source. Unknown profile/state ->
 ## {}.
+## Port-only: generated guard_ai.json escalation accessor;
+## shipped escalation assets are separate (see drowsy_evaluator)
 static func escalation_row(profile: String, state_name: String) -> Dictionary:
 	ensure_loaded()
 	var tables_v: Variant = _guard_ai.get("escalation_tables", {})
@@ -660,6 +714,7 @@ static func escalation_row(profile: String, state_name: String) -> Dictionary:
 	return (row_v as Dictionary).duplicate(true) if row_v is Dictionary else {}
 
 
+## Port-only: generated guard_ai.json top-level key passthrough; no shipped counterpart
 static func guard_ai_value(key: String, fallback: Variant) -> Variant:
 	ensure_loaded()
 	return _guard_ai.get(key, fallback)

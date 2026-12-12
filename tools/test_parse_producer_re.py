@@ -82,6 +82,68 @@ def test_r17_wrong_count_fails_closed(tmp_path, monkeypatch):
     assert rc == 1 and not out.exists()
 
 
+def test_r17_targeting_leaf_carries_consideration_wiring(tmp_path, monkeypatch):
+    """build_leaf must preserve the DA Considerations[] wiring verbatim.
+
+    The authored dump carries Enabled/Input/ResponseCurve/
+    EvaluationCondition per consideration plus DA-level TargetingTag /
+    TargetType (`extracted/json/AI/StateTrees/Targeting/DA_*.json`).
+    Pre-fix the producer emitted only {kind,name,package,asset,inputs},
+    silently dropping that wiring (docs/loop/cycle4_correctness/
+    r2_receipt_targeting.md). The consumer stays unwired (native scoring
+    equation unrecovered, #442 shadow-only); this pins the data-carry.
+    """
+    st = _load("parse_state_tree")
+    exports = [
+        {
+            "Name": "Input_MatchesTagQuery_0",
+            "Type": "TATStateTreeTargetingConsiderationInput_MatchesTagQuery",
+            "Class": "UScriptClass'TATStateTreeTargetingConsiderationInput_MatchesTagQuery'",
+            "Properties": {"TagQuery": {"AutoDescription": "ANY(x)"}},
+        },
+        {
+            "Name": "DA_TargetingConsideration_Test",
+            "Type": "TATStateTreeTargetingConsiderations",
+            "Class": "UScriptClass'TATStateTreeTargetingConsiderations'",
+            "Package": "/Game/AI/StateTrees/Targeting/DA_TargetingConsideration_Test",
+            "Properties": {
+                "TargetingTag": {"TagName": "AI.Targeting.Actor.Test"},
+                "TargetType": "ETATStateTreeTargetingConsiderationTargetType::Players",
+                "Considerations": [
+                    {
+                        "Enabled": True,
+                        "Input": {
+                            "ObjectName": "TATStateTreeTargetingConsiderationInput_MatchesTagQuery'Input_MatchesTagQuery_0'",
+                            "ObjectPath": "/Game/AI/StateTrees/Targeting/DA_TargetingConsideration_Test.0",
+                        },
+                        "ResponseCurve": {
+                            "ObjectName": "ResponseCurve'RC_BoolIsTrue'",
+                            "ObjectPath": "/Game/AI/Utility/ResponseCurves/RC_BoolIsTrue.0",
+                        },
+                        "EvaluationCondition": "ETATStateTreeTargetingConsiderationEvaluationCondition::AlwaysEvaluate",
+                    }
+                ],
+            },
+        },
+    ]
+    monkeypatch.setattr(st, "ROOT", tmp_path)
+    path = tmp_path / "DA_TargetingConsideration_Test.json"
+    leaf = st.build_leaf(path, exports)
+    assert leaf is not None and leaf["kind"] == "targeting_consideration"
+    assert leaf.get("targeting_tag") == "AI.Targeting.Actor.Test"
+    assert leaf.get("target_type") == (
+        "ETATStateTreeTargetingConsiderationTargetType::Players"
+    )
+    cons = leaf.get("considerations") or []
+    assert len(cons) == 1
+    assert cons[0]["enabled"] is True
+    assert cons[0]["input_name"] == "Input_MatchesTagQuery_0"
+    assert cons[0]["response_curve"] == "RC_BoolIsTrue"
+    assert cons[0]["evaluation_condition"] == (
+        "ETATStateTreeTargetingConsiderationEvaluationCondition::AlwaysEvaluate"
+    )
+
+
 # ---- R-07: parse_input emits DA ability/character bindings ----------------
 
 

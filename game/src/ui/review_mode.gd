@@ -78,6 +78,8 @@ var _stats: Dictionary = {}
 var _env_report: Dictionary = {}
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _ready() -> void:
 	_parse_args()
 	for t: String in NUMBER_TOGGLES:
@@ -94,6 +96,8 @@ func _ready() -> void:
 	call_deferred("_load_world")
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _parse_args() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--map="):
@@ -118,6 +122,8 @@ func _parse_args() -> void:
 		review_env_mode = "auto"
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _load_world() -> void:
 	var resolved: Dictionary = MapData.resolve_sublevels(map_id)
 	var paths: Array = resolved.get("paths", [])
@@ -252,6 +258,8 @@ func _load_world() -> void:
 			get_tree().quit()
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _setup_review_environment() -> void:
 	# The mission controller owns the shipped environment; review has none, so
 	# without this the Foyer/Library render on Godot's blank default. This is a
@@ -270,6 +278,8 @@ func _setup_review_environment() -> void:
 	_update_hud()
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _spawn_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "ReviewCamera"
@@ -284,6 +294,8 @@ func _spawn_camera() -> void:
 		_go_bookmark(0)
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _go_bookmark(i: int) -> void:
 	if _camera == null or i < 0 or i >= _bookmarks.size():
 		return
@@ -298,6 +310,8 @@ func _go_bookmark(i: int) -> void:
 	_status("Bookmark F%d: %s" % [i + 1, str(b.get("name", ""))])
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _process(delta: float) -> void:
 	if _camera == null or _loading:
 		return
@@ -321,6 +335,8 @@ func _process(delta: float) -> void:
 		_camera.global_position += dir.normalized() * speed * delta
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -363,6 +379,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_hud()
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _number_toggle_index(code: Key) -> int:
 	if code >= KEY_1 and code <= KEY_9:
 		return int(code - KEY_1)
@@ -371,6 +389,8 @@ func _number_toggle_index(code: Key) -> int:
 	return -1
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _capture(path: String) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	for _i: int in range(3):
@@ -401,6 +421,8 @@ func _capture(path: String) -> void:
 ## Captures from review mode are review-only: they use the review environment,
 ## not the shipped mission's lighting. Keep a sidecar so a PNG can never be
 ## mistaken for a shipped-lighting reference.
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _write_capture_label(png_path: String) -> void:
 	var label: Dictionary = {
 		"review_only": true,
@@ -422,6 +444,8 @@ func _write_capture_label(png_path: String) -> void:
 	f.close()
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _save_capture() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURE_DIR))
 	await RenderingServer.frame_post_draw
@@ -436,6 +460,8 @@ func _save_capture() -> void:
 	_write_capture_label(path)
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _apply_toggles() -> void:
 	if _world_root == null:
 		return
@@ -450,6 +476,8 @@ func _apply_toggles() -> void:
 
 ## Diagnostic: authored-hidden nodes that review left visible. Must be 0 unless
 ## the Hidden in game toggle (H) is on. Printed on load for gate evidence.
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _visible_authored_hidden_count() -> int:
 	if _world_root == null:
 		return 0
@@ -463,6 +491,8 @@ func _visible_authored_hidden_count() -> int:
 	return count
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _iter_nodes(root: Node) -> Array[Node]:
 	var out: Array[Node] = []
 	var stack: Array[Node] = [root]
@@ -474,6 +504,8 @@ func _iter_nodes(root: Node) -> Array[Node]:
 	return out
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _build_hud() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.name = "ReviewHUD"
@@ -501,6 +533,8 @@ func _build_hud() -> void:
 	_update_hud()
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _label(parent: Node, size: int, color: Color) -> Label:
 	var l: Label = Label.new()
 	l.add_theme_font_size_override("font_size", size)
@@ -510,11 +544,15 @@ func _label(parent: Node, size: int, color: Color) -> Label:
 	return l
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _status(text: String) -> void:
 	if _hud_status != null:
 		_hud_status.text = text
 
 
+## Port-only: dev/QA free-camera review tool (LevelLoader-only; no shipped gameplay counterpart) —
+## deletion-review
 func _update_hud() -> void:
 	if _hud_title == null:
 		return

@@ -115,6 +115,23 @@ def build_character_movement() -> dict:
 
     cam = find(base, {"Type": "OSECameraComponent", "Name": "CameraComponent"})
     fov = float(req(cam, "FirstPersonFieldOfView", "OSECameraComponent"))
+    # VelocityFOV (T01-02): shipped CDO overrides FOVBoostSettings.VelocityMin
+    # to 350.0 (native default 200). The dump serializes ONLY VelocityMin
+    # inside FOVBoostSettings; the other fields (amount 5.0 deg, VelocityMax
+    # 700, Ramp 1.5, InterpSpeed 10.0) are native struct defaults proven by
+    # the port's existing hardcode + static_gaps formula, NOT by this CDO
+    # dump — they stay consumer-side constants, honestly labelled.
+    vfov_cdo = find(
+        load("Camera/BP_CameraModifier_VelocityFOV.json"),
+        {"Type": "BP_CameraModifier_VelocityFOV_C"},
+    )
+    velocity_fov_min_cm_s = float(
+        req(
+            req(vfov_cdo, "FOVBoostSettings", "VelocityFOV CDO"),
+            "VelocityMin",
+            "FOVBoostSettings",
+        )
+    )
     targeter = find(base, {"Type": "TATInteractionTargeterComponent"})
     interact_cm = float(req(targeter, "MaxInteractionRange", "TATInteractionTargeter"))
     mantle = req(move, "_mantleSettings", "CharMoveComp")
@@ -194,6 +211,7 @@ def build_character_movement() -> dict:
             "walkable_floor_angle_deg": floor_angle,
             "air_control": air_control,
             "camera_fov_deg": fov,
+            "velocity_fov_min_cm_s": velocity_fov_min_cm_s,
             "interaction_range_m": cm(interact_cm),
             "sprint_drain_per_s": abs(sprint_drain),
             "stamina_regen_rate": regen_rate,
@@ -228,6 +246,7 @@ def build_character_movement() -> dict:
             "movement": "extracted/json/Character/Player/BP_Player_Base.json (TATCharacterMovement CharMoveComp)",
             "spider_eyes_capsule": "extracted/json/Character/Player/BP_Player_Thief_Spider.json (BP_Player_Thief_Spider_C CDO + CollisionOverlayCapsuleComponent)",
             "camera": "extracted/json/Character/Player/BP_Player_Base.json (OSECameraComponent CameraComponent.FirstPersonFieldOfView)",
+            "velocity_fov": "extracted/json/Camera/BP_CameraModifier_VelocityFOV.json (Default__BP_CameraModifier_VelocityFOV_C FOVBoostSettings.VelocityMin 350.0; other FOVBoostSettings fields are native defaults, not serialized)",
             "interaction": "extracted/json/Character/Player/BP_Player_Base.json (TATInteractionTargeterComponent.MaxInteractionRange)",
             "mantle": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._mantleSettings + _allowMantleFromCrouch)",
             "wall_climb": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._wallClimbSettings + _surfaceWallClimbSettingOverrides SurfaceType13 125/0.1)",

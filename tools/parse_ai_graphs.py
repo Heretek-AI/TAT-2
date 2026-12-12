@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
-"""Wire dump2's AI/anim graph extraction into the repo producer pipeline.
+"""AI/anim graph producer: BehaviorTree / BlackboardData / EnvQuery /
+AnimBlueprint dumps -> ``game/data/generated/ai/ai_graphs.json``.
 
-Input: the standalone dump2 producer output
-(``tools/re/offline_dump/dump2/extract_ai_graphs.py`` ->
-``/tmp/opencode/dump2/static_extract/ai_graphs.json``, schema
-``tat2.dump2.ai_graphs/1``), joined against the raw extracted entries it
-came from (``extracted/json/**``) for the node/test parameters the dump2
-summary drops (BT children, EQS generator/test params).
+Input: the raw extracted dumps under ``extracted/json/**``, read DIRECTLY
+(no ``/tmp`` intermediate). The dump2 standalone extraction
+(``tools/re/offline_dump/dump2/extract_ai_graphs.py``, schema
+``tat2.dump2.ai_graphs/1``) is inlined here as :func:`scan_dump2` so a
+fresh checkout can regenerate with a plain ``make normalize`` run; the
+result is then joined against the same raw entries for the node/test
+parameters the dump2 summary drops (BT children, EQS generator/test
+params).
 
 Output: ``game/data/generated/ai/ai_graphs.json`` (schema
-``tat2.ai_graphs/1``) -- written only by ``make normalize`` at merged HEAD
-(REGEN-AT-MERGE); tests emit to a temp path.
+``tat2.ai_graphs/1``). Wired into ``Makefile`` NORMALIZERS (RE-5 Top-1,
+2026-12-11), so ``make normalize`` refreshes it alongside every other
+producer. ``--check`` rebuilds the payload in memory and byte-compares
+it against the file on disk (exit 1 on missing/drift).
 
-Fail-closed: a missing/malformed source, count drift away from the pinned
-1/1/11/50 inventory, an untyped blackboard key, or an EQS with no options
-all REFUSE with SystemExit. Nothing is ever emitted silently-empty.
+Fail-closed: a missing ``extracted/json`` tree, count drift away from
+the pinned 1/1/11/50 inventory, any recorded extraction error, an
+untyped blackboard key, or an EQS with no options all REFUSE with
+SystemExit. Nothing is ever emitted silently-empty.
 
-The ``port_join`` section lists, for each EQS/BB question the port already
-answers with a hand-rolled constant or selection rule, the invented
-symbol + live file:line -- those rows are the C7 handoff for replacing
-the invention with this runtime. Nothing here edits guard code.
+The ``port_join`` section lists, for each EQS/BB question the port
+already answers with a hand-rolled constant or selection rule, the
+invented symbol + live file:line -- those rows are the C7 handoff for
+replacing the invention with this runtime. Nothing here edits guard
+code.
 
 Usage:
-  parse_ai_graphs.py [--repo DIR] [--src FILE] [--out FILE]
-Defaults: --repo = repo root, --src = the dump2 output above,
---out = game/data/generated/ai/ai_graphs.json.
+  parse_ai_graphs.py [--repo DIR] [--out FILE] [--check] [--src FILE]
+Defaults: --repo = repo root, --out = game/data/generated/ai/ai_graphs.json.
+``--src`` is a legacy override: feed a pre-extracted dump2
+``tat2.dump2.ai_graphs/1`` file instead of scanning ``extracted/json``
+(tests use it to prove count/key drift still refuses).
 """
 
 import argparse
@@ -41,6 +50,7 @@ EXPECTED_COUNTS = {
 SRC_SCHEMA = "tat2.dump2.ai_graphs/1"
 OUT_SCHEMA = "tat2.ai_graphs/1"
 GENERATED_REL = "game/data/generated/ai/ai_graphs.json"
+BUCKETS = ("behavior_trees", "blackboards", "env_queries", "anim_blueprints")
 
 # EQS questions the port answers today without the EQS runtime. Each row is
 # re-verified against the live source line at build time (``verified``);
@@ -143,6 +153,164 @@ def scalar_params(props):
 def context_class(props, key):
     ref = (props or {}).get(key)
     return ref_class(ref) if isinstance(ref, dict) else None
+
+
+# --- dump2 scan, inlined from tools/re/offline_dump/dump2/extract_ai_graphs.py
+# Behaviour is byte-compatible with that standalone producer: lenient
+# per-file load, bucket by first-entry Type (ABP by generated-class /
+# AnimGraphNode_* sniff), per-asset exceptions recorded in ``errors``.
+# The pinned EXPECTED_COUNTS check in build() is what makes a silently
+# skipped malformed bucket file fail closed instead of shrinking output.
+
+
+def _scan_load_entries(path):
+    try:
+        raw = json.loads(Path(path).read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    if isinstance(raw, dict):
+        return [raw]
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for e in raw:
+        if isinstance(e, dict):
+            out.append(e)
+        elif isinstance(e, list):
+            out.extend(x for x in e if isinstance(x, dict))
+    return out
+
+
+def _quoted_name(s):
+    """'BlackboardKeyType_Object\\'BB_NPC_Base:...\\'' -> 'BlackboardKeyType_Object'."""
+    if not isinstance(s, str):
+        return None
+    if "'" in s:
+        return s.split("'")[0] or None
+    return s.rsplit("/", 1)[-1].rsplit(".", 1)[-1] or None
+
+
+def _key_type_name(o):
+    return _quoted_name((o or {}).get("ObjectName")) if isinstance(o, dict) else None
+
+
+def _ref_path_name(r):
+    if not isinstance(r, dict):
+        return None
+    s = r.get("ObjectName") or r.get("ObjectPath") or ""
+    if "'" in s:
+        return s.split("'")[1]
+    return s or None
+
+
+def _extract_blackboard(o):
+    keys = []
+    for k in (o.get("Properties") or {}).get("Keys") or []:
+        if not isinstance(k, dict):
+            continue
+        keys.append(
+            {
+                "name": k.get("EntryName"),
+                "type": _key_type_name(k.get("KeyType")),
+                "instance_synced": k.get("bInstanceSynced"),
+            }
+        )
+    return {"keys": keys}
+
+
+def _extract_bt(o):
+    p = o.get("Properties") or {}
+    return {
+        "root_node": _ref_path_name(p.get("RootNode")),
+        "blackboard": _ref_path_name(p.get("BlackboardAsset")),
+    }
+
+
+def _extract_eqs(o):
+    p = o.get("Properties") or {}
+    opts = [_ref_path_name(x) for x in p.get("Options") or []]
+    return {"query_name": p.get("QueryName"), "options": [x for x in opts if x]}
+
+
+def _extract_abp(entries):
+    node_keys, skel, pose_groups = [], None, []
+    for e in entries:
+        p = e.get("Properties") or {}
+        if e.get("Type") == "AnimBlueprintGeneratedClass":
+            s = p.get("TargetSkeleton")
+            if isinstance(s, dict):
+                name = s.get("ObjectName") or ""
+                skel = name.split("'")[1] if "'" in name else None
+            pose_groups = [
+                g.get("Key")
+                for g in p.get("OrderedSavedPoseIndicesMap") or []
+                if isinstance(g, dict) and g.get("Key")
+            ]
+        node_keys += [k for k in p if k.startswith("AnimGraphNode_")]
+    return {
+        "target_skeleton": skel,
+        "graph_node_classes": sorted({k.rsplit("_", 1)[0] for k in node_keys}),
+        "graph_node_count": len(node_keys),
+        "saved_pose_groups": pose_groups[:40],
+    }
+
+
+def _is_abp(entries):
+    for e in entries:
+        p = e.get("Properties") or {}
+        if e.get("Type") == "AnimBlueprintGeneratedClass":
+            return True
+        if any(k.startswith("AnimGraphNode_") for k in p):
+            return True
+    return False
+
+
+def scan_dump2(repo):
+    """Scan ``<repo>/extracted/json`` into the dump2-shaped summary dict.
+
+    Fail-closed on a missing extraction tree; per-asset extraction
+    exceptions are recorded in ``errors`` (build() refuses on any).
+    """
+    root = Path(repo) / "extracted" / "json"
+    if not root.is_dir():
+        fail(f"extracted json tree missing: {root}")
+    out = {
+        "schema": SRC_SCHEMA,
+        "source_root": "extracted/json",
+        **{b: {} for b in BUCKETS},
+        "errors": [],
+    }
+    counts = {b: 0 for b in BUCKETS}
+    for path in sorted(root.rglob("*.json")):
+        entries = _scan_load_entries(path)
+        if not entries:
+            continue
+        rel = str(path.relative_to(root))
+        try:
+            if _is_abp(entries):
+                out["anim_blueprints"][rel] = _extract_abp(entries)
+                counts["anim_blueprints"] += 1
+                continue
+            o = entries[0]
+            typ = o.get("Type")
+            fn = {
+                "BehaviorTree": _extract_bt,
+                "BlackboardData": _extract_blackboard,
+                "EnvQuery": _extract_eqs,
+            }.get(typ)
+            if fn is None:
+                continue
+            bucket = {
+                "BehaviorTree": "behavior_trees",
+                "BlackboardData": "blackboards",
+                "EnvQuery": "env_queries",
+            }[typ]
+            out[bucket][rel] = fn(o)
+            counts[bucket] += 1
+        except Exception as e:  # noqa: BLE001 - recorded, build() refuses on any
+            out["errors"].append(f"{rel}: {e}")
+    out["counts"] = counts
+    return out
 
 
 def enrich_bt(root, rel, summary):
@@ -276,8 +444,7 @@ def blackboard_join(root, bb_keys):
     }
 
 
-def build(repo, src_path):
-    root = Path(repo)
+def _load_src(src_path):
     src = Path(src_path)
     if not src.exists():
         fail(f"source missing: {src}")
@@ -290,6 +457,12 @@ def build(repo, src_path):
             f"source schema is not {SRC_SCHEMA!r}: "
             f"{(data or {}).get('schema') if isinstance(data, dict) else type(data)}"
         )
+    return data
+
+
+def build(repo, src_path=None):
+    root = Path(repo)
+    data = _load_src(src_path) if src_path is not None else scan_dump2(root)
     counts = data.get("counts") or {}
     if counts != EXPECTED_COUNTS:
         fail(f"count drift: expected {EXPECTED_COUNTS}, got {counts}")
@@ -335,7 +508,8 @@ def build(repo, src_path):
     out = {
         "schema": OUT_SCHEMA,
         "source": {
-            "producer": "tools/re/offline_dump/dump2/extract_ai_graphs.py",
+            "producer": "tools/parse_ai_graphs.py (scan inlined from "
+            "tools/re/offline_dump/dump2/extract_ai_graphs.py)",
             "dump2_schema": SRC_SCHEMA,
             "counts": counts,
             "errors_counted": len(errors),
@@ -358,6 +532,10 @@ def build(repo, src_path):
     return out
 
 
+def serialize(out):
+    return json.dumps(out, indent=1, sort_keys=True) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -366,9 +544,17 @@ def main(argv=None):
     )
     ap.add_argument(
         "--src",
-        default="/tmp/opencode/dump2/static_extract/ai_graphs.json",
+        default=None,
+        help="legacy override: pre-extracted dump2 ai_graphs JSON "
+        "instead of scanning extracted/json directly",
     )
     ap.add_argument("--out", default=GENERATED_REL)
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="rebuild in memory and byte-compare against --out; "
+        "exit 1 on missing/drift (writes nothing)",
+    )
     args = ap.parse_args(argv)
     out = build(args.repo, args.src)
     dest = (
@@ -376,8 +562,26 @@ def main(argv=None):
         if not Path(args.out).is_absolute()
         else Path(args.out)
     )
+    if args.check:
+        expected = serialize(out)
+        if not dest.is_file():
+            print(
+                f"parse_ai_graphs --check: FAIL missing {dest}; "
+                "regenerate with `python3 tools/parse_ai_graphs.py`",
+                file=sys.stderr,
+            )
+            return 1
+        if dest.read_text() != expected:
+            print(
+                f"parse_ai_graphs --check: FAIL drift at {dest} "
+                "(output does not match a fresh rebuild from extracted/json)",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"parse_ai_graphs --check PASS counts={out['counts']} -> {dest}")
+        return 0
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+    dest.write_text(serialize(out))
     print(f"wrote {dest}")
     print("counts:", out["counts"], "errors:", out["source"]["errors_counted"])
     return 0

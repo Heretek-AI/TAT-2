@@ -18,15 +18,15 @@ extends RefCounted
 ##   the FLAT branch sets Overall from the instance vars (stmts 72-75).
 ##   What the M_Sky graph does with Overall inside the material is
 ##   TERMINAL STILL_UNVERIFIED (04-50). Godot applies overall_color
-##   unconditionally below as a labelled PORT_DECISION approximation --
+##   unconditionally below as a labelled STILL_UNVERIFIED approximation --
 ##   it is NOT an authored-equivalence claim.
 ##   Missing horizon falls back to sky.background_color, then to the authored
-##   zenith darkened x0.55 (PORT_DECISION cross-fade, authored-derived;
+##   zenith darkened x0.55 (STILL_UNVERIFIED cross-fade, authored-derived;
 ##   multiplied by overall_color when present), then to sky.overall_color
 ##   returned UNMULTIPLIED (that colour already is the multiplier, so
 ##   multiplying again would square it), then FAIL-CLOSED to black
 ##   Color(0,0,0) + counted warning (04-9[fallback]). Missing zenith falls
-##   back to the authored horizon darkened x0.6 (PORT_DECISION cross-fade,
+##   back to the authored horizon darkened x0.6 (STILL_UNVERIFIED cross-fade,
 ##   authored-derived; multiplied by overall_color when present), then to
 ##   sky.overall_color returned UNMULTIPLIED, then FAIL-CLOSED to black +
 ##   counted warning. FALLBACK_HORIZON/FALLBACK_ZENITH are DEPRECATED-INERT
@@ -36,7 +36,7 @@ extends RefCounted
 ##   sky.overall_color is UE M_Sky's Overall Color parameter (e.g.
 ##   midnight_clear 0.001), so the authored HDR horizon [1.9796, 2.5866, 3.0]
 ##   becomes a legitimately very dark night gradient and is not re-brightened.
-##   PORT_DECISION fallback only when a preset has no authored overall_color:
+##   STILL_UNVERIFIED fallback only when a preset has no authored overall_color:
 ##   the HDR colour is normalised by its max channel (not divided by 255)
 ##   before upload, because the cooked M_Sky curve cannot be recovered.
 ##   In-range values pass through unchanged on that fallback path.
@@ -67,7 +67,7 @@ extends RefCounted
 ##   clamp(cloud_opacity * 0.18, 0, 0.55). This is an APPROXIMATE term, not the
 ##   cooked volumetric cloud material, and its tint follows the authored
 ##   `Overall Color` multiplier (cloud_color * sky.overall_color when present)
-##   under the same labelled PORT_DECISION application as the gradient
+##   under the same labelled STILL_UNVERIFIED application as the gradient
 ##   (04-9[overall]: BP never multiplies by Overall; graph use
 ##   STILL_UNVERIFIED). No cloud texture is invented.
 ##   tat_sky.gdshader uses ONE moonlit cloud colour for both the FBM wisps and
@@ -209,6 +209,7 @@ static var _tangent_default_total: int = 0
 static var _tangent_default_warned: Dictionary = {}
 
 
+## Port-only: _color3() port value-conversion helper; no shipped counterpart
 static func _color3(raw: Variant) -> Variant:
 	if raw is Array and (raw as Array).size() >= 3:
 		var a: Array = raw
@@ -216,10 +217,13 @@ static func _color3(raw: Variant) -> Variant:
 	return null
 
 
+## Port-only: _preset_id() port sky/preset helper over authored records; no shipped counterpart
 static func _preset_id(preset: Dictionary) -> String:
 	return str(preset.get("preset", "?"))
 
 
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func falloff_default_total() -> int:
 	return _falloff_default_total
 
@@ -237,6 +241,8 @@ static func _note_falloff_default(preset: Dictionary) -> void:
 	)
 
 
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_fallback_total() -> int:
 	return _sky_fallback_total
 
@@ -256,6 +262,8 @@ static func _note_sky_fallback(preset: Dictionary, channel: String) -> void:
 	)
 
 
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func tangent_default_total() -> int:
 	return _tangent_default_total
 
@@ -274,6 +282,7 @@ static func _note_tangent_default(preset: Dictionary) -> void:
 
 
 ## One authored tangent field, or 0.0 + counted note when missing/invalid.
+## Port-only: _tangent_value() port sky/preset helper over authored records; no shipped counterpart
 static func _tangent_value(key_dict: Dictionary, field: String, preset: Dictionary) -> float:
 	var raw: Variant = key_dict.get(field, null)
 	if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
@@ -286,6 +295,8 @@ static func _tangent_value(key_dict: Dictionary, field: String, preset: Dictiona
 
 ## Real angular diameter of the moon disc for an authored SM_Moon scale and
 ## orbit offset. See the header mapping.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_diameter_deg(size: float, distance_offset: float) -> float:
 	var r: float = MOON_SPHERE_RADIUS_CM * size
 	var d: float = MOON_ORBIT_DISTANCE_CM + distance_offset
@@ -296,6 +307,7 @@ static func moon_diameter_deg(size: float, distance_offset: float) -> float:
 ## APPROXIMATE tone-map for authored HDR sky colors when the preset carries no
 ## overall_color: normalise by the max channel so the shader's source_color
 ## vec3 keeps its hue instead of clipping.
+## Port-only: _tone_safe() port tone-safe colour helper (doc above); no shipped counterpart
 static func _tone_safe(c: Color) -> Color:
 	var m: float = maxf(c.r, maxf(c.g, c.b))
 	if m > 1.0:
@@ -313,6 +325,7 @@ static func _tone_safe(c: Color) -> Color:
 ## absolute colours ship verbatim (_tone_safe only when >1.0). Flat-branch
 ## presets keep the multiply (stmts 72-75). What the M_Sky graph does with
 ## Overall inside the material remains TERMINAL STILL_UNVERIFIED (04-50).
+## Steam: M_Sky gradient branch stmts 72-75 (doc above); curve-preset detection
 static func _has_sky_gradient(preset: Dictionary) -> bool:
 	var sky_v: Variant = preset.get("sky", {})
 	if not (sky_v is Dictionary):
@@ -324,6 +337,7 @@ static func _has_sky_gradient(preset: Dictionary) -> bool:
 	return ch is Array and (ch as Array).size() >= 3
 
 
+## Port-only: _authored_sky_color() port authored-data accessor; values authored, acce
 static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 	if overall != null:
 		return c * (overall as Color)
@@ -332,6 +346,7 @@ static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 
 ## Branch-aware authored colour: curve presets keep absolute colours
 ## (C2-04-5); flat presets take the Overall multiply (stmts 72-75).
+## Steam: M_Sky gradient branch stmts 72-75 (doc above); branch-aware authored colour
 static func _branch_sky_color(c: Color, preset: Dictionary, overall: Variant) -> Color:
 	if _has_sky_gradient(preset):
 		return _tone_safe(c)
@@ -339,11 +354,13 @@ static func _branch_sky_color(c: Color, preset: Dictionary, overall: Variant) ->
 
 
 ## Horizon gradient color with the documented fallback chain. The x0.55
-## zenith cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## zenith cross-fade is a STILL_UNVERIFIED stand-in but stays authored-derived
 ## (it only ever reads the preset's own authored zenith). When the preset
 ## authors no horizon/background/zenith/overall colour at all, this FAILS
 ## CLOSED to black + counted warning (04-9[fallback]) instead of returning
 ## the invented FALLBACK_HORIZON tint.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func horizon_color_of(preset: Dictionary) -> Color:
 	var sky: Dictionary = preset.get("sky", {})
 	var overall: Variant = _color3(sky.get("overall_color"))
@@ -363,11 +380,13 @@ static func horizon_color_of(preset: Dictionary) -> Color:
 
 
 ## Zenith gradient color with the documented fallback chain. The x0.6
-## horizon cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## horizon cross-fade is a STILL_UNVERIFIED stand-in but stays authored-derived
 ## (it only ever reads the preset's own authored horizon). When the preset
 ## authors no zenith/horizon/background/overall colour at all, this FAILS
 ## CLOSED to black + counted warning (04-9[fallback]) instead of returning
 ## the invented FALLBACK_ZENITH tint.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func zenith_color_of(preset: Dictionary) -> Color:
 	var sky: Dictionary = preset.get("sky", {})
 	var overall: Variant = _color3(sky.get("overall_color"))
@@ -388,6 +407,7 @@ static func zenith_color_of(preset: Dictionary) -> Color:
 
 ## W1 cached fetch: logs the UE path once on first decode (hit or miss),
 ## then serves the cache silently — one pano load per session, never per sky.
+## Port-only: _moon_panorama() port panorama-cache glue; no shipped counterpart
 static func _moon_panorama() -> Texture2D:
 	if _pano_cache != null:
 		return _pano_cache
@@ -417,6 +437,7 @@ static func _moon_panorama() -> Texture2D:
 ## whole calibration was scoped away from the map it was calibrated on (C1-04).
 ## T07 matches the authored night presets instead (WeatherProfile.is_night_preset)
 ## and keeps the indoor Den out of the outdoor sky treatment.
+## Port-only: _uses_night_sky_calibration() port calibration-scope predicate (doc abov
 static func _uses_night_sky_calibration(preset: Dictionary) -> bool:
 	if WeatherProfile.is_indoor_preset(preset):
 		return false
@@ -433,6 +454,8 @@ static func _uses_night_sky_calibration(preset: Dictionary) -> bool:
 ## match) but fades it with altitude, and keeps the authored-hue fog haze.
 ## Amount, colour and fog affect are unchanged, so the T07/T1-01/T4-04 pins
 ## (haze > 0, fog 0.8-0.9) keep holding on both branches.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_is_overcast_night(preset: Dictionary) -> bool:
 	if not _uses_night_sky_calibration(preset):
 		return false
@@ -444,6 +467,8 @@ static func sky_is_overcast_night(preset: Dictionary) -> bool:
 
 ## Horizon haze strength: 0 indoors (the Den sky is a window pane), a constant
 ## outdoor floor otherwise. Static so the invariant test can pin both cases.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func horizon_haze_strength(preset: Dictionary) -> float:
 	# Sprint Wave-3 W2 (audit 04 P0): the horizon-haze floor (0.55/0.18
 	# neutral veil) is deleted. With fog_sky_affect=0.0 the dome is never
@@ -456,6 +481,8 @@ static func horizon_haze_strength(preset: Dictionary) -> float:
 ## cloud colour (fallback: authored horizon colour) and rescaled back to the
 ## neutral's luminance, so a saturated authored cloud tint cannot glow.
 ## Null when the preset authors neither, so the shader default is used.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func horizon_haze_color(preset: Dictionary) -> Variant:
 	var tint: Variant = WeatherProfile.sky_cloud_color(preset)
 	if tint == null:
@@ -476,6 +503,8 @@ static func horizon_haze_color(preset: Dictionary) -> Variant:
 
 ## Builds the real-sky Sky resource for a preset. The moon disc sits along the
 ## moon light's +Z axis (requires apply_environment to have set its rotation).
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var horizon: Color = horizon_color_of(preset)
 	var zenith: Color = zenith_color_of(preset)
@@ -514,17 +543,27 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	else:
 		_note_falloff_default(preset)
 	mat.set_shader_parameter("horizon_falloff", _falloff_val)
-	# BP RefreshMaterial stmt10: sun-height t = MapRangeUnclamped(Pitch,
-	# 0,-90,0,1) when UseDirectionalLightAsSkyboxSun/Moon (04-45); the
-	# authored-var path ("Sun / Moon height" CDO: Gloomy 0.307198,
-	# HeavyRain 0.216001) is not emitted by parse_weather.py (no
-	# sun-height field in generated weather/*.json) — BLOCKER sub-leg,
-	# producer-emit gap. Pitch path available today via moon_light.
-	var _pitch_raw: Variant = (preset.get("moon_light", {}) as Dictionary).get("pitch") \
-		if preset.get("moon_light", {}) is Dictionary else null
+	# Steam: authored sky.sun_height (BP "Sun / Moon height", generated by
+	# tools/parse_weather.py into weather/*.json: gloomy 0.307198,
+	# heavy_rain 0.216001; reap-world-re.md §b row 17). The former
+	# "producer-emit gap" note was stale: the field IS generated.
+	# Pitch-derived fallback (-pitch/90, BP RefreshMaterial stmt10
+	# MapRangeUnclamped when UseDirectionalLightAsSkyboxSun/Moon) only
+	# when the authored field is absent/non-finite (base/example rows
+	# generate null).
 	var _sun_h: float = 0.0
-	if typeof(_pitch_raw) == TYPE_INT or typeof(_pitch_raw) == TYPE_FLOAT:
-		_sun_h = -float(_pitch_raw) / 90.0
+	var _sh_raw: Variant = sky_sec.get("sun_height")
+	var _sh_ok: bool = false
+	if typeof(_sh_raw) == TYPE_INT or typeof(_sh_raw) == TYPE_FLOAT:
+		var _shv: float = float(_sh_raw)
+		if is_finite(_shv):
+			_sun_h = _shv
+			_sh_ok = true
+	if not _sh_ok:
+		var _pitch_raw: Variant = (preset.get("moon_light", {}) as Dictionary).get("pitch") \
+			if preset.get("moon_light", {}) is Dictionary else null
+		if typeof(_pitch_raw) == TYPE_INT or typeof(_pitch_raw) == TYPE_FLOAT:
+			_sun_h = -float(_pitch_raw) / 90.0
 	mat.set_shader_parameter("sky_sun_height", _sun_h)
 	var _grad_v: Variant = sky_sec.get("horizon_curve_gradient")
 	if _grad_v is Dictionary and (_grad_v as Dictionary).get("channels_rgb") is Array:
@@ -591,6 +630,11 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 					_nm + "_linear1", Vector3(_lin[3], _lin[4], 0.0)
 				)
 
+	# UNKNOWN (reap-world-re.md §b row 17): authored moon.position (gloomy
+	# -0.584992, heavy_rain -0.337, most rows -0.225) is generated but no
+	# authored->placement mapping is recovered (it feeds an MPC term in the
+	# shipped build); the disc direction below stays basis-derived from
+	# the directional light. No invented mapping.
 	var moon_dir := Vector3(0.0, 1.0, 0.0)
 	if moon != null:
 		var d: Vector3 = moon.basis * Vector3(0.0, 0.0, 1.0)
@@ -716,6 +760,8 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 ## fallback survives. Ambient stays COLOR-sourced from the light_color /
 ## intensity values weather_profile already applied; reflections switch to the
 ## live sky.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLight3D) -> bool:
 	if env == null or preset.is_empty():
 		return false
@@ -736,6 +782,8 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 
 ## Builds the rain volume for presets with rain.enabled and
 ## rain.intensity > 0.05 (intensity 1e-06 "off" presets return null).
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 	if parent == null or preset.is_empty():
 		return null
@@ -841,6 +889,8 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 ## Hides rain columns with a roof directly overhead. Called each frame from the
 ## mission; the 250 ms throttle keeps the probes off the hot path (#61: an
 ## 8x8 grid probed at centre+4 corners when the cell centre is covered).
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
 	# #61: per-column multi-point sampling (centre + 4 corners at 75% cell
 	# half-extent). A column hides when its centre is under geometry OR when
@@ -918,12 +968,29 @@ static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
 
 ## C3 lens drops: full-screen PPM_RainDropsOnLens overlay, gated by the same
 ## rain preset that drives the 3D layer. Returns null for clear presets.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 	if parent == null or preset.is_empty() or not WeatherProfile.enable_rain(preset):
 		return null
 	var raw: Variant = WeatherProfile.rain_intensity_01(preset)
 	if raw == null or float(raw) <= 0.1:
 		return null
+	# Steam: authored CameraWetness (TAT.hpp:6947; generated as the top-level
+	# `camera_wetness` key by tools/parse_weather.py:559; gloomy 1.0,
+	# stormy 0.5). When authored it IS the lens-rain intensity
+	# (reap-world-re.md §b row 19); an authored 0.0 is a dry lens -> no
+	# layer. Absent/invalid returns the null sentinel from
+	# WeatherProfile.camera_wetness() and keeps the former rain-intensity
+	# behaviour below (no invented default).
+	# UNKNOWN (row 19): rain.wet_surfaces_only / rain.niagara_asset are
+	# generated null with no port consumer (Godot has no authored slot).
+	var cw: Variant = WeatherProfile.camera_wetness(preset)
+	var lens_intensity: float = float(raw)
+	if cw != null:
+		lens_intensity = float(cw)
+		if lens_intensity <= 0.0:
+			return null
 	if not ResourceLoader.exists(LENS_DROP_TEXTURE):
 		return null
 	var tex: Texture2D = load(LENS_DROP_TEXTURE) as Texture2D
@@ -945,7 +1012,7 @@ static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 	var mat := ShaderMaterial.new()
 	mat.shader = LENS_RAIN_SHADER
 	mat.set_shader_parameter("drop_tex", tex)
-	mat.set_shader_parameter("intensity", float(raw))
+	mat.set_shader_parameter("intensity", lens_intensity)
 	mat.set_shader_parameter("tiling", 2.0)
 	mat.set_shader_parameter("animation_speed", 0.25)
 	mat.set_shader_parameter("mask_edge", 0.2)
@@ -960,12 +1027,16 @@ static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 ## Swarm #61 (lens half): screen-space lens drops must not draw indoors.
 ## The mission calls this with the ceiling-probe result each frame; outdoors
 ## (or with no probe) the authored drops stay visible.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func set_lens_rain_visible(layer: CanvasLayer, indoors: bool) -> void:
 	if layer != null and is_instance_valid(layer):
 		layer.visible = not indoors
 
 
 ## Keeps the rain volume centered on the follow target (called each _process).
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func snap_rain_to(rain: Node3D, target: Node3D) -> void:
 	if rain == null or target == null:
 		return
@@ -975,5 +1046,7 @@ static func snap_rain_to(rain: Node3D, target: Node3D) -> void:
 
 
 ## Clears the cached panorama texture held for the process lifetime.
+## Port-only: port procedural sky/rain builders; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func cleanup_static_caches() -> void:
 	_pano_cache = null

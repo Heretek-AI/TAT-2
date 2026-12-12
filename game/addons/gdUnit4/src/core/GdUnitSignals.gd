@@ -2,7 +2,8 @@ class_name GdUnitSignals
 extends RefCounted
 ## Singleton class that handles GdUnit's signal communication.[br]
 ## [br]
-## This class manages all signals used to communicate test events, discovery, and status changes.[br]
+## This class manages all signals used to communicate test events, discovery, and status
+## changes.[br]
 ## It uses a singleton pattern stored in Engine metadata to ensure a single instance.[br]
 ## [br]
 ## Signals are grouped by purpose:[br]
@@ -52,7 +53,8 @@ signal gdunit_set_test_failed(is_failed: bool)
 @warning_ignore("unused_signal")
 signal gdunit_settings_changed(property: GdUnitProperty)
 ## Called when a new test case is discovered during the discovery process.
-## Custom implementations should connect to this signal and store the discovered test case as needed.[br]
+## Custom implementations should connect to this signal and store the discovered test case as
+## needed.[br]
 ## [param test_case] The discovered test case instance to be processed.
 @warning_ignore("unused_signal")
 signal gdunit_test_discover_added(test_case: GdUnitTestCase)
@@ -72,6 +74,7 @@ const META_KEY := "GdUnitSignals"
 ## Creates a new instance if none exists.[br]
 ## [br]
 ## Returns: The GdUnitSignals singleton instance.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func instance() -> GdUnitSignals:
 	if Engine.has_meta(META_KEY):
 		return Engine.get_meta(META_KEY)
@@ -84,6 +87,7 @@ static func instance() -> GdUnitSignals:
 ## [br]
 ## Should be called when GdUnit is shutting down or needs to reset.[br]
 ## Ensures proper cleanup of signal connections and resources.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func dispose() -> void:
 	var signals := instance()
 	# cleanup connected signals

@@ -966,11 +966,55 @@ def build_leaf(path: Path, data: list) -> dict | None:
         if "TargetingConsiderationInput" in str(export.get("Class", ""))
     ]
     if inputs:
+        # R-17/A10 data-carry: the DA asset export authors the
+        # Considerations[] wiring (Enabled/Input/ResponseCurve/
+        # EvaluationCondition) plus DA-level TargetingTag/TargetType.
+        # Emit it verbatim (response_curve/input_name reduced to the
+        # object short name); no scoring semantics are invented here --
+        # the native evaluator equation stays unrecovered and the port
+        # consumer stays unwired under #442 shadow-only.
+        da_props: dict = {}
+        for export in data:
+            props = export.get("Properties") or {}
+            if isinstance(props, dict) and "Considerations" in props:
+                da_props = props
+                break
+
+        def _short(object_name: str) -> str:
+            # "TATStateTreeTargetingConsiderationInput_X'Y_0'" -> "Y_0";
+            # "ResponseCurve'RC_BoolIsTrue'" -> "RC_BoolIsTrue".
+            return (
+                object_name.split("'")[1]
+                if object_name.count("'") >= 2
+                else object_name.rstrip("'")
+            )
+
+        considerations = []
+        for entry in da_props.get("Considerations") or []:
+            if not isinstance(entry, dict):
+                continue
+            considerations.append(
+                {
+                    "enabled": bool(entry.get("Enabled", False)),
+                    "input_name": _short(
+                        str((entry.get("Input") or {}).get("ObjectName", ""))
+                    ),
+                    "response_curve": _short(
+                        str((entry.get("ResponseCurve") or {}).get("ObjectName", ""))
+                    ),
+                    "evaluation_condition": str(entry.get("EvaluationCondition", "")),
+                }
+            )
         return {
             "kind": "targeting_consideration",
             "name": path.stem,
             "package": rel,
             "asset": f"/Game/AI/StateTrees/Targeting/{path.stem}",
+            "targeting_tag": str(
+                (da_props.get("TargetingTag") or {}).get("TagName", "")
+            ),
+            "target_type": str(da_props.get("TargetType") or ""),
+            "considerations": considerations,
             "inputs": [
                 {
                     "name": str(export.get("Name", "")),

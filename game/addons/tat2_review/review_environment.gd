@@ -24,11 +24,9 @@ extends RefCounted
 const WeatherProfile: GDScript = preload("res://src/core/weather_profile.gd")
 const WeatherVisuals: GDScript = preload("res://src/core/weather_visuals.gd")
 const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
-
 const ENV_NODE_NAME: String = "ReviewEnvironment"
 const MOON_NODE_NAME: String = "ReviewMoon"
 const FILLS_NODE_NAME: String = "ReviewGameplayFills"
-
 ## Copied 1:1 from mission_controller.gd `_apply_fallback_environment`.
 const FALLBACK_BG: Color = Color(0.02, 0.028, 0.055)
 const FALLBACK_AMBIENT: Color = Color(0.16, 0.21, 0.30)
@@ -36,6 +34,7 @@ const FALLBACK_AMBIENT: Color = Color(0.16, 0.21, 0.30)
 
 ## Builds the environment under `parent` (usually the review scene root).
 ## Returns a JSON-safe report: preset, sky/moon flags, fill count.
+## Port-only: build port glue helper; no shipped UFunction counterpart verified
 static func build(parent: Node3D, map_id: String, gameplay_fills: bool = false) -> Dictionary:
 	var out: Dictionary = {
 		"mode": "review_only",
@@ -97,6 +96,7 @@ static func build(parent: Node3D, map_id: String, gameplay_fills: bool = false) 
 ## call into mission_controller: those methods add to the live mission tree,
 ## register with LightProbe and depend on GameState.active_map_id. Review has
 ## no mission and must not mutate gameplay state.
+## Port-only: _add_guildhall_gameplay_fills() Godot node/visual construction glue; shi
 static func _add_guildhall_gameplay_fills(parent: Node3D) -> int:
 	var holder: Node3D = Node3D.new()
 	holder.name = FILLS_NODE_NAME
@@ -105,21 +105,94 @@ static func _add_guildhall_gameplay_fills(parent: Node3D) -> int:
 	parent.add_child(holder)
 	var count: int = 0
 	# Gate lamps + fence + ornate arch (mission_controller _add_guildhall_gate_fills).
-	count += _omni(holder, "GuildhallGateLampFill", Vector3(11.5, 23.0, 92.0), Color(1.0, 0.74, 0.48), 2.2, 12.0, 1.2)
-	count += _omni(holder, "GuildhallFenceLampFill", Vector3(10.0, 27.0, 46.0), Color(1.0, 0.76, 0.52), 3.5, 16.0, 1.2)
-	count += _omni(holder, "GuildhallOrnateGateFill", Vector3(80.0, 20.0, 18.0), Color(1.0, 0.76, 0.52), 1.5, 11.0, 1.3)
+	count += _omni(
+		holder,
+		"GuildhallGateLampFill",
+		Vector3(11.5, 23.0, 92.0),
+		Color(1.0, 0.74, 0.48),
+		2.2,
+		12.0,
+		1.2,
+	)
+	count += _omni(
+		holder,
+		"GuildhallFenceLampFill",
+		Vector3(10.0, 27.0, 46.0),
+		Color(1.0, 0.76, 0.52),
+		3.5,
+		16.0,
+		1.2,
+	)
+	count += _omni(
+		holder,
+		"GuildhallOrnateGateFill",
+		Vector3(80.0, 20.0, 18.0),
+		Color(1.0, 0.76, 0.52),
+		1.5,
+		11.0,
+		1.3,
+	)
 	# Wet-cobble road fills (_add_guildhall_road_fills).
-	count += _omni(holder, "GuildhallRoadFillL", Vector3(8.6, 21.2, 52.0), Color(1.0, 0.76, 0.52), 0.7, 8.0, 1.4)
-	count += _omni(holder, "GuildhallRoadFillR", Vector3(11.4, 21.2, 52.0), Color(1.0, 0.76, 0.52), 0.7, 8.0, 1.4)
+	count += _omni(
+		holder,
+		"GuildhallRoadFillL",
+		Vector3(8.6, 21.2, 52.0),
+		Color(1.0, 0.76, 0.52),
+		0.7,
+		8.0,
+		1.4,
+	)
+	count += _omni(
+		holder,
+		"GuildhallRoadFillR",
+		Vector3(11.4, 21.2, 52.0),
+		Color(1.0, 0.76, 0.52),
+		0.7,
+		8.0,
+		1.4,
+	)
 	# Foyer fills (_add_guildhall_foyer_fills).
-	count += _omni(holder, "GuildhallFoyerFill_-53", Vector3(27.0, 31.0, -53.0), Color(1.0, 0.78, 0.55), 1.6, 16.0, 1.2)
-	count += _omni(holder, "GuildhallFoyerFill_-64", Vector3(27.0, 31.0, -64.0), Color(1.0, 0.78, 0.55), 1.3, 16.0, 1.2)
+	count += _omni(
+		holder,
+		"GuildhallFoyerFill_-53",
+		Vector3(27.0, 31.0, -53.0),
+		Color(1.0, 0.78, 0.55),
+		1.6,
+		16.0,
+		1.2,
+	)
+	count += _omni(
+		holder,
+		"GuildhallFoyerFill_-64",
+		Vector3(27.0, 31.0, -64.0),
+		Color(1.0, 0.78, 0.55),
+		1.3,
+		16.0,
+		1.2,
+	)
 	# Safe-room fill (_add_guildhall_saferoom_fill).
-	count += _omni(holder, "GuildhallSafeRoomFill", Vector3(127.0, 29.0, -5.0), Color(0.72, 0.78, 0.95), 1.1, 12.0, 1.2)
+	count += _omni(
+		holder,
+		"GuildhallSafeRoomFill",
+		Vector3(127.0, 29.0, -5.0),
+		Color(0.72, 0.78, 0.95),
+		1.1,
+		12.0,
+		1.2,
+	)
 	return count
 
 
-static func _omni(holder: Node3D, node_name: String, pos: Vector3, color: Color, energy: float, omni_range: float, attenuation: float) -> int:
+## Port-only: _omni() port glue helper; no shipped UFunction counterpart verified
+static func _omni(
+	holder: Node3D,
+	node_name: String,
+	pos: Vector3,
+	color: Color,
+	energy: float,
+	omni_range: float,
+	attenuation: float,
+) -> int:
 	var light: OmniLight3D = OmniLight3D.new()
 	light.name = node_name
 	light.position = pos
@@ -135,6 +208,7 @@ static func _omni(holder: Node3D, node_name: String, pos: Vector3, color: Color,
 	return 1
 
 
+## Port-only: _apply_fallback_environment() Godot state-application glue; no shipped U
 static func _apply_fallback_environment(env: Environment) -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = FALLBACK_BG
@@ -151,6 +225,7 @@ static func _apply_fallback_environment(env: Environment) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 
 
+## Port-only: _apply_fallback_moon() Godot state-application glue; no shipped UFunctio
 static func _apply_fallback_moon(moon: DirectionalLight3D) -> void:
 	moon.rotation_degrees = Vector3(-48, 32, 0)
 	moon.light_color = Color(0.68, 0.78, 0.98)

@@ -10,6 +10,7 @@ extends Logger
 var _errors: Array[ScriptError] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	OS.add_logger(self)
 
@@ -29,6 +30,7 @@ func _log_error(
 	_errors.append(ScriptError.new(message, source_file, source_line))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _log_message(_message: String, _error: bool) -> void:
 	pass
 
@@ -39,6 +41,7 @@ func has_errors() -> bool:
 
 
 ## Returns all captured script errors.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func errors() -> Array[ScriptError]:
 	return _errors
 

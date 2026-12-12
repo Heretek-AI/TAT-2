@@ -4,6 +4,7 @@ extends EditorContextMenuPlugin
 var _context_menus: Array[GdUnitContextMenuItem] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	var is_test_suite := func is_visible(script: Script, is_ts: bool) -> bool:
 		return GdUnitTestSuiteScanner.is_test_suite(script) == is_ts
@@ -25,6 +26,7 @@ func _init() -> void:
 	))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _popup_menu(_paths: PackedStringArray) -> void:
 	var current_script := EditorInterface.get_script_editor().get_current_script()
 

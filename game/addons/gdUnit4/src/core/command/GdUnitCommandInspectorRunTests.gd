@@ -5,6 +5,7 @@ const GdUnitInspectorTreeMainPanel := preload("res://addons/gdUnit4/src/ui/parts
 const ID := "Run Inspector Tests"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super(ID, GdUnitShortcut.ShortCut.RERUN_TESTS)
 	icon = GdUnitUiTools.get_icon("Play")

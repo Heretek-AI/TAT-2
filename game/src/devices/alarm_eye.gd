@@ -136,12 +136,19 @@ var _alarm_hold_seconds: float = 0.0
 var _flash: MeshInstance3D = null
 var _flash_mat: StandardMaterial3D = null
 var _built: bool = false
+## Significance tick cadence (native recovery lane): authored
+## _significanceThresholds (BP_MagicAlarm[2], identical in BP_SecurityTurret[4])
+## band the perception tick by viewer distance.
+var _sig_accum: float = 0.0
+var _sig_started: bool = false
 ## W5D: this eye's sustained alarm_loop handle (cue|position), so a reset or
 ## teardown stops only its own loop and not another camera's.
 var _alarm_loop_pos: Vector3 = Vector3.ZERO
 var _alarm_loop_started: bool = false
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "alarm_eye"))
@@ -310,6 +317,8 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_build()
 
 
+## Port-only: param-over-metric lookup over producer records; no shipped UFunction counterpart
+## verified
 func _param_or_metric(
 	param_key: String,
 	metric_key: String,
@@ -326,6 +335,8 @@ func _param_or_metric(
 ## First numeric value found across sources (in order) under any of keys;
 ## fallback when no source carries a numeric row. Used for the 06-93/06-95/
 ## 06-100/06-101/06-102 rows the producer emits only partially today.
+## Port-only: first-numeric source scan over producer dicts; no shipped UFunction counterpart
+## verified
 func _float_from_sources(sources: Array, keys: Array, fallback: float) -> float:
 	for src_v: Variant in sources:
 		if not (src_v is Dictionary):
@@ -340,6 +351,8 @@ func _float_from_sources(sources: Array, keys: Array, fallback: float) -> float:
 	return fallback
 
 
+## Port-only: Godot _ready group registration (devices/device_detector); shipped registration is
+## BP_MagicAlarm component wiring, glue is port
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_detector")
@@ -347,20 +360,27 @@ func _ready() -> void:
 	_build()
 
 
+## Port-only: Godot node build (flash/spot) for BP_MagicAlarm_C; visual construction is port glue
 func _build() -> void:
 	if _built:
 		return
 	_built = true
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 	if src != null and src.has_signal("powered"):
@@ -371,6 +391,8 @@ func set_power_source(src: Node) -> void:
 		_powered = true
 
 
+## Port-only: power-state signal handler (device protocol seam, see configure annotations);
+## authored state per BP_MagicAlarm State per header
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -380,16 +402,63 @@ func _on_power_changed(on: bool) -> void:
 		_end_tracking()
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func can_trigger() -> bool:
 	return alive and awake and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
+## Authored significance band (BP_MagicAlarm[2] _significanceThresholds,
+## identical in BP_SecurityTurret[4]): viewer-distance -> TickInterval
+## seconds. No live camera (headless/unit paths) reads full rate 0.0.
+## Steam: ATATVisionPerceptionDevice::_significanceThresholds (TAT.hpp:6835); viewer-distance ->
+## TickInterval mapping is port glue
+func _significance_interval_s() -> float:
+	if not is_inside_tree():
+		return 0.0
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return 0.0
+	var cam: Camera3D = vp.get_camera_3d()
+	if cam == null:
+		return 0.0
+	var d: float = global_position.distance_to(cam.global_position)
+	if d <= 15.0:
+		return 0.0
+	if d <= 30.0:
+		return 0.03
+	if d <= 60.0:
+		return 0.05
+	if d <= 100.0:
+		return 0.1
+	return 0.2
+
+
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func tick(delta: float) -> void:
 	_time += delta
+	# Significance cadence: sub-band ticks skip the perception pass (the
+	# first tick in a far band always processes). Tracking/resume/seen
+	# timers advance only on processed ticks.
+	var _sig_band: float = _significance_interval_s()
+	if _sig_band > 0.0:
+		if not _sig_started:
+			_sig_started = true
+		else:
+			_sig_accum += delta
+			if _sig_accum < _sig_band:
+				return
+			_sig_accum = 0.0
+	else:
+		_sig_accum = 0.0
+		_sig_started = false
 	# Advance the 06-97 return-to-patrol blend (turret _resume_t pattern).
 	if _resuming and not _tracking:
 		_resume_t += delta
@@ -457,6 +526,8 @@ func tick(delta: float) -> void:
 
 
 ## Write the node yaw from the effective offset (single writer, tick only).
+## Port-only: single-writer node-yaw write (tick only per doc above) + spot aim; no shipped
+## write-rotation UFunction verified
 func _write_rotation() -> void:
 	rotation.y = _base_yaw + _effective_offset_rad()
 	_write_spot_aim()
@@ -465,6 +536,8 @@ func _write_rotation() -> void:
 ## The one offset _forward() and the node yaw compose: tracked yaw while
 ## tracking (06-93), the 06-97 resume blend back to the live sweep offset
 ## after sight loss, else the authored sweep offset.
+## Steam: FTATVisionPerceptionDeviceOscillationState (TAT.hpp:6825-6836) tracking/sweep offset
+## composition; selector is port glue
 func _effective_offset_rad() -> float:
 	if _tracking:
 		return _track_offset_rad
@@ -480,6 +553,8 @@ func _effective_offset_rad() -> float:
 ## shortest-arc interpolation from the offset at track start. Beyond the
 ## authored ±110 deg tracking yaw restriction the eye keeps sweeping
 ## (trackingRestrictions=22 bitmask semantics are not in the dumps).
+## Steam: FTATVisionPerceptionDeviceOscillationState tracking/yaw restrictions
+## (TAT.hpp:6830-6832); shortest-arc drive is port glue
 func _update_tracking(target: Node3D, delta: float) -> void:
 	var to_target: Vector3 = Geometry.body_aim_point(target) - global_position
 	to_target.y = 0.0
@@ -503,6 +578,8 @@ func _update_tracking(target: Node3D, delta: float) -> void:
 
 ## Sight lost / disabled: start the 06-97 resume blend from the tracked
 ## offset back to the sweep offset (no snap). No-op when not tracking.
+## Steam: FTATVisionPerceptionDeviceDifficultyTuningSettings::SwivelResetTime (TAT.hpp:4164);
+## resume-blend starter is port glue
 func _end_tracking() -> void:
 	if not _tracking:
 		return
@@ -516,6 +593,9 @@ func _end_tracking() -> void:
 ## plus the authored near clip (06-100i) and the turret smoke gate (06-100ii).
 ## The origin height is sight_origin_height_m (06-101 UNVERIFIED default —
 ## pov_backward_m is a backward offset, not a height; see configure()).
+## Steam: FTATPerEscalationLevelSettings SightRadius/LoseSightRadius/PeripheralVisionAngleDegrees
+## (TAT.hpp:2022-2025) + PointOfViewBackwardOffset (TAT.hpp:2026); sight predicate is port
+## glue
 func _sees(target: Node3D) -> bool:
 	var from: Vector3 = global_position + Vector3.UP * sight_origin_height_m
 	var aim: Vector3 = Geometry.body_aim_point(target)
@@ -544,6 +624,8 @@ func _sees(target: Node3D) -> bool:
 	return _has_los(target, from, aim)
 
 
+## Port-only: base-basis reconstruction from captured yaw (node rotates with sweep per body cite);
+## no shipped forward-reconstruction UFunction verified
 func _forward() -> Vector3:
 	# Authored base basis reconstructed from the captured yaw (the node
 	# itself rotates with the sweep in tick(), so global basis already
@@ -561,6 +643,8 @@ func _forward() -> Vector3:
 	return fwd.normalized() if fwd.length_squared() > 0.5 else Vector3.RIGHT
 
 
+## Steam: FTATVisionPerceptionDeviceDifficultyTuningSettings SwivelSeconds (TAT.hpp:4162);
+## trapezoid offset math is port glue
 func _swivel_offset_rad() -> float:
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
 	if swivel_seconds <= 0.0 or amp <= 0.0:
@@ -587,6 +671,8 @@ func _swivel_offset_rad() -> float:
 	return -amp + 2.0 * amp * (t / travel)
 
 
+## Port-only: Godot raycast LOS predicate; shipped perception is UE trace/sense, no camera LOS
+## UFunction verified
 func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 	if not is_inside_tree():
 		return true
@@ -603,18 +689,25 @@ func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 
 ## A5-03: authored eye state systems through the facade (scoped request when
 ## on, explicit switch-off when the state clears; no culler = recorded only).
+## Port-only: VfxManager facade request (A5-03 per doc above); shipped systems are cooked Niagara,
+## request glue is port (vfx_manager annotations)
 func _request_niagara(system: String) -> void:
 	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
 	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
 		VfxManagerRef.call("request_niagara_system", system, self, global_position)
 
 
+## Port-only: VfxManager facade on/off switch; shipped systems are cooked Niagara, switch glue is
+## port (vfx_manager annotations)
 func _set_niagara(system: String, on: bool) -> void:
 	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
 	if VfxManagerRef != null and VfxManagerRef.has_method("set_niagara_system_active"):
 		VfxManagerRef.call("set_niagara_system_active", system, on)
 
 
+## Steam: BP_MagicAlarm_C alarm stimulus AI.Stim.Hearing.SecurityDevice.Alarm.Triggered
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json); trigger
+## driver is port glue
 func _trigger_alarm() -> void:
 	_alarmed = true
 	_alarm_repeat_timer = 0.0
@@ -643,6 +736,7 @@ func _trigger_alarm() -> void:
 
 ## W5D: stop this eye's sustained alarm loop (reset, sight lost, death or
 ## teardown). Position-keyed so another alarmed camera keeps its own loop.
+## Port-only: position-keyed alarm-loop stop (W5D per doc above); loop start/stop plumbing is port
 func _stop_alarm_loop() -> void:
 	if not _alarm_loop_started:
 		return
@@ -651,10 +745,13 @@ func _stop_alarm_loop() -> void:
 		AudioManager.call("stop_cue", "alarm_loop", _alarm_loop_pos)
 
 
+## Port-only: Godot teardown stopping the alarm loop; no shipped UFunction counterpart
 func _exit_tree() -> void:
 	_stop_alarm_loop()
 
 
+## Port-only: emissive flash visibility writer; authored camera mesh is level geometry never
+## duplicated (header), flash is port presentation
 func _flash_alarm() -> void:
 	if _flash != null and is_instance_valid(_flash):
 		_flash.visible = true
@@ -688,6 +785,8 @@ func _flash_alarm() -> void:
 ## colour/energy are the documented KF29 approximation already used by
 ## `vfx_manager.spawn_crimson_alarm` (colour (1.0, 0.07, 0.05), energy 4.5).
 ## The light is unshadowed and unlit-bloom only; it never writes the environment.
+## Port-only: CrimsonAlarmSpot light spawn (KF29 approximation per doc above, mirrors
+## vfx_manager.spawn_crimson_alarm); no shipped spot-spawn UFunction verified
 func _spawn_crimson_spot() -> void:
 	if not is_inside_tree():
 		return
@@ -714,6 +813,7 @@ func _spawn_crimson_spot() -> void:
 	_write_spot_aim()
 
 
+## Port-only: spot aim writer following node yaw; no shipped spot-aim UFunction verified
 func _write_spot_aim() -> void:
 	var spot: Node = get_node_or_null("CrimsonAlarmSpot") as Node
 	if spot == null or not (spot is Node3D):
@@ -728,6 +828,8 @@ func _write_spot_aim() -> void:
 
 ## Swarm #55 residual: the crimson wash clears with the alarm state (sight
 ## loss, reset, death) instead of stranding lit after the first alarm.
+## Port-only: crimson wash teardown on alarm clear (Swarm #55 per doc above); no shipped UFunction
+## counterpart
 func _clear_crimson_spot() -> void:
 	var spot: Node = get_node_or_null("CrimsonAlarmSpot")
 	if spot != null:
@@ -736,6 +838,8 @@ func _clear_crimson_spot() -> void:
 
 ## Public one-shot alarm entry for the foyer lockdown (KF29). Behaves exactly
 ## like a sight alarm except that it assumes the intruder was seen.
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func trigger_alarm() -> void:
 	if _alarmed or not alive:
 		return
@@ -744,6 +848,8 @@ func trigger_alarm() -> void:
 	_trigger_alarm()
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func reset_alarm() -> void:
 	var was_alarmed: bool = _alarmed
 	_seen_seconds = 0.0
@@ -758,6 +864,8 @@ func reset_alarm() -> void:
 	_clear_crimson_spot()
 
 
+## Steam: BP_MagicAlarm_C / ATATVisionPerceptionDevice (TAT.hpp:6801)
+## (extracted/json/Gameplay/Traps/Detectors/SecurityCamera/BP_MagicAlarm.json)
 func take_damage(amount: float, _source: String = "") -> void:
 	if amount <= 0.0 or not alive:
 		return
@@ -775,6 +883,8 @@ func take_damage(amount: float, _source: String = "") -> void:
 			spot.queue_free()
 
 
+## Port-only: player node resolver (set_player cache / group lookup); no shipped UFunction
+## counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

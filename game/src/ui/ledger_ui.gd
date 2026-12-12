@@ -68,8 +68,14 @@ var _journal_notice: Label
 var _tables_row: HBoxContainer
 var _right_tables_row: HBoxContainer
 var _selected_id: String = ""
+## KF015: authored "Buy {item} for £{price}?" confirm step (ST_ThievesDen
+## Ledger.BlackMarket.ConfirmPurchase), shown before any Black Market charge.
+var _buy_confirm_root: Control = null
+var _buy_confirm_lbl: Label = null
+var _buy_confirm_active: bool = false
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _ready() -> void:
 	InputGlyphs.ensure_tab_actions()
 	_catalog = CatalogScript.new()
@@ -101,8 +107,16 @@ func _ready() -> void:
 	FocusNavScript.install_and_focus(_panel)
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _buy_confirm_active:
+		if (event.is_action_pressed("ui_cancel")
+				or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_ESCAPE)):
+			FocusNavScript.mark_escape_consumed()
+			_hide_buy_confirm(true)
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		FocusNavScript.mark_escape_consumed()
@@ -138,6 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Instance helper: show the ledger and take mouse control.
+## Steam: BPUI_Ledger (extracted/json/UI/Progression/BPUI_Ledger.json); BPUI_BlackMarket
+## (extracted/json/UI/Progression/BPUI_BlackMarket.json) — journal rows from contracts, market from
+## UnlockCatalog
 func open_ledger() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -151,6 +168,7 @@ func open_ledger() -> void:
 
 ## Keeps the modal centred at the viewport's logical size under the
 ## canvas_items stretch (1280x720 design, 1920x1080 output).
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _sync_logical_size() -> void:
 	if is_inside_tree():
 		size = get_viewport_rect().size
@@ -158,10 +176,13 @@ func _sync_logical_size() -> void:
 
 ## Shipped BACK keycap (KF012 ledger, KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action
 ## renders [MENU] on pad, so BACK must not use it.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 static func _back_key() -> String:
 	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
 
 
+## Steam: BPUI_Ledger (extracted/json/UI/Progression/BPUI_Ledger.json); BPUI_BlackMarket
+## (extracted/json/UI/Progression/BPUI_BlackMarket.json) — chrome port-side
 func _build_ui() -> void:
 	var dim: ColorRect = ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -402,6 +423,7 @@ func _build_ui() -> void:
 	_right_tables_row = right_row
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _build_preview_card() -> PanelContainer:
 	var serif: Font = ThemeScript.font_serif()
 	var sans: Font = ThemeScript.font_sans()
@@ -503,13 +525,14 @@ func _build_preview_card() -> PanelContainer:
 	)
 	_buy_btn.custom_minimum_size = Vector2(150, 32)
 	ThemeScript.style_teal_button(_buy_btn, true, 24)
-	_buy_btn.pressed.connect(_on_buy_pressed)
+	_buy_btn.pressed.connect(_on_buy_button_pressed)
 	buy_row.add_child(_buy_btn)
 	return preview
 
 
 ## One KF08 table: centered caps header + (£) column mark, then rows. Rows are
 ## rebuilt from the catalog on every refresh so price/lock/check state is live.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _build_table(column: Dictionary) -> VBoxContainer:
 	var sans: Font = ThemeScript.font_sans()
 	var table: VBoxContainer = VBoxContainer.new()
@@ -560,6 +583,7 @@ func _build_table(column: Dictionary) -> VBoxContainer:
 
 
 ## Lane C3: tab glyphs follow the live device ([Q]/[E] KBM, [LB]/[RB] pad).
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _watch_device() -> void:
 	var ic: Node = get_node_or_null("/root/InputContext")
 	if (ic != null
@@ -568,6 +592,7 @@ func _watch_device() -> void:
 		ic.connect("device_changed", _on_input_device_changed)
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_tab_hints()
 	if _back_btn != null:
@@ -577,6 +602,7 @@ func _on_input_device_changed(_device: String) -> void:
 		]
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _refresh_tab_hints() -> void:
 	if _journal_btn != null:
 		_journal_btn.text = "%s %s" % [
@@ -590,6 +616,7 @@ func _refresh_tab_hints() -> void:
 		]
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _show_tab(idx: int) -> void:
 	var changed: bool = clampi(idx, 0, 1) != _tab
 	_tab = clampi(idx, 0, 1)
@@ -612,6 +639,7 @@ func _show_tab(idx: int) -> void:
 
 ## Open the authored progression screen above the ledger; closing it restores
 ## the ledger focus (no focus trapped behind the closed panel).
+## Steam: BPUI_Progression (extracted/json/UI/Progression/BPUI_Progression.json)
 func _open_progression() -> void:
 	FocusNavScript.remember()
 	var ui: CanvasLayer = ProgressionUIScript.new() as CanvasLayer
@@ -626,6 +654,8 @@ func _open_progression() -> void:
 			FocusNavScript.restore())
 
 
+## Steam: GameData.contracts <- contracts.json <- DT_Contracts_1_to_16
+## (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json)
 func _collect_contracts() -> Array:
 	var out: Array = []
 	var raw: Array = GameData.contracts
@@ -635,10 +665,24 @@ func _collect_contracts() -> Array:
 				var cd: Dictionary = c as Dictionary
 				var order: int = int(cd.get("order", 0))
 				var disp: Dictionary = GameData.get_contract_display(order)
+				# KF012: the shipped journal cards carry the authored journal
+				# narrative (DT_Contracts_1_to_16 Intro/CompleteJournalEntry,
+				# emitted by parse_quests.py into quests.json), not the short
+				# Description. Completed contracts show the completion entry;
+				# active ones the intro entry. Description stays as fallback.
+				var journal_text: String = ""
+				if GameData.has_method("get_quest_contract"):
+					var qc: Dictionary = GameData.get_quest_contract(order) as Dictionary
+					var key: String = "complete_journal_text" if _is_contract_complete(order) else "intro_journal_text"
+					journal_text = str(qc.get(key, "")).strip_edges()
+					if journal_text == "":
+						journal_text = str(qc.get("intro_journal_text", "")).strip_edges()
+				if journal_text == "":
+					journal_text = str(disp.get("description", ""))
 				out.append({
 					"order": order,
 					"title": str(disp.get("title", cd.get("id", "Contract %d" % order))),
-					"description": str(disp.get("description", "")),
+					"description": journal_text,
 					"location": str(disp.get("location", cd.get("map_id", ""))),
 				})
 	else:
@@ -651,6 +695,7 @@ func _collect_contracts() -> Array:
 	return out
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _is_contract_complete(order: int) -> bool:
 	var cc_raw: Variant = SaveSystem.data.get("completed_contracts", {})
 	if cc_raw is Dictionary:
@@ -658,6 +703,7 @@ func _is_contract_complete(order: int) -> bool:
 	return false
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _portrait_for_active_thief() -> Texture2D:
 	var thief: String = str(GameState.thief_id).strip_edges().to_lower()
 	if thief != "chameleon":
@@ -669,6 +715,8 @@ func _portrait_for_active_thief() -> Texture2D:
 	return res as Texture2D if res is Texture2D else null
 
 
+## Steam: BPUI_Ledger journal (extracted/json/UI/Progression/BPUI_Ledger.json) over
+## GameData.contracts
 func _refresh_journal() -> void:
 	var prog: Dictionary = SaveSystem.get_level_progress()
 	var level: int = int(prog.get("level", 1))
@@ -773,7 +821,7 @@ func _refresh_journal() -> void:
 		if loc != "" or desc != "":
 			var d: Label = Label.new()
 			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			d.text = ("Location: %s\n" % loc if loc != "" else "") + desc
+			d.text = desc
 			d.add_theme_font_size_override("font_size", 14)
 			d.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
 			cv.add_child(d)
@@ -781,11 +829,13 @@ func _refresh_journal() -> void:
 	_refresh_journal_clues()
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _on_clue_facts_changed() -> void:
 	if is_inside_tree():
 		_refresh_journal_clues()
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _refresh_journal_clues() -> void:
 	if _journal_clues_box == null:
 		return
@@ -818,6 +868,7 @@ func _refresh_journal_clues() -> void:
 
 ## Market display item: a catalog row flattened for the table/preview helpers.
 ## `state` is a snapshot; the UI re-derives it live through the catalog.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _item_of(entry: Dictionary) -> Dictionary:
 	return {
 		"id": CatalogScript.save_id_of(entry),
@@ -834,6 +885,7 @@ func _item_of(entry: Dictionary) -> Dictionary:
 
 ## The four authored KF08 tables, each {key, title, items}. Kept as the single
 ## section accessor the suite and the UI share.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _sections() -> Array:
 	var out: Array = []
 	if _catalog == null:
@@ -852,6 +904,8 @@ func _sections() -> Array:
 	return out
 
 
+## Steam: DA_UnlockableContentEntries via UnlockCatalog
+## (extracted/json/UI/Progression/DA_UnlockableContentEntries.json)
 func _refresh_market() -> void:
 	_assets_lbl.text = (UIStringsScript.st_upper("ST_Screens", "Screen.Label.TotalAssets", "Your Total Assets") + ": (£) %s") % GameState.format_thousands(SaveSystem.get_currency())
 	var available: bool = _catalog != null and _catalog.is_available()
@@ -893,6 +947,7 @@ func _refresh_market() -> void:
 	_refresh_preview()
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _build_market_row(entry: Dictionary) -> Button:
 	var state: String = _catalog.state_of(entry)
 	var btn: Button = Button.new()
@@ -958,6 +1013,7 @@ func _build_market_row(entry: Dictionary) -> Button:
 	return btn
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _state_icon(path: String, tint: Color) -> TextureRect:
 	var rect: TextureRect = TextureRect.new()
 	if ResourceLoader.exists(path):
@@ -975,6 +1031,7 @@ func _state_icon(path: String, tint: Color) -> TextureRect:
 
 ## Row label used by both this panel and the regression suite: no placeholder
 ## or unknown-price marker exists -- a row is purchased, locked or priced.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _item_button_text(item: Dictionary) -> String:
 	var name_text: String = str(item.get("name", "?"))
 	var entry: Dictionary = _entry_for_item(item)
@@ -994,6 +1051,7 @@ func _item_button_text(item: Dictionary) -> String:
 	return "%s  (£ %s)" % [name_text, _catalog.price_text(entry)]
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _entry_for_item(item: Dictionary) -> Dictionary:
 	if _catalog == null:
 		return {}
@@ -1006,6 +1064,7 @@ func _entry_for_item(item: Dictionary) -> Dictionary:
 	return {}
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _refresh_preview() -> void:
 	if _catalog == null or not _catalog.is_available():
 		_preview_title.text = UIStringsScript.loc("Black Market unavailable") ## PORT COPY (no authored row)
@@ -1075,6 +1134,7 @@ func _refresh_preview() -> void:
 ## Toggles the live 3D gear preview. `save_id` empty or not a tool mesh falls
 ## back to the authored reward icon; the viewport is hidden (and cleared) so a
 ## non-tool row never shows a stale model.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _set_tool_preview(save_id: String) -> void:
 	var shown: bool = false
 	if save_id != "" and _tool_stage != null and _preview_tool_view != null:
@@ -1087,6 +1147,7 @@ func _set_tool_preview(save_id: String) -> void:
 		_tool_stage.call("clear")
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _on_item_pressed(save_id: String) -> void:
 	_selected_id = save_id
 	if AudioManager != null and AudioManager.has_method("play_ui"):
@@ -1094,6 +1155,149 @@ func _on_item_pressed(save_id: String) -> void:
 	_refresh_preview()
 
 
+## BUY button: open the KF015 authored confirm step before charging.
+## The purchase itself stays in _on_buy_pressed (the suite-facing executor).
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func _on_buy_button_pressed() -> void:
+	if _catalog == null or not _catalog.is_available() or _selected_id == "":
+		push_error("TAT-2 UI ledger BUY without an authored catalog row (res://src/ui/ledger_ui.gd); refusing silent continue.")
+		assert(false, "BUY requires an authored catalog row")
+		return
+	var entry: Dictionary = _catalog.entry(_selected_id)
+	if entry.is_empty() or not _catalog.conditions_met(entry):
+		return
+	if _catalog.state_of(entry) != CatalogScript.STATE_BUY:
+		return
+	show_buy_confirm()
+
+
+## KF015: centred confirm modal quoting the authored purchase row
+## ("Buy Mustache for £5,000?"). Confirm buys; cancel/ESC buys nothing.
+## Steam: ST_ThievesDen Ledger.BlackMarket.ConfirmPurchase
+## (extracted/json/StringTables/ST_ThievesDen.json) + catalog price — modal chrome port-side
+func show_buy_confirm() -> bool:
+	_ensure_buy_confirm_built()
+	if _buy_confirm_root == null or _buy_confirm_lbl == null:
+		return false
+	var entry: Dictionary = _catalog.entry(_selected_id) if _catalog != null else {}
+	if entry.is_empty():
+		return false
+	_buy_confirm_lbl.text = UIStringsScript.st_template(
+		"ST_ThievesDen",
+		"Ledger.BlackMarket.ConfirmPurchase",
+		"Buy {item} for £{price}?",
+		{
+			"item": CatalogScript.title_of(entry),
+			"price": _catalog.price_text(entry),
+		},
+	)
+	_buy_confirm_active = true
+	_buy_confirm_root.visible = true
+	FocusNavScript.remember()
+	FocusNavScript.install_and_focus(_buy_confirm_root)
+	return true
+
+
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func is_buy_confirm_open() -> bool:
+	return _buy_confirm_active
+
+
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func buy_confirm_text() -> String:
+	return str(_buy_confirm_lbl.text) if _buy_confirm_lbl != null else ""
+
+
+## Test/headless entry for the modal's confirm action.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func confirm_buy() -> void:
+	if not _buy_confirm_active:
+		return
+	_hide_buy_confirm(false)
+	_on_buy_pressed()
+
+
+## Test/headless entry for the modal's cancel action.
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func cancel_buy() -> void:
+	if not _buy_confirm_active:
+		return
+	_hide_buy_confirm(true)
+
+
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func _hide_buy_confirm(play_sfx: bool) -> void:
+	if play_sfx and AudioManager != null and AudioManager.has_method("play_ui"):
+		AudioManager.play_ui("back")
+	_buy_confirm_active = false
+	if _buy_confirm_root != null:
+		FocusNavScript.release_if_inside(_buy_confirm_root)
+		_buy_confirm_root.visible = false
+		FocusNavScript.install(_panel)
+		FocusNavScript.restore()
+
+
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
+func _ensure_buy_confirm_built() -> void:
+	if _buy_confirm_root != null:
+		return
+	var dim: Control = Control.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	_buy_confirm_root = dim
+	var bg: ColorRect = ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.02, 0.62)
+	dim.add_child(bg)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(460, 0)
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 24),
+	)
+	center.add_child(panel)
+	ThemeScript.add_teal_filigree(panel)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	_buy_confirm_lbl = Label.new()
+	_buy_confirm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_buy_confirm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_buy_confirm_lbl.add_theme_font_size_override("font_size", 20)
+	_buy_confirm_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
+	var serif: Font = ThemeScript.font_serif()
+	if serif != null:
+		_buy_confirm_lbl.add_theme_font_override("font", serif)
+	vb.add_child(_buy_confirm_lbl)
+	vb.add_child(ThemeScript.teal_divider())
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	vb.add_child(row)
+	var go_btn: Button = Button.new()
+	go_btn.text = InputGlyphs.prompt(
+		"jump",
+		UIStringsScript.st_upper("ST_ThievesDen", "Ledger.BlackMarket.Purchase", "Purchase"),
+	)
+	go_btn.custom_minimum_size = Vector2(220, 44)
+	ThemeScript.style_teal_button(go_btn, true, 24)
+	go_btn.pressed.connect(confirm_buy)
+	row.add_child(go_btn)
+	var cancel_btn: Button = Button.new()
+	cancel_btn.text = InputGlyphs.prompt("pause", UIStringsScript.loc("CANCEL"))
+	cancel_btn.custom_minimum_size = Vector2(160, 44)
+	ThemeScript.style_teal_button(cancel_btn, false, 24)
+	cancel_btn.pressed.connect(cancel_buy)
+	row.add_child(cancel_btn)
+	dim.visible = false
+	if AudioManager != null and AudioManager.has_method("wire_hover_sfx"):
+		AudioManager.wire_hover_sfx(self)
+
+
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _on_buy_pressed() -> void:
 	if _catalog == null or not _catalog.is_available() or _selected_id == "":
 		push_error("TAT-2 UI ledger BUY without an authored catalog row (res://src/ui/ledger_ui.gd); refusing silent continue.")
@@ -1123,12 +1327,14 @@ func _on_buy_pressed() -> void:
 	_preview_status.add_theme_color_override("font_color", ThemeScript.RED_INSUFFICIENT)
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _on_back_pressed() -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("back")
 	_close_ui()
 
 
+## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 func _close_ui() -> void:
 	FocusNavScript.release_if_inside(_panel)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1155,11 +1361,13 @@ class XpBar extends Control:
 	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
 
 
+	## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_RESIZED:
 			queue_redraw()
 
 
+	## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
@@ -1184,6 +1392,7 @@ class XpBar extends Control:
 		draw_polyline(closed, border_color, 1.5, true)
 
 
+	## Port-only: ledger glue (journal/market data anchored at open_ledger/builders)
 	func set_ratio(value: float) -> void:
 		var next: float = clampf(value, 0.0, 1.0)
 		if is_equal_approx(next, ratio):

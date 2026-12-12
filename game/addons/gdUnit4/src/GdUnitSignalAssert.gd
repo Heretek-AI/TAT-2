@@ -108,7 +108,8 @@ extends GdUnitAssert
 ## [/codeblock]
 ## [br]
 ## [b]Note:[/b] This is an async operation - use [code]await[/code] when calling.[br]
-## The assertion fails if the signal IS emitted with the specified arguments within the timeout period.
+## The assertion fails if the signal IS emitted with the specified arguments within the timeout
+## period.
 @abstract func is_not_emitted(signal_name: Variant, ...signal_args: Array) -> GdUnitSignalAssert
 
 

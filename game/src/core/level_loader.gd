@@ -56,6 +56,8 @@ const GOO_VALVE_MESHES: Array[String] = [
 ## B1 #334/#278: true for a static mesh the runtime devices own (vault leaves /
 ## wheels, goo valve bodies / cranks). Pure helper so the unit suite pins the
 ## exact authored paths without loading level data.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func is_movable_runtime_mesh(mp: String) -> bool:
 	return VAULT_LEAF_MESHES.has(mp) or GOO_VALVE_MESHES.has(mp)
 
@@ -68,10 +70,13 @@ const BEAM_MI_PATH: String = "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightB
 ## Landscape layer name -> extracted albedo texture. Missing layers are skipped
 ## (the shader normalizes the remaining weights) instead of binding a guessed
 ## texture. Puddle/GroundWet have no recovered ground albedo yet.
+## Steam: M_Landscape ReferencedTextures
+## (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
+## GroundA dirt is T_GroundDirtC_D there (x4); T_GroundDirtA_D is absent (x0).
 const LANDSCAPE_LAYER_TEX: Dictionary = {
 	"CobbleA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/FloorExterior/T_RoadBricksA_D.png",
 	"CobbleB": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/FloorExterior/T_GroundCobbleA_D.png",
-	"GroundA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtA_D.png",
+	"GroundA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtC_D.png",
 	"GrassA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Grass/T_GrassA_DA.png",
 	"RockTileA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/RockTile/T_RockTile_D.png",
 }
@@ -481,6 +486,8 @@ const FOLIAGE_TOKENS: Array[String] = [
 ## Monotonic authored-intensity -> energy mapping. See the constants above.
 ## Median 15.0 -> 1.0 exactly; the curve is continuous and strictly increasing
 ## over the whole authored range (the tanh shoulder never reaches the ceiling).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func light_energy_for_intensity(raw: float) -> float:
 	if raw <= 0.0:
 		return LIGHT_ENERGY_FLOOR
@@ -618,6 +625,8 @@ const GC_STATIC_LEAF_MATCH_M: float = 0.60
 ## collision (the `off` build skips them entirely); it is a diagnostic switch,
 ## never the default, because disabling it removes every authored break
 ## overlay. The default is ON.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func gc_layers_enabled() -> bool:
 	var v: String = OS.get_environment(ENV_GC_LAYERS).to_lower()
 	return v == "" or (v != "off" and v != "0" and v != "false")
@@ -640,6 +649,10 @@ const MARKER_LOCK_KEYS: Array[String] = [
 ]
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: FTATLockConfig MinLockLevel/MaxLockLevel/CanBeLockpicked/KeyTag
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:1522-1529) — marker lock fields port-side
 static func marker_lock_fields(mk: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for k: String in MARKER_LOCK_KEYS:
@@ -736,6 +749,7 @@ const DEN_WINDOW_SILL_TOP_M: float = 0.9
 const DEN_WINDOW_LINTEL_BOTTOM_M: float = 2.0
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _ready() -> void:
 	texture_budget_max_dim = _resolve_texture_budget()
 	_load_material_dbs()
@@ -743,6 +757,7 @@ func _ready() -> void:
 
 ## PG-1: effective per-texture long-edge cap. TAT2_TEX_CAP (pixels, 0 = off)
 ## lets the perf harness compare capped vs uncapped on one binary.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _resolve_texture_budget() -> int:
 	var env_cap: String = OS.get_environment("TAT2_TEX_CAP")
 	if env_cap.is_valid_int():
@@ -756,6 +771,7 @@ func _resolve_texture_budget() -> int:
 ## W1p: PeripheryA HLOD test range. 0/absent keeps the current draw distance;
 ## only the authored 100/120/150 choices are accepted so a typo cannot silently
 ## turn into an arbitrary cull plane.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _resolve_periph_range() -> int:
 	var raw: String = OS.get_environment(ENV_PERIPH_RANGE).strip_edges()
 	if raw == "":
@@ -772,6 +788,7 @@ func _resolve_periph_range() -> int:
 
 ## W1p: accepts exactly "plain" (case-insensitive). Anything else is off, with a
 ## warning for unknown non-empty values, so a typo can never enable a merge.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _resolve_merge_mode() -> String:
 	var raw: String = OS.get_environment(ENV_MERGE_CELLS).strip_edges().to_lower()
 	if raw == "" or raw == "off" or raw == "0":
@@ -784,6 +801,7 @@ func _resolve_merge_mode() -> String:
 
 ## Draw-item provenance: "Guildhall_PeripheryA.tatlevel.json" ->
 ## "Guildhall_PeripheryA". Used for the census and the PeripheryA range lever.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 static func _sublevel_tag(json_path: String) -> String:
 	var file_name: String = json_path.get_file()
 	var suffix: String = ".tatlevel.json"
@@ -792,6 +810,7 @@ static func _sublevel_tag(json_path: String) -> String:
 	return file_name.get_basename()
 
 
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 static func _is_periphery_a_source(source: String) -> bool:
 	var low: String = source.to_lower()
 	return low == "peripherya" or low.ends_with("_peripherya") or low.ends_with("_periphery_a")
@@ -800,6 +819,7 @@ static func _is_periphery_a_source(source: String) -> bool:
 ## Single source of truth for the loader's applied budget/shadow values. The
 ## env overrides live in MobileProfile; this helper keeps the two load paths and
 ## the log line from disagreeing.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _effective_light_budget(requested: int) -> int:
 	var applied: int = MobileProfile.light_budget(requested)
 	if applied != requested or MobileProfile.shadow_heroes_override() >= 0:
@@ -809,6 +829,7 @@ func _effective_light_budget(requested: int) -> int:
 
 ## True for the authored textures whose 1-bit alpha must survive verbatim.
 ## The storefront glass decals lose all 7,611 transparent pixels when resized.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _is_alpha_critical_texture(res_path: String) -> bool:
 	return ALPHA_CRITICAL_TEXTURES.has(res_path)
 
@@ -816,6 +837,7 @@ func _is_alpha_critical_texture(res_path: String) -> bool:
 ## PG-1: downscale an image whose long edge exceeds the budget. Returns the
 ## same image untouched when it already fits, else resizes it in place. The
 ## mip contract of the source is kept (imported .ctex ships no mip chain).
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _cap_image(img: Image, res_path: String) -> Image:
 	var cap: int = texture_budget_max_dim
 	if cap <= 0 or img == null or img.is_empty():
@@ -846,6 +868,7 @@ func _cap_image(img: Image, res_path: String) -> Image:
 
 ## PG-1: capped ImageTexture copy of a loaded texture, or the original when
 ## it already fits the budget (or cannot be read back).
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _cap_texture(tex: Texture2D, res_path: String) -> Texture2D:
 	if _is_alpha_critical_texture(res_path):
 		return tex
@@ -867,6 +890,7 @@ func _cap_texture(tex: Texture2D, res_path: String) -> Texture2D:
 	return out
 
 
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _enter_tree() -> void:
 	_roughness_live_loaders += 1
 	# RE-C/C2-01: props instantiated outside the level build (loot, clues,
@@ -877,18 +901,13 @@ func _enter_tree() -> void:
 	add_to_group("level_loader")
 
 
-## W7G: explicit teardown hook for probes/tests that hold a loader outside the
-## tree (they never get `_exit_tree`). Mirrors the other `cleanup_static_caches`.
-static func cleanup_roughness_cache() -> void:
-	_roughness_global_cache.clear()
-
-
 ## PG-1 teardown: release cached textures/materials/meshes when the loader
 ## leaves the tree (scene reload / quit-to-desktop) so their RIDs are freed
 ## in scene order instead of at global exit (exit-time RID-leak /
 ## PagedAllocator noise on live Vulkan). Every cache rebuilds on demand.
 ## W7G: the process-global roughness cache is released only when the last live
 ## loader leaves, so a concurrent load never loses its bakes.
+## Port-only: Godot lifecycle glue (no UE equivalent)
 func _exit_tree() -> void:
 	_tex_cache.clear()
 	_std_mat_cache.clear()
@@ -907,6 +926,8 @@ func _exit_tree() -> void:
 ## C2-01-005 (Cycle-2 Phase C): count + loudly report a material DB that is
 ## missing, unreadable, or not a Dictionary. Previously every failure mode
 ## left the DB silently empty and all materials degraded to tier-3 flat.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _note_material_db_failure(path: String, reason: String) -> void:
 	material_db_failure_count += 1
 	if material_db_failures.size() < 128 and not material_db_failures.has(path):
@@ -922,6 +943,8 @@ func _note_material_db_failure(path: String, reason: String) -> void:
 	)
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _load_material_dbs() -> void:
 	if not FileAccess.file_exists("res://data/generated/materials.json"):
 		_note_material_db_failure("res://data/generated/materials.json", "missing")
@@ -952,7 +975,10 @@ func _load_material_dbs() -> void:
 				for k2: Variant in _mesh_mats_db.keys():
 					_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
 			else:
-				_note_material_db_failure("res://data/generated/mesh_materials.json", "not a Dictionary")
+				_note_material_db_failure(
+					"res://data/generated/mesh_materials.json",
+					"not a Dictionary",
+				)
 	# Authored-slot -> GLB-surface map (issue #260). Loaded from the
 	# provenance sidecar so binding can key off authored identity.
 	if not FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
@@ -963,7 +989,10 @@ func _load_material_dbs() -> void:
 			FileAccess.READ,
 		)
 		if f3 == null:
-			_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "unreadable")
+			_note_material_db_failure(
+				"res://data/generated/mesh_materials_provenance.json",
+				"unreadable",
+			)
 		else:
 			var p3: Variant = JSON.parse_string(f3.get_as_text())
 			if p3 is Dictionary:
@@ -972,11 +1001,15 @@ func _load_material_dbs() -> void:
 				for k3: Variant in _mesh_slotmap_db.keys():
 					_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
 			else:
-				_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "not a Dictionary")
+				_note_material_db_failure(
+					"res://data/generated/mesh_materials_provenance.json",
+					"not a Dictionary",
+				)
 
 
 ## TASK 4.2 helper: true when the mip chain must be skipped for an icon-size
 ## sprite. Landscape/PBR textures return false and keep their mips.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _is_tiny_texture(w: int, h: int) -> bool:
 	return mini(w, h) < TINY_TEX_MIN_SIZE
 
@@ -991,6 +1024,7 @@ func _is_tiny_texture(w: int, h: int) -> bool:
 ## returned as-is and sampled linear. Both cases are recorded in the same
 ## skipped_tiny_textures/skipped_tiny_count accounting as the FileAccess
 ## path (no silent hide).
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _guard_tiny_resource_texture(tex: Texture2D, res_path: String) -> Texture2D:
 	if tex == null:
 		return null
@@ -1035,6 +1069,8 @@ func _guard_tiny_resource_texture(tex: Texture2D, res_path: String) -> Texture2D
 	return tex
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _load_tex(res_path: String) -> Texture2D:
 	if res_path == "":
 		return null
@@ -1099,6 +1135,8 @@ func _load_tex(res_path: String) -> Texture2D:
 
 
 ## Normalizes a UE parameter dict for case/space/underscore-insensitive lookup.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _ue_norm_map(d: Dictionary) -> Dictionary:
 	var out := {}
 	for k in d.keys():
@@ -1106,6 +1144,8 @@ func _ue_norm_map(d: Dictionary) -> Dictionary:
 	return out
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _ue_lookup(normed: Dictionary, names: Array) -> Variant:
 	for n in names:
 		var key := str(n).to_lower().replace(" ", "").replace("_", "")
@@ -1133,6 +1173,8 @@ func _ue_lookup(normed: Dictionary, names: Array) -> Variant:
 ## the authored range to (low+high)/2 * g (parchment 0.50 * g, brass
 ## 0.575 * g = mirror metal). The remap is baked once per (ORM, low, high) in
 ## _roughness_remap_texture() and the scalar stays 1.0 so the map is the value.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _apply_ue_pbr_params(mat: StandardMaterial3D, info: Dictionary) -> void:
 	var params: Dictionary = _ue_norm_map(info.get("params", {}))
 	var switches: Dictionary = _ue_norm_map(info.get("switches", {}))
@@ -1211,6 +1253,8 @@ func _apply_ue_pbr_params(mat: StandardMaterial3D, info: Dictionary) -> void:
 ## W7G: `TAT2_ROUGH_BAKE=off` is a sanctioned diagnostic fallback, never the
 ## default. Resolved once per process so an invalid value is logged once.
 ## Returns true when the L8 range bake should run (the shipped path).
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _roughness_bake_enabled() -> bool:
 	if _roughness_mode == "":
 		var raw: String = OS.get_environment("TAT2_ROUGH_BAKE").strip_edges().to_lower()
@@ -1233,6 +1277,8 @@ func _roughness_bake_enabled() -> bool:
 ## preset (map_weather.json: guildhall -> gloomy) and returns its authored
 ## ground_wetness, clamped to 0..1. Fails closed to 0.0 (dry) on any missing or
 ## non-numeric value, so an unknown map keeps the dry material path.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 static func _ground_wet_for_map(map_hint: String) -> float:
 	if map_hint == "":
 		return 0.0
@@ -1249,6 +1295,8 @@ static func _ground_wet_for_map(map_hint: String) -> float:
 ## authored "Enable Rain Effect ?" switch is the authority; the token list
 ## scopes it to street/alley ground so walls, props and interiors with a rain
 ## switch never darken. Dry presets are a no-op via _ground_wet == 0.0.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _is_wet_ground_material(low_mat: String, info: Dictionary) -> bool:
 	if _ground_wet <= 0.001:
 		return false
@@ -1269,6 +1317,8 @@ func _is_wet_ground_material(low_mat: String, info: Dictionary) -> bool:
 ## floor) so lamp pools form without going mirror. Albedo takes the same 0.18
 ## GroundWet darkening tat_landscape.gdshader applies; alpha is preserved.
 ## The applied wetness rides as `tat_wet_ground` metadata for probes.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _apply_street_wet(mat: StandardMaterial3D) -> void:
 	mat.roughness = clampf(mat.roughness * (1.0 - 0.3 * _ground_wet), 0.04, 1.0)
 	var k: float = 1.0 - 0.18 * _ground_wet
@@ -1286,6 +1336,8 @@ func _apply_street_wet(mat: StandardMaterial3D) -> void:
 ## a readback render). A null result means "no texture"; the caller falls back
 ## to the high end so roughness is never left at the old average. Full authored
 ## resolution is always kept (there is deliberately no half-res path).
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _roughness_remap_texture(
 	orm: Texture2D,
 	low: float,
@@ -1358,6 +1410,8 @@ func _roughness_remap_texture(
 ## _is_authored_foliage), while the white emissive fallback is the lamp clip.
 ## Keep the switch guard, then convert the authored linear vector once for
 ## albedo_color (Godot treats albedo_color as sRGB).
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _apply_diffuse_mask_tint(mat: StandardMaterial3D, info: Dictionary) -> void:
 	var switches: Dictionary = _ue_norm_map(info.get("switches", {}))
 	if _ue_lookup(switches, ["diffusecolormask?"]) != true:
@@ -1381,6 +1435,8 @@ func _apply_diffuse_mask_tint(mat: StandardMaterial3D, info: Dictionary) -> void
 ## Godot's `albedo_color` is declared in. Values above 1.0 are HDR emissive
 ## carries (additive/unlit loot shine, hotwire glow, the beam card) and keep the
 ## legacy pass-through; only <=1 authored surface tints are encoded.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 static func _srgb_encode_albedo_tint(c: Color) -> Color:
 	if maxf(c.r, maxf(c.g, c.b)) > 1.0:
 		return c
@@ -1392,6 +1448,8 @@ static func _srgb_encode_albedo_tint(c: Color) -> Color:
 ## Applies real UE render flags from materials.json "render": TwoSided ->
 ## double-sided, translucent/AlphaComposite blend -> alpha transparency, masked
 ## blend -> alpha scissor. Glass art overrides below still take precedence.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _apply_ue_render_flags(mat: StandardMaterial3D, info: Dictionary) -> void:
 	var render: Dictionary = info.get("render", {})
 	if render.get("two_sided", false) == true:
@@ -1449,6 +1507,8 @@ func _apply_ue_render_flags(mat: StandardMaterial3D, info: Dictionary) -> void:
 ## took backlight_enabled and was lit from behind. Only authored foliage
 ## qualifies: MSM_TwoSidedFoliage, or a leaf/bark/foliage token in the material
 ## path or its bound albedo. Bark keeps its own no-backlight rule below.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _is_authored_foliage(info: Dictionary, shading: String) -> bool:
 	if shading.find("TwoSidedFoliage") >= 0:
 		return true
@@ -1478,6 +1538,8 @@ func _is_authored_foliage(info: Dictionary, shading: String) -> bool:
 ## MI_ThiefNisha_Top therefore glowed with T_LightWallCastleSm_E (the
 ## white-spotted wall-light map) despite Emissive On? = false. That produced
 ## the black/white speckles on the 1P hands and launcher.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _ue_emissive_allowed(info: Dictionary) -> bool:
 	var switches: Dictionary = _ue_norm_map(info.get("switches", {}))
 	if _ue_lookup(switches, ["emissiveon?"]) == false:
@@ -1496,6 +1558,8 @@ func _ue_emissive_allowed(info: Dictionary) -> bool:
 	return true
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _has_authored_emissive(info: Dictionary) -> bool:
 	var switches: Dictionary = _ue_norm_map(info.get("switches", {}))
 	if _ue_lookup(switches, ["emissiveon?"]) == false:
@@ -1540,6 +1604,8 @@ func _has_authored_emissive(info: Dictionary) -> bool:
 ## luminance: B carries the warm lit tone for the glass lamp families, while
 ## the angular/blue/red modules and the switched-off variants author that tone
 ## in A with B dark, and choosing B there would emit nothing.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _two_tone_emissive_tint(vectors: Dictionary) -> Variant:
 	var a: Variant = _ue_lookup(vectors, ["emissivetinta"])
 	var b: Variant = _ue_lookup(vectors, ["emissivetintb"])
@@ -1564,6 +1630,8 @@ func _two_tone_emissive_tint(vectors: Dictionary) -> Variant:
 ## seeds a bloom sheet. Glass stays readable at 3.0, the guard's handheld
 ## lantern at 1.6, large lamps at 2.5; everything else is bounded by the global
 ## 4.0 so no material emits pure white above 4.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _emissive_energy_cap(low_path: String) -> float:
 	if (low_path.find("lanternguard") >= 0
 			or (low_path.find("lantern") >= 0 and low_path.find("guard") >= 0)):
@@ -1576,6 +1644,8 @@ func _emissive_energy_cap(low_path: String) -> float:
 	return EMISSIVE_ENERGY_CEIL
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _apply_ue_emissive(mat: StandardMaterial3D, info: Dictionary) -> void:
 	# A flat EmissiveTint with no E map is authored neon/light only. Character
 	# masters (M_BasicChar_Tintable) expose EmissiveTint as a green debug value
@@ -1688,6 +1758,8 @@ func _apply_ue_emissive(mat: StandardMaterial3D, info: Dictionary) -> void:
 		mat.emission_energy_multiplier = minf(e_base, energy_cap)
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _build_glass_material(info: Dictionary, alb: Texture2D, op: Texture2D) -> ShaderMaterial:
 	var smat: ShaderMaterial = ShaderMaterial.new()
 	smat.shader = GLASS_SHADER
@@ -1814,6 +1886,8 @@ func _build_glass_material(info: Dictionary, alb: Texture2D, op: Texture2D) -> S
 ##   * grayscale "_O"/"_OPACITY": the mask lives in the red channel, so it is
 ##     copied into the albedo alpha at the mask's own resolution.
 ## Null leaves the previous albedo bound (never silently drops authored colour).
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _masked_opacity_albedo(
 	albedo: Texture2D,
 	opacity: Texture2D,
@@ -1873,6 +1947,8 @@ func _masked_opacity_albedo(
 ## mask (T_HorizonA_BCO, 22 % of texels below 0.5) or a grayscale map in RGB
 ## (T_GooBubble01, T_Hauntstable_*_O - alpha 255 everywhere). A 64x64 probe
 ## decides which without scanning millions of texels per material.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 static func _mask_uses_alpha(img: Image) -> bool:
 	var probe: Image = (img.duplicate() as Image)
 	probe.resize(64, 64, Image.INTERPOLATE_BILINEAR)
@@ -1886,6 +1962,8 @@ static func _mask_uses_alpha(img: Image) -> bool:
 	return false
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 static func _copy_mask_to_alpha(out_img: Image, mask_img: Image, from_alpha: bool) -> void:
 	var md: PackedByteArray = mask_img.get_data()
 	var od: PackedByteArray = out_img.get_data()
@@ -1902,6 +1980,8 @@ static func _copy_mask_to_alpha(out_img: Image, mask_img: Image, from_alpha: boo
 ## a producer change flows through instead of being hidden in a constant; the
 ## fallbacks are the authored values measured above. Additive/unlit/two-sided
 ## is the shader's render_mode, matching the authored render block.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _build_beam_material(info: Dictionary) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = BEAM_SHADER
@@ -1960,6 +2040,8 @@ func _build_beam_material(info: Dictionary) -> ShaderMaterial:
 	return mat
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func get_material_for_ue(ue_mat_path: String) -> Material:
 	var low_mat: String = ue_mat_path.to_lower()
 	var info: Dictionary = _materials_db.get(ue_mat_path, _materials_db_lower.get(low_mat, {}))
@@ -2274,6 +2356,8 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	return mat
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _ue_mesh_to_res(ue_path: String) -> String:
 	var clean := ue_path.split(".")[0]
 	if clean.begins_with("/Game/"):
@@ -2305,6 +2389,7 @@ func _ue_mesh_to_res(ue_path: String) -> String:
 ## with the authored gold material at CULL_DISABLED. Surfaces 1 (iron board)
 ## and 2 (gold crest finials) are copied unchanged. Geometry is untouched, so
 ## the collision shape is identical; the split mesh is cached per UE path.
+## Steam: SM_Guildhall_Sign authored surfaces (extracted mesh/materials) — sign split port-side
 func _split_guildhall_sign_mesh(ue_path: String, m: Mesh) -> Mesh:
 	if _guildhall_sign_split_cache.has(ue_path):
 		return _guildhall_sign_split_cache[ue_path] as Mesh
@@ -2386,6 +2471,7 @@ func _split_guildhall_sign_mesh(ue_path: String, m: Mesh) -> Mesh:
 ## scoped: `skysearchlight` by name, or `searchlight` only on a VFX_ / /vfx/
 ## asset, so the hard-surface fixtures (SM_Searchlight, SM_SearchlightBase,
 ## ...LensSmall) keep their authored MI_Searchlight materials.
+## Steam: authored light-shaft/sky-searchlight meshes (extracted) — detection port-side
 func _is_additive_light_shaft(low_path: String) -> bool:
 	if low_path.find("lightshaft") >= 0 or low_path.find("godray") >= 0:
 		return true
@@ -2394,6 +2480,8 @@ func _is_additive_light_shaft(low_path: String) -> bool:
 	return low_path.find("searchlight") >= 0 and (low_path.find("vfx_") >= 0 or low_path.find("/vfx/") >= 0)
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 	if _mesh_res_cache.has(ue_path):
 		return _mesh_res_cache[ue_path]
@@ -2491,6 +2579,19 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 			for s_var2: Variant in (out["shapes"] as Array):
 				if s_var2 is Shape3D:
 					(s_var2 as Shape3D).set_meta("ue_profile", ue_profile)
+	# B3-26: stamp the authored physical-material join (mesh->material->
+	# physmat, materials.json `phys_material`) as `surface_type` on the shared
+	# shapes, so the resolver's step-1 override wins over mesh-name tokens on
+	# real loads (`_add_collider` stamps the per-instance CS node the same
+	# way). "" (no material carries a physmat) stamps nothing — never guessed.
+	var phys_surface: String = AuthoredCollision.phys_material_for_mesh(ue_path)
+	if phys_surface != "":
+		if out.get("shape") is Shape3D:
+			(out["shape"] as Shape3D).set_meta("surface_type", phys_surface)
+		if out.has("shapes"):
+			for s_var3: Variant in (out["shapes"] as Array):
+				if s_var3 is Shape3D:
+					(s_var3 as Shape3D).set_meta("surface_type", phys_surface)
 	_mesh_res_cache[ue_path] = out
 	return out
 
@@ -2502,6 +2603,8 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 static var _collision_mode_warned: bool = false
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _collision_mode() -> String:
 	var raw: String = OS.get_environment("TAT2_COLLISION").strip_edges().to_lower()
 	if raw == "" or raw == "authored":
@@ -2518,6 +2621,8 @@ static func _collision_mode() -> String:
 ## name tokens + AABB size decide box / trimesh / convex for one mesh. Used for
 ## `TAT2_COLLISION=aabb` and for the meshes that have no authored collision at
 ## all (10 of the 79 collidable Guildhall paths, all `/Game/Test/` graybox).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _heuristic_shape(m: Mesh, low_u: String) -> Dictionary:
 	var out: Dictionary = { "shape": null, "shape_offset": Vector3.ZERO }
 	var is_nonblocking: bool = ("rug" in low_u or "carpet" in low_u or "placemat" in low_u or "paper" in low_u or "poster" in low_u or "scroll" in low_u or "curtain" in low_u or "cloth" in low_u or "drape" in low_u or "sheet" in low_u or "cable" in low_u or "wire" in low_u or "rope" in low_u or "ivy" in low_u or "vine" in low_u or "foliage" in low_u)
@@ -2569,6 +2674,8 @@ func _heuristic_shape(m: Mesh, low_u: String) -> Dictionary:
 ## source replaces it (`shapes`/`shape_offsets` carry the real per-instance set,
 ## `shape` is the single-shape compatibility field for the tests/probes that
 ## read `_get_mesh_and_shape` directly).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _fill_authored_shape(out: Dictionary, ue_path: String, m: Mesh) -> void:
 	# The load-total placement count only feeds the per-mesh cost cap; the
 	# pre-pass in `_build_draw_items` fills it, direct callers default to 1.
@@ -2621,6 +2728,8 @@ func _fill_authored_shape(out: Dictionary, ue_path: String, m: Mesh) -> void:
 ## L1 accounting: name the UE path + resolved file, count, cap the stored
 ## list at 128 (count stays exact). push_error, not warning — a corrupt
 ## import drops geometry AND collision for that mesh.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _note_corrupt_mesh(ue_path: String, res_path: String) -> void:
 	corrupt_mesh_count += 1
 	if corrupt_meshes.size() < 128 and not corrupt_meshes.has(ue_path):
@@ -2639,6 +2748,8 @@ func _note_corrupt_mesh(ue_path: String, res_path: String) -> void:
 ## W10-P2 cream census: number of materials where `_apply_ue_emissive()` would
 ## have invented a white emission (EmissiveStrength with no EmissiveColor and no
 ## emissive map) and suppressed it instead. Exposed for the cream proof.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func invented_white_count() -> int:
 	return _invented_white_count
 
@@ -2651,9 +2762,12 @@ func invented_white_count() -> int:
 ## shipped look for 850/1629 census materials), but the bind is counted and
 ## warned so a capture/gate can tell guess from truth instead of reading
 ## them identically. "authored" binds are not counted.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _note_non_authored_albedo(ue_mat_path: String, albedo_source: String) -> void:
 	non_authored_albedo_count += 1
-	if non_authored_albedo_materials.size() < 128 and not non_authored_albedo_materials.has(ue_mat_path):
+	if (non_authored_albedo_materials.size() < 128
+			and not non_authored_albedo_materials.has(ue_mat_path)):
 		non_authored_albedo_materials.append(ue_mat_path)
 	push_warning(
 		"[level_loader] non-authored albedo for '",
@@ -2666,6 +2780,8 @@ func _note_non_authored_albedo(ue_mat_path: String, albedo_source: String) -> vo
 	)
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _note_fallback_material(ue_mat_path: String, tier: int) -> void:
 	fallback_material_count += 1
 	if fallback_materials.size() < 128 and not fallback_materials.has(ue_mat_path):
@@ -2697,6 +2813,8 @@ func _note_fallback_material(ue_mat_path: String, tier: int) -> void:
 ## The name match survives only for an EMPTY authored slot (24 slots / 14
 ## meshes, otherwise a white glTF default) and only when exactly one slot name
 ## is a match; each such rescue is counted in slot_name_fallback_count.
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _bind_glb_materials(m: Mesh, mat_slots: Array, ue_path: String = "") -> void:
 	if m == null or mat_slots.is_empty():
 		# Fallback path: no mat_slots means nothing to bind; if a slot map is
@@ -2749,6 +2867,8 @@ func _bind_glb_materials(m: Mesh, mat_slots: Array, ue_path: String = "") -> voi
 ## Rescues an empty authored slot by surface name. Returns "" when the surface
 ## name is generic, no slot matches, or more than one does (an ambiguous name
 ## must never pick a material).
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _slot_name_fallback(m: Mesh, mat_slots: Array, surface: int) -> String:
 	var surf_name := str(m.surface_get_name(surface)).to_lower()
 	if surf_name.length() < 3:
@@ -2777,6 +2897,8 @@ func _slot_name_fallback(m: Mesh, mat_slots: Array, surface: int) -> String:
 ## deterministic (`res://assets/ue/Content/<Game-relative>.glb`, or the Raw/TAT
 ## mirror for engine carriers), so the authored UE mesh path can be recovered
 ## without another JSON field.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func glb_res_to_ue_path(res_path: String) -> String:
 	var rel: String = res_path
 	var prefixes: Array[String] = [
@@ -2810,6 +2932,8 @@ static var _prop_bind_warned: bool = false
 ## Returns the number of surfaces bound (0 when the prop has no authored slot
 ## list, or when no loader is live - one warning is emitted per process so a
 ## white prop is never silent).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func bind_prop_scene_materials(root: Node, glb_res_path: String) -> int:
 	if root == null or glb_res_path == "":
 		return 0
@@ -2843,6 +2967,8 @@ static func bind_prop_scene_materials(root: Node, glb_res_path: String) -> int:
 
 ## Walks an instantiated prop and sets a surface override from the authored slot
 ## list (index order, same contract as _bind_glb_materials).
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 static func _bind_scene_overrides(node: Node, loader: Node, slots: Array) -> int:
 	var bound: int = 0
 	if node is MeshInstance3D:
@@ -2880,6 +3006,7 @@ const WORLDGRID_GLASS_MATERIAL: String = "/Game/MaterialLibrary/Environment/Glas
 const WORLDGRID_MOUNTAIN_MATERIAL: String = "/Game/Art/Environment/Materials/MI_Mountain17"
 
 
+## Steam: authored WorldGrid materials (extracted materials) — detection port-side
 func _is_worldgrid_material(mat: Material) -> bool:
 	if mat == null:
 		return false
@@ -2891,6 +3018,7 @@ func _is_worldgrid_material(mat: Material) -> bool:
 	return false
 
 
+## Steam: authored WorldGrid door/gate surfaces (extracted materials) — fix port-side
 func _fix_worldgrid_door_surfaces(ue_path: String, m: Mesh) -> void:
 	if m == null:
 		return
@@ -2927,12 +3055,14 @@ func _fix_worldgrid_door_surfaces(ue_path: String, m: Mesh) -> void:
 ## under /skybox/mountains/ and its stem must start with "sm_mountain" - so the
 ## placeholder stays untouched for every other WorldGrid surface (spheres,
 ## emitters, the door/gate path above).
+## Steam: authored skybox mountain meshes under /skybox/mountains/ (extracted) — gate port-side
 func _is_skybox_mountain_mesh(low_path: String) -> bool:
 	if low_path.find("/skybox/mountains/") < 0:
 		return false
 	return low_path.get_file().split(".")[0].begins_with("sm_mountain")
 
 
+## Steam: authored skybox mountains (extracted) — surface fix port-side
 func _fix_worldgrid_mountain_surfaces(ue_path: String, m: Mesh) -> void:
 	if m == null or not _is_skybox_mountain_mesh(ue_path.to_lower()):
 		return
@@ -2949,6 +3079,8 @@ func _fix_worldgrid_mountain_surfaces(ue_path: String, m: Mesh) -> void:
 		m.surface_set_material(s2, replacement)
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _extract_override_materials(entry: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var raw_arr: Variant = entry.get("override_materials", null)
@@ -2971,6 +3103,8 @@ func _extract_override_materials(entry: Dictionary) -> Array[String]:
 	return out
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _get_overridden_mesh(
 	ue_path: String,
 	base_mesh: Mesh,
@@ -3002,6 +3136,8 @@ func _get_overridden_mesh(
 ## Per-load reset. The caches hold baked meshes and cull-front material clones
 ## for the duration of one load only, so a second map does not retain the
 ## previous map's geometry.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _reset_mirror_counters() -> void:
 	_mirror_variant_cache.clear()
 	_mirror_cull_front_cache.clear()
@@ -3019,10 +3155,14 @@ func _reset_mirror_counters() -> void:
 	_mirror_log_suppressed = 0
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _mirror_fast_path_enabled() -> bool:
 	return OS.get_environment("TAT2_MIRROR_FAST").strip_edges().to_lower() != "off"
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _mirror_single_baked() -> bool:
 	return OS.get_environment("TAT2_MIRROR_SINGLE").strip_edges().to_lower() == "baked"
 
@@ -3037,6 +3177,8 @@ static func _mirror_single_baked() -> bool:
 ##                            negative-determinant handling (standalone only)
 ## `allow_material_clone` is false when the caller applies a material override
 ## of its own (CPD emissive), because a second override would replace it.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _get_mirror_variant(source: Mesh, ov_key: String, allow_material_clone: bool) -> Dictionary:
 	var fast_on: bool = _mirror_fast_path_enabled()
 	# The cull-front/cull-disabled decision depends on both the caller's
@@ -3110,6 +3252,8 @@ func _get_mirror_variant(source: Mesh, ov_key: String, allow_material_clone: boo
 
 
 ## One CULL_FRONT clone per source material (never mutates the shared source).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _get_mirror_cull_front_material(src: BaseMaterial3D) -> BaseMaterial3D:
 	var key: int = int(src.get_instance_id())
 	var hit: Variant = _mirror_cull_front_cache.get(key)
@@ -3129,6 +3273,8 @@ func _get_mirror_cull_front_material(src: BaseMaterial3D) -> BaseMaterial3D:
 ## (`w' = -w` because cross(S n, S t) = -S cross(n, t) for det S = -1). UVs,
 ## colours, custom channels, bones and weights are copied unchanged, and every
 ## surface keeps its authored Material (same resource, not a copy).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _bake_mirrored_mesh(source: Mesh) -> ArrayMesh:
 	if source == null:
 		return null
@@ -3200,6 +3346,8 @@ func _bake_mirrored_mesh(source: Mesh) -> ArrayMesh:
 
 ## Uncompressed byte estimate for the baked array set (the report's memory
 ## figure; Godot may store less when the source flags compress attributes).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _mirror_arrays_bytes(arrays: Array) -> int:
 	var total: int = 0
 	for a_v: Variant in arrays:
@@ -3226,6 +3374,8 @@ static func _mirror_arrays_bytes(arrays: Array) -> int:
 	return total
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _mirror_log_split(
 	mp: String,
 	mode: String,
@@ -3262,6 +3412,8 @@ const SPLINE_AXIS_EPS: float = 1.0e-5
 var _spline_mesh_cache: Dictionary = {} # ue_path + "||" + spline key -> Mesh
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _spline_vec3(raw: Variant, fallback: Vector3) -> Vector3:
 	# Already normalised: normalize_spline() is applied at the parse boundary
 	# AND again inside spline_deform_mesh(), so it must be idempotent.
@@ -3273,6 +3425,8 @@ static func _spline_vec3(raw: Variant, fallback: Vector3) -> Vector3:
 	return fallback
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _spline_vec2(raw: Variant, fallback: Vector2) -> Vector2:
 	if raw is Vector2:
 		return raw as Vector2
@@ -3282,6 +3436,8 @@ static func _spline_vec2(raw: Variant, fallback: Vector2) -> Vector2:
 	return fallback
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _spline_float(raw: Variant, fallback: float) -> float:
 	if raw is float or raw is int:
 		return float(raw)
@@ -3291,6 +3447,10 @@ static func _spline_float(raw: Variant, fallback: float) -> float:
 ## Authored spline record, normalised once per batch. Keeping this in one
 ## place means the batch key, the cached mesh and the collider all use the
 ## identical parameter set.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: FTATSplineMeshSegment StartScale/EndScale/StartRoll/EndRoll
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2787-2800) — spline normalise port-side
 func normalize_spline(sp: Dictionary) -> Dictionary:
 	return {
 		"p0": _spline_vec3(sp.get("p0"), Vector3.ZERO),
@@ -3307,6 +3467,11 @@ func normalize_spline(sp: Dictionary) -> Dictionary:
 
 
 ## Cubic Hermite position at t (USplineMeshComponent::BuildSplineMesh).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: FTATSplineMeshConfig/FTATSplineMeshSegment
+## (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2776,2787); USplineMeshComponent BuildSplineMesh —
+## spline point port-side
 func spline_point(sp: Dictionary, t: float) -> Vector3:
 	var p0: Vector3 = sp["p0"]
 	var t0: Vector3 = sp["t0"]
@@ -3321,6 +3486,10 @@ func spline_point(sp: Dictionary, t: float) -> Vector3:
 
 
 ## d/dt of spline_point().
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: FTATSplineMeshSegment (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2787);
+## USplineMeshComponent — spline tangent port-side
 func spline_tangent(sp: Dictionary, t: float) -> Vector3:
 	var p0: Vector3 = sp["p0"]
 	var t0: Vector3 = sp["t0"]
@@ -3335,6 +3504,10 @@ func spline_tangent(sp: Dictionary, t: float) -> Vector3:
 
 ## Local-space slice frame at t: X = tangent, Y = cross-section height,
 ## Z = cross-section width, origin shifted by the authored 2D offset.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: FTATSplineMeshConfig SplineMeshAxis (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2776-2782) —
+## spline frame port-side
 func spline_frame(sp: Dictionary, t: float) -> Transform3D:
 	var origin: Vector3 = spline_point(sp, t)
 	var dir: Vector3 = spline_tangent(sp, t)
@@ -3369,6 +3542,10 @@ func spline_frame(sp: Dictionary, t: float) -> Transform3D:
 ## flags are not part of that array). SurfaceTool re-emits the standard
 ## attributes (position, normal, tangent, UV, UV2, colour) in a clean format,
 ## which is exactly what a loft needs.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: FTATSplineMeshConfig (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2776); USplineMeshComponent
+## loft — spline deform port-side
 func spline_deform_mesh(base: Mesh, sp_in: Dictionary) -> ArrayMesh:
 	if base == null:
 		return null
@@ -3450,6 +3627,8 @@ func spline_deform_mesh(base: Mesh, sp_in: Dictionary) -> ArrayMesh:
 
 
 ## Deformed spline mesh for one authored record, cached per UE path + params.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _get_spline_mesh(
 	ue_path: String,
 	base_mesh: Mesh,
@@ -3471,6 +3650,8 @@ func _get_spline_mesh(
 ## Collider for a deformed spline piece. The authored collision is a swept
 ## hull, so a trimesh of the deformed surface is the closest authored answer;
 ## the static-mesh box heuristic would seal the arc the loft describes.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func spline_shape_for(mesh: Mesh) -> Dictionary:
 	var out: Dictionary = { "shape": null, "shape_offset": Vector3.ZERO }
 	if mesh == null:
@@ -3483,6 +3664,8 @@ func spline_shape_for(mesh: Mesh) -> Dictionary:
 	return out
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _get_emissive_cpd_material() -> ShaderMaterial:
 	if _emissive_cpd_mat == null:
 		var mat: ShaderMaterial = ShaderMaterial.new()
@@ -3491,6 +3674,8 @@ func _get_emissive_cpd_material() -> ShaderMaterial:
 	return _emissive_cpd_mat
 
 
+## Port-only: port material binder over materials.json/mesh_materials.json; shipped materials are
+## cooked assets
 func _is_emissive_cpd_override(ov_arr: Array[String]) -> bool:
 	for ov_path: String in ov_arr:
 		if ov_path == "":
@@ -3504,6 +3689,8 @@ func _is_emissive_cpd_override(ov_arr: Array[String]) -> bool:
 	return false
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _find_first_mesh(n: Node) -> MeshInstance3D:
 	if n is MeshInstance3D:
 		return n
@@ -3514,6 +3701,8 @@ func _find_first_mesh(n: Node) -> MeshInstance3D:
 	return null
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _has_token(haystack_low: String, tokens: Array[String]) -> bool:
 	for token: String in tokens:
 		if haystack_low.find(token) >= 0:
@@ -3522,10 +3711,14 @@ func _has_token(haystack_low: String, tokens: Array[String]) -> bool:
 
 
 ## Skybox/periphery sublevels are horizon dressing: never spawn physics or occluders.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_decorative_sublevel(json_path: String) -> bool:
 	return _has_token(json_path.to_lower(), DECORATIVE_SUBLEVEL_TOKENS)
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _new_accumulator() -> Dictionary:
 	# Phase 2 G-2: the static bookcase glass candidates are collected while the
 	# draw items are built; a new load must not inherit the previous map's nodes.
@@ -3577,6 +3770,26 @@ func _new_accumulator() -> Dictionary:
 			# Authored-tag index for SceneElement overrides (#11). Kept parallel
 			# to the legacy Vector3 arrays so no consumer changes shape.
 			"scene_element_spawns": [] as Array,
+			# T07-01 (Wave-2): the producer's `spawn_elements` records that the
+			# marker loop never noted (quest spawners are actors-only; doors
+			# outside the swinging-door branch). Deduplicated by name+pos key
+			# against the marker notes so nothing spawns twice.
+			"spawn_elements_consumed": [] as Array,
+			"spawn_elements_total": 0,
+			"spawn_elements_duplicate": 0,
+			# T07-01: authored `actors[].lockdown_binds` (478 shipped), routed
+			# per actor name with target+function verbatim. Turret device nodes
+			# resolve their own locks by name; the loader never drops a bind.
+			"lockdown_binds": [] as Array,
+			"lockdown_binds_by_actor": {} as Dictionary,
+			# T07-01: `sky_atmospheres` (2 shipped) + `map_boundaries` (13),
+			# collected verbatim like sky_lights/fog_volumes.
+			"sky_atmospheres": [] as Array,
+			"map_boundaries": [] as Array,
+			# T07-01: actor-consumption report (see actor_consumption_report):
+			# every actors[] class is counted as marker-handled, producer-
+			# handled (devices/clues), loader-handled, or REPORTED-DROPPED.
+			"actor_consumption_report": {} as Dictionary,
 			"smart_objects": [] as Array,
 			"loot_spawns": [] as Array[Vector3],
 			"minor_loot_spawns": [] as Array,
@@ -3639,6 +3852,8 @@ func _new_accumulator() -> Dictionary:
 ## The two-way rule matches the in-file path: the room must name the start and
 ## the start must name the room back. Returns the number of links newly set.
 ## Pure data in, so it is unit-testable without a map load.
+## Steam: ATATSafeRoomPlayerStart (TAT.hpp:6031) / ATATPlayerStart (TAT.hpp:5561) —
+## SafeRoom<->PlayerStart pairing port-side
 func _resolve_safe_room_links(result: Dictionary, rooms: Dictionary) -> int:
 	var resolved: int = 0
 	for spawn_var: Variant in (result.get("player_spawn_transforms", []) as Array):
@@ -3734,6 +3949,8 @@ static var _scene_variants_loaded: bool = false
 ## (`quest_active`, default true = historical behaviour); `Difficulty.*` needs
 ## the same difficulty name (`difficulty`, "" = unknown = no filtering).
 ## `Open`/`On`/anything else is informational and never blocks.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _sv_trait_allows(traits: Array, context: Dictionary) -> bool:
 	if traits.is_empty():
 		return true
@@ -3751,6 +3968,8 @@ static func _sv_trait_allows(traits: Array, context: Dictionary) -> bool:
 	return true
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _sv_fnv1a(text: String) -> int:
 	var h: int = 0x811c9dc5
 	for i: int in text.length():
@@ -3765,6 +3984,8 @@ static func _sv_fnv1a(text: String) -> int:
 ## `_sceneRequirement.ElementTag` usually holds. Unknown roots (Vault, Set,
 ## Guildhall.LootTheRoom, a bare Locks) return "" and are reported, never
 ## treated as one of the six categories.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func scene_override_category(tag: String) -> String:
 	var low: String = tag.strip_edges().to_lower()
 	if low == "":
@@ -3796,6 +4017,8 @@ static func scene_override_category(tag: String) -> String:
 ## names a loot category; Guildhall/OldManor groups are locations, and
 ## Traps/Key/Stash/HealthPickup/AmmoRefill/Throwables/EscapeRoutes/Vault carry
 ## no category from the shipped enum, so they stay unmapped ("").
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func scene_spawn_group_category(group: String) -> String:
 	var low: String = group.strip_edges().to_lower()
 	if low == "":
@@ -3816,6 +4039,8 @@ static func scene_spawn_group_category(group: String) -> String:
 ## Category of one `scene_element_spawns` record, in authored-tag precedence
 ## order: ElementTag (may resolve to "" and stay unmapped on purpose) ->
 ## SpawnGroup category -> parse-time class kind.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func scene_record_category(rec: Dictionary) -> String:
 	var tag: String = str(rec.get("element_tag", "")).strip_edges()
 	if tag != "":
@@ -3828,6 +4053,8 @@ static func scene_record_category(rec: Dictionary) -> String:
 	return str(rec.get("kind", ""))
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _sv_pos_key(v: Variant) -> String:
 	if v is Vector3:
 		var p: Vector3 = v as Vector3
@@ -3838,6 +4065,8 @@ static func _sv_pos_key(v: Variant) -> String:
 	return ""
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _sv_source_map(source: String) -> String:
 	var base: String = source.split("::")[0]
 	if base.ends_with(".json") or base.ends_with(".tatlevel"):
@@ -3845,6 +4074,10 @@ static func _sv_source_map(source: String) -> String:
 	return base
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: UTATSceneSetAsset (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12407); UTATSceneVariantConfig
+## (TAT.hpp:12418) — scene override port-side
 static func _sv_override_applies(
 	typ: String,
 	chance: float,
@@ -3866,6 +4099,8 @@ static func _sv_override_applies(
 	return false
 
 
+## Steam: UTATSceneSetAsset (TAT.hpp:12407); UTATSceneVariantConfig (TAT.hpp:12418) — variant
+## records port-side
 static func load_scene_variants() -> Array:
 	if not _scene_variants_loaded:
 		_scene_variants_loaded = true
@@ -3876,6 +4111,10 @@ static func load_scene_variants() -> Array:
 	return _scene_variants
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: UTATSceneVariantUtils (tools/ue4ss/output/CXXHeaderDump/TAT.hpp:12430);
+## UTATSceneVariantConfig (TAT.hpp:12418) — variant selection port-side
 static func select_scene_variants(
 	map_id: String,
 	seed_value: int,
@@ -3897,6 +4136,8 @@ static func select_scene_variants(
 ## `context["difficulty"]` names the same difficulty ("" means unknown and
 ## filters nothing). A non-empty `requested` list bypasses both the map
 ## filter and the trait gate: an explicit id always wins.
+## Steam: UTATSceneVariantUtils (TAT.hpp:12430); UTATSceneVariantConfig (TAT.hpp:12418) — selection
+## port-side
 static func select_scene_variants_from(
 	records: Array,
 	map_id: String,
@@ -3988,6 +4229,8 @@ static func select_scene_variants_from(
 ## payload) or that matches no actor is counted `unmapped`, exactly like an
 ## override. Flag matches share the `applied`/`categories` counters and report
 ## `flags_applied`/`flags_lifted` separately.
+## Steam: ATATSceneVariantActorSet (TAT.hpp:6037); UTATSceneVariantConfig (TAT.hpp:12418) —
+## overrides port-side
 func apply_scene_variant_overrides(
 	_map_id: String,
 	seed_value: int,
@@ -4343,6 +4586,8 @@ func apply_scene_variant_overrides(
 	return out
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _sv_pos_suppressed_any(suppress: Dictionary, cats: Array, v: Variant) -> bool:
 	var key: String = _sv_pos_key(v)
 	for c: Variant in cats:
@@ -4351,6 +4596,8 @@ static func _sv_pos_suppressed_any(suppress: Dictionary, cats: Array, v: Variant
 	return false
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 	for jp: Variant in json_paths:
 		if str(jp).find("/FTUE/") >= 0:
@@ -4381,11 +4628,15 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 ## meshes) and again from `_new_build_ctx` so the build phase always matches the
 ## same resolved state. When off (the default) every downstream gate is a no-op
 ## and the shipped load path is byte-for-byte unchanged.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _init_parity_flags() -> void:
 	_parity_only = ParityGovernance.enabled()
 	_content_rule_classes = ParityGovernance.load_rule_classes() if _parity_only else {}
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _new_build_ctx(parent: Node3D, light_probe: Node, generate_collision: bool) -> Dictionary:
 	_init_parity_flags()
 	# W10-A evidence: per-load planar-convex skip delta. `AuthoredCollision` is
@@ -4481,6 +4732,8 @@ func _new_build_ctx(parent: Node3D, light_probe: Node, generate_collision: bool)
 ## RE-P-15: TAT-2 additions that are not shipped art must be machine-identifiable
 ## (AGENTS rule 7). Tags the most recently added child of `parent` with the
 ## `expansion` meta + the shared group and counts it, exactly like prep_skyline.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _note_expansion_placement(parent: Node, kind_name: String, result: Dictionary) -> void:
 	if parent == null or parent.get_child_count() == 0:
 		return
@@ -4497,6 +4750,8 @@ func _note_expansion_placement(parent: Node, kind_name: String, result: Dictiona
 ## eligible: `parity_restoration` stays, `tat2_expansion` and unknown classes are
 ## skipped and counted per rule (fail closed, never a crash). This mirrors
 ## ParityGovernance.filter_level_payload() exactly.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _parity_skip_mesh(m_dict: Dictionary, result: Dictionary) -> bool:
 	var rid: String = str(m_dict.get("content_rule", ""))
 	if rid == "":
@@ -4517,6 +4772,8 @@ func _parity_skip_mesh(m_dict: Dictionary, result: Dictionary) -> bool:
 ## (component-level RequireVariant link), `spawn_type` and
 ## `spawn_chance_percent` (authored chance axes; the consumer gates only the
 ## variant link — see `apply_scene_variant_overrides`).
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754) —
+## scene-element noting port-side
 func _note_scene_element(result: Dictionary, kind: String, mk: Dictionary, p: Vector3) -> void:
 	if kind == "":
 		return
@@ -4541,12 +4798,243 @@ func _note_scene_element(result: Dictionary, kind: String, mk: Dictionary, p: Ve
 	arr.append(rec)
 
 
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Dedupe key for one authored spawn element: name + rounded Godot-metre pos.
+## The producer emits the same spawner as a marker record AND (for actors with
+## an element tag) a spawn_elements record, so name+pos is the identity the
+## loader notes once.
+static func spawn_element_key(rec: Dictionary) -> String:
+	var name_v: String = str(rec.get("name", ""))
+	var pos_s: String = _sv_pos_key(rec.get("pos", [0.0, 0.0, 0.0]))
+	return name_v + "|" + pos_s
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Consume the producer's `spawn_elements[]` records (3,389 shipped / 22 files)
+## that the marker loop never noted. A record whose name+pos already arrived
+## via `_note_scene_element` is counted duplicate, never re-noted (no double
+## spawn). The remainder (actors-only quest spawners, component doors) is
+## appended verbatim to `scene_element_spawns` so SceneVariant overrides and
+## the SpawnGroup clamp see the full authored index. Returns the number of
+## *new* records consumed from this file's array.
+func _consume_spawn_elements(result: Dictionary, data_dict: Dictionary) -> int:
+	var elements_v: Variant = data_dict.get("spawn_elements", [])
+	if not (elements_v is Array):
+		return 0
+	result["spawn_elements_total"] = int(result.get("spawn_elements_total", 0)) + (elements_v as Array).size()
+	var seen: Dictionary = {}
+	for noted_v: Variant in (result.get("scene_element_spawns", []) as Array):
+		if noted_v is Dictionary:
+			seen[spawn_element_key(noted_v as Dictionary)] = true
+	var consumed: Array = result.get("spawn_elements_consumed", []) as Array
+	var noted: Array = result.get("scene_element_spawns", []) as Array
+	var fresh: int = 0
+	for el_v: Variant in elements_v as Array:
+		if not (el_v is Dictionary):
+			continue
+		var el: Dictionary = el_v as Dictionary
+		var key: String = spawn_element_key(el)
+		if seen.has(key):
+			result["spawn_elements_duplicate"] = int(result.get("spawn_elements_duplicate", 0)) + 1
+			continue
+		seen[key] = true
+		var rec: Dictionary = {
+			"kind": str(el.get("kind", "")),
+			"name": str(el.get("name", "")),
+			"class": str(el.get("class", "")),
+			"pos": el.get("pos", [0.0, 0.0, 0.0]),
+			"element_tag": str(el.get("element_tag", "")),
+			"spawn_group": str(el.get("spawn_group", "")),
+			"source": str(el.get("source", "")),
+		}
+		if el.has("require_variant"):
+			rec["require_variant"] = str(el.get("require_variant", ""))
+		if el.has("spawn_type"):
+			rec["spawn_type"] = str(el.get("spawn_type", ""))
+		if el.has("spawn_chance_percent"):
+			rec["spawn_chance_percent"] = float(el.get("spawn_chance_percent"))
+		consumed.append(rec)
+		noted.append(rec)
+		fresh += 1
+	result["spawn_elements_consumed"] = consumed
+	result["scene_element_spawns"] = noted
+	return fresh
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Clamp `entries` to the authored SpawnGroup interval [min,max] for `tag`.
+## Deterministic truncation (head of the authored order — the producer order
+## is file order, stable across loads). When the interval is empty/unset
+## (max==0 in the shipped payload means “no authored bound”, e.g. the bare
+## MinorLoot/MajorLoot groups) every entry passes: the shipped Min/Max of 0/0
+## must never zero a map. Returns {kept, dropped, min, max}.
+static func clamp_entries_to_spawn_group(entries: Array, tag: String, groups: Array) -> Dictionary:
+	var want: String = tag.strip_edges().to_lower()
+	for g_v: Variant in groups:
+		if not (g_v is Dictionary):
+			continue
+		var g: Dictionary = g_v as Dictionary
+		if str(g.get("tag", "")).strip_edges().to_lower() == want:
+			var mn: int = int(g.get("min", 0))
+			var mx: int = int(g.get("max", 0))
+			if mx <= 0:
+				return { "kept": entries.size(), "dropped": 0, "min": mn, "max": mx }
+			var keep_n: int = clampi(entries.size(), mini(mn, mx), mx)
+			return { "kept": keep_n, "dropped": entries.size() - keep_n, "min": mn, "max": mx }
+	return { "kept": entries.size(), "dropped": 0, "min": -1, "max": -1 }
+
+
+## Steam: BP_SecurityTurret_C lockdown delegate binds (extracted actors[].lockdown_binds, 478
+## shipped)
+## Route one actor's authored lockdown binds into the load result: a flat
+## verbatim list plus a per-actor-name index. The turret device resolves its
+## own bind by actor name at spawn; until then the bind is carried, counted,
+## never dropped. Returns the number of binds routed from this record.
+func _route_lockdown_binds(result: Dictionary, a_rec: Dictionary) -> int:
+	var binds_v: Variant = a_rec.get("lockdown_binds", null)
+	if not (binds_v is Array) or (binds_v as Array).is_empty():
+		return 0
+	var actor_name: String = str(a_rec.get("name", ""))
+	var flat: Array = result.get("lockdown_binds", []) as Array
+	var by_actor: Dictionary = result.get("lockdown_binds_by_actor", {}) as Dictionary
+	var mine: Array = by_actor.get(actor_name, []) as Array
+	var n: int = 0
+	for b_v: Variant in binds_v as Array:
+		if not (b_v is Dictionary):
+			continue
+		var b: Dictionary = (b_v as Dictionary).duplicate(true)
+		b["actor"] = actor_name
+		b["actor_class"] = str(a_rec.get("class", ""))
+		flat.append(b)
+		mine.append(b)
+		n += 1
+	result["lockdown_binds"] = flat
+	by_actor[actor_name] = mine
+	result["lockdown_binds_by_actor"] = by_actor
+	return n
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754)
+## Census one file's actors against what this load already handles, so no
+## actor class is dropped silently any more. `handled_by` precedence:
+## loader (TestDecoArea/SafeRoom branches) > marker (same name is a marker)
+## > producer (devices_runtime/clues/audio keep the record — counted, with the
+## device/clue/audio family named) > dropped (REPORTED here, one push_warning
+## per load from the probe/report consumer, never silent).
+## Pure data in/out; callable from probes without a map load.
+static func actor_consumption_report(
+	data_dict: Dictionary,
+	marker_names: Dictionary,
+	producer_classes: Dictionary = {},
+) -> Dictionary:
+	var actors_v: Variant = data_dict.get("actors", [])
+	var total: int = 0
+	var by_class: Dictionary = {}
+	var handled: Dictionary = { "loader": 0, "marker": 0, "producer": 0, "dropped": 0 }
+	var dropped_by_class: Dictionary = {}
+	if actors_v is Array:
+		for a_v: Variant in actors_v as Array:
+			if not (a_v is Dictionary):
+				continue
+			var a: Dictionary = a_v as Dictionary
+			var cls: String = str(a.get("class", ""))
+			var nm: String = str(a.get("name", ""))
+			total += 1
+			by_class[cls] = int(by_class.get(cls, 0)) + 1
+			if cls == "BP_TestDecoArea_Interactable_C" or cls.find("TATSafeRoom") >= 0:
+				handled["loader"] = int(handled["loader"]) + 1
+			elif marker_names.has(nm):
+				handled["marker"] = int(handled["marker"]) + 1
+			elif producer_classes.has(cls):
+				handled["producer"] = int(handled["producer"]) + 1
+			else:
+				handled["dropped"] = int(handled["dropped"]) + 1
+				dropped_by_class[cls] = int(dropped_by_class.get(cls, 0)) + 1
+	return {
+		"actors_total": total,
+		"actors_distinct_classes": by_class.size(),
+		"by_class": by_class,
+		"handled": handled,
+		"dropped_records": int(handled.get("dropped", 0)),
+		"dropped_classes": dropped_by_class,
+		"dropped_class_count": dropped_by_class.size(),
+	}
+
+
+## Producer actor classes (devices_runtime.json device classes + clue/audio
+## producers' classes) cached per process: an actors[] class in this set is
+## consumed by its producer pipeline, so the loader report counts it
+## `producer` instead of `dropped`. Missing files degrade to the hardcoded
+## clue/audio class stems below — never an empty set that would mis-report
+## every device actor as dropped.
+static var _producer_classes_cache: Dictionary = {}
+
+
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754) —
+## producer-class census port-side
+static func _producer_actor_classes() -> Dictionary:
+	if not _producer_classes_cache.is_empty():
+		return _producer_classes_cache
+	var out: Dictionary = {}
+	# Device producers (parse_devices.py -> devices_runtime.json).
+	if FileAccess.file_exists("res://data/generated/gameplay/devices_runtime.json"):
+		var f: FileAccess = FileAccess.open(
+			"res://data/generated/gameplay/devices_runtime.json",
+			FileAccess.READ,
+		)
+		if f != null:
+			var parsed: Variant = JSON.parse_string(f.get_as_text())
+			f.close()
+			if parsed is Dictionary:
+				var maps_v: Variant = (parsed as Dictionary).get("maps", {})
+				if maps_v is Dictionary:
+					for map_v: Variant in (maps_v as Dictionary).values():
+						if map_v is Dictionary:
+							for dev_v: Variant in ((map_v as Dictionary).get("devices", []) as Array):
+								if dev_v is Dictionary:
+									out[str((dev_v as Dictionary).get("class", ""))] = true
+	out["TATReadableClueSpawner"] = true
+	out["BP_Readable_ClueSpawner_TestLevel_C"] = true
+	out["BP_Readable_ClueSpawner_Guildhall_C"] = true
+	out["BP_ReadableClueSpawner_Horiz_Rare_C"] = true
+	out["BP_AmbientAudioTrigger_C"] = true
+	out["TATAudioRoomComponent"] = true
+	out["BP_TATCCAudioEmitter_C"] = true
+	_producer_classes_cache = out
+	return out
+
+
+## Merge one file's actor report into the load-level accumulator report
+## (in place on `dst`). Counts add; dropped classes union with summed records.
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754) —
+## actor-report merge port-side
+static func _merge_actor_report(dst: Dictionary, src: Dictionary) -> void:
+	if src.is_empty():
+		return
+	dst["actors_total"] = int(dst.get("actors_total", 0)) + int(src.get("actors_total", 0))
+	var handled_dst: Dictionary = dst.get("handled", {}) as Dictionary
+	var handled_src: Dictionary = src.get("handled", {}) as Dictionary
+	for k: String in ["loader", "marker", "producer", "dropped"]:
+		handled_dst[k] = int(handled_dst.get(k, 0)) + int(handled_src.get(k, 0))
+	dst["handled"] = handled_dst
+	dst["actors_distinct_classes"] = maxi(int(dst.get("actors_distinct_classes", 0)), int(src.get("actors_distinct_classes", 0)))
+	var dropped_dst: Dictionary = dst.get("dropped_classes", {}) as Dictionary
+	var dropped_src: Dictionary = src.get("dropped_classes", {}) as Dictionary
+	for cls_v: Variant in dropped_src.keys():
+		var cls: String = str(cls_v)
+		dropped_dst[cls] = int(dropped_dst.get(cls, 0)) + int(dropped_src.get(cls, 0))
+	dst["dropped_classes"] = dropped_dst
+	dst["dropped_class_count"] = dropped_dst.size()
+	dst["dropped_records"] = int(handled_dst.get("dropped", 0))
+
+
 ## Parses one .tatlevel.json into the accumulator. Meshes from skybox/periphery
 ## sublevels go into the non-colliding batch table so they never spawn physics.
 ## Authored-light acceptance rule, shared by the loader and the T07 render probe
 ## (game/tests/probe_render_t07.gd) so the count can never drift from the build.
 ## TATShadowFade* components are authored-off shadow proxies (intensity 0.0 in
 ## the CDO); intensity <= 0 and visible=false are authored-off too.
+## Steam: authored light records over extracted .tatlevel.json — light-record gate port-side
 static func light_record_accepted(l: Dictionary) -> bool:
 	if "TATShadowFade" in str(l.get("type", "")):
 		return false
@@ -4558,6 +5046,7 @@ static func light_record_accepted(l: Dictionary) -> bool:
 
 
 ## Integer-metre position key for the loader's cross-sublevel light dedupe.
+## Steam: authored light records over extracted .tatlevel.json — light-record key port-side
 static func light_record_key(l: Dictionary) -> String:
 	var p_v: Variant = l.get("pos", null)
 	if not (p_v is Array) or (p_v as Array).size() < 3:
@@ -4566,6 +5055,8 @@ static func light_record_key(l: Dictionary) -> String:
 	return "%d,%d,%d" % [roundi(float(p[0])), roundi(float(p[1])), roundi(float(p[2]))]
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) -> void:
 	if not FileAccess.file_exists(json_path):
 		return
@@ -4662,7 +5153,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 	# actor anchors sharing the record position.
 	var deco_actor_names: Dictionary = acc.get("deco_actor_names", {}) as Dictionary
 	for av: Variant in (data_dict.get("actors", []) as Array):
-		if av is Dictionary and str((av as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+		if (av is Dictionary
+				and str((av as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C"):
 			var anm: String = str((av as Dictionary).get("name", ""))
 			if anm != "":
 				deco_actor_names[anm] = true
@@ -4935,7 +5427,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			]
 			var deco_is_actor_anchor: bool = false
 			for av2: Variant in (data_dict.get("actors", []) as Array):
-				if av2 is Dictionary and str((av2 as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+				if (av2 is Dictionary
+						and str((av2 as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C"):
 					var ap2_v: Variant = (av2 as Dictionary).get("pos", null)
 					if ap2_v is Array and (ap2_v as Array).size() >= 3:
 						var ap2: Array = ap2_v as Array
@@ -4994,6 +5487,9 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if not (a_var is Dictionary):
 			continue
 		var a_rec: Dictionary = a_var as Dictionary
+		# T07-01: lockdown delegate binds ride this loop for EVERY actor
+		# class (they live on turret actors the branches below skip).
+		_route_lockdown_binds(result, a_rec)
 		# Sprint Wave-3 W2 (audit 03 P1): the four major deco areas
 		# (BP_TestDecoArea_Interactable_C_0..3) live ONLY in actors (36
 		# records); the markers loop below never sees them, so
@@ -5224,6 +5720,26 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		var dsr: Array = result["door_spawn_records"]
 		dsr.append(clean_rec)
 
+	# T07-01: consume the producer's spawn_elements[] (3,389 shipped). The
+	# marker loop above already noted the overlapping records; the dedupe
+	# inside counts those and appends only the remainder (quest/component
+	# doors the marker branches never see).
+	_consume_spawn_elements(result, data_dict)
+	# T07-01: actor-consumption census for this file, merged into the load
+	# report by _merge_actor_report. Marker names are this file's set.
+	var file_marker_names: Dictionary = {}
+	for mk2_v: Variant in (data_dict.get("markers", []) as Array):
+		if mk2_v is Dictionary:
+			file_marker_names[str((mk2_v as Dictionary).get("name", ""))] = true
+	var producer_classes: Dictionary = _producer_actor_classes()
+	var file_report: Dictionary = actor_consumption_report(
+		data_dict,
+		file_marker_names,
+		producer_classes,
+	)
+	_merge_actor_report(result.get("actor_consumption_report", {}) as Dictionary, file_report)
+	result["actor_consumption_report"] = (result.get("actor_consumption_report", {}) as Dictionary)
+
 	# Level-component arrays: collected verbatim, validated at build time.
 	for d in data_dict.get("decals", []):
 		if d is Dictionary:
@@ -5264,6 +5780,21 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if pp is Dictionary:
 			(result["patrol_paths"] as Array).append(pp)
 
+	# T07-01: sky_atmospheres (2 shipped) collected verbatim like sky_lights;
+	# the atmosphere owner (WeatherProfile) stays the single writer — the
+	# records are carried + counted, never applied behind its back.
+	# Steam: USkyAtmosphereComponent (TAT.hpp:6940)
+	for sa in data_dict.get("sky_atmospheres", []):
+		if sa is Dictionary:
+			(result["sky_atmospheres"] as Array).append(sa)
+	# T07-01: map_boundaries (13 shipped TATWorldMapBoundary_0..8) collected
+	# verbatim; MapBoundaries.parse stays the HUD reader, the loader result
+	# now carries the same rows so a probe can count them per load.
+	# Steam: ATATWorldMapBoundary (TAT.hpp:7005)
+	for mb in data_dict.get("map_boundaries", []):
+		if mb is Dictionary:
+			(result["map_boundaries"] as Array).append(mb)
+
 
 ## True for the editor's untextured test primitives only:
 ## `/Game/Test/Art/Primitives/SM_Shape_{Sphere,Plane,NarrowCapsule}`, no authored
@@ -5272,6 +5803,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 ## as flat white geometry. An override disqualifies the instance because a
 ## designer deliberately re-purposed the primitive: the Den's window backlight
 ## is exactly `SM_Shape_Plane` + MI_MoonshapeEmissive.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_debug_shape_mesh(low_path: String, entry: Dictionary) -> bool:
 	if low_path.find("/test/art/primitives/") < 0:
 		return false
@@ -5295,6 +5828,8 @@ func _is_debug_shape_mesh(low_path: String, entry: Dictionary) -> bool:
 ## other seven moonshape billboards remain subject to _is_moonshape_mesh().
 ## Exact authored placement: UE cm (571.09, 4126.24, 26683.86) -> port
 ## (5.7109, 41.2624, 266.8386), SM_Shape_Plane + MI_MoonshapeEmissive.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_den_window_backlight(mp: String, m_dict: Dictionary) -> bool:
 	if not mp.to_lower().ends_with("/sm_shape_plane"):
 		return false
@@ -5322,6 +5857,8 @@ func _is_den_window_backlight(mp: String, m_dict: Dictionary) -> bool:
 ## not MI_MoonshapeEmissive, so the material rule alone misses the 100
 ## authored instances. Clause (b) additionally requires every bound material
 ## to carry no recoverable albedo texture, so nothing else can match it.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_moonshape_mesh(mp: String) -> bool:
 	var mesh_key: String = mp.split(".")[0]
 	var slots: Variant = _mesh_mats_db.get(
@@ -5359,6 +5896,8 @@ func _is_moonshape_mesh(mp: String) -> bool:
 	return false
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _cell_of(tr: Transform3D) -> Vector2i:
 	return Vector2i(floori(tr.origin.x / CHUNK_SIZE), floori(tr.origin.z / CHUNK_SIZE))
 
@@ -5366,6 +5905,8 @@ func _cell_of(tr: Transform3D) -> Vector2i:
 ## Provenance summary for one draw item. A batch can combine instances from
 ## several sublevels (PeripheryA shares mesh paths with the POI), so per-cell
 ## source tags are kept instead of trusting the first batch contributor.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _source_summary(sources: Array) -> Dictionary:
 	var counts: Dictionary = {}
 	for s_var: Variant in sources:
@@ -5397,6 +5938,8 @@ static func _source_summary(sources: Array) -> Dictionary:
 ## is the item's source-count total (which equals the item count on real data).
 ## This keeps PERF_CENSUS.source_sublevels summing to the pre-split baseline:
 ## the two nodes together contribute exactly the item's original counts.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func split_source_counts(
 	source_counts: Dictionary,
 	total_instances: int,
@@ -5472,6 +6015,8 @@ static func split_source_counts(
 ## horizon sublevels pass global_batch=true and keep one node per mesh path:
 ## a 3km skyline shell has no useful per-cell culling and would otherwise spend
 ## thousands of draw calls on near-identical wall pieces.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _make_draw_items(batches: Dictionary, collide: bool, global_batch: bool = false) -> Array:
 	var items: Array = []
 	for mp_var in batches.keys():
@@ -5645,6 +6190,8 @@ func _make_draw_items(batches: Dictionary, collide: bool, global_batch: bool = f
 	return items
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _collect_draw_items(acc: Dictionary) -> Array:
 	var items: Array = []
 	items.append_array(_make_draw_items(acc["batches"], true))
@@ -5653,6 +6200,8 @@ func _collect_draw_items(acc: Dictionary) -> Array:
 	return items
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _apply_culling_policy(node: GeometryInstance3D, low_mp: String, mesh: Mesh) -> void:
 	var aabb_len: float = mesh.get_aabb().size.length()
 	if _has_token(low_mp, STRUCTURAL_NO_FADE_TOKENS):
@@ -5675,6 +6224,8 @@ func _apply_culling_policy(node: GeometryInstance3D, low_mp: String, mesh: Mesh)
 ## same "shadow on, no distance fade" default. Anything the policy would cull,
 ## dither or shadow-disable keeps its own node (the cell mesh cannot carry
 ## per-source ranges without changing the authored look).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _culling_policy_signature(low_mp: String, mesh: Mesh) -> String:
 	var aabb_len: float = mesh.get_aabb().size.length()
 	if _has_token(low_mp, STRUCTURAL_NO_FADE_TOKENS):
@@ -5696,6 +6247,8 @@ func _culling_policy_signature(low_mp: String, mesh: Mesh) -> String:
 ## 0.000-0.014, while a deck measures 1.00 and the fascia band 1.90. Passing a
 ## mesh avoids a second GLB load; without one the geometry is loaded once and
 ## cached per path.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func roof_collision_kind(ue_path: String, mesh: Mesh = null) -> String:
 	var low: String = ue_path.to_lower()
 	if low.find(ROOF_PATH_TOKEN) < 0:
@@ -5720,6 +6273,8 @@ func roof_collision_kind(ue_path: String, mesh: Mesh = null) -> String:
 ## a pitched shell only touches the band along its ridge. A mesh with no
 ## footprint (a vertical plane) reports 1.0 so a degenerate hull is never
 ## requested for a flat card.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _measure_roof_top_coverage(mesh: Mesh) -> float:
 	var aabb: AABB = mesh.get_aabb()
 	var footprint: float = aabb.size.x * aabb.size.z
@@ -5761,6 +6316,8 @@ func _measure_roof_top_coverage(mesh: Mesh) -> float:
 ## One-time geometry load for the one-argument roof_collision_kind() form (the
 ## tests and any caller that only has a path). Never routed through
 ## _get_mesh_and_shape(): that is the caller of roof_collision_kind().
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _roof_geometry_for_path(ue_path: String, low_key: String) -> float:
 	if _roof_geom_cache.has(low_key):
 		return float(_roof_geom_cache[low_key])
@@ -5782,6 +6339,8 @@ func _roof_geometry_for_path(ue_path: String, low_key: String) -> float:
 ## authored UE path; some call sites already lower-case it). Matched against the
 ## exact mesh paths in mesh_materials.json, then resolved through the normal
 ## exact-case resolver.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _mesh_res_any_case(ue_path: String) -> String:
 	var direct: String = _ue_mesh_to_res(ue_path)
 	if direct != "":
@@ -5796,10 +6355,14 @@ func _mesh_res_any_case(ue_path: String) -> String:
 	return ""
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_roof_convex_surface(low_path: String, mesh: Mesh = null) -> bool:
 	return roof_collision_kind(low_path, mesh) == "convex"
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _qualifies_as_occluder(low_mp: String, mesh: Mesh) -> bool:
 	var aabb_size: Vector3 = mesh.get_aabb().size
 	var aabb_len: float = aabb_size.length()
@@ -5812,6 +6375,8 @@ func _qualifies_as_occluder(low_mp: String, mesh: Mesh) -> bool:
 	return not _has_token(low_mp, OCCLUDER_EXCLUDE_TOKENS)
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _add_occluder(ctx: Dictionary, mesh: Mesh, tr: Transform3D) -> void:
 	var aabb: AABB = mesh.get_aabb()
 	var box: BoxOccluder3D = BoxOccluder3D.new()
@@ -5837,28 +6402,13 @@ func _add_occluder(ctx: Dictionary, mesh: Mesh, tr: Transform3D) -> void:
 ## Den window-wall split gate: only Den window/wall meshes qualify; the wall
 ## keeps its full-height side boxes plus sill + lintel (no single slab across
 ## the moonbeam opening). Non-Den and non-window meshes always return false.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_den_window_wall(low_mp: String) -> bool:
 	var is_den: bool = low_mp.find("thievesden") >= 0 or low_mp.find("windowborder") >= 0 or low_mp.find("thievesden_window") >= 0
 	if not is_den:
 		return false
 	return low_mp.find("window") >= 0 or low_mp.find("glass") >= 0 or low_mp.find("wall") >= 0
-
-
-## Test/contract surface for the Den split: gap stays 0.9-1.0 m, sill low,
-## lintel clears 2 m, and the 2 m marker gate is kept. The round-1 dead
-## vista_* keys are deleted, not consumed: vista geometry is MISSING-UPSTREAM
-## (ledger task-0 A8 — no MoonShape/view kit in extracted/filelist.txt, the
-## UE moons live only as in-level BP_MoonShape_C_0..C_7 actors), so the
-## procedural replica in mission_controller._spawn_den_window_vista stands
-## under the F5 precedent and no hand UE path may masquerade as a value.
-func den_window_gap_spec() -> Dictionary:
-	return {
-		"gap_m": DEN_WINDOW_GAP_M,
-		"sill_top_m": DEN_WINDOW_SILL_TOP_M,
-		"lintel_bottom_m": DEN_WINDOW_LINTEL_BOTTOM_M,
-		"marker_gate_kept": true,
-		"boxes": 4,
-	}
 
 
 ## F1 collider grounding for Den floor props. When a prop-scale Den collider
@@ -5867,6 +6417,8 @@ func den_window_gap_spec() -> Dictionary:
 ## thievesden meshes with box height < 2.5 m floating within (0.02, 1.0] m;
 ## architecture and table-top items (base at/near the instance origin) pass
 ## through untouched, and shared shapes are duplicated, never mutated.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _ground_den_prop_shape(
 	low_mp: String,
 	shape: BoxShape3D,
@@ -5892,6 +6444,8 @@ func _ground_den_prop_shape(
 ## Splits one Den wall/window box into two side boxes (full height) with a
 ## DEN_WINDOW_GAP_M opening, a low sill under the opening and a lintel above
 ## it. Falls back to a single collider when the wall is too narrow to split.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _add_den_window_split(
 	ctx: Dictionary,
 	cell: Vector2i,
@@ -5983,6 +6537,8 @@ func _add_den_window_split(
 ## tools/tat-extract/Exporter.cs:200): sizes reuse the DEN_WINDOW_* split
 ## constants, so no measurement here is a hand value. No-ops when the
 ## sibling visual is absent (bare-host test path) and never emits collision.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _clip_den_window_visual(
 	ctx: Dictionary,
 	tr: Transform3D,
@@ -6105,6 +6661,8 @@ func _clip_den_window_visual(
 ## drop is counted per partition and named in a push_warning carrying both
 ## partition counts. `label` names the dropped item (mesh path for
 ## buildings, ribbon/segment id for curbs).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _add_collider(
 	ctx: Dictionary,
 	cell: Vector2i,
@@ -6179,6 +6737,11 @@ func _add_collider(
 		var ue_profile: String = AuthoredCollision.collision_profile_for(label)
 		if ue_profile != "":
 			cs.set_meta("ue_profile", ue_profile)
+		# B3-26: authored physmat join as the resolver step-1 override
+		# (`surface_type` meta); "" stamps nothing (never guessed from name).
+		var phys_surface: String = AuthoredCollision.phys_material_for_mesh(label)
+		if phys_surface != "":
+			cs.set_meta("surface_type", phys_surface)
 	var sc: Vector3 = tr.basis.get_scale()
 	cs.transform = Transform3D(tr.basis.orthonormalized(), tr * shape_offset)
 	if bake_scale:
@@ -6199,6 +6762,8 @@ func _add_collider(
 ## which is called once per (instance, shape) so the budget can never be
 ## bypassed by a multi-element mesh. `offset` is the element-local transform
 ## (rotation + centre) that `_add_collider` composes with the instance transform.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _add_collider_shapes(
 	ctx: Dictionary,
 	cell: Vector2i,
@@ -6263,6 +6828,8 @@ func _add_collider_shapes(
 ## falls back to the render trimesh, `col_no_record` the packages with no
 ## BodySetup dump at all (no collider), and `col_authored_prims` the subset
 ## encoded as one primitive/coalesced shape per instance.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _count_collision_path(ctx: Dictionary, mp: String, info: Dictionary) -> void:
 	var seen: Dictionary = ctx.get("col_paths", {}) as Dictionary
 	if seen.has(mp):
@@ -6322,6 +6889,8 @@ func _count_collision_path(ctx: Dictionary, mp: String, info: Dictionary) -> voi
 ## W9-P1: heuristic-path shape demand, once per UE path. Only used where the
 ## per-instance shape count is not known to `_count_collision_path` (the spline
 ## loft and the `absent` meshes, whose single shape comes from the AABB branch).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _count_heuristic_shapes(ctx: Dictionary, mp: String, per_instance: int) -> void:
 	var seen: Dictionary = ctx.get("col_heur_paths", {}) as Dictionary
 	if seen.has(mp):
@@ -6341,6 +6910,8 @@ func _count_heuristic_shapes(ctx: Dictionary, mp: String, per_instance: int) -> 
 ## 04-42: building/curb caps are enforced here, not only printed — a
 ## partition breach under the total cap (e.g. building 31,500 + curb 100)
 ## must fail. Curb cap reads "curb_cap" (default MAX_CURB_SHAPES).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func check_collider_budget(stats: Dictionary) -> bool:
 	var dropped: int = int(stats.get("collision_dropped", 0))
 	var total: int = int(stats.get("collision_shapes", 0))
@@ -6378,6 +6949,7 @@ static func check_collider_budget(stats: Dictionary) -> bool:
 
 ## Emits one chunked MultiMeshInstance3D (or plain MeshInstance3D) plus its
 ## colliders and occluders. Returns the number of mesh instances added.
+## Steam: MI_LocalVolumetricFog_Outside_Preset_A (extracted materials) — fog override port-side
 func _is_fog_volume_override(ov_arr: Array) -> bool:
 	for ov_var: Variant in ov_arr:
 		if str(ov_var).find("LocalVolumetricFog") >= 0:
@@ -6395,6 +6967,7 @@ func _is_fog_volume_override(ov_arr: Array) -> bool:
 ## reference see-through mist (S13/S17/S20). The mapping is the authored value
 ## 1:1 (density 0.05: a 20 m street slice transmits exp(-1) = 37 %); the clamp
 ## below only guards degenerate presets, it is not a second gain stage.
+## Steam: MI_LocalVolumetricFog_Outside_Preset_A (extracted materials) — fog volumes port-side
 func _build_fog_volumes(trs: Array, ov_arr: Array, parent: Node3D, ctx: Dictionary) -> int:
 	var ov_path: String = ""
 	for ov_var: Variant in ov_arr:
@@ -6452,6 +7025,8 @@ func _build_fog_volumes(trs: Array, ov_arr: Array, parent: Node3D, ctx: Dictiona
 ## without touching the interior sublevels. Mixed batches (PeripheryA shares
 ## mesh paths with the POI) are deliberately skipped because the cell node may
 ## contain interior instances; the census reports how many.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _apply_periph_range(node: GeometryInstance3D, item: Dictionary, ctx: Dictionary) -> void:
 	var requested: int = int(ctx.get("periph_range", 0))
 	if requested <= 0 or node == null:
@@ -6487,6 +7062,8 @@ func _apply_periph_range(node: GeometryInstance3D, item: Dictionary, ctx: Dictio
 ## unchanged for a batch without negative determinants; a split item calls
 ## this twice (positive batch with the authored mesh, negative batch with the
 ## mirror variant) so all culling/metadata policy stays in one place.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _make_draw_batch_node(
 	mesh_b: Mesh,
 	trs_b: Array,
@@ -6532,6 +7109,8 @@ func _make_draw_batch_node(
 
 ## Shared node policy/metadata path (extracted verbatim from the pre-P4.2
 ## single-node build so a split positive and negative node stay identical).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _finish_draw_node(
 		node: GeometryInstance3D,
 		item: Dictionary,
@@ -6631,6 +7210,8 @@ func _finish_draw_node(
 ## Pure index partition for the render split: positive-determinant instances
 ## keep the authored mesh, negative-determinant instances go to a mirrored
 ## batch. Static so the headless data test drives exactly this code.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func partition_mirror_indices(trs: Array) -> Dictionary:
 	var pos: Array = []
 	var neg: Array = []
@@ -6643,6 +7224,8 @@ static func partition_mirror_indices(trs: Array) -> Dictionary:
 	return { "pos": pos, "neg": neg }
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> int:
 	var mp: String = str(item.get("mp", ""))
 	var trs: Array = item.get("trs", [])
@@ -6950,11 +7533,15 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 ## through the normal draw path (visuals skipped), so physics/occlusion are
 ## untouched. Every rejection is counted; any surface that cannot be
 ## reproduced rejects the whole cell and leaves its originals visible.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _merge_skip_reason(ctx: Dictionary, reason: String) -> void:
 	var skipped: Dictionary = ctx.get("merge_skipped", {}) as Dictionary
 	skipped[reason] = int(skipped.get(reason, 0)) + 1
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _merge_material_reason(mat: Material) -> String:
 	if mat == null:
 		return "null_material"
@@ -6981,6 +7568,8 @@ func _merge_material_reason(mat: Material) -> String:
 ## checks are the fail-closed gate: static, single-instance, no CPD, opaque
 ## materials only, no gameplay-addressed mesh, and a culling outcome the cell
 ## mesh can reproduce (shadow on, no distance fade).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _merge_candidate(item: Dictionary, ctx: Dictionary) -> Dictionary:
 	var trs: Variant = item.get("trs", [])
 	if not (trs is Array) or (trs as Array).size() != 1:
@@ -7069,6 +7658,8 @@ func _merge_candidate(item: Dictionary, ctx: Dictionary) -> Dictionary:
 	}
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _merge_arrays_supported(arrays: Array) -> bool:
 	if arrays.size() < Mesh.ARRAY_MAX:
 		return false
@@ -7098,6 +7689,8 @@ func _merge_arrays_supported(arrays: Array) -> bool:
 	return true
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _merge_empty_like(src: Variant) -> Variant:
 	match typeof(src):
 		TYPE_PACKED_VECTOR3_ARRAY:
@@ -7116,10 +7709,14 @@ static func _merge_empty_like(src: Variant) -> Variant:
 ## Keep the authored custom-channel format (RGBA8/UV etc.) but drop flags that
 ## describe storage we do not reproduce: compression, 16-bit indices, 8-bone
 ## weights and dynamic update. The merged index array is int32.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _merge_normalize_format(fmt: int) -> int:
 	return fmt & ~((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5))
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _merge_append_packed(existing: Variant, incoming: Variant) -> Variant:
 	if existing == null:
 		existing = _merge_empty_like(incoming)
@@ -7151,6 +7748,8 @@ static func _merge_append_packed(existing: Variant, incoming: Variant) -> Varian
 ## order, so a two-material cell produces exactly two surfaces in authored
 ## order. Returns {ok, ...} or {ok=false, reason}; the caller leaves originals
 ## visible on failure.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 	var groups: Array = []
 	var group_by_mat: Dictionary = {}
@@ -7305,6 +7904,8 @@ func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 	}
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _prepare_merge_plan(items: Array, ctx: Dictionary) -> Array:
 	ctx["merge_skipped"] = {} as Dictionary
 	ctx["merge_candidates"] = 0
@@ -7366,6 +7967,8 @@ func _prepare_merge_plan(items: Array, ctx: Dictionary) -> Array:
 	return plan
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_merged_cell_node(entry: Dictionary, parent: Node3D, ctx: Dictionary) -> int:
 	var mesh: Mesh = entry.get("mesh") as Mesh
 	if mesh == null or parent == null:
@@ -7405,6 +8008,8 @@ func _build_merged_cell_node(entry: Dictionary, parent: Node3D, ctx: Dictionary)
 ## call — the sync (`_build_draw_items`) and async (`load_sublevels_async`)
 ## paths both go through `_prepare_merge_plan`, which resolves meshes. No JSON
 ## work happens here; it is a pure item census.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _fill_col_path_counts(items: Array, ctx: Dictionary) -> void:
 	if not (ctx.get("col_path_counts", {}) as Dictionary).is_empty():
 		return
@@ -7441,6 +8046,8 @@ func _fill_col_path_counts(items: Array, ctx: Dictionary) -> void:
 ## candidate and bumped `merge_nodes`/`merge_cells`; a failed node must undo
 ## both so the originals are emitted by the item loop (no silent geometry
 ## drop). The async and sync paths call this one helper so they cannot drift.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _record_merge_failure(entry: Dictionary, ctx: Dictionary) -> void:
 	for cand_var: Variant in (entry.get("items", []) as Array):
 		var cand_item: Dictionary = (cand_var as Dictionary)["item"] as Dictionary
@@ -7450,6 +8057,8 @@ func _record_merge_failure(entry: Dictionary, ctx: Dictionary) -> void:
 	_merge_skip_reason(ctx, "merged_node_failed")
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_draw_items(items: Array, parent: Node3D, ctx: Dictionary) -> int:
 	_fill_col_path_counts(items, ctx)
 	var plan: Array = _prepare_merge_plan(items, ctx)
@@ -7467,6 +8076,7 @@ func _build_draw_items(items: Array, parent: Node3D, ctx: Dictionary) -> int:
 	return total
 
 
+## Steam: M_Landscape ReferencedTextures (extracted landscapes) — sync build port-side
 func _build_landscapes_sync(landscapes: Array, parent: Node3D, ctx: Dictionary) -> void:
 	for lc_var: Variant in landscapes:
 		_build_one_landscape(lc_var, parent, ctx)
@@ -7498,6 +8108,8 @@ const CURB_MAX_SPLINES: int = 64
 ## Emits one triangle with an explicit flat normal, flipping the winding
 ## when the authored vertex order faces away from `want`, so procedural
 ## ribbon faces can never come out inside-out regardless of path direction.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _curb_tri(
 	st: SurfaceTool,
 	a: Vector3,
@@ -7533,6 +8145,8 @@ func _curb_tri(
 ## The cross-section profile, swept from outer-left-bottom around to
 ## outer-right-bottom, is clockwise in (offset, height), so each profile
 ## segment's outward normal is the left of its travel direction.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_one_curb_ribbon(
 	pts: Array[Vector3],
 	width: float,
@@ -7691,6 +8305,8 @@ func _build_one_curb_ribbon(
 ## SplineEditorMesh entries never reach this table (the extractor drops
 ## them), so every entry names a real authored mesh; entries with fewer
 ## than 2 points or no width are skipped, never guessed.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_curbs_from_splines(splines: Array, parent: Node3D, ctx: Dictionary) -> void:
 	if splines.is_empty() or parent == null:
 		return
@@ -7732,6 +8348,7 @@ func _build_curbs_from_splines(splines: Array, parent: Node3D, ctx: Dictionary) 
 	ctx["curb_built"] = int(ctx.get("curb_built", 0)) + done
 
 
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _add_one_light(
 	linfo: Dictionary,
 	parent: Node3D,
@@ -7752,6 +8369,7 @@ func _add_one_light(
 	return true
 
 
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _prioritize_lights(pending_lights: Array, focus_points: Array) -> Array:
 	# Spawn-area lights must survive the global budget even when a distant
 	# authored light is brighter; otherwise safe rooms render with an emissive
@@ -7793,6 +8411,7 @@ func _prioritize_lights(pending_lights: Array, focus_points: Array) -> Array:
 ## wall-blind Euclidean rule), otherwise a `(from, to) -> bool` that raycasts the
 ## static world on `WALL_QUERY_LAYER_MASK`. Called by both live light paths
 ## (`_add_lights` sync and `load_sublevels_async`) through `_plan_lights`.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _wall_query_for(parent: Node3D) -> Callable:
 	if parent == null or not is_instance_valid(parent):
 		return Callable()
@@ -7823,6 +8442,7 @@ func _wall_query_for(parent: Node3D) -> Callable:
 ## whether the query is live (`stats.wall_aware`) so a probe can prove the live
 ## call sites passed it. `plan_light_selection` itself stays fail-open for the
 ## 3-argument test/perf callers.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _plan_lights(
 	ordered: Array,
 	max_lights: int,
@@ -7842,6 +8462,7 @@ func _plan_lights(
 	return plan
 
 
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _add_lights(
 	pending_lights: Array,
 	parent: Node3D,
@@ -7887,6 +8508,7 @@ func _add_lights(
 ## True when a candidate is one of the authored lights the budget must never
 ## evict (see PROTECTED_LIGHT_POINTS). Only Guildhall is allowlisted so every
 ## other map keeps its pure per-room ranking.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 static func _is_gate_hero_light(info: Dictionary, map_hint: String) -> bool:
 	if map_hint != HERO_LIGHT_MAP_HINT:
 		return false
@@ -7907,6 +8529,8 @@ static func _is_gate_hero_light(info: Dictionary, map_hint: String) -> bool:
 
 ## Spatial bucket for the fair allocation ("room bubble"). The same floor() grid
 ## is applied to authored and selected lights, so a bubble is stable per load.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -> Vector3i:
 	var p_v: Variant = info.get("pos", null)
 	if not (p_v is Array) or (p_v as Array).size() < 3:
@@ -7947,6 +8571,8 @@ static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -
 ## old wall-blind Euclidean spill; a caller with world geometry can pass the
 ## real query and a light that would only reach a bubble through a wall no
 ## longer counts as covering it.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
+## scene data
 func plan_light_selection(
 	ordered: Array,
 	max_lights: int,
@@ -8139,20 +8765,10 @@ func plan_light_selection(
 	return { "selection": selection, "stats": stats }
 
 
-## Budget cut used by _add_lights and the perf tests. Thin wrapper over
-## plan_light_selection so the policy has exactly one implementation.
-func _select_lights(
-	ordered: Array,
-	max_lights: int,
-	map_hint: String,
-	wall_query: Callable = Callable(),
-) -> Array:
-	return plan_light_selection(ordered, max_lights, map_hint, wall_query)["selection"] as Array
-
-
 ## One line per load, printed only when the cap actually bites (the Guildhall),
 ## so every other map stays quiet. `rooms=covered/cells` is the room-bubble
 ## coverage the fair allocation exists to report.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 static func _report_light_allocation(stats: Dictionary, map_hint: String) -> void:
 	if int(stats.get("authored", 0)) <= int(stats.get("budget", 0)):
 		return
@@ -8191,6 +8807,7 @@ static func _report_light_allocation(stats: Dictionary, map_hint: String) -> voi
 ## Verification line for the KF16 gate pass: final selected count (generic +
 ## rect lights) plus how many lights the allowlist forced in. Printed for
 ## Guildhall only (the sole allowlisted map) so other loads stay quiet.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 static func _report_gate_lights(
 	added: int,
 	budget: int,
@@ -8207,6 +8824,8 @@ static func _report_gate_lights(
 ## input): draw call surfaces, lights, shadows, occluders and collision. The
 ## PeripheryA columns are what the range lever can affect; source counts show
 ## which sublevel owns each instance.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _perf_census(parent: Node3D, ctx: Dictionary, result: Dictionary) -> Dictionary:
 	var out: Dictionary = {
 		"meshes": 0,
@@ -8301,6 +8920,8 @@ func _perf_census(parent: Node3D, ctx: Dictionary, result: Dictionary) -> Dictio
 	return out
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _node_is_periphery_a(node: Node) -> bool:
 	if (node.has_meta("source_sublevel")
 			and _is_periphery_a_source(str(node.get_meta("source_sublevel")))):
@@ -8317,6 +8938,8 @@ func _node_is_periphery_a(node: Node) -> bool:
 
 ## Emits PERF_CENSUS once per Guildhall load (or any load when TAT2_PERF_CENSUS
 ## is set). Headless-safe: no rendering/GPU work is performed.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _log_perf_census(
 	parent: Node3D,
 	ctx: Dictionary,
@@ -8367,6 +8990,8 @@ func _log_perf_census(
 		])
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dictionary:
 	result["mesh_instances"] = mesh_instances
 	# W9-P1: authored-collision source accounting for the A/B probe. `hull` is
@@ -8656,8 +9281,33 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["patrol_paths"] = result.get("patrol_paths", [])
 	result["patrol_path_count"] = (result["patrol_paths"] as Array).size()
 	result["sky_light"] = ctx.get("sky_light", {})
+	result["sky_atmospheres"] = result.get("sky_atmospheres", [])
+	result["sky_atmosphere_count"] = (result["sky_atmospheres"] as Array).size()
+	result["map_boundaries"] = result.get("map_boundaries", [])
+	result["map_boundary_count"] = (result["map_boundaries"] as Array).size()
 	result["fog_volume"] = ctx.get("fog_volume", {})
 	result["post_process"] = ctx.get("post_process", {})
+	# T07-01 census line: one loud line per load makes a dropped actor class
+	# impossible to miss (the 409/477 shipped baseline pre-report).
+	var actor_report: Dictionary = result.get("actor_consumption_report", {}) as Dictionary
+	if not actor_report.is_empty():
+		var handled_f: Dictionary = actor_report.get("handled", {}) as Dictionary
+		print(
+			"ACTOR_CONSUMPTION total=%d loader=%d marker=%d producer=%d dropped=%d dropped_classes=%d spawn_elements=%d fresh=%d dup=%d lockdown=%d sky_atmospheres=%d map_boundaries=%d" % [
+				int(actor_report.get("actors_total", 0)),
+				int(handled_f.get("loader", 0)),
+				int(handled_f.get("marker", 0)),
+				int(handled_f.get("producer", 0)),
+				int(handled_f.get("dropped", 0)),
+				int(actor_report.get("dropped_class_count", 0)),
+				int(result.get("spawn_elements_total", 0)),
+				(result.get("spawn_elements_consumed", []) as Array).size(),
+				int(result.get("spawn_elements_duplicate", 0)),
+				(result.get("lockdown_binds", []) as Array).size(),
+				int(result.get("sky_atmosphere_count", 0)),
+				int(result.get("map_boundary_count", 0)),
+			]
+		)
 	# W1p structural prototype accounting. Defaults are zero/off; the census
 	# line is the only always-on artifact.
 	result["light_budget"] = int(ctx.get("light_budget", 0))
@@ -8679,6 +9329,8 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 
 
 ## Splits camelCase and non-alphanumeric boundaries into lowercase tokens.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _decal_tokens(s: String) -> Array[String]:
 	var out: Array[String] = []
 	var cur := ""
@@ -8718,6 +9370,8 @@ func _decal_tokens(s: String) -> Array[String]:
 ## texture-less flat-colour decal, and the exact-path authored puddle
 ## M_Decal_Puddle (Issue #312), whose parsed albedo is fallback-ranked crate
 ## art: it is handled by _puddle_decal_verdict and must never take this path.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _is_decal_material_usable(ue_mat_path: String) -> Dictionary:
 	var out := { "usable": false, "texture": null, "normal": null, "color": null, "reason": "" }
 	if ue_mat_path == "":
@@ -8797,6 +9451,8 @@ func _is_decal_material_usable(ue_mat_path: String) -> Dictionary:
 ## authored ripple normal that the landscape shader also binds, and the tint
 ## from PuddleColor. Fails closed (unusable) when either authored map is
 ## missing. The bake is cached per loader; one 256 px RGBA texture per load.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _puddle_decal_verdict(info: Dictionary) -> Dictionary:
 	var bad := {
 		"usable": false,
@@ -8852,6 +9508,8 @@ func _puddle_decal_verdict(info: Dictionary) -> Dictionary:
 
 ## Spawns Godot Decal nodes for validated materials only. Unresolvable
 ## materials are skipped and counted, never given substitute art.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_decals(decals: Array, parent: Node3D, ctx: Dictionary) -> void:
 	var spawned: int = 0
 	var skipped: int = 0
@@ -8924,6 +9582,7 @@ func _build_decals(decals: Array, parent: Node3D, ctx: Dictionary) -> void:
 ## itself is omnidirectional so gameplay lighting does not depend on it.
 ## Shadows stay off: an omni shadow would shade the wrong hemisphere for an
 ## area light; the emissive quad carries the visual instead.
+## Steam: authored RectLight records over extracted .tatlevel.json — rect-light build port-side
 func _build_rect_lights(
 	rects: Array,
 	parent: Node3D,
@@ -9016,6 +9675,8 @@ func _build_rect_lights(
 ## a half-extent in metres, so the box is extent*2 at pos on layer 1.
 ## NavMesh / NavModifier / Trigger / Tutorial volumes carry navigation or
 ## gameplay logic, not collision, and are counted as skipped.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 	# C3-11(a): honour the generate_collision gate (mirror :7552 sibling
 	# gate). A no-collision load spawns 0 bodies and spends ZERO budget
@@ -9146,6 +9807,8 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 ## procedural curb ribbon by _build_curbs_from_splines (F7 replica);
 ## spline_count still records the authored count.
 ## Niagara placements are likewise counted here for the VFX wave.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 	ctx["niagara_placements"] = (acc["niagara"] as Array).size()
 	_spawn_level_niagara(acc, ctx)
@@ -9186,15 +9849,17 @@ func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 ##
 ## Precedence, authored first:
 ##   1. `User.Scale`  - UE centimetre pair (or vector) -> absolute size.
-##   2. `User.SpriteSize` - single float, UE centimetres (PORT_DECISION: the
+##   2. `User.SpriteSize` - single float, UE centimetres (STILL_UNVERIFIED: the
 ##      fairy fleet's 40 reads as 40 cm) -> absolute size. It MUST be consulted
 ##      before the complexity-class band, or a placement carrying it would be
 ##      sized by a guess.
 ##   3. `User.SpriteScaleMultiply` - dimensionless multiplier on whatever step 1
 ##      or 2 resolved; on its own it also marks the size absolute.
 ##   4. no user size -> `abs = false`, and the caller uses the catalogue's
-##      guessed base-size band (PORT_DECISION guessed size).
+##      guessed base-size band (STILL_UNVERIFIED guessed size).
 ## Pure so the precedence is testable rather than pinned by reading source.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func niagara_instance_size(params: Dictionary) -> Dictionary:
 	var user_scale := Vector2.ONE
 	var abs_scale: bool = false
@@ -9223,6 +9888,7 @@ static func niagara_instance_size(params: Dictionary) -> Dictionary:
 	return { "scale": user_scale, "abs": abs_scale }
 
 
+## Steam: authored Niagara placements (extracted .tatlevel.json niagara[]) — spawn port-side
 func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	var parent: Node = ctx.get("parent") as Node
 	if parent == null:
@@ -9307,7 +9973,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# candle system (5, 10) -> 5 x 10 cm; clamp so a stray value cannot make a
 		# kilometre quad. Systems that carry it size absolute and skip the band.
 		# R1 (#279): `User.SpriteSize` (single float, fairy fleet 40) reads as
-		# UE centimetres like Scale when Scale is absent (PORT_DECISION), and
+		# UE centimetres like Scale when Scale is absent (STILL_UNVERIFIED), and
 		# `User.SpriteScaleMultiply` (dimensionless, loot glint 1.1) multiplies
 		# whatever the size resolved to. Both are enumerated in PARAM_STATUS.
 		var size_decision: Dictionary = niagara_instance_size(params)
@@ -9354,7 +10020,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# and generic planning later subtracts `niagara_light_count` — the two
 		# stages share one cap. A system that does not fit is counted in
 		# `niagara_light_budget_skipped`, never silently dropped.
-		# Energy/range are PORT_DECISION stand-ins: the cooked renderer serialises
+		# Energy/range are STILL_UNVERIFIED stand-ins: the cooked renderer serialises
 		# `color_add` (e.g. 40000,40000,40000) in an HDR unit with no Godot
 		# equivalent, so only the authored hue is carried.
 		if (kinds_v is Array
@@ -9476,31 +10142,38 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 							clampf(float(sp_p.get("emissive_strength", 0.5)), 0.0, 8.0),
 						)
 		var sys_name: String = str(asset).get_file().replace(".", "_")
-		# #279: honour the `mesh` renderer kind as the authored static mesh in
-		# the same MultiMesh path the billboard uses. The cooked renderer carries
-		# the mesh asset and its scale; the first mesh renderer is the shape.
+		# #279: honour the `mesh` renderer kind as the authored static meshes in
+		# the same MultiMesh path the billboard uses. The cooked record carries
+		# every mesh renderer's asset and scale; A10: ALL of them instance (the
+		# old first-renderer slice dropped e.g. SM_thin from NS_GooPipe_Enabled,
+		# whose five mesh renderers span SM_thick/SM_thin/Splash01/03/04).
 		# Unresolvable authored meshes stay a counted billboard fallback, never
-		# silent. PORT_DECISION: the mesh keeps the system tint material (the
+		# silent. STILL_UNVERIFIED: the mesh keeps the system tint material (the
 		# authored VFX material graph is not reproducible), so the shape is
 		# authored while the surface treatment stays the documented tint chain.
-		var mesh_choice: Mesh = null
-		var mesh_scale := Vector3.ONE
 		var mesh_recs: Array = info.get("mesh_renderers", []) as Array
+		var mesh_choices: Array = []
+		for mr_v: Variant in mesh_recs:
+			if not (mr_v is Dictionary):
+				continue
+			var mrd: Dictionary = mr_v as Dictionary
+			var ue_mesh: String = str(mrd.get("mesh", ""))
+			var mscale := Vector3.ONE
+			var msv: Variant = mrd.get("scale", null)
+			if msv is Vector3:
+				mscale = msv as Vector3
+			if ue_mesh == "":
+				continue
+			var resolved: Dictionary = _get_mesh_and_shape(ue_mesh)
+			var mv: Variant = resolved.get("mesh", null)
+			if mv is Mesh:
+				mesh_choices.append({ "mesh": mv, "scale": mscale })
 		if not mesh_recs.is_empty():
-			var mr_v: Variant = mesh_recs[0]
-			if mr_v is Dictionary:
-				var ue_mesh: String = str((mr_v as Dictionary).get("mesh", ""))
-				var ms_v: Variant = (mr_v as Dictionary).get("scale", null)
-				if ms_v is Vector3:
-					mesh_scale = ms_v as Vector3
-				if ue_mesh != "":
-					var resolved: Dictionary = _get_mesh_and_shape(ue_mesh)
-					var mv: Variant = resolved.get("mesh", null)
-					if mv is Mesh:
-						mesh_choice = mv as Mesh
-		if not mesh_recs.is_empty():
-			if mesh_choice != null:
+			if not mesh_choices.is_empty():
 				ctx["niagara_mesh_systems"] = int(ctx.get("niagara_mesh_systems", 0)) + 1
+				ctx["niagara_mesh_renderers"] = (
+					int(ctx.get("niagara_mesh_renderers", 0)) + mesh_choices.size()
+				)
 			else:
 				ctx["niagara_mesh_missing"] = int(ctx.get("niagara_mesh_missing", 0)) + 1
 		var chunks2: Dictionary = grp2["chunks"] as Dictionary
@@ -9511,47 +10184,6 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			var cols: Array = bucket2["cols"] as Array
 			if trs.is_empty():
 				continue
-			var quad: Mesh = mesh_choice if mesh_choice != null else QuadMesh.new()
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_custom_data = true
-			mm.mesh = quad
-			mm.instance_count = trs.size()
-			# Instance transforms stay relative to the chunk node so the node sits
-			# at its chunk centre: that is what the distance culler measures and it
-			# keeps world-space precision inside a large map.
-			var chunk_origin := Vector3((float(cell.x) + 0.5) * CHUNK_SIZE, 0.0,
-				(float(cell.y) + 0.5) * CHUNK_SIZE)
-			var lo := Vector3(INF, INF, INF)
-			var hi := Vector3(-INF, -INF, -INF)
-			for i: int in range(trs.size()):
-				var tr: Transform3D = trs[i] as Transform3D
-				var local := Transform3D(tr.basis, tr.origin - chunk_origin)
-				if mesh_choice != null:
-					# Authored mesh-local scale (e.g. 100 cm cube) applies before
-					# the placement rotation, like the cooked component.
-					local.basis = local.basis * Basis.from_scale(mesh_scale)
-				mm.set_instance_transform(i, local)
-				mm.set_instance_custom_data(i, cols[i] as Color)
-				lo = lo.min(local.origin)
-				hi = hi.max(local.origin)
-			var aabb := AABB(lo - Vector3.ONE, (hi - lo) + Vector3(2.0, 2.0, 2.0))
-			var mmi := MultiMeshInstance3D.new()
-			mmi.name = "LevelNiagara_%s_%d_%d" % [sys_name, cell.x, cell.y]
-			mmi.position = chunk_origin
-			mmi.multimesh = mm
-			# CR T23: authored mesh instances keep their full transform (no
-			# billboard basis); sprite fallbacks keep the billboard material.
-			if mesh_choice != null:
-				var mesh_mat := mat.duplicate() as ShaderMaterial
-				mesh_mat.set_shader_parameter("use_billboard", false)
-				mmi.material_override = mesh_mat
-			else:
-				mmi.material_override = mat
-			mmi.custom_aabb = aabb
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(mmi)
-			var radius: float = maxf(aabb.size.x, aabb.size.z) * 0.5
 			# 03-08: single-actor bucket scopes the chunk key; mixed/empty
 			# buckets keep the legacy system-wide key (counted census).
 			var bucket_actor: String = ""
@@ -9561,11 +10193,69 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 					bucket_actor = str(ak)
 			elif bucket_actors2.size() > 1:
 				ctx["niagara_mixed_actor_buckets"] = int(ctx.get("niagara_mixed_actor_buckets", 0)) + 1
-			culler.call("add_chunk", mmi, radius, str(asset).get_file(), bucket_actor)
-			nodes += 1
-			total += trs.size()
-			if mesh_choice != null:
-				ctx["niagara_mesh_instances"] = int(ctx.get("niagara_mesh_instances", 0)) + trs.size()
+			# One chunk variant per resolved mesh renderer; a system whose
+			# authored meshes all fail to resolve keeps the single billboard.
+			var variants: Array = mesh_choices if not mesh_choices.is_empty() else [null]
+			for vi: int in range(variants.size()):
+				var vmesh: Mesh = null
+				var vscale := Vector3.ONE
+				var vrec: Variant = variants[vi]
+				if vrec is Dictionary:
+					vmesh = ((vrec as Dictionary).get("mesh", null) as Mesh)
+					var vsv: Variant = (vrec as Dictionary).get("scale", null)
+					if vsv is Vector3:
+						vscale = vsv as Vector3
+				var quad: Mesh = vmesh if vmesh != null else QuadMesh.new()
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = true
+				mm.mesh = quad
+				mm.instance_count = trs.size()
+				# Instance transforms stay relative to the chunk node so the node
+				# sits at its chunk centre: that is what the distance culler
+				# measures and it keeps world-space precision inside a large map.
+				var chunk_origin := Vector3((float(cell.x) + 0.5) * CHUNK_SIZE, 0.0,
+					(float(cell.y) + 0.5) * CHUNK_SIZE)
+				var lo := Vector3(INF, INF, INF)
+				var hi := Vector3(-INF, -INF, -INF)
+				for i: int in range(trs.size()):
+					var tr: Transform3D = trs[i] as Transform3D
+					var local := Transform3D(tr.basis, tr.origin - chunk_origin)
+					if vmesh != null:
+						# Authored mesh-local scale (e.g. 100 cm cube) applies before
+						# the placement rotation, like the cooked component.
+						local.basis = local.basis * Basis.from_scale(vscale)
+					mm.set_instance_transform(i, local)
+					mm.set_instance_custom_data(i, cols[i] as Color)
+					lo = lo.min(local.origin)
+					hi = hi.max(local.origin)
+				var aabb := AABB(lo - Vector3.ONE, (hi - lo) + Vector3(2.0, 2.0, 2.0))
+				var mmi := MultiMeshInstance3D.new()
+				var chunk_name: String = "LevelNiagara_%s_%d_%d" % [sys_name, cell.x, cell.y]
+				if variants.size() > 1:
+					chunk_name += "_r%d" % vi
+				mmi.name = chunk_name
+				mmi.position = chunk_origin
+				mmi.multimesh = mm
+				# CR T23: authored mesh instances keep their full transform (no
+				# billboard basis); sprite fallbacks keep the billboard material.
+				if vmesh != null:
+					var mesh_mat := mat.duplicate() as ShaderMaterial
+					mesh_mat.set_shader_parameter("use_billboard", false)
+					mmi.material_override = mesh_mat
+				else:
+					mmi.material_override = mat
+				mmi.custom_aabb = aabb
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(mmi)
+				var radius: float = maxf(aabb.size.x, aabb.size.z) * 0.5
+				culler.call("add_chunk", mmi, radius, str(asset).get_file(), bucket_actor)
+				nodes += 1
+				total += trs.size()
+				if vmesh != null:
+					ctx["niagara_mesh_instances"] = (
+						int(ctx.get("niagara_mesh_instances", 0)) + trs.size()
+					)
 	# H-H02: hand the authored initial activation state to the culler, the one
 	# owner of chunk visibility. Event-gated systems were retained above and are
 	# switched off here, so the owning device can switch them on later; the
@@ -9573,9 +10263,13 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	# is exactly the authored event-gated set.
 	var inactive_systems: Array[String] = []
 	var active_instances: int = 0
+	# A10: active/event-gated censuses stay in authored-placement units; the
+	# mesh multiplicity lives only in niagara_spawned/total above.
+	var placements_total: int = 0
 	for asset2: Variant in groups.keys():
 		var grp3: Dictionary = groups[asset2] as Dictionary
 		var system_name: String = str(asset2).get_file()
+		placements_total += int(grp3.get("count", 0))
 		if bool(system_initial_on.get(system_name, true)):
 			active_instances += int(grp3.get("count", 0))
 		else:
@@ -9586,7 +10280,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	ctx["niagara_nodes"] = nodes
 	ctx["niagara_sprites"] = sprites
 	ctx["niagara_active_instances"] = active_instances
-	ctx["niagara_event_gated_instances"] = total - active_instances
+	ctx["niagara_event_gated_instances"] = placements_total - active_instances
 	ctx["niagara_inactive_systems"] = inactive_systems
 	ctx["niagara_params_applied"] = ctx_params
 	ctx["niagara_tint_param"] = ctx_tint_param
@@ -9603,7 +10297,7 @@ const NIAGARA_ADDITIVE_ALPHA: float = 0.85
 ## #279: the `light` renderer kind is honoured as one budgeted OmniLight3D per
 ## system. The cooked renderer serialises `color_add` (e.g. 40000,40000,40000)
 ## in an HDR unit with no Godot equivalent, so energy and range are
-## PORT_DECISION stand-ins and the authored hue is the only authored value.
+## STILL_UNVERIFIED stand-ins and the authored hue is the only authored value.
 const NIAGARA_LIGHT_ENERGY: float = 1.6
 const NIAGARA_LIGHT_RANGE_M: float = 6.0
 
@@ -9612,6 +10306,7 @@ const NIAGARA_LIGHT_RANGE_M: float = 6.0
 ## black when the component overrides no colour. The priority order is the
 ## shared TINT_CHAIN in niagara_params.gd (R1 #279), so the table and this
 ## consumer cannot drift apart without the R1 test noticing.
+## Steam: authored Niagara user parameters (extracted .tatlevel.json) — tint chain port-side
 func _niagara_param_colour(params: Dictionary) -> Color:
 	for key: String in NiagaraParams.TINT_CHAIN:
 		var v: Variant = params.get(key, null)
@@ -9630,6 +10325,7 @@ func _niagara_param_colour(params: Dictionary) -> Color:
 ## [param wick]. The loader's procedural candle quad must not stack on top of an
 ## authored NS_Candelabras_Flame billboard (RE-E-09); a per-wick test replaces the
 ## old Den-only file scope, so Guildhall and OldManor de-duplicate too.
+## Steam: authored NS_Candelabras_Flame placements (extracted .tatlevel.json) — proximity port-side
 func _authored_flame_near(flames: Array, wick: Vector3, radius: float = 0.75) -> bool:
 	var r2: float = radius * radius
 	for f_v: Variant in flames:
@@ -9638,6 +10334,8 @@ func _authored_flame_near(flames: Array, wick: Vector3, radius: float = 0.75) ->
 	return false
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_post_process_gi_fills(post_processes: Array, parent: Node3D, ctx: Dictionary) -> void:
 	if MobileProfile.is_mobile() or parent == null:
 		return
@@ -9717,6 +10415,8 @@ func _build_post_process_gi_fills(post_processes: Array, parent: Node3D, ctx: Di
 
 ## Derives the map hint for L5 from the level JSON paths (directory token).
 ## Returns "" when no known token matches — the source scan then decides.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _map_hint_from_paths(paths: Array) -> String:
 	var joined: String = ""
 	for p: Variant in paths:
@@ -9746,6 +10446,8 @@ const LEVELS_RES_SUFFIX: String = ".tatlevel.json"
 
 ## "res://data/generated/levels/A/B.tatlevel.json" -> "A/B". Anything outside
 ## the generated levels root keeps the pre-graph behaviour (key "").
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _level_key_from_res(json_path: String) -> String:
 	if not json_path.begins_with(LEVELS_RES_ROOT) or not json_path.ends_with(LEVELS_RES_SUFFIX):
 		return ""
@@ -9767,17 +10469,19 @@ static func _level_key_from_res(json_path: String) -> String:
 ## string literals. Returns {"ok": bool, "keys": Array[String]}; ok=false on
 ## any unexpected shape so the caller can fall back to the full parse (which
 ## keeps the result identical to the pre-change behaviour).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _extract_level_instance_keys(txt: String) -> Dictionary:
 	var keys: Array[String] = []
 	var ki: int = txt.find("\"level_instances\"")
 	if ki < 0:
-		return {"ok": true, "keys": keys}
+		return { "ok": true, "keys": keys }
 	var colon: int = txt.find(":", ki)
 	if colon < 0:
-		return {"ok": false, "keys": keys}
+		return { "ok": false, "keys": keys }
 	var bracket: int = txt.find("[", colon)
 	if bracket < 0:
-		return {"ok": false, "keys": keys}
+		return { "ok": false, "keys": keys }
 	var i: int = bracket + 1
 	var n: int = txt.length()
 	while i < n:
@@ -9786,12 +10490,12 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 			i += 1
 			continue
 		if c == "]":
-			return {"ok": true, "keys": keys}
+			return { "ok": true, "keys": keys }
 		if c == ",":
 			i += 1
 			continue
 		if c != "\"":
-			return {"ok": false, "keys": keys}
+			return { "ok": false, "keys": keys }
 		i += 1
 		var buf: String = ""
 		var closed: bool = false
@@ -9799,7 +10503,7 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 			var sc: String = txt.substr(i, 1)
 			if sc == "\\":
 				if i + 1 >= n:
-					return {"ok": false, "keys": keys}
+					return { "ok": false, "keys": keys }
 				var esc: String = txt.substr(i + 1, 1)
 				match esc:
 					"n":
@@ -9819,11 +10523,13 @@ static func _extract_level_instance_keys(txt: String) -> Dictionary:
 			buf += sc
 			i += 1
 		if not closed:
-			return {"ok": false, "keys": keys}
+			return { "ok": false, "keys": keys }
 		keys.append(buf)
-	return {"ok": false, "keys": keys}
+	return { "ok": false, "keys": keys }
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
 	var merged: Dictionary = {}
 	for jp_var: Variant in json_paths:
@@ -9852,6 +10558,8 @@ func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
 ## paths. Dynamic levels are deliberately not added (the contract row owns
 ## those), and a level already merged as a LevelInstance is skipped because its
 ## geometry is present.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _resolve_authored_streaming(acc: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var seen: Dictionary = (acc["sublevel_keys"] as Dictionary).duplicate()
@@ -9885,6 +10593,8 @@ func _resolve_authored_streaming(acc: Dictionary) -> Array[String]:
 ## Parses the supplied sublevels plus the authored always-loaded graph, minus
 ## sublevels that another supplied payload already merged. Both load paths use
 ## this so sync and async stay identical.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _parse_sublevels_with_graph(
 	json_paths: Array,
 	acc: Dictionary,
@@ -9910,6 +10620,8 @@ func _parse_sublevels_with_graph(
 			on_file.call(extra, false)
 
 
+## Port-only: port level builder entry over extracted .tatlevel.json rows; shipped worlds are
+## cooked, no Script loader
 func load_sublevels(
 	json_paths: Array[String],
 	parent: Node3D,
@@ -10008,6 +10720,7 @@ func load_sublevels(
 ## `parent` is deliberately untyped: a typed `Node3D` argument rejects a
 ## previously-freed instance at the call boundary before `is_instance_valid`
 ## can run (issue #341 item 4 re-checks after every await).
+## Port-only: port async level builder entry; shipped worlds are cooked, no Script loader
 func _async_parent_alive(parent, stage: String) -> bool:
 	if is_instance_valid(parent):
 		return true
@@ -10016,6 +10729,7 @@ func _async_parent_alive(parent, stage: String) -> bool:
 	return false
 
 
+## Port-only: port async level builder entry; shipped worlds are cooked, no Script loader
 func _async_abort_result(acc: Dictionary) -> Dictionary:
 	var res: Dictionary = acc["result"] as Dictionary
 	res["aborted"] = true
@@ -10024,6 +10738,7 @@ func _async_abort_result(acc: Dictionary) -> Dictionary:
 	return res
 
 
+## Port-only: port async level builder entry; shipped worlds are cooked, no Script loader
 func load_sublevels_async(
 	json_paths: Array,
 	parent: Node3D,
@@ -10261,6 +10976,7 @@ func load_sublevels_async(
 ## mapping as _build_light / _build_rect_lights) so the budget keeps the
 ## brightest lights instead of the old non-monotonic heuristic. The type bonus
 ## is expressed against LIGHT_ENERGY_SOFT_CEIL to keep its previous weight.
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _light_score(info: Dictionary) -> float:
 	var raw: float = _to_float(info.get("intensity"), 15.0)
 	var energy: float = light_energy_for_intensity(raw)
@@ -10273,6 +10989,7 @@ func _light_score(info: Dictionary) -> float:
 	return energy
 
 
+## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
 func _sort_lights_desc(a: Dictionary, b: Dictionary) -> bool:
 	var sa: float = _light_score(a)
 	var sb: float = _light_score(b)
@@ -10300,6 +11017,8 @@ func _sort_lights_desc(a: Dictionary, b: Dictionary) -> bool:
 ## case owns one leaf; a bookcase owns two (its paired static-batch glass
 ## doors, Phase 2 G-2). Either array may be empty when a map authors only one
 ## half (or GC layers are disabled); containers guard with `is_instance_valid`.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func gc_visuals_for(owner: String) -> Dictionary:
 	var rec: Variant = _gc_owner_index.get(owner, null)
 	if rec is Dictionary:
@@ -10314,6 +11033,8 @@ func gc_visuals_for(owner: String) -> Dictionary:
 ##  * one hidden MeshInstance3D for each authored broken-state overlay.
 ## No StaticBody3D, CollisionShape3D or occluder is created here, so the layers
 ## add no collision by construction (the GC probe also measures the delta).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_gc_layers(
 	gc_entries: Array,
 	leaf_entries: Array,
@@ -10436,6 +11157,8 @@ func _build_gc_layers(
 
 
 ## Owner index slot, preserving both arrays (a bookcase has two doors).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _gc_owner_slot(owner: String) -> Dictionary:
 	var rec: Variant = _gc_owner_index.get(owner, null)
 	if rec is Dictionary:
@@ -10443,6 +11166,8 @@ func _gc_owner_slot(owner: String) -> Dictionary:
 	return { "leaves": [] as Array, "broken": [] as Array }
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _make_gc_mesh_node(rec: Dictionary, role: String, make_visible: bool) -> MeshInstance3D:
 	var mp: String = str(rec.get("mesh", ""))
 	if mp == "":
@@ -10473,6 +11198,8 @@ func _make_gc_mesh_node(rec: Dictionary, role: String, make_visible: bool) -> Me
 	return node
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _dict_to_transform(d: Dictionary) -> Transform3D:
 	# #258: fail closed on malformed authored records (see member docs).
 	var pv: Variant = d.get("pos", [0.0, 0.0, 0.0])
@@ -10561,6 +11288,8 @@ func _dict_to_transform(d: Dictionary) -> Transform3D:
 ## Row-major 9-float record basis -> Godot Basis (same convention as
 ## _dict_to_transform). Kept static so the pure beam transform and its
 ## diagnostics share one construction.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func _record_basis(b: Array) -> Basis:
 	# #258: fail closed on a short authored basis.
 	if b.size() < 9:
@@ -10582,6 +11311,8 @@ static func _record_basis(b: Array) -> Basis:
 ## side. There is no ceiling: the authored maximum is 236.9539 (Old Manor,
 ## 24.169 m). Only non-finite/non-positive scales fall back to 1.0, and the
 ## loader counts those as clamped.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func beam_card_transform(d: Dictionary) -> Transform3D:
 	# #258: fail closed on malformed authored records (static pure, identity).
 	var pc: Variant = d.get("pos", [0, 0, 0])
@@ -10603,6 +11334,8 @@ static func beam_card_transform(d: Dictionary) -> Transform3D:
 
 ## Marker rotation as euler degrees (rotation only: scale is not part of the
 ## loot orientation). Identity basis -> Vector3.ZERO.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _marker_euler_deg(d: Dictionary) -> Vector3:
 	var b: Array = d.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1])
 	if b.size() < 9:
@@ -10616,12 +11349,15 @@ func _marker_euler_deg(d: Dictionary) -> Vector3:
 	return Vector3(rad_to_deg(e.x), rad_to_deg(e.y), rad_to_deg(e.z))
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _to_float(v: Variant, fallback: float) -> float:
 	if v == null:
 		return fallback
 	return float(v)
 
 
+## Steam: authored light records over extracted .tatlevel.json — light build port-side
 func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String = "") -> Light3D:
 	var ltype: String = str(info.get("type", ""))
 	var raw_i := _to_float(info.get("intensity"), 15.0)
@@ -10720,6 +11456,8 @@ const GUILDHALL_SAFEROOM_FLOOR_SIZE: Vector3 = Vector3(8.0, 0.2, 8.0)
 ## map_hint derives from the level JSON paths, so a renamed source still
 ## builds it and the source-vs-map mismatch push_error below still fires).
 ## No-op for every other map; runs once per load via the ctx guard.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	if str(ctx.get("map_hint", "")) != "guildhall":
 		return
@@ -10780,6 +11518,8 @@ const LANDSCAPE_MASK_ENV: String = "TAT2_LANDSCAPE_MASK"
 const LANDSCAPE_MASK_MODES: Array[String] = ["discard", "raw", "off"]
 
 
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_mode(raw: String = "") -> String:
 	var v: String = raw.strip_edges().to_lower()
 	if v == "":
@@ -10794,6 +11534,8 @@ static func landscape_mask_mode(raw: String = "") -> String:
 
 ## Shader parameters for a mode. Kept as a pure function so the probe can
 ## assert all three paths without a renderer.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_params(mode: String = "") -> Dictionary:
 	var m: String = landscape_mask_mode(mode)
 	if m == "raw":
@@ -10805,6 +11547,10 @@ static func landscape_mask_params(mode: String = "") -> Dictionary:
 
 ## The authored visibility convention: raw weight 1 = hole. Kept in one place
 ## so the probe's CPU model and the shader's `vis > 0.5` cannot drift.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: UE LandscapeVisibilityLayerInfo 1=hole convention (extracted landscape components) — mask
+## hole port-side
 static func landscape_mask_hole(vis: float) -> bool:
 	return vis > 0.5
 
@@ -10813,6 +11559,8 @@ static func landscape_mask_hole(vis: float) -> bool:
 ## the probe and by the optional `TAT2_LANDSCAPE_MASK_STATS=1` log; the load
 ## path itself only logs presence/channel so a 128-component map does not pay
 ## a per-texel scan.
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
 static func landscape_mask_stats(img: Image, channel: int, stride: int = 8) -> Dictionary:
 	if img == null or img.is_empty() or channel < 0 or channel > 3:
 		return { "samples": 0, "holes": 0, "hole_frac": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0 }
@@ -10867,6 +11615,7 @@ static func landscape_mask_stats(img: Image, channel: int, stride: int = 8) -> D
 ## WeightmapTextures + WeightmapLayerAllocations. Returns null when the
 ## component has no weightmap or no resolvable layer, so the caller falls back
 ## to the single-surface material.
+## Steam: M_Landscape ReferencedTextures (extracted landscapes) — weighted mat port-side
 func _landscape_weighted_material(lc: Dictionary, map_hint: String = "") -> ShaderMaterial:
 	var wm_paths: Array = []
 	var wm_raw: Variant = lc.get("weightmaps", [])
@@ -11006,6 +11755,7 @@ func _landscape_weighted_material(lc: Dictionary, map_hint: String = "") -> Shad
 	return mat
 
 
+## Steam: M_Landscape ReferencedTextures (extracted landscape components) — material cache port-side
 func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMaterial3D:
 	var cached: StandardMaterial3D = ctx.get("landscape_mat") as StandardMaterial3D
 	if cached != null:
@@ -11029,7 +11779,9 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 	if ground_norm == null:
 		ground_norm = _load_tex("res://assets/ue/Raw/MaterialLibrary/Legacy/T_CobbleStoneA_N.png")
 	if ground_alb == null:
-		ground_alb = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtA_D.png")
+		# Steam: M_Landscape ReferencedTextures
+		# (extracted/json/MaterialLibrary/Environment/MasterMaterials/Landscape/M_Landscape.json:217,1663)
+		ground_alb = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtC_D.png")
 	if ground_alb != null:
 		mat.albedo_texture = ground_alb
 	if ground_norm != null:
@@ -11051,6 +11803,10 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 ## carries no visibility layer. This is the SAME layer the landscape shader
 ## samples for `discard`; the collision build must use it too, or a hole renders
 ## invisible while remaining a solid walkable plane (the courtyard slab).
+## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
+## worlds, no Script builder
+## Steam: M_Landscape ReferencedTextures visibility layer (extracted landscape components) —
+## visibility layer port-side
 static func landscape_visibility_layer(lc: Dictionary) -> Dictionary:
 	for l_var: Variant in (lc.get("layers", []) as Array):
 		if not (l_var is Dictionary):
@@ -11065,6 +11821,7 @@ static func landscape_visibility_layer(lc: Dictionary) -> Dictionary:
 ## convention the shader uses (UV = quad / quads over the weightmap texture).
 ## Returns an empty array when the component has no mask, when the mask mode is
 ## not `discard`, or when the weightmap cannot be read (fail open: no holes).
+## Steam: M_Landscape ReferencedTextures (extracted landscape components) — hole grid port-side
 func _landscape_hole_grid(lc: Dictionary, quads: int, stride: int) -> PackedByteArray:
 	var vis: Dictionary = landscape_visibility_layer(lc)
 	var tex_idx: int = int(vis.get("tex", -1))
@@ -11112,6 +11869,7 @@ func _landscape_hole_grid(lc: Dictionary, quads: int, stride: int) -> PackedByte
 	return grid
 
 
+## Steam: M_Landscape ReferencedTextures (extracted landscapes) — build port-side
 func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> void:
 	if not (lc_var is Dictionary):
 		return

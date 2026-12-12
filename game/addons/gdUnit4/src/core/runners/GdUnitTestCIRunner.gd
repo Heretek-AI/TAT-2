@@ -95,6 +95,7 @@ var _cmd_options := CmdOptions.new([
 	])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super()
 
@@ -107,6 +108,7 @@ func _ready() -> void:
 	GdUnitSignals.instance().gdunit_message.connect(_on_send_message)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	super(what)
 
@@ -117,6 +119,7 @@ func init_runner() -> void:
 
 ## Returns the exit code based on test results.[br]
 ## Maps test report status to process exit codes.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_exit_code() -> int:
 	return report_exit_code()
 
@@ -134,6 +137,7 @@ func quit(code: int) -> void:
 ## [br]
 ## [param message] The message to print.[br]
 ## [param color] Optional color for the message.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func console_info(message: String, color: Color = Color.WHITE) -> void:
 	_console.color(color).println_message(message)
 
@@ -148,6 +152,7 @@ func console_error(message: String) -> void:
 ## Prints warning message to console.[br]
 ## [br]
 ## [param message] The warning message to print.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func console_warning(message: String) -> void:
 	_console.prints_warning(message)
 
@@ -166,6 +171,7 @@ func set_report_dir(path: String) -> void:
 ## Sets how many report files to keep.[br]
 ## [br]
 ## [param count] The number of reports to keep.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_report_count(count: String) -> void:
 	var report_count := count.to_int()
 	if report_count < 1:
@@ -184,6 +190,7 @@ func set_report_count(count: String) -> void:
 
 ## Disables fail-fast mode to run all tests.[br]
 ## By default tests stop on first failure.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func disable_fail_fast() -> void:
 	console_info(
 		"Disabled fail fast!",
@@ -193,6 +200,7 @@ func disable_fail_fast() -> void:
 	_executor.fail_fast(false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func run_self_test() -> void:
 	console_info(
 		"Run GdUnit4 self tests.",
@@ -202,6 +210,7 @@ func run_self_test() -> void:
 
 
 ## Shows GdUnit and Godot version information.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func show_version() -> void:
 	console_info(
 		"Godot %s" % Engine.get_version_info().get("string") as String,
@@ -217,6 +226,7 @@ func show_version() -> void:
 
 
 ## Deprecated option '--ignoreHeadlessMode', headless mode is supported by default.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func check_headless_mode() -> void:
 	console_warning("The option '--ignoreHeadlessMode' is deprecated and has no effect anymore, headless mode is supported by default.")
 
@@ -251,6 +261,7 @@ func show_options(show_advanced: bool = false) -> void:
 ## Describes a single command line option.[br]
 ## [br]
 ## [param cmd_option] The option to describe.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func descripe_option(cmd_option: CmdOption) -> void:
 	console_info(
 		"  %-40s" % str(cmd_option.commands()),
@@ -271,6 +282,7 @@ func descripe_option(cmd_option: CmdOption) -> void:
 ## Loads test configuration from file.[br]
 ## [br]
 ## [param path] Path to the configuration file.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func load_test_config(path := GdUnitRunnerConfig.CONFIG_FILE) -> void:
 	console_info(
 		"Loading test configuration %s\n" % path,
@@ -281,6 +293,7 @@ func load_test_config(path := GdUnitRunnerConfig.CONFIG_FILE) -> void:
 
 
 ## Shows basic help and exits.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func show_help() -> void:
 	show_options()
 	quit(RETURN_SUCCESS)
@@ -294,6 +307,7 @@ func show_advanced_help() -> void:
 
 ## Gets command line arguments.[br]
 ## Returns debug args if set, otherwise actual command line args.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_cmdline_args() -> PackedStringArray:
 	if _debug_cmd_args.is_empty():
 		return OS.get_cmdline_args()
@@ -374,6 +388,7 @@ func init_gd_unit() -> void:
 	_state = RUN
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func discover_tests() -> Array[GdUnitTestCase]:
 	var gdunit_test_discover_added := GdUnitSignals.instance().gdunit_test_discover_added
 
@@ -394,6 +409,7 @@ func discover_tests() -> Array[GdUnitTestCase]:
 	return _test_cases
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_test_suite(path: String) -> void:
 	_included_tests.append(path)
 
@@ -402,6 +418,7 @@ func add_test_suites(paths: PackedStringArray) -> void:
 	_included_tests.append_array(paths)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func skip_test_suite(path: String) -> void:
 	_excluded_tests.append(path)
 
@@ -410,6 +427,7 @@ func skip_test_suites(paths: PackedStringArray) -> void:
 	_excluded_tests.append_array(paths)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_skipped(test: GdUnitTestCase) -> bool:
 	for skipped_info in _excluded_tests:
 		# is suite skipped by full path or suite name
@@ -424,12 +442,14 @@ func is_skipped(test: GdUnitTestCase) -> bool:
 		var skipped_suite := parts[0]
 		var skipped_test := parts[1]
 		# is suite skipped by full path or suite name
-		if (skipped_suite == test.suite_name or test.source_file.contains(skipped_suite)) and skipped_test == test.test_name:
+		if ((skipped_suite == test.suite_name or test.source_file.contains(skipped_suite))
+				and skipped_test == test.test_name):
 			return true
 
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_send_message(message: String) -> void:
 	_console.color(Color.CORNFLOWER_BLUE).println_message(message)
 
@@ -442,6 +462,7 @@ func _on_gdunit_event(event: GdUnitEvent) -> void:
 			_console_reporter.test_session = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_exit_code() -> int:
 	if _console_reporter.total_error_count() + _console_reporter.total_failure_count() > 0:
 		console_info("Exit code: %d" % RETURN_ERROR, Color.FIREBRICK)

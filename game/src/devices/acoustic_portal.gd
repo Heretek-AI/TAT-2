@@ -21,6 +21,7 @@ var awake: bool = true
 var alive: bool = true
 
 
+## Steam: BP_TATAcousticPortal_C (extracted/json/Audio/Audio_BPs/BP_TATAcousticPortal.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, _difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "acoustic_portal"))
@@ -33,21 +34,30 @@ func configure(rec: Dictionary, family_defaults: Dictionary, _difficulty_value: 
 	metric = metric_v as Dictionary if metric_v is Dictionary else {}
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
+## Steam: BP_TATAcousticPortal_C (extracted/json/Audio/Audio_BPs/BP_TATAcousticPortal.json)
 func tick(_delta: float) -> void:
 	pass

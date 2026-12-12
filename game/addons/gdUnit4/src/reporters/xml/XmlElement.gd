@@ -9,6 +9,7 @@ var _parent: XmlElement = null
 var _text: String = ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(name: String) -> void:
 	_name = name
 
@@ -21,6 +22,7 @@ func dispose() -> void:
 	_parent = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func attribute(name: String, value: Variant) -> XmlElement:
 	_attributes[name] = str(value)
 	return self
@@ -31,6 +33,7 @@ func text(p_text: String) -> XmlElement:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_child(child: XmlElement) -> XmlElement:
 	_childs.append(child)
 	child._parent = self
@@ -44,6 +47,7 @@ func add_childs(childs: Array[XmlElement]) -> XmlElement:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func indentation() -> String:
 	return "" if _parent == null else _parent.indentation() + "	"
 
@@ -65,5 +69,6 @@ func to_xml() -> String:
 			"text": cdata(_text)})
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func cdata(p_text: String) -> String:
 	return "" if p_text.is_empty() else "<![CDATA[\n{text}]]>\n".format({ "text": p_text })

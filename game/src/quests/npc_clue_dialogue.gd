@@ -39,6 +39,7 @@ var _panel: PanelContainer = null
 var _font: Font = null
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# HUD is a CanvasLayer at layer 1; draw the modal above every HUD element.
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_build_ui()
 
 
+## Port-only: _input() Godot _input event glue; shipped input is UE Enhanced Input
 func _input(event: InputEvent) -> void:
 	if not _open:
 		return
@@ -70,6 +72,7 @@ func _input(event: InputEvent) -> void:
 		vp.set_input_as_handled()
 
 
+## Port-only: _load_alata() port data-load glue; authored data read via Godot resources/JSON
 func _load_alata() -> Font:
 	if ResourceLoader.exists(ALATA_PATH):
 		var loaded: Resource = load(ALATA_PATH)
@@ -78,6 +81,7 @@ func _load_alata() -> Font:
 	return ThemeScript.font_sans()
 
 
+## Port-only: _build_ui() Godot node construction glue; shipped actors are UE/BP built
 func _build_ui() -> void:
 	var root: Control = Control.new()
 	root.name = "NpcDialogueRoot"
@@ -145,6 +149,7 @@ func _build_ui() -> void:
 
 ## Open with one authored line. `host` is the HUD (or a mock implementing
 ## set_npc_dialogue) and is notified so other modals and the prompt yield.
+## Port-only: clue modal open seam - port HUD, no shipped UFunction counterpart
 func open(host: Node, line: String) -> void:
 	if _open:
 		if _body_label != null:
@@ -164,6 +169,7 @@ func open(host: Node, line: String) -> void:
 		_host.call("set_npc_dialogue", self)
 
 
+## Port-only: clue modal close seam - port HUD, no shipped UFunction counterpart
 func close() -> void:
 	if not _open:
 		return
@@ -175,22 +181,27 @@ func close() -> void:
 	closed.emit()
 
 
+## Port-only: clue modal state accessor - port HUD, no shipped UFunction counterpart
 func is_open() -> bool:
 	return _open
 
 
 ## Test/QA surface (no node poking in suite 87).
+## Port-only: clue modal text accessor - port HUD, no shipped UFunction counterpart
 func body_text() -> String:
 	return _body_label.text if _body_label != null else ""
 
 
+## Port-only: clue modal font accessor - port HUD, no shipped UFunction counterpart
 func body_font_size() -> int:
 	return _body_label.get_theme_font_size("font_size") if _body_label != null else -1
 
 
+## Port-only: clue modal button accessor - port HUD, no shipped UFunction counterpart
 func button_text() -> String:
 	return _button.text if _button != null else ""
 
 
+## Port-only: clue modal font accessor - port HUD, no shipped UFunction counterpart
 func button_font_size() -> int:
 	return _button.get_theme_font_size("font_size") if _button != null else -1

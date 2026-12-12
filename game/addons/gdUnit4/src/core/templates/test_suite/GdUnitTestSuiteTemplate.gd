@@ -74,6 +74,7 @@ const TAG_SOURCE_CLASS_VARNAME = "${source_var}"
 const TAG_SOURCE_RESOURCE_PATH = "${source_resource_path}"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func default_gd_template() -> String:
 	return GdUnitTestSuiteDefaultTemplate.DEFAULT_TEMP_TS_GD.dedent().trim_prefix("\n")
 
@@ -82,9 +83,13 @@ static func default_cs_template() -> String:
 	return GdUnitTestSuiteDefaultTemplate.DEFAULT_TEMP_TS_CS.dedent().trim_prefix("\n")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func build_template(source_path: String) -> String:
 	var clazz_name: String = GdObjects.to_pascal_case(GdObjects.extract_class_name(source_path).value_as_string())
-	var template: String = GdUnitSettings.get_setting(GdUnitSettings.TEMPLATE_TS_GD, default_gd_template())
+	var template: String = GdUnitSettings.get_setting(
+		GdUnitSettings.TEMPLATE_TS_GD,
+		default_gd_template(),
+	)
 
 	return template\
 		.replace(TAG_TEST_SUITE_CLASS, clazz_name + "Test")\
@@ -93,6 +98,7 @@ static func build_template(source_path: String) -> String:
 		.replace(TAG_SOURCE_CLASS_VARNAME, GdObjects.to_snake_case(clazz_name))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func default_template(template_id: int) -> String:
 	if template_id != TEMPLATE_ID_GD and template_id != TEMPLATE_ID_CS:
 		push_error("Invalid template '%d' id! Cant load testsuite template" % template_id)
@@ -102,6 +108,7 @@ static func default_template(template_id: int) -> String:
 	return default_cs_template()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_template(template_id: int) -> String:
 	if template_id != TEMPLATE_ID_GD and template_id != TEMPLATE_ID_CS:
 		push_error("Invalid template '%d' id! Cant load testsuite template" % template_id)
@@ -111,16 +118,24 @@ static func load_template(template_id: int) -> String:
 	return GdUnitSettings.get_setting(GdUnitSettings.TEMPLATE_TS_CS, default_cs_template())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func save_template(template_id: int, template: String) -> void:
 	if template_id != TEMPLATE_ID_GD and template_id != TEMPLATE_ID_CS:
 		push_error("Invalid template '%d' id! Cant load testsuite template" % template_id)
 		return
 	if template_id == TEMPLATE_ID_GD:
-		GdUnitSettings.save_property(GdUnitSettings.TEMPLATE_TS_GD, template.dedent().trim_prefix("\n"))
+		GdUnitSettings.save_property(
+			GdUnitSettings.TEMPLATE_TS_GD,
+			template.dedent().trim_prefix("\n"),
+		)
 	elif template_id == TEMPLATE_ID_CS:
-		GdUnitSettings.save_property(GdUnitSettings.TEMPLATE_TS_CS, template.dedent().trim_prefix("\n"))
+		GdUnitSettings.save_property(
+			GdUnitSettings.TEMPLATE_TS_CS,
+			template.dedent().trim_prefix("\n"),
+		)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func reset_to_default(template_id: int) -> void:
 	if template_id != TEMPLATE_ID_GD and template_id != TEMPLATE_ID_CS:
 		push_error("Invalid template '%d' id! Cant load testsuite template" % template_id)
@@ -131,6 +146,7 @@ static func reset_to_default(template_id: int) -> void:
 		GdUnitSettings.save_property(GdUnitSettings.TEMPLATE_TS_CS, default_cs_template())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func load_tags(template_id: int) -> String:
 	if template_id != TEMPLATE_ID_GD and template_id != TEMPLATE_ID_CS:
 		push_error("Invalid template '%d' id! Cant load testsuite template" % template_id)

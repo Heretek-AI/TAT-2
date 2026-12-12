@@ -4,6 +4,7 @@ extends GdUnitArgumentMatcher
 var _matchers: Array
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(matchers: Array) -> void:
 	_matchers = matchers
 

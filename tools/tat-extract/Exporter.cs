@@ -210,7 +210,10 @@ public sealed class Exporter
         //   skip ClothSimulation/ 7 packages, cloth assets only
         //   skip Editor/         editor-only content
         //   skip Graphics/       renderer/graphics assets
-        //   skip Matchmaking/    1 package, not shipped content
+        //   keep Matchmaking/    T04-06: C_Ranking_EscapeOrderBonus is real
+        //                        shipped content (static_gaps REAL-CONTENT-
+        //                        UNEXTRACTED), not a stub — dump it so
+        //                        parse_curves.py stops synthesising probed keys
         //   skip Movies/         movie-wrapper assets; videos come from raw/BK2
         //   skip Test/           test/QA assets
         //   skip VFX/            top-level packages; effects live under Art/Effects
@@ -223,6 +226,7 @@ public sealed class Exporter
             "TAT/Content/Core/",           // keep: project-wide DataTables
             "TAT/Content/StringTables/",   // keep: localisation source tables
             "TAT/Content/Maps/",           // keep: map packages + level templates
+            "TAT/Content/Matchmaking/",    // keep: T04-06 ranking curve asset
             "TAT/Content/UI/",             // keep: UI data assets
             "TAT/Content/Audio/",          // keep: audio-control assets
             "TAT/Content/Art/",            // keep: blanket table/material/VFX root
@@ -745,7 +749,21 @@ public sealed class Exporter
             {
                 var pkg = _p.LoadPackage(f);
                 foreach (var e in pkg.GetExports())
+                {
+                    // Blendspace-family assets (BlendSpace, BlendSpace1D,
+                    // AimOffsetBlendSpace) are UAnimationAssets, so they used
+                    // to be queued here and counted as anims failures
+                    // ("Animation asset type 'UBlendSpace' is not supported
+                    // for conversion") — CUE4Parse's AnimationExporter/USD
+                    // cannot convert blendspaces. The tables-stage JSON dumps
+                    // (extracted/json/**) are the blendspace source of truth
+                    // (SampleData/BlendParameters/Skeleton field data), so
+                    // these are counted skips, never queued and never silent.
+                    // ExportType has no U prefix ("BlendSpace" etc.), matching
+                    // the tables dumps' Type field.
+                    if (e.ExportType.Contains("BlendSpace")) { CountSkip("anims-blendspace"); continue; }
                     if (e is UAnimationAsset anim) session.Add(new AnimationExporter(anim));
+                }
             }
             catch (Exception e) { Count("anims", false, $"{f.Path}: {e.GetType().Name}: {e.Message}"); }
         }

@@ -71,6 +71,8 @@ static var _match_id_fallback_serial: int = 0
 
 
 ## Generated loot_settings.json ({} when unreadable/absent).
+## Port-only: settings() port glue - no shipped UFunction counterpart verified; behaviour anchor in
+## file header
 static func settings() -> Dictionary:
 	if _settings_loaded:
 		return _settings
@@ -86,17 +88,31 @@ static func settings() -> Dictionary:
 	return _settings
 
 
+## Port-only: reset_settings_cache() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func reset_settings_cache() -> void:
 	_settings = {}
 	_settings_loaded = false
 
 
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func max_slots() -> int:
 	var v: Variant = settings().get("slots", SLOTS)
 	var n: int = int(v) if v is int or v is float else SLOTS
 	return maxi(n, 1)
 
 
+## STILL_UNVERIFIED (N7, dump2 REPORT §5): whether a quest pickup charges
+## InventorySlotMaxCapacity (12, BP_TATPlayerState.json:1588) or a separate
+## path is native-only (TAT.hpp:10791 UseInventorySlotMaxCapacity / :10792
+## InventorySlotMaxCapacity on UTATLootInventoryComponent; parse_settings.py
+## hardcodes cap_enforced=True with no dump source). Port charges ALL tiers
+## including quest against the cap as its labelled fallback. Named closer:
+## Ghidra decompile of AuthorityTryPickupLootItem/BP_HasRoomForLootIdentifier
+## bodies (DoorProject analysis in flight; GHIDRA_QUEUE query set).
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func capacity_enforced() -> bool:
 	var v: Variant = settings().get("cap_enforced", CAP_ENFORCED)
 	return bool(v) if v is bool else CAP_ENFORCED
@@ -109,6 +125,8 @@ static func capacity_enforced() -> bool:
 ## `majorloot` or bare `MajorLoot`. Strip the enum prefix, lowercase, and
 ## fold the `*Loot` suffix onto the port tier keys (minor/major) so every
 ## authored spelling resolves to the same DefaultLootSlotSize cost.
+## Port-only: normalize_tier() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func normalize_tier(tier: String) -> String:
 	var k: String = tier.strip_edges().to_lower()
 	if k.begins_with("etatloottype::"):
@@ -120,6 +138,8 @@ static func normalize_tier(tier: String) -> String:
 	return k
 
 
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func tier_slot_cost(tier: String) -> int:
 	var key: String = normalize_tier(tier)
 	if key == "quest":
@@ -138,6 +158,8 @@ static func tier_slot_cost(tier: String) -> int:
 	return maxi(int(SLOT_COST.get(key, 1)), 0)
 
 
+## Port-only: actor_linger_s() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func actor_linger_s() -> float:
 	var v: Variant = settings().get("actor_linger_s", ACTOR_LINGER_S)
 	var s: float = float(v) if v is int or v is float else ACTOR_LINGER_S
@@ -153,6 +175,8 @@ static func actor_linger_s() -> float:
 ## (2,845 + 790 + 1,000 = 4,635). Named closer: the native payout calc
 ## (TatDump payout graph / KF100-KF104 frame leg) — bytecode/native payout
 ## leg. Labelled, never quoted as authored.
+## Port-only: kept_ratio() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func kept_ratio(outcome: String) -> float:
 	if outcome == "escape":
 		var v: Variant = settings().get("kept_on_escape", KEPT_ON_ESCAPE)
@@ -161,6 +185,8 @@ static func kept_ratio(outcome: String) -> float:
 	return float(c) if c is int or c is float else KEPT_ON_CAPTURE
 
 
+## Port-only: refusal_text() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func refusal_text() -> String:
 	var prompts: Variant = settings().get("prompts", {})
 	if prompts is Dictionary:
@@ -170,6 +196,8 @@ static func refusal_text() -> String:
 	return INVENTORY_FULL_FALLBACK
 
 
+## Port-only: contract_reward() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func contract_reward(map_id: String) -> int:
 	# C6-03 consumer: authored contract Rewards (DT_Contracts Money=1000,
 	# GameData.contract_reward_for_order) win over the parallel
@@ -183,7 +211,10 @@ static func contract_reward(map_id: String) -> int:
 	# active_contract_order set, and a guildhall payout must not inherit
 	# the thieves_den reward by that stale order (C6 fallback leg).
 	var gs0: Node = _game_state_node()
-	var authored_order: int = _authored_contract_money_for_order(int(gs0.get("active_contract_order")) if gs0 != null else 0, map_id)
+	var authored_order: int = _authored_contract_money_for_order(
+		int(gs0.get("active_contract_order")) if gs0 != null else 0,
+		map_id,
+	)
 	if authored_order >= 0:
 		return authored_order
 	var authored: int = _authored_contract_money(map_id)
@@ -200,6 +231,7 @@ static func contract_reward(map_id: String) -> int:
 
 ## Authored Money for a contract order via GameData (C6-03); -1 when
 ## GameData is unavailable or the row authors no Money reward.
+## Port-only: _authored_contract_money_for_order() port authored-data accessor; values
 static func _authored_contract_money_for_order(order: int, map_id: String = "") -> int:
 	if order <= 0:
 		return -1
@@ -226,6 +258,7 @@ static func _authored_contract_money_for_order(order: int, map_id: String = "") 
 
 ## Authored Money total from the contract row(s) hosting `map_id`
 ## (0 when GameData is unavailable or the row authors no Money reward).
+## Port-only: _authored_contract_money() port authored-data accessor; values authored,
 static func _authored_contract_money(map_id: String) -> int:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -254,12 +287,16 @@ static func _authored_contract_money(map_id: String) -> int:
 
 
 ## Slot cost of one carried entry (falls back to its tier cost).
+## Port-only: entry_slot_cost() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func entry_slot_cost(entry: Dictionary) -> int:
 	if entry.has("slot_cost"):
 		return maxi(int(entry.get("slot_cost", 1)), 0)
 	return tier_slot_cost(str(entry.get("tier", "minor")))
 
 
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func used_slots(items: Array = []) -> int:
 	var source: Array = items
 	if source.is_empty():
@@ -275,6 +312,7 @@ static func used_slots(items: Array = []) -> int:
 ## embedded harnesses). Static payout/carry helpers read run state
 ## through this seam instead of the bare `GameState` identifier, which
 ## is unbound in --script suites and silently nulls the haul legs.
+## Port-only: _live_carried_loot() port authored-data accessor; values authored, acces
 static func _live_carried_loot() -> Array:
 	var gs: Node = _game_state_node()
 	if gs == null:
@@ -283,6 +321,7 @@ static func _live_carried_loot() -> Array:
 	return carried_direct
 
 
+## Port-only: _game_state_node() port autoload lookup glue; UE has no Godot autoloads
 static func _game_state_node() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -290,6 +329,8 @@ static func _game_state_node() -> Node:
 	return (loop as SceneTree).root.get_node_or_null("GameState")
 
 
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func carried_value(items: Array = []) -> int:
 	var source: Array = items
 	if source.is_empty():
@@ -301,6 +342,8 @@ static func carried_value(items: Array = []) -> int:
 	return total
 
 
+## Port-only: has_depositable() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func has_depositable(items: Array = []) -> bool:
 	var source: Array = items
 	if source.is_empty():
@@ -312,6 +355,8 @@ static func has_depositable(items: Array = []) -> bool:
 
 
 ## True when any carried entry is an authored large carry (IsLargeCarry).
+## Port-only: carries_large_carry() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func carries_large_carry(items: Array = []) -> bool:
 	var source: Array = items
 	if source.is_empty():
@@ -324,6 +369,8 @@ static func carries_large_carry(items: Array = []) -> bool:
 
 ## Authored walk-speed multiplier while carrying a large relic
 ## (GE_CarryingLargeCarryLoot.MovementMaxSpeedMultiplier 0.6, Multiplicitive).
+## Port-only: large_carry_walk_multiplier() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func large_carry_walk_multiplier() -> float:
 	var v: Variant = settings().get("large_carry_walk_multiplier", LARGE_CARRY_WALK_MULTIPLIER)
 	var m: float = float(v) if v is int or v is float else LARGE_CARRY_WALK_MULTIPLIER
@@ -332,6 +379,8 @@ static func large_carry_walk_multiplier() -> float:
 
 ## Authored wall-climb multiplier while carrying a large relic
 ## (GE_CarryingLargeCarryLoot_Climbing 0.3).
+## Port-only: large_carry_climb_multiplier() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func large_carry_climb_multiplier() -> float:
 	var v: Variant = settings().get("large_carry_climb_multiplier", LARGE_CARRY_CLIMB_MULTIPLIER)
 	var m: float = float(v) if v is int or v is float else LARGE_CARRY_CLIMB_MULTIPLIER
@@ -341,17 +390,23 @@ static func large_carry_climb_multiplier() -> float:
 ## Combined locomotion multiplier from the carried haul (1.0 when the bag holds
 ## no large carry). The player controller multiplies its authoritative
 ## ward/difficulty speed by this.
+## Port-only: carry_speed_multiplier() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func carry_speed_multiplier(items: Array = []) -> float:
 	return large_carry_walk_multiplier() if carries_large_carry(items) else 1.0
 
 
 ## Combined wall-climb multiplier from the carried haul.
+## Port-only: carry_climb_multiplier() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func carry_climb_multiplier(items: Array = []) -> float:
 	return large_carry_climb_multiplier() if carries_large_carry(items) else 1.0
 
 
 ## HUD capacity contract (T05 owns the widget). Returns the numbers a capacity
 ## readout needs; the HUD draws `used/max` plus the full-state cue.
+## Port-only: capacity_snapshot() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func capacity_snapshot() -> Dictionary:
 	var used: int = used_slots()
 	var slots: int = max_slots()
@@ -367,6 +422,8 @@ static func capacity_snapshot() -> Dictionary:
 ## only producer of the numbers, so a pickup, a refusal and a payout all agree.
 ## `hud.show_loot_capacity(used_slots, max_slots, full)` is the contract T05
 ## implements; a HUD without it is a no-op (never a crash, never a clue toast).
+## Port-only: broadcast_capacity() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func broadcast_capacity(actor: Node = null) -> Dictionary:
 	var snap: Dictionary = capacity_snapshot()
 	var hud: Node = _find_hud(actor)
@@ -377,6 +434,8 @@ static func broadcast_capacity(actor: Node = null) -> Dictionary:
 
 ## Capacity check for one pickup. Returns
 ## {ok, reason, used, cost, slots, prompt} — never mutates state.
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func can_carry(
 	tier: String,
 	is_quest_item: bool = false,
@@ -415,6 +474,8 @@ static func can_carry(
 
 
 ## Capacity check for a real loot item node.
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func can_carry_item(item: Node) -> Dictionary:
 	var _authored_type: String = str(item.get("authored_loot_type")) if item.get("authored_loot_type") != null else ""
 	return can_carry(str(item.get("loot_tier")), bool(item.get("is_quest_item")), _authored_type)
@@ -424,6 +485,8 @@ static func can_carry_item(item: Node) -> Dictionary:
 ## channel: `hud.show_inventory_full_toast(text)` when it exists (a dedicated
 ## capacity cue, T05), else the legacy toast. The capacity broadcast runs either
 ## way so the bag readout shows WHY the pickup failed.
+## Port-only: show_inventory_full() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func show_inventory_full(actor: Node = null) -> String:
 	var text: String = refusal_text()
 	var hud: Node = _find_hud(actor)
@@ -440,6 +503,8 @@ static func show_inventory_full(actor: Node = null) -> String:
 ## {ok, reason, entry, used, slots, prompt}. The caller owns the objective/fact
 ## side effects and the world-actor linger; the gross loot_value counter and
 ## the carried entry are written here so both can never drift.
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func carry(item: Node, actor: Node = null) -> Dictionary:
 	var tier: String = str(item.get("loot_tier"))
 	var is_quest_item: bool = bool(item.get("is_quest_item"))
@@ -491,7 +556,13 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 	# #381: remember every pickup this run so a later stash deposit can
 	# still be named in the payout (deposit moves entries out of the bag).
 	GameState.collected_loot_entries.append(entry.duplicate(true))
-	GameState.add_loot(1, value, is_quest_item, str(item.get("objective_id")), str(item.get("authored_instance_id")) if item.get("authored_instance_id") != null else "")
+	GameState.add_loot(
+		1,
+		value,
+		is_quest_item,
+		str(item.get("objective_id")),
+		str(item.get("authored_instance_id")) if item.get("authored_instance_id") != null else "",
+	)
 	GameState.notify_carried_loot_changed()
 	# T05 capacity widget contract: every accepted pickup publishes used/max so
 	# the bag gauge and the refusal share one source of truth.
@@ -509,6 +580,7 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 ## W11-A pickup cues. Static-friendly: resolves the AudioManager autoload from
 ## the main loop like smoke_projectile does, and tolerates its absence (tests
 ## that call carry() without a tree keep working).
+## Port-only: _vo_for_pickup() port VO-cue glue; cue keys cited at call sites
 static func _vo_for_pickup(tier: String, is_quest_item: bool, actor: Node) -> void:
 	var am: Node = _audio_manager()
 	if am == null or not am.has_method("play_vo_cue"):
@@ -525,6 +597,7 @@ static func _vo_for_pickup(tier: String, is_quest_item: bool, actor: Node) -> vo
 		am.call("play_vo_cue", "carrying_loot", pos)
 
 
+## Port-only: _audio_manager() port autoload lookup glue; UE has no Godot autoloads
 static func _audio_manager() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -534,6 +607,8 @@ static func _audio_manager() -> Node:
 
 ## Authored pickup prompt for a loot item. A full inventory reads the authored
 ## error line instead of an action the player cannot complete.
+## Port-only: prompt_for() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func prompt_for(item: Node) -> String:
 	var label: String = str(item.get("display_name"))
 	if label == "":
@@ -552,6 +627,8 @@ static func prompt_for(item: Node) -> String:
 ## Keep the collected actor visible for the authored pickup beat, then free it.
 ## The actor leaves every gameplay group and stops monitoring immediately, so
 ## loot counts, thief vision and the economy audit never see a ghost pickup.
+## Port-only: begin_linger() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func begin_linger(item: Node, seconds: float = -1.0) -> float:
 	var delay: float = seconds if seconds >= 0.0 else actor_linger_s()
 	item.set_meta("collected", true)
@@ -588,6 +665,8 @@ static func begin_linger(item: Node, seconds: float = -1.0) -> float:
 ## a capture keeps only Stashed, and free play banks the full haul per KF104
 ## (Contract Inactive Total Haul £4,635 incl. the flat £1,000 reward), once
 ## per match via the SaveSystem applied ledger.
+## Steam: UTATLootInventoryComponent (TAT.hpp:10772) -
+## BP_HasRoomForLootIdentifier/AuthorityTryPickupLootItem (TAT.hpp:10772 block)
 static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# D16: authored DifficultyToLootMultiplier (Easy 1 / Normal 2 / Hard 3).
 	# Verified absent at pickup time: carry() banks the raw face value and
@@ -704,6 +783,9 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"money_taken": money_taken,
 		"stealth_mult": stealth,
 		"loot_mult": loot_mult,
+		# W2-T04: BPUI_PostMatchRackup EscapeOrderPlacement. -1 unless the
+		# finisher assigned an escape order (capture/timeout never rank).
+		"escape_order_placement": int(opts.get("escape_order_placement", -1)),
 		# Counted-only: the authored bonus fields parse (0.1/0.1) but do not
 		# scale the payout legs (KF104 exact-sum composition).
 		"stashed_bonus": stashed_bonus,
@@ -721,6 +803,7 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	}
 
 
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 static func _find_hud(actor: Node) -> Node:
 	var tree: SceneTree = null
 	if actor != null and actor.is_inside_tree():

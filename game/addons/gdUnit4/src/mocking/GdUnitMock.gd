@@ -12,6 +12,7 @@ const RETURN_DEEP_STUB = "RETURN_DEEP_STUB"
 var _value: Variant
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(value: Variant) -> void:
 	_value = value
 
@@ -21,6 +22,7 @@ func _init(value: Variant) -> void:
 ## 	[codeblock]
 ## 		do_return(false).on(myMock).is_selected()
 ## 	[/codeblock]
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func on(obj: Variant) -> Variant:
 	if not GdUnitMock._is_mock_or_spy(obj, "__do_return"):
 		return obj
@@ -35,5 +37,6 @@ static func _is_mock_or_spy(obj: Variant, func_sig: String) -> bool:
 	return true
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func as_object(value: Variant) -> Object:
 	return value

@@ -11,27 +11,7 @@ extends RefCounted
 ## (AttributeSet re-evaluates from base, so restore is structural).
 
 
-class Instance:
-	extends RefCounted
-	var def_name: String = ""
-	var policy: String = "" ## "" = unauthored (never expires, counted)
-	var remaining: float = -1.0 ## seconds; -1 = infinite/unauthored
-	var granted_tags: Array = []
-	var modifiers: Array = []
-	var granted_abilities: Array = []
-	var expired: bool = false
-
-	func tick(delta: float) -> bool:
-		## Returns true exactly on the tick that expires the instance.
-		if expired or policy != "has_duration":
-			return false
-		remaining -= delta
-		if remaining <= 0.0:
-			expired = true
-			return true
-		return false
-
-
+## Port-only: port UE GAS GE-instance subset over parse_gas output; engine body not mirrored 1:1
 static func make_instance(def: Dictionary) -> Instance:
 	var inst := Instance.new()
 	inst.def_name = str(def.get("name", ""))
@@ -49,6 +29,7 @@ static func make_instance(def: Dictionary) -> Instance:
 ## MMC duration resolution for GE_CauseStagger_Base-shaped defs.
 ## Returns null (STILL_UNVERIFIED) when the MMC base magnitude is absent
 ## from the dump — the tag-present branch still resolves (0.7 x coefficient).
+## Port-only: port UE GAS GE-instance subset over parse_gas output; engine body not mirrored 1:1
 static func resolve_mmc_duration(
 		def: Dictionary, mmc: Dictionary, target_has_tag: bool) -> Variant:
 	var block: Dictionary = def.get("duration_mmc", {}) as Dictionary
@@ -60,3 +41,25 @@ static func resolve_mmc_duration(
 	if base == null:
 		return null
 	return float(base) * coeff
+
+
+class Instance:
+	extends RefCounted
+	var def_name: String = ""
+	var policy: String = "" ## "" = unauthored (never expires, counted)
+	var remaining: float = -1.0 ## seconds; -1 = infinite/unauthored
+	var granted_tags: Array = []
+	var modifiers: Array = []
+	var granted_abilities: Array = []
+	var expired: bool = false
+
+	## Port-only: tick port glue helper; no shipped UFunction counterpart verified
+	func tick(delta: float) -> bool:
+		## Returns true exactly on the tick that expires the instance.
+		if expired or policy != "has_duration":
+			return false
+		remaining -= delta
+		if remaining <= 0.0:
+			expired = true
+			return true
+		return false

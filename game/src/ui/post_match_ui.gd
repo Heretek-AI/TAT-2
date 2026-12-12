@@ -16,6 +16,16 @@ extends CanvasLayer
 ## SceneTree. `xp_awarded` is the *measured* award (the caller passes what the
 ## save actually gained); -1 means "not measured" and the total/level-up block
 ## stays absent rather than printing a guess.
+##
+## Tip line (T09-04): the shipped post-match feedback tip is data, not copy —
+## `DA_PostMatchFeedbackTips` (TATPostMatchFeedbackTipDataAsset) authors
+## exactly one tip, parsed by `tools/parse_post_match_tips.py` into
+## `res://data/generated/ui/post_match_tips.json`. Page 1 shows the tip at
+## `match_index % tips.size()` (match index = applied-match ledger size, so
+## the rotation advances per banked match; with the single shipped tip it is
+## always that tip). The tip sprite path is carried in the payload but not
+## rendered: no verified port texture binding exists for the Paper2D sprite,
+## so only the authored text shows rather than an invented texture.
 
 signal continue_requested()
 signal closed()
@@ -25,6 +35,9 @@ const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const CatalogScript := preload("res://src/ui/unlock_catalog.gd")
+## Steam: TATPostMatchFeedbackTipDataAsset (DA_PostMatchFeedbackTips) via
+## tools/parse_post_match_tips.py -> generated/ui/post_match_tips.json.
+const TIPS_PATH: String = "res://data/generated/ui/post_match_tips.json"
 const PANEL_MIN_SIZE: Vector2 = Vector2(1100, 660)
 const DIM_COLOR: Color = Color(0.008, 0.012, 0.025, 0.86)
 const SCROLL_MIN_HEIGHT: int = 420
@@ -61,6 +74,11 @@ var _mission_lbl: Label = null
 var _inactive_lbl: Label = null
 var _xp_gain_lbl: Label = null
 var _catalog: RefCounted = null
+## Steam: TATPostMatchFeedbackTipDataAsset — parsed tip rows (empty until
+## _load_tips() reads the generated payload; never invented locally).
+var _tips: Array = []
+var _tips_loaded: bool = false
+var _tip_lbl: Label = null
 var _won: bool = false
 var _escaped: bool = false
 var _mission_success: bool = false
@@ -69,11 +87,13 @@ var _info: Dictionary = {}
 var _xp_awarded: int = -1
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _ready() -> void:
 	visible = false
 	_ensure_built()
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -94,6 +114,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Port-only: PORT_XP_EARNED total label (no authored XP-earned row; shipped has breakdown rows
+## only)
 static func xp_earned_label() -> String:
 	return UIStringsScript.loc(PORT_XP_EARNED)
 
@@ -103,6 +125,9 @@ static func xp_earned_label() -> String:
 ## the banked last_match record, C2-02-01), `info` is the contract/mission
 ## record the caller already has, and `xp_awarded` is the measured XP gain
 ## (-1 = unmeasured).
+## Steam: BPUI_PostMatchRackup_AllPlayers
+## (extracted/json/UI/PostMatch/BPUI_PostMatchRackup_AllPlayers.json); XP via Progression.xp_award +
+## save payout glue port-side
 func open_result(won: bool, score: int, info: Dictionary, xp_awarded: int = -1) -> void:
 	_won = won
 	# D2: getaway (escaped) and mission-success are separate axes. Legacy
@@ -128,6 +153,7 @@ func open_result(won: bool, score: int, info: Dictionary, xp_awarded: int = -1) 
 ## Lane B2 (#335): sequential page switch (1 = KF104 summary, 2 = KF105 XP).
 ## Each page keeps >= 2 visible focusables; the ring is re-installed because
 ## hidden subtrees never take part in navigation.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func set_page(n: int) -> void:
 	_page = clampi(n, 1, 2)
 	_ensure_built()
@@ -142,10 +168,12 @@ func set_page(n: int) -> void:
 		_play_level_tween()
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func current_page() -> int:
 	return _page
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _apply_page_visibility() -> void:
 	var on_page1: bool = _page == 1
 	if _page1_box != null:
@@ -158,6 +186,7 @@ func _apply_page_visibility() -> void:
 		_back_btn.visible = not on_page1
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func close() -> void:
 	_close(true)
 
@@ -166,6 +195,7 @@ func close() -> void:
 ## emit `continue_requested`. `_on_continue_pressed()` already played the
 ## "click" cue, so it closes through the silent variant; `close()` (Back button
 ## and every other caller) keeps the authored "back" cue exactly as before.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _close(with_cue: bool) -> void:
 	if not visible:
 		return
@@ -176,10 +206,12 @@ func _close(with_cue: bool) -> void:
 	closed.emit()
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func is_open() -> bool:
 	return visible
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_panel)
 
@@ -187,6 +219,7 @@ func debug_controls() -> Array[Control]:
 # --- construction ----------------------------------------------------------
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _ensure_built() -> void:
 	if _built:
 		return
@@ -283,6 +316,18 @@ func _ensure_built() -> void:
 	_inactive_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
 	_apply_font(_inactive_lbl, ThemeScript.font_italic())
 	_page1_box.add_child(_inactive_lbl)
+	# T09-04: authored feedback tip line (Steam: TATPostMatchFeedbackTipDataAsset,
+	# DA_PostMatchFeedbackTips via tools/parse_post_match_tips.py). Text only —
+	# no verified port texture binding exists for the tip sprite.
+	_tip_lbl = Label.new()
+	_tip_lbl.name = "PostMatchTip"
+	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
+	_tip_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
+	_apply_font(_tip_lbl, ThemeScript.font_italic())
+	_page1_box.add_child(_tip_lbl)
+	_load_tips()
 
 	_page2_box = VBoxContainer.new()
 	_page2_box.name = "PostMatchPage2"
@@ -351,6 +396,7 @@ func _ensure_built() -> void:
 	footer.add_child(_continue_btn)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _build_level_block() -> Control:
 	var block: VBoxContainer = VBoxContainer.new()
 	block.name = "LevelBlock"
@@ -396,6 +442,9 @@ func _build_level_block() -> Control:
 # --- refresh ---------------------------------------------------------------
 
 
+## Steam: BPUI_PostMatchRackup_AllPlayers
+## (extracted/json/UI/PostMatch/BPUI_PostMatchRackup_AllPlayers.json); ST_PostMatch
+## (extracted/json/StringTables/ST_PostMatch.json)
 func _refresh() -> void:
 	if _panel == null:
 		return
@@ -442,6 +491,7 @@ func _refresh() -> void:
 		)
 	_inactive_lbl.text = inactive_line
 	_inactive_lbl.visible = inactive_line != ""
+	_refresh_tip()
 	_refresh_haul()
 	_refresh_xp()
 	_refresh_level()
@@ -449,6 +499,7 @@ func _refresh() -> void:
 	FocusNavScript.install(_panel)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _refresh_haul() -> void:
 	_clear(_haul_box)
 	var payout: Dictionary = _payout()
@@ -500,6 +551,7 @@ func _refresh_haul() -> void:
 		)
 
 
+## Steam: BPUI_XPGainBreakdownEntry (extracted/json/UI/XP/BPUI_XPGainBreakdownEntry.json)
 func _refresh_xp() -> void:
 	_clear(_xp_box)
 	var header: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown", "")
@@ -533,6 +585,7 @@ func _refresh_xp() -> void:
 		_add_row(_total_box, xp_earned_label(), "+" + _money(_xp_awarded), ThemeScript.GOLD)
 
 
+## Steam: BPUI_XPBar (extracted/json/UI/XP/BPUI_XPBar.json)
 func _refresh_level() -> void:
 	var prog: Dictionary = _level_progress()
 	var level: int = int(prog.get("level", 1))
@@ -561,6 +614,7 @@ func _refresh_level() -> void:
 ## Lane B2 (#335, KF105): animated slanted XpBar sweeping xp_before -> xp_after
 ## on Page 2. The level label stays at its final _refresh_level state while the
 ## bar/tally fly, so a mid-flight read never reports a stale level.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _play_level_tween() -> void:
 	if _xp_awarded < 0 or _xp_bar == null or not is_inside_tree():
 		return
@@ -584,6 +638,7 @@ func _play_level_tween() -> void:
 	tw.tween_method(_apply_bar_flight.bind(xp_before, xp_after), 0.0, 1.0, 1.0)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _apply_bar_flight(frac: float, from_t: int, to_t: int) -> void:
 	if not is_instance_valid(_xp_bar) or not is_instance_valid(_xp_tally_lbl):
 		return
@@ -608,6 +663,7 @@ func _apply_bar_flight(frac: float, from_t: int, to_t: int) -> void:
 	_xp_tally_lbl.text = "%d/%d" % [maxi(total - base, 0), maxi(need, 1)]
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _rebuild_unlocks(crossed: Dictionary) -> void:
 	_clear(_unlocks_box)
 	_unlocks_box.visible = false
@@ -649,6 +705,7 @@ func _rebuild_unlocks(crossed: Dictionary) -> void:
 ## therefore earns no XP (mission_controller records only on escape), so it
 ## shows the three authored "Unsuccessful" rows at +0 and nothing else; the
 ## time weight and the difficulty multiplier are only meaningful when won.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _xp_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var detail_nc: Dictionary = _last_award()
@@ -682,7 +739,11 @@ func _xp_rows() -> Array[Dictionary]:
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Unsuccessful", ""), "value": "+0" })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+0" })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+0" })
-		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": "" })
+		# W2-T04: the Matchmaking row is the escape-order ranking bonus.
+		# Solo / uncredited runs fail closed to a blank cell (KF105); only a
+		# credited co-op run whose banked award carries placement 0..3
+		# renders its +N from the save record, never recomputed here.
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _escape_order_text(detail_nc) })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": "" })
 		return rows
 	var gs: Node = _autoload("GameState")
@@ -717,7 +778,10 @@ func _xp_rows() -> Array[Dictionary]:
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""), "value": "×" + _mult_text(dmult), "multiplier": true })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot_d.get("major", 0))) })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot_d.get("minor", 0))) })
-		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _bonus_text(int(detail.get("matchmaking_bonus", 0))) })
+		# W2-T04: Matchmaking = escape-order bonus credited by the save
+		# (placement 0..3 -> 100/50/25/15); blank below 0 or without a
+		# credited record. _escape_order_text never recomputes the curve.
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _escape_order_text(detail) })
 		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": _bonus_text(int(detail.get("coop_bonus", 0))) })
 		return rows
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""),
@@ -742,6 +806,7 @@ func _xp_rows() -> Array[Dictionary]:
 
 
 ## Lane B2 (#335): the SaveSystem breakdown record ({} when unmeasured).
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _last_award() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("last_xp_award_detail"):
@@ -752,12 +817,32 @@ func _last_award() -> Dictionary:
 
 
 ## Lane B2 (#335): KF105 renders absent bonuses as blank cells, not +0.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _bonus_text(value: int) -> String:
 	return ("+" + _money(value)) if value > 0 else ""
 
 
+## W2-T04: the Matchmaking XP row renders the escape-order ranking bonus
+## the save credited (BPUI_PostMatchRackup EscapeOrderPlacement ->
+## SaveSystem matchmaking_bonus). Steam source: UCurveFloat
+## /Game/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus
+## (extracted/json/Matchmaking/Ranking/C_Ranking_EscapeOrderBonus.json).
+## Fail-closed: blank (KF105 cell) unless the credited award carries a
+## placement in 0..3 AND a positive bonus; never recomputes the curve.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
+func _escape_order_text(detail: Dictionary) -> String:
+	var placement_v: Variant = detail.get("escape_order_placement", -1)
+	if not (placement_v is int or placement_v is float):
+		return ""
+	var placement: int = int(placement_v)
+	if placement < 0 or placement > 3:
+		return ""
+	return _bonus_text(int(detail.get("matchmaking_bonus", 0)))
+
+
 ## Lane B2 (#335): loot-tier XP preferring the breakdown record, falling back
 ## to the banked payout's carried entries (quest relics excluded).
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _detail_loot(detail: Dictionary) -> Dictionary:
 	var major_d: Variant = detail.get("major_loot", null)
 	var minor_d: Variant = detail.get("minor_loot", null)
@@ -769,6 +854,7 @@ func _detail_loot(detail: Dictionary) -> Dictionary:
 	return _loot_counts()
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _loot_counts() -> Dictionary:
 	var major: int = 0
 	var minor: int = 0
@@ -788,6 +874,7 @@ func _loot_counts() -> Dictionary:
 	}
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _carried_entries() -> Array:
 	var payout: Dictionary = _payout()
 	var carried_v: Variant = payout.get("carried", [])
@@ -798,6 +885,7 @@ func _carried_entries() -> Array:
 
 ## Lane B2 (#335, KF104): authored mission outcome row for Page 1
 ## (PostMatch.Mission.<Map>.<Type>.<Result>), mirroring the HUD result panel.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _mission_outcome_line() -> String:
 	var gs: Node = _autoload("GameState")
 	var map_id: String = str(_info.get("map_id", ""))
@@ -833,6 +921,7 @@ func _mission_outcome_line() -> String:
 ## A cleanout/free-play run earns 0: the save refuses the credit, so the screen
 ## must not project an award. C2-02-02: retained only as a test seam for the
 ## #380 loot-inclusive pricing pin — the FTUE row no longer derives from it.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _expected_xp() -> int:
 	if not _won or not _credits_contract():
 		return 0
@@ -862,6 +951,7 @@ func _expected_xp() -> int:
 ## the payout record first because mission_controller banks before showing this
 ## screen; `info` and GameState are only fallbacks. A cleanout/free-play run
 ## never records the hosting contract, so no contract row is shown.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _contract_outcome_line() -> String:
 	if not _credits_contract():
 		return ""
@@ -881,9 +971,99 @@ func _contract_outcome_line() -> String:
 	return "%s: %s" % [head, row]
 
 
+# --- authored feedback tip (T09-04) -----------------------------------------
+#
+# Steam: TATPostMatchFeedbackTipDataAsset (DA_PostMatchFeedbackTips,
+# /Game/UI/PostMatch/DA_PostMatchFeedbackTips) — shipped tips parsed by
+# tools/parse_post_match_tips.py into TIPS_PATH. The shipped asset authors
+# exactly one tip (S_ToolAbility_Mask_BreakInvisibility sprite + the
+# "Thick as Thieves is a game of stealth..." SourceString, key
+# 21A42C9E4DCDC15E56842D95CDCD7225); no other tip is ever invented here.
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — read TIPS_PATH once. Fail-closed:
+## a missing payload, a non-present status, or a blank SourceString yields no
+## tip rows, and the tip line simply stays hidden.
+## Steam: DA_PostMatchFeedbackTips via generated post_match_tips.json
+## (extracted/json/UI/PostMatch/DA_PostMatchFeedbackTips.json; tools/parse_post_match_tips.py) —
+## sprite carried not rendered
+func _load_tips() -> void:
+	if _tips_loaded:
+		return
+	_tips_loaded = true
+	_tips = []
+	if not FileAccess.file_exists(TIPS_PATH):
+		return
+	var f: FileAccess = FileAccess.open(TIPS_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		return
+	var doc: Dictionary = parsed as Dictionary
+	if str(doc.get("status", "")) != "payload_present":
+		return
+	var rows_v: Variant = doc.get("tips", [])
+	if not (rows_v is Array):
+		return
+	for row_v: Variant in (rows_v as Array):
+		if row_v is Dictionary and str((row_v as Dictionary).get("text_source", "")) != "":
+			_tips.append(row_v)
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — rotation index: banked-match
+## count from the save's applied-match ledger (advances once per banked
+## match), falling back to the payout match_id hash, then 0. Display-only:
+## the index never feeds any payout or XP path.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
+func _match_index() -> int:
+	var ss: Node = _autoload("SaveSystem")
+	if ss != null and ss.has_method("get_applied_match_ids"):
+		var ids_v: Variant = ss.call("get_applied_match_ids")
+		if ids_v is Array:
+			return maxi((ids_v as Array).size(), 0)
+	var match_id: String = str(_payout().get("match_id", ""))
+	if match_id != "":
+		return match_id.hash()
+	return 0
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — current tip row at
+## match_index % tips.size() ({} when the payload carries no tips).
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
+func _current_tip() -> Dictionary:
+	if _tips.is_empty():
+		return {}
+	var idx: int = _match_index() % _tips.size()
+	var row_v: Variant = _tips[idx]
+	return row_v as Dictionary if row_v is Dictionary else {}
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — the authored tip text for the
+## current rotation slot ("" when no tip row exists). Test seam.
+## Steam: DA_PostMatchFeedbackTips 1 tip
+## (extracted/json/UI/PostMatch/DA_PostMatchFeedbackTips.json); UTATPostMatchFeedbackTipDataAsset
+## SelectFeedbackTip (TAT.hpp:11599) — rotation port presentation
+func current_tip_text() -> String:
+	if _tip_lbl != null and _tip_lbl.text != "":
+		return _tip_lbl.text
+	return UIStringsScript.t(str(_current_tip().get("text_source", "")))
+
+
+## Steam: TATPostMatchFeedbackTipDataAsset — paint the rotated tip on Page 1.
+func _refresh_tip() -> void:
+	if _tip_lbl == null:
+		return
+	var text: String = UIStringsScript.t(str(_current_tip().get("text_source", "")))
+	_tip_lbl.text = text
+	_tip_lbl.visible = text != ""
+
+
 # --- data access -----------------------------------------------------------
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _payout() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_last_match"):
@@ -899,6 +1079,7 @@ func _payout() -> Dictionary:
 	return {}
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _level_progress() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_level_progress"):
@@ -910,6 +1091,7 @@ func _level_progress() -> Dictionary:
 
 ## Levels crossed by the measured award: the save already holds the post-match
 ## XP, so subtracting the award reconstructs the pre-match level exactly.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _crossed_levels() -> Dictionary:
 	if _xp_awarded < 0:
 		return {}
@@ -924,6 +1106,7 @@ func _crossed_levels() -> Dictionary:
 	return { "before": level_before, "after": level_after, "up": level_after > level_before }
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _contract_order() -> int:
 	var payout: Dictionary = _payout()
 	var order: int = int(payout.get("contract_order", 0))
@@ -938,6 +1121,7 @@ func _contract_order() -> int:
 ## normal contract deploy; false for free play and a first-class Cleanout, so
 ## those screens show neither a contract outcome row nor a successful XP
 ## breakdown. A bare SceneTree with no GameState keeps the legacy rows.
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _credits_contract() -> bool:
 	var gs: Node = _autoload("GameState")
 	if gs != null and gs.has_method("run_credits_contract"):
@@ -945,6 +1129,7 @@ func _credits_contract() -> bool:
 	return true
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _currency() -> int:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_currency"):
@@ -952,6 +1137,7 @@ func _currency() -> int:
 	return 0
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _autoload(node_name: String) -> Node:
 	if not is_inside_tree():
 		return null
@@ -961,6 +1147,7 @@ func _autoload(node_name: String) -> Node:
 	return tree.root.get_node_or_null(node_name)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _node_int(node: Node, property: String, fallback: int) -> int:
 	if node == null:
 		return fallback
@@ -972,6 +1159,7 @@ func _node_int(node: Node, property: String, fallback: int) -> int:
 	return fallback
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _node_float(node: Node, property: String, fallback: float) -> float:
 	if node == null:
 		return fallback
@@ -986,6 +1174,7 @@ func _node_float(node: Node, property: String, fallback: float) -> float:
 # --- small UI helpers ------------------------------------------------------
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _add_row(
 	box: VBoxContainer,
 	label_text: String,
@@ -1014,6 +1203,7 @@ func _add_row(
 	row.add_child(value)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _line(text: String, color: Color, font_size: int, font: Font) -> Label:
 	var label: Label = Label.new()
 	label.text = text
@@ -1024,11 +1214,13 @@ func _line(text: String, color: Color, font_size: int, font: Font) -> Label:
 	return label
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _apply_font(control: Control, font: Font) -> void:
 	if control != null and font != null:
 		control.add_theme_font_override("font", font)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _clear(box: VBoxContainer) -> void:
 	if box == null:
 		return
@@ -1037,6 +1229,7 @@ func _clear(box: VBoxContainer) -> void:
 		child.queue_free()
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _money(value: int) -> String:
 	var gs: Node = _autoload("GameState")
 	if gs != null and gs.has_method("format_thousands"):
@@ -1044,12 +1237,14 @@ func _money(value: int) -> String:
 	return str(value)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _mult_text(value: float) -> String:
 	if is_equal_approx(value, roundf(value)):
 		return str(int(roundf(value)))
 	return "%.1f" % value
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _on_continue_pressed() -> void:
 	_play_ui("click")
 	# W10-A INV-1a.2 (standalone) / INV-1a.6 (HUD-owned): emit first so the owner
@@ -1062,6 +1257,7 @@ func _on_continue_pressed() -> void:
 	_close(false)
 
 
+## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 func _play_ui(cue: String) -> void:
 	var am: Node = _autoload("AudioManager")
 	if am != null and am.has_method("play_ui"):
@@ -1087,11 +1283,13 @@ class XpBar extends Control:
 	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
 
 
+	## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_RESIZED:
 			queue_redraw()
 
 
+	## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
@@ -1116,6 +1314,7 @@ class XpBar extends Control:
 		draw_polyline(closed_poly, border_color, 1.5, true)
 
 
+	## Port-only: post-match glue (rack-up/XP/tip anchored at open_result)
 	func set_ratio(value: float) -> void:
 		var next: float = clampf(value, 0.0, 1.0)
 		if is_equal_approx(next, ratio):

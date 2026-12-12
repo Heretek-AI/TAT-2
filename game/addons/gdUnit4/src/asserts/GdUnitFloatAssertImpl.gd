@@ -3,6 +3,7 @@ extends GdUnitFloatAssert
 var _base: GdUnitAssertImpl
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant) -> void:
 	_base = GdUnitAssertImpl.new(current)
 	# save the actual assert instance on the current thread context
@@ -12,6 +13,7 @@ func _init(current: Variant) -> void:
 		report_error("GdUnitFloatAssert inital error, unexpected type <%s>" % GdObjects.typeof_as_string(current))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(event: int) -> void:
 	if event == NOTIFICATION_PREDELETE:
 		if _base != null:
@@ -23,6 +25,7 @@ func current_value() -> Variant:
 	return _base.current_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitFloatAssert:
 	@warning_ignore("return_value_discarded")
 	_base.report_success()
@@ -35,6 +38,7 @@ func report_error(error: String) -> GdUnitFloatAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitFloatAssert:
 	@warning_ignore("return_value_discarded")
 	_base.override_failure_message(message)
@@ -47,6 +51,7 @@ func append_failure_message(message: String) -> GdUnitFloatAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitFloatAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_null()
@@ -59,6 +64,7 @@ func is_not_null() -> GdUnitFloatAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(expected: Variant) -> GdUnitFloatAssert:
 	@warning_ignore("return_value_discarded")
 	_base.is_equal(expected)
@@ -72,6 +78,7 @@ func is_not_equal(expected: Variant) -> GdUnitFloatAssert:
 
 
 @warning_ignore("shadowed_global_identifier")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal_approx(expected: float, approx: float) -> GdUnitFloatAssert:
 	return is_between(expected - approx, expected + approx)
 
@@ -83,6 +90,7 @@ func is_less(expected: float) -> GdUnitFloatAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_less_equal(expected: float) -> GdUnitFloatAssert:
 	var current: Variant = current_value()
 	if current == null or current > expected:
@@ -97,6 +105,7 @@ func is_greater(expected: float) -> GdUnitFloatAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_greater_equal(expected: float) -> GdUnitFloatAssert:
 	var current: Variant = current_value()
 	if current == null or current < expected:
@@ -111,6 +120,7 @@ func is_negative() -> GdUnitFloatAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_negative() -> GdUnitFloatAssert:
 	var current: Variant = current_value()
 	if current == null or current < 0.0:
@@ -126,6 +136,7 @@ func is_zero() -> GdUnitFloatAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_zero() -> GdUnitFloatAssert:
 	var current: Variant = current_value()
 	@warning_ignore("unsafe_cast")
@@ -134,6 +145,7 @@ func is_not_zero() -> GdUnitFloatAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_in(expected: Array) -> GdUnitFloatAssert:
 	var current: Variant = current_value()
 	if not expected.has(current):
@@ -148,6 +160,7 @@ func is_not_in(expected: Array) -> GdUnitFloatAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_between(from: float, to: float) -> GdUnitFloatAssert:
 	var current: Variant = current_value()
 	if current == null or current < from or current > to:

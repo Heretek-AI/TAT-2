@@ -9,6 +9,7 @@ var _minor: int
 var _patch: int
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(major: int, minor: int, patch: int) -> void:
 	_major = major
 	_minor = minor
@@ -27,6 +28,7 @@ static func parse(value: String) -> GdUnit4Version:
 	return GdUnit4Version.new(major, minor, patch)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func current() -> GdUnit4Version:
 	var config := ConfigFile.new()
 	@warning_ignore("return_value_discarded")
@@ -35,6 +37,7 @@ static func current() -> GdUnit4Version:
 	return parse(config.get_value("plugin", "version") as String)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func equals(other: GdUnit4Version) -> bool:
 	return _major == other._major and _minor == other._minor and _patch == other._patch
 
@@ -47,6 +50,7 @@ func is_greater(other: GdUnit4Version) -> bool:
 	return _major == other._major and _minor == other._minor and _patch > other._patch
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func init_version_label(label: Control) -> void:
 	var config := ConfigFile.new()
 	@warning_ignore("return_value_discarded")
@@ -58,6 +62,7 @@ static func init_version_label(label: Control) -> void:
 		(label as Label).text = "gdUnit4 " + version
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return "v%d.%d.%d" % [_major, _minor, _patch]
 

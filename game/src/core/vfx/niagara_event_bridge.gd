@@ -28,43 +28,167 @@ extends Node
 
 const EVENTS_PATH := "res://data/generated/vfx/niagara_events.json"
 const EVENTS_SCHEMA := "tat2.niagara_events/1"
-
 ## Embedded fallback rows: (owner_class, signal, action) -> systems.
 ## Mirrors `tools/parse_niagara_events.py` CURATED; the producer re-derives
 ## placements/cites from the dump at regen time.
 const FALLBACK_TABLE: Array[Dictionary] = [
-	{"system": "NS_SecurityTurret_Destruction", "owner_class": "security_turret", "godot_signal": "", "action": "enable", "authored_state": "Destroyed"},
-	{"system": "NS_SecurityTurret_Desactivated", "owner_class": "security_turret", "godot_signal": "", "action": "enable", "authored_state": "TurnedOff"},
-	{"system": "NS_SecurityEye_Alerted", "owner_class": "alarm_eye", "godot_signal": "alarm_triggered", "action": "enable", "authored_state": "Alerted"},
-	{"system": "NS_SecurityEye_Spotted", "owner_class": "alarm_eye", "godot_signal": "", "action": "enable", "authored_state": "Spotted"},
-	{"system": "NS_NoiseAlarm_TargetEffect", "owner_class": "noise_alarm", "godot_signal": "alarm_fired", "action": "enable", "authored_state": "Triggered"},
-	{"system": "NS_GooPipe_Enabled", "owner_class": "goo_pipe", "godot_signal": "valve_changed", "action": "enable_on_true", "authored_state": "Enabled"},
-	{"system": "NS_GooTrails", "owner_class": "goo_pipe", "godot_signal": "valve_changed", "action": "enable_on_true", "authored_state": "Enabled"},
-	{"system": "NS_DoorBreakDust", "owner_class": "swinging_door", "godot_signal": "", "action": "enable", "authored_state": "Broken"},
-	{"system": "NS_ChestBreakDust", "owner_class": "loot_container", "godot_signal": "container_broken", "action": "enable", "authored_state": "Broken"},
-	{"system": "NS_WardZone_Shards", "owner_class": "ward_zone", "godot_signal": "ward_activated", "action": "enable", "authored_state": "Active"},
-	{"system": "NS_EscapePoint", "owner_class": "escape_gate", "godot_signal": "gate_activated", "action": "enable", "authored_state": "Activated"},
-	{"system": "NS_PowerSupplyWall_BrokenState", "owner_class": "power_source", "godot_signal": "", "action": "enable", "authored_state": "Broken"},
-	{"system": "NS_PowerSupply_Electrify", "owner_class": "junction", "godot_signal": "powered", "action": "enable_on_true", "authored_state": "Powered"},
-	{"system": "NS_WireSpline_Electrify_Idle", "owner_class": "junction", "godot_signal": "powered", "action": "enable_on_true", "authored_state": "Powered idle"},
-	{"system": "NS_LootAura", "owner_class": "loot_container", "godot_signal": "", "action": "enable", "authored_state": "Spawned"},
-	{"system": "NS_LootGlint", "owner_class": "clue_item", "godot_signal": "", "action": "enable", "authored_state": "Clue present"},
-	{"system": "NS_TutorialFairy_Spawn", "owner_class": "tutorial_fairy", "godot_signal": "", "action": "enable", "authored_state": "Spawn"},
-	{"system": "NS_WaterSinking_Left", "owner_class": "sink_prop", "godot_signal": "", "action": "enable", "authored_state": "Interacted"},
-	{"system": "NS_WaterSinking_Right", "owner_class": "sink_prop", "godot_signal": "", "action": "enable", "authored_state": "Interacted"},
-	{"system": "NS_WaterSinking_Center", "owner_class": "sink_prop", "godot_signal": "", "action": "enable", "authored_state": "Interacted"},
-	{"system": "NS_Candelabras_Flame_Out", "owner_class": "den_candelabra_area", "godot_signal": "", "action": "enable", "authored_state": "Off"},
+	{
+		"system": "NS_SecurityTurret_Destruction",
+		"owner_class": "security_turret",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Destroyed",
+	},
+	{
+		"system": "NS_SecurityTurret_Desactivated",
+		"owner_class": "security_turret",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "TurnedOff",
+	},
+	{
+		"system": "NS_SecurityEye_Alerted",
+		"owner_class": "alarm_eye",
+		"godot_signal": "alarm_triggered",
+		"action": "enable",
+		"authored_state": "Alerted",
+	},
+	{
+		"system": "NS_SecurityEye_Spotted",
+		"owner_class": "alarm_eye",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Spotted",
+	},
+	{
+		"system": "NS_NoiseAlarm_TargetEffect",
+		"owner_class": "noise_alarm",
+		"godot_signal": "alarm_fired",
+		"action": "enable",
+		"authored_state": "Triggered",
+	},
+	{
+		"system": "NS_GooPipe_Enabled",
+		"owner_class": "goo_pipe",
+		"godot_signal": "valve_changed",
+		"action": "enable_on_true",
+		"authored_state": "Enabled",
+	},
+	{
+		"system": "NS_GooTrails",
+		"owner_class": "goo_pipe",
+		"godot_signal": "valve_changed",
+		"action": "enable_on_true",
+		"authored_state": "Enabled",
+	},
+	{
+		"system": "NS_DoorBreakDust",
+		"owner_class": "swinging_door",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Broken",
+	},
+	{
+		"system": "NS_ChestBreakDust",
+		"owner_class": "loot_container",
+		"godot_signal": "container_broken",
+		"action": "enable",
+		"authored_state": "Broken",
+	},
+	{
+		"system": "NS_WardZone_Shards",
+		"owner_class": "ward_zone",
+		"godot_signal": "ward_activated",
+		"action": "enable",
+		"authored_state": "Active",
+	},
+	{
+		"system": "NS_EscapePoint",
+		"owner_class": "escape_gate",
+		"godot_signal": "gate_activated",
+		"action": "enable",
+		"authored_state": "Activated",
+	},
+	{
+		"system": "NS_PowerSupplyWall_BrokenState",
+		"owner_class": "power_source",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Broken",
+	},
+	{
+		"system": "NS_PowerSupply_Electrify",
+		"owner_class": "junction",
+		"godot_signal": "powered",
+		"action": "enable_on_true",
+		"authored_state": "Powered",
+	},
+	{
+		"system": "NS_WireSpline_Electrify_Idle",
+		"owner_class": "junction",
+		"godot_signal": "powered",
+		"action": "enable_on_true",
+		"authored_state": "Powered idle",
+	},
+	{
+		"system": "NS_LootAura",
+		"owner_class": "loot_container",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Spawned",
+	},
+	{
+		"system": "NS_LootGlint",
+		"owner_class": "clue_item",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Clue present",
+	},
+	{
+		"system": "NS_TutorialFairy_Spawn",
+		"owner_class": "tutorial_fairy",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Spawn",
+	},
+	{
+		"system": "NS_WaterSinking_Left",
+		"owner_class": "sink_prop",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Interacted",
+	},
+	{
+		"system": "NS_WaterSinking_Right",
+		"owner_class": "sink_prop",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Interacted",
+	},
+	{
+		"system": "NS_WaterSinking_Center",
+		"owner_class": "sink_prop",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Interacted",
+	},
+	{
+		"system": "NS_Candelabras_Flame_Out",
+		"owner_class": "den_candelabra_area",
+		"godot_signal": "",
+		"action": "enable",
+		"authored_state": "Off",
+	},
 ]
-
 ## Paired off-actions for the signal-driven rows (authored pairs verified in
 ## the dump BPs: sherlock `OnWardZoneActiveChanged`, `BP_EscapePoint`
 ## summon-state, goo `AutoTurnOff`, eye tracked-off -> Neutral is NOT gated
 ## so spotted/alerted simply switch off on reset).
 const OFF_SIGNALS: Dictionary = {
-	"ward_deactivated": {"signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"]},
-	"ward_shattered": {"signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"]},
-	"gate_expired": {"signals": ["gate_activated"], "systems": ["NS_EscapePoint"]},
-	"gate_collapsed": {"signals": ["gate_activated"], "systems": ["NS_EscapePoint"]},
+	"ward_deactivated": { "signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"] },
+	"ward_shattered": { "signals": ["ward_activated"], "systems": ["NS_WardZone_Shards"] },
+	"gate_expired": { "signals": ["gate_activated"], "systems": ["NS_EscapePoint"] },
+	"gate_collapsed": { "signals": ["gate_activated"], "systems": ["NS_EscapePoint"] },
 }
 
 var _rows: Array = []
@@ -83,6 +207,7 @@ var _stats: Dictionary = {
 var _table_source: String = "fallback"
 
 
+## Port-only: _normalise_row() port key-normalisation glue; no shipped counterpart
 static func _normalise_row(raw: Dictionary) -> Dictionary:
 	return {
 		"system": str(raw.get("system", "")),
@@ -98,6 +223,8 @@ static func _normalise_row(raw: Dictionary) -> Dictionary:
 
 ## Load the generated table when present and schema-valid; otherwise fall
 ## back to the embedded mirror. Returns the row count.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func load_table() -> int:
 	_rows.clear()
 	_by_signal.clear()
@@ -126,20 +253,28 @@ func load_table() -> int:
 	return _rows.size()
 
 
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func table_source() -> String:
 	return _table_source
 
 
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func row_count() -> int:
 	return _rows.size()
 
 
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func stats() -> Dictionary:
 	return _stats.duplicate()
 
 
 ## Test seam: replace the binding table (mutation checks). Rows are
 ## dictionaries with system/owner_class/godot_signal/action.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func set_table_override_for_test(rows: Array) -> void:
 	_rows.clear()
 	_by_signal.clear()
@@ -157,6 +292,8 @@ func set_table_override_for_test(rows: Array) -> void:
 
 ## The systems a signal would switch, without firing anything (pure query
 ## for suites / QA). `on` only matters for enable_on_true rows.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func systems_for_signal(signal_name: String, on: bool = true) -> Array[String]:
 	var out: Array[String] = []
 	if OFF_SIGNALS.has(signal_name):
@@ -175,6 +312,8 @@ func systems_for_signal(signal_name: String, on: bool = true) -> Array[String]:
 ## Bind one owner node: connect every mapped signal the owner actually has.
 ## `source_actor` scopes the per-instance switch (empty = owner meta, then
 ## system-wide). Returns the number of signals connected.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func bind_owner(owner: Node, source_actor: String = "") -> int:
 	if owner == null or not is_instance_valid(owner):
 		return 0
@@ -185,15 +324,23 @@ func bind_owner(owner: Node, source_actor: String = "") -> int:
 		scope = str(owner.get_meta("fixture_name", ""))
 	if scope == "":
 		scope = str(owner.get_meta("source_actor", ""))
-	_bound_owners[owner.get_instance_id()] = {"owner": owner, "scope": scope}
+	_bound_owners[owner.get_instance_id()] = { "owner": owner, "scope": scope }
 	var connected: int = 0
 	for sig_v: Variant in _by_signal.keys():
 		var sig: String = str(sig_v)
-		if owner.has_signal(sig) and not owner.is_connected(sig, Callable(self, "_on_owner_signal").bind(sig, owner)):
+		if (owner.has_signal(sig)
+				and not owner.is_connected(
+					sig,
+					Callable(self, "_on_owner_signal").bind(sig, owner),
+				)):
 			owner.connect(sig, Callable(self, "_on_owner_signal").bind(sig, owner))
 			connected += 1
 	for sig2: String in OFF_SIGNALS.keys():
-		if owner.has_signal(sig2) and not owner.is_connected(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner)):
+		if (owner.has_signal(sig2)
+				and not owner.is_connected(
+					sig2,
+					Callable(self, "_on_owner_signal").bind(sig2, owner),
+				)):
 			owner.connect(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner))
 			connected += 1
 	_stats["binds"] = int(_stats.get("binds", 0)) + 1
@@ -201,6 +348,8 @@ func bind_owner(owner: Node, source_actor: String = "") -> int:
 
 
 ## Unbind everything (level unload / tests). Safe on already-freed owners.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func unbind_all() -> void:
 	for key_v: Variant in _bound_owners.keys():
 		var entry: Dictionary = _bound_owners[key_v] as Dictionary
@@ -209,15 +358,31 @@ func unbind_all() -> void:
 			continue
 		for sig_v: Variant in _by_signal.keys():
 			var sig: String = str(sig_v)
-			if owner.has_signal(sig) and owner.is_connected(sig, Callable(self, "_on_owner_signal").bind(sig, owner)):
+			if (owner.has_signal(sig)
+					and owner.is_connected(
+						sig,
+						Callable(self, "_on_owner_signal").bind(sig, owner),
+					)):
 				owner.disconnect(sig, Callable(self, "_on_owner_signal").bind(sig, owner))
 		for sig2: String in OFF_SIGNALS.keys():
-			if owner.has_signal(sig2) and owner.is_connected(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner)):
+			if (owner.has_signal(sig2)
+					and owner.is_connected(
+						sig2,
+						Callable(self, "_on_owner_signal").bind(sig2, owner),
+					)):
 				owner.disconnect(sig2, Callable(self, "_on_owner_signal").bind(sig2, owner))
 	_bound_owners.clear()
 
 
-func _on_owner_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null, _e: Variant = null, _f: Variant = null) -> void:
+## Port-only: _on_owner_signal() Godot signal-handler glue; shipped dispatch is UE delegate/BP
+func _on_owner_signal(
+	_a: Variant = null,
+	_b: Variant = null,
+	_c: Variant = null,
+	_d: Variant = null,
+	_e: Variant = null,
+	_f: Variant = null,
+) -> void:
 	# INSTALL fix (Depth-1): bound args append AFTER emitted signal args.
 	# The staged handler declared (signal_name, owner) first, so every typed
 	# signal failed callable conversion and silently never switched. All
@@ -257,6 +422,8 @@ func _on_owner_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null
 ## Explicit seam for the unbound rows (no port signal yet): switch the
 ## systems whose authored_state matches `state_name` (case-insensitive
 ## substring) for this owner's class. Unknown state -> counted miss.
+## Port-only: port signal->Niagara switch bridge over niagara_events.json; no shipped Script
+## bridge
 func notify_owner_state(owner: Node, state_name: String, on: bool = true) -> int:
 	_stats["notify_events"] = int(_stats.get("notify_events", 0)) + 1
 	var scope: String = _scope_for(owner)
@@ -278,6 +445,7 @@ func notify_owner_state(owner: Node, state_name: String, on: bool = true) -> int
 	return switched
 
 
+## Port-only: _scope_for() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _scope_for(owner: Node) -> String:
 	if owner != null and is_instance_valid(owner):
 		var id: int = owner.get_instance_id()
@@ -290,6 +458,7 @@ func _scope_for(owner: Node) -> String:
 	return ""
 
 
+## Port-only: _apply_signal() Godot state-application glue; no shipped UFunction count
 func _apply_signal(signal_name: String, owner: Node, first_arg: Variant) -> int:
 	var scope: String = _scope_for(owner)
 	var switched: int = 0
@@ -315,6 +484,7 @@ func _apply_signal(signal_name: String, owner: Node, first_arg: Variant) -> int:
 	return switched
 
 
+## Port-only: _bool_arg() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _bool_arg(v: Variant, fallback: bool) -> bool:
 	if v is bool:
 		return bool(v)
@@ -322,6 +492,7 @@ func _bool_arg(v: Variant, fallback: bool) -> bool:
 
 
 ## One facade switch with counted misses. Returns chunks switched (0 on miss).
+## Port-only: _switch() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _switch(system: String, on: bool, scope: String, why: String) -> int:
 	var name: String = system.strip_edges()
 	if name == "" or not _known_system(name):
@@ -353,6 +524,7 @@ func _switch(system: String, on: bool, scope: String, why: String) -> int:
 	return switched
 
 
+## Port-only: _known_system() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _known_system(name: String) -> bool:
 	for row_v: Variant in _rows:
 		if str((row_v as Dictionary).get("system", "")) == name:

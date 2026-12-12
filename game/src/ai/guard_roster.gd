@@ -79,7 +79,11 @@ const AUTHORED_BUCKETS: Dictionary = {
 	},
 	"DA_SpawnBucket_PrivateSecurity_Lanterns": {
 		"classes": ["/Game/Character/Guards/BP_GuardSecurity_ClubLantern.BP_GuardSecurity_ClubLantern_C"],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardSecurity_ClubLantern_C Super=BP_GuardEnforcer_Club_C
+		# (BP_GuardSecurity_ClubLantern.json:22-24); parent declares
+		# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+		# -- inherited Bouncer sight (25/30 m), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_LANTERN,
 		"model": MODEL_SECURITY,
 		"lantern": true,
@@ -101,7 +105,11 @@ const AUTHORED_BUCKETS: Dictionary = {
 			"/Game/Character/Guards/BP_GuardEnforcer_ClubLantern.BP_GuardEnforcer_ClubLantern_C",
 			"/Game/Character/Guards/BP_GuardEnforcer_ClubLanternB.BP_GuardEnforcer_ClubLanternB_C",
 		],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardEnforcer_ClubLantern{,B}_C Super=BP_GuardEnforcer_Club_C
+		# (ClubLantern:22-24, ClubLanternB:22-24); parent declares
+		# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+		# -- inherited Bouncer sight (25/30 m), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_LANTERN,
 		"model": MODEL_ENFORCER,
 		"lantern": true,
@@ -112,7 +120,10 @@ const AUTHORED_BUCKETS: Dictionary = {
 			"/Game/Character/Guards/BP_GuardSecurity_JasperingHall_ClubLantern.BP_GuardSecurity_JasperingHall_ClubLantern_C",
 			"/Game/Character/Guards/BP_GuardSecurity_JasperingHall_ClubLanternB.BP_GuardSecurity_JasperingHall_ClubLanternB_C",
 		],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: JasperingHall ClubLantern{,B} Super=HorseManor_Club
+		# (JasperingHall_ClubLantern{,B}.json:22-24), HorseManor Super=Club (:22-24);
+		# root declares AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_LANTERN,
 		"model": MODEL_SECURITY,
 		"lantern": true,
@@ -145,6 +156,8 @@ static var _json_buckets: Dictionary = {}
 static var _json_loaded: bool = false
 
 
+## Port-only: loads port producer spawners.json guard_buckets seam
+## (producer half BLOCKED-ON T01 per header)
 static func _load_json_buckets() -> void:
 	if _json_loaded:
 		return
@@ -173,12 +186,14 @@ static func _load_json_buckets() -> void:
 
 
 ## True when the producer emits the seven guard buckets.
+## Port-only: predicate over port producer bucket output presence
 static func produced() -> bool:
 	_load_json_buckets()
 	return _json_buckets.size() > 0
 
 
 ## Bucket names the producer emitted (empty when the data half is missing).
+## Port-only: lists port producer-emitted bucket names
 static func produced_buckets() -> Array[String]:
 	_load_json_buckets()
 	var out: Array[String] = []
@@ -189,6 +204,7 @@ static func produced_buckets() -> Array[String]:
 
 ## Authored roster row for a bucket name or a bucket-class path. Returns
 ## UNBOUND_ROW (plus `source="unbound"`) when nothing matches.
+## Steam: UTATActorSpawnBucketAsset::Entries (TAT.hpp:8327)
 static func roster_for(bucket_or_class: String) -> Dictionary:
 	var key: String = bucket_or_class.strip_edges()
 	if key == "":
@@ -230,6 +246,7 @@ static func roster_for(bucket_or_class: String) -> Dictionary:
 
 
 ## "unbound" row carrying the requested key so a log says what was ignored.
+## Port-only: builds port UNBOUND_ROW fallback for unbound roster seam
 static func unbound_row(requested: String) -> Dictionary:
 	var out: Dictionary = UNBOUND_ROW.duplicate(true)
 	out["requested"] = requested
@@ -239,6 +256,7 @@ static func unbound_row(requested: String) -> Dictionary:
 
 ## UE class paths may arrive with or without the `_C` suffix and with a
 ## `/Game/...` or bare-name spelling; compare the trailing object name only.
+## Port-only: port class-path normalisation (_C suffix, /Game/ prefix)
 static func _class_matches(a: String, b: String) -> bool:
 	var na: String = a.split("/")[-1].split(".")[-1].trim_suffix("_C")
 	var nb: String = b.split("/")[-1].split(".")[-1].trim_suffix("_C")
@@ -247,6 +265,7 @@ static func _class_matches(a: String, b: String) -> bool:
 
 ## Authored carried-key id for a guard, or "" when the roster says it carries
 ## none. `map_id` selects the map's key (Guildhall Key / Elway Manor Key).
+## Port-only: port map-id to GameState key-id table for KeyHolder row
 static func carried_key_id(row: Dictionary, map_id: String) -> String:
 	if row.get("carries_key", false) != true:
 		return ""
@@ -254,6 +273,7 @@ static func carried_key_id(row: Dictionary, map_id: String) -> String:
 
 
 ## Display name of the carried key for the pickpocket prompt.
+## Port-only: port display names for carried-key pickpocket prompt
 static func carried_key_name(key_id: String) -> String:
 	match key_id:
 		"key_guildhall":
@@ -266,6 +286,9 @@ static func carried_key_name(key_id: String) -> String:
 
 
 ## Authored patrol speed for a roster row.
+## Steam: DA_AIStatesToSpeed_Guard/Hauntstable StatesToSpeeds
+## (extracted/json/AI/Data/DA_AIStatesToSpeed_Guard.json;
+## extracted/json/AI/Data/DA_AIStatesToSpeed_Hauntstable.json)
 static func patrol_speed_m_s(row: Dictionary) -> float:
 	if str(row.get("profile", "")) == PROFILE_HAUNTSTABLE:
 		return PATROL_SPEED_HAUNTSTABLE_M_S

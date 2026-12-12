@@ -14,6 +14,7 @@ var _reports: Array[GdUnitReportSummary] = []
 var _text_formatter: Callable
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(text_formatter: Callable) -> void:
 	_text_formatter = text_formatter
 
@@ -22,6 +23,7 @@ func name() -> String:
 	return _name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func path() -> String:
 	return _resource_path.get_base_dir().replace("res://", "")
 
@@ -30,6 +32,7 @@ func get_resource_path() -> String:
 	return _resource_path
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func suite_count() -> int:
 	return _reports.size()
 
@@ -42,6 +45,7 @@ func suite_executed_count() -> int:
 	return executed
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_count() -> int:
 	var count := _test_count
 	for report in _reports:
@@ -53,6 +57,7 @@ func test_executed_count() -> int:
 	return test_count() - skipped_count()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func success_count() -> int:
 	return test_count() - error_count() - failure_count() - flaky_count() - skipped_count()
 
@@ -61,6 +66,7 @@ func error_count() -> int:
 	return _error_count
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func failure_count() -> int:
 	return _failure_count
 
@@ -69,6 +75,7 @@ func skipped_count() -> int:
 	return _skipped_count
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func flaky_count() -> int:
 	return _flaky_count
 
@@ -77,6 +84,7 @@ func orphan_count() -> int:
 	return _orphan_count
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func duration() -> int:
 	return _duration
 
@@ -85,14 +93,22 @@ func get_reports() -> Array:
 	return _reports
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_report(report: GdUnitReportSummary) -> void:
 	_reports.append(report)
 
 
 func report_state() -> String:
-	return calculate_state(error_count(), failure_count(), orphan_count(), flaky_count(), skipped_count())
+	return calculate_state(
+		error_count(),
+		failure_count(),
+		orphan_count(),
+		flaky_count(),
+		skipped_count(),
+	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func succes_rate() -> String:
 	return calculate_succes_rate(test_count(), error_count(), failure_count())
 
@@ -101,10 +117,16 @@ func succes_rate() -> String:
 func add_testcase(resource_path: String, suite_name: String, test_name: String) -> void:
 	for report: GdUnitTestSuiteReport in _reports:
 		if report.get_resource_path() == resource_path:
-			var test_report := GdUnitTestCaseReport.new(resource_path, suite_name, test_name, _text_formatter)
+			var test_report := GdUnitTestCaseReport.new(
+				resource_path,
+				suite_name,
+				test_name,
+				_text_formatter,
+			)
 			report.add_or_create_test_report(test_report)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_reports(
 	p_resource_path: String,
 	p_test_name: String,
@@ -115,6 +137,7 @@ func add_reports(
 			report.add_testcase_reports(p_test_name, p_reports)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_testsuite_report(p_resource_path: String, p_suite_name: String, p_test_count: int) -> void:
 	_reports.append(GdUnitTestSuiteReport.new(p_resource_path, p_suite_name, p_test_count, _text_formatter))
 
@@ -128,6 +151,7 @@ func add_testsuite_reports(
 			report.set_reports(p_reports)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_counters(
 	p_resource_path: String,
 	p_test_name: String,
@@ -144,6 +168,7 @@ func set_counters(
 				p_is_skipped, p_is_flaky, p_duration)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_testsuite_counters(
 	p_resource_path: String,
 	p_error_count: int,
@@ -155,10 +180,25 @@ func update_testsuite_counters(
 
 	for report: GdUnitTestSuiteReport in _reports:
 		if report.get_resource_path() == p_resource_path:
-			report._update_testsuite_counters(p_error_count, p_failure_count, p_orphan_count, p_skipped_count, p_flaky_count, p_duration)
-	_update_summary_counters(p_error_count, p_failure_count, p_orphan_count, p_skipped_count, p_flaky_count, 0)
+			report._update_testsuite_counters(
+				p_error_count,
+				p_failure_count,
+				p_orphan_count,
+				p_skipped_count,
+				p_flaky_count,
+				p_duration,
+			)
+	_update_summary_counters(
+		p_error_count,
+		p_failure_count,
+		p_orphan_count,
+		p_skipped_count,
+		p_flaky_count,
+		0,
+	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _update_summary_counters(
 	p_error_count: int,
 	p_failure_count: int,
@@ -175,7 +215,14 @@ func _update_summary_counters(
 	_duration += p_duration
 
 
-func calculate_state(p_error_count: int, p_failure_count: int, p_orphan_count: int, p_flaky_count: int, p_skipped_count: int) -> String:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func calculate_state(
+	p_error_count: int,
+	p_failure_count: int,
+	p_orphan_count: int,
+	p_flaky_count: int,
+	p_skipped_count: int,
+) -> String:
 	if p_error_count > 0:
 		return "ERROR"
 	if p_failure_count > 0:
@@ -189,6 +236,7 @@ func calculate_state(p_error_count: int, p_failure_count: int, p_orphan_count: i
 	return "PASSED"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func calculate_succes_rate(p_test_count: int, p_error_count: int, p_failure_count: int) -> String:
 	if p_failure_count == 0:
 		return "100%"
@@ -198,5 +246,6 @@ func calculate_succes_rate(p_test_count: int, p_error_count: int, p_failure_coun
 	return "%d" % ((0 if count < 0 else count) * 100.0 / p_test_count) + "%"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func create_summary(_report_dir: String) -> String:
 	return ""

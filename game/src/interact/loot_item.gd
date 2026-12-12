@@ -64,6 +64,7 @@ var _highlight_mat: StandardMaterial3D
 var label: Label3D
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	# A personal-chain item is not loot: joining "loot" would feed the loot
@@ -141,6 +142,7 @@ func _ready() -> void:
 	add_child(label)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	# A collected actor lingers for the authored pickup beat; freeze its idle
 	# spin so the beat reads as a pickup, not as a still-live world item.
@@ -150,6 +152,8 @@ func _process(delta: float) -> void:
 		visual_root.rotate_y(delta * 1.4)
 
 
+## Port-only: interactables() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func interactables() -> Dictionary:
 	if _interactables.is_empty():
 		var data: Variant = null
@@ -162,6 +166,7 @@ static func interactables() -> Dictionary:
 	return _interactables
 
 
+## Port-only: _loot_section() port loot-section accessor over generated data; no shipped counterpart
 static func _loot_section(tier: String) -> Dictionary:
 	var loot: Variant = interactables().get("loot", {})
 	if loot is Dictionary and (loot as Dictionary).has(tier):
@@ -173,6 +178,8 @@ static func _loot_section(tier: String) -> Dictionary:
 
 ## Spawnable rows for a tier (Value > 1: skips currency placeholders and
 ## the renown test item). Falls back to the full entry list when empty.
+## Steam: ATATLootActorBase (TAT.hpp:5361) / BP_LootActor_Base_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 static func spawn_pool(tier: String) -> Array:
 	var section: Dictionary = _loot_section(tier)
 	var entries: Array = section.get("entries", [])
@@ -187,6 +194,8 @@ static func spawn_pool(tier: String) -> Array:
 
 ## Deterministic tier entry (cycles the spawn pool). Returns {} when the
 ## table provides nothing.
+## Steam: ATATLootActorBase (TAT.hpp:5361) / BP_LootActor_Base_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 static func tier_entry(tier: String, index: int) -> Dictionary:
 	var pool: Array = spawn_pool(tier)
 	if pool.is_empty():
@@ -195,19 +204,27 @@ static func tier_entry(tier: String, index: int) -> Dictionary:
 	return (entry as Dictionary).duplicate() if entry is Dictionary else {}
 
 
+## Port-only: tier_min_value() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func tier_min_value(tier: String, fallback: float = 0.0) -> float:
 	return float(_loot_section(tier).get("min_value", fallback))
 
 
+## Port-only: tier_max_value() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func tier_max_value(tier: String, fallback: float = 0.0) -> float:
 	return float(_loot_section(tier).get("max_value", fallback))
 
 
+## Port-only: quest_flagship_value() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func quest_flagship_value(fallback: int = 2500) -> int:
 	return int(_loot_section("quest").get("flagship_value", fallback))
 
 
 ## Quest table entry for a contract loot tag ({} when unknown).
+## Port-only: quest_entry_for_tag() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func quest_entry_for_tag(tag: String) -> Dictionary:
 	var entries: Array = _loot_section("quest").get("entries", [])
 	for e: Variant in entries:
@@ -221,6 +238,8 @@ static func quest_entry_for_tag(tag: String) -> Dictionary:
 ## the interactables tier entries carry the matching `key` plus the authored
 ## `loot_tag` (e.g. "Loot.Minor.JewelKnife"). "" when the row is unknown, so
 ## quest_entry_for_tag keeps its fail-closed contract.
+## Port-only: tag_for_tier_row() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func tag_for_tier_row(tier: String, row: String) -> String:
 	if row == "":
 		return ""
@@ -236,6 +255,8 @@ static func tag_for_tier_row(tier: String, row: String) -> String:
 ## bucket rows by their authored display name (the loot_actors name IS the
 ## DT_LootInfo row name). 0.0 = no authored row (unparsed row / synthetic test
 ## item) and the pickup stays instant.
+## Port-only: authored_steal_time_s() port glue - no shipped UFunction counterpart verified;
+## behaviour anchor in file header
 static func authored_steal_time_s(tier: String, tag: String, item_label: String) -> float:
 	var entries: Array = _loot_section(tier).get("entries", [])
 	if tag != "":
@@ -251,6 +272,8 @@ static func authored_steal_time_s(tier: String, tag: String, item_label: String)
 
 ## Real quest value for a contract loot tag (e.g. "Loot.Quest.Diamond").
 ## Falls back to the quest flagship value (2500) when the tag is unknown.
+## Port-only: quest_value_for_tag() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func quest_value_for_tag(tag: String, fallback: int = -1) -> int:
 	if fallback < 0:
 		fallback = quest_flagship_value()
@@ -264,6 +287,7 @@ static func quest_value_for_tag(tag: String, fallback: int = -1) -> int:
 ## Spawn label-visibility policy (H-M19): quest items, major relics and
 ## personal-quest items name themselves; ordinary minor loot stays silent.
 ## `set_highlighted` restores this instead of inventing visibility.
+## Port-only: _authored_label_visible() port authored-data accessor; values authored,
 func _authored_label_visible() -> bool:
 	return is_quest_item or loot_tier == "major" or personal_quest_id != ""
 
@@ -272,6 +296,7 @@ func _authored_label_visible() -> bool:
 ## already reads as a hand prop (max dimension >= 0.08 m); tiny props grow
 ## to the tier target (minor 0.35 m, major 0.55 m, quest 0.45 m). Large
 ## authored props are NEVER downscaled (W2 audit 07 #18).
+## Port-only: _fit_prop_scale() port prop-fit helper over imported meshes; no shipped counterpart
 func _fit_prop_scale(inst: Node) -> void:
 	var boxes: Array = []
 	_collect_mesh_boxes(inst, Transform3D.IDENTITY, boxes)
@@ -299,6 +324,7 @@ func _fit_prop_scale(inst: Node) -> void:
 		prop_scale_kept_large += 1
 
 
+## Port-only: _collect_mesh_boxes() port scene-walk helper; no shipped counterpart
 func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array) -> void:
 	var my_tr := parent_tr
 	if n is Node3D:
@@ -316,6 +342,8 @@ func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array) -> void:
 ## contract relic the player must take). Quest items read Take; regular loot
 ## keeps Steal. A full carried inventory reads the authored INVENTORY FULL
 ## line (loot_inventory.gd) instead of an action that cannot complete.
+## Steam: ATATLootActorBase (TAT.hpp:5361) / BP_LootActor_Base_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func get_interact_prompt() -> String:
 	# INF-H07: a full carried inventory must read the authored INVENTORY FULL
 	# refusal, not an action that cannot complete. The capacity check runs before
@@ -341,6 +369,8 @@ func get_interact_prompt() -> String:
 
 ## Interaction LOS point (W2): named loot is grounded on its mesh AABB, so the
 ## origin can be inside the item; +0.4 m targets the readable top of the prop.
+## Steam: ATATLootActorBase (TAT.hpp:5361) / BP_LootActor_Base_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 0.4
 
@@ -349,6 +379,8 @@ func get_interact_point() -> Vector3:
 ## 4 s on the big relics). The player controller gates its tap->hold on this;
 ## `interact()` itself stays the instant apply so scripted/QA callers keep the
 ## documented synchronous contract.
+## Steam: ATATLootActorBase (TAT.hpp:5361) / BP_LootActor_Base_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func get_interact_hold_seconds() -> float:
 	if personal_quest_id != "":
 		return 0.0
@@ -361,6 +393,8 @@ func get_interact_hold_seconds() -> float:
 	return base
 
 
+## Steam: ATATLootActorBase (TAT.hpp:5361) / BP_LootActor_Base_C
+## (extracted/json/Gameplay/Loot/Actors/BP_LootActor_Base.json)
 func interact(actor: Node) -> void:
 	if get_meta("collected", false):
 		return
@@ -391,6 +425,7 @@ func interact(actor: Node) -> void:
 ## Theban Owl path: a personal item, not loot. Advance the chain through the
 ## controller only, then let the mission spawn the courier right away. No
 ## GameState.add_loot, no value, no quest_item_acquired, no objective/fact.
+## Port-only: _interact_personal_quest() port numeric/text coercion glue; no shipped counterpart
 func _interact_personal_quest() -> void:
 	var result: Dictionary = PersonalQuestScript.acquire_owl()
 	if not bool(result.get("ok", false)) or str(result.get("stage", "")) != "carrying":
@@ -403,6 +438,8 @@ func _interact_personal_quest() -> void:
 	queue_free()
 
 
+## Port-only: interact-protocol seam (set_highlighted) - Godot port contract, no shipped UFunction
+## counterpart
 func set_highlighted(on: bool) -> void:
 	# H-M19: highlight drives the xray silhouette only. It must never invent
 	# label visibility (`on or ...` re-showed a minor label the HUD suppressed
@@ -413,6 +450,8 @@ func set_highlighted(on: bool) -> void:
 		XrayOverlay.set_xray_highlight(visual_root, on, "loot")
 
 
+## Port-only: interact-protocol seam (set_xray_highlight) - Godot port contract, no shipped
+## UFunction counterpart
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
 

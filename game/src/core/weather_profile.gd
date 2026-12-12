@@ -12,7 +12,7 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ## BP_WeatherPreset_* exports; fields absent from the source JSON are left
 ## untouched on the live environment (never invented).
 ##
-## Unit conversions (documented, applied in one place so they stay honest):
+## Calibrations/conversions (documented, applied in one place so they stay honest):
 ## - FOG_DENSITY_SCALE = 0.03: KF capture calibration (NOT a cm->m derivation).
 ##   Engine.hpp 14622-14682 proves only unitless FogDensity / FogHeightFalloff
 ##   floats exist (offsets only, no unit/formula/default), and factor 0.03
@@ -63,7 +63,9 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ##   outdoor presets only; a room has no height gradient).
 ## - moon_light.source_angle -> DirectionalLight3D.light_angular_distance (1:1
 ##   degrees). sky.volumetric_cloud_visible gates the procedural cloud stand-in.
-## - Night presets (`gloomy`, `midnight_clear*`) take AGX + NIGHT_EXPOSURE.
+## - Night presets (`gloomy`, `midnight_clear*`) take AGX; exposure ships the
+##   authored pow(2,bias) only (REAP-WORLD: invented NIGHT_EXPOSURE max-floor
+##   deleted, reap-world-re.md §b).
 ## - `TAT2_AEM=fixed` (default) keeps that constant path exactly. `model` uses
 ##   the authored AEM_Basic fields + V3 curve through `auto_exposure.gd`; it
 ##   resolves to the same 1.15 at the documented night anchor and is a no-op
@@ -85,6 +87,17 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ##   wiring; `rain_intensity_01()` is the ONE preset -> 0..1 converter those
 ##   consumers use (it saturates an out-of-domain preset and warns, see below).
 ##   This module never spawns rain.
+##
+## REAP-WORLD STILL_UNVERIFIED groups (generated, zero consumers here):
+## `wind.*`, `lightning.*`, `effects.*`, `tracked_surfaces.*` are emitted by
+## tools/parse_weather.py from authored BP_WeatherPreset_* fields
+## (EnableWind/windStrength/WindDebrisAmount/WindStrengthTurbulence/
+## windDirection/track-nearby-surface natives, TAT.hpp:6949-6963) but have
+## no recovered consumer semantics in this module (the shipped MPC/Niagara
+## setters are not yet RE'd). No consumer is invented; the keys stay
+## generated-but-unread until that RE lands.
+## Steam: ATATWeatherPreset wind/tracked-surfaces group (TAT.hpp:6949-6963);
+## reap-world-re.md §b rows 20/22
 
 const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
 ## W6G: SoundCarry accessor delegates the tag join to the hearing layer, so the
@@ -152,17 +165,10 @@ const AMBIENT_UE_TO_GODOT := 0.08
 ## different quantities, and their ratio is a property of the authored sky, not
 ## an error signal.
 const IBL_AMBIENT_PORT_SCALE := 1.0
-# The authored Guildhall night needs a small exposure lift under AGX; the
-# old ACES 1.0 path left the gate at p50 0.04-0.06 against the reference
-# 0.10-0.11. W5C scoped this to the bare preset id "midnight_clear", which NO
-# map resolves to (`map_weather.json`: guildhall -> gloomy), so the Guildhall --
-# WX.1 port inference note: the manager authors no PresetOverrides for guildhall, so gloomy is an
-# evidence-routed port inference, not an authored PresetOverrides row. --
-# the map this calibration was measured on (KF16/KF17/KF18 are Guildhall frames)
-# -- ran at 1.0, i.e. exactly the configuration the sentence above says crushes
-# the gate. T07 applies it to every authored night preset through
-# is_night_preset() instead of an exact-id match.
-const NIGHT_EXPOSURE := 1.15
+# REAP-WORLD cut (reap-world-re.md §b): the invented NIGHT_EXPOSURE=1.15
+# max-floor is deleted with its only application (apply_environment).
+# Night AGX exposure ships the authored tonemap_exposure() pow(2,bias)
+# value only (see tonemap_exposure).
 ## Authored AutoExposureBiasCurve (`Curve_Exposure_Compensation_Float_V3`, the
 ## curve the Gloomy -> Base_Skybox -> Base weather chain selects) now lives in
 ## `auto_exposure.gd` (one table, one reader) and is read through GameData's
@@ -176,18 +182,10 @@ const EV_CURVE_NIGHT_EV100 := -3.0
 # the 2500-lumen security spot into a white halo. 0.02 keeps the practicals
 # warm but stops the bloom from filling the frame.
 const BLOOM_TO_GLOW := 0.02
-## P3 companion: fog-energy compensation ceiling. Both density branches
-## share one cap so the tuning lives in one place, not two literals.
-const FOG_ENERGY_COMP_MAX := 8.0
-## FIX_SPEC P0 #2: the indoor Den's near-black blue inscattering (lum ~0.0019)
-## divided up to 13.4x and hit the 8.0 ceiling, veiling the attic in flat blue.
-## Keep the 0.003 density but cap the Den compensation at 2.0.
-const DEN_FOG_ENERGY_COMP_MAX := 2.0
-## Den fog-energy targets in `apply_environment` (PORT_DECISION pinned
-## tuning; no capture ref exists in repo). Low-density vs high-density Den
-## branches seek these fog-energy levels via `_clamped_fog_compensation`.
-const DEN_FOG_ENERGY_TARGET_LOW := 0.06
-const DEN_FOG_ENERGY_TARGET_HIGH := 0.025
+## REAP-WORLD cut (reap-world-re.md §b): the Den fog-energy compensation
+## constants (FOG_ENERGY_COMP_MAX / DEN_FOG_ENERGY_*) are deleted with
+## _clamped_fog_compensation; the indoor path ships authored inscattering
+## verbatim like the outdoor path (see apply_environment).
 ## P4 companion: off-Den glow uses 3 mip levels (0-2), not 5, and a 0.9x
 ## HDR scale instead of 2.0x. Levels 3-4 are explicitly disabled so a preset
 ## that leaves them on cannot stack 5 mips + 2x HDR outside the Den.
@@ -256,11 +254,8 @@ static var _ibl_state_logged: bool = false
 static var _aem_logged: bool = false
 static var _aem_non_night_logged: bool = false
 static var _cubemap_ambient_logged: bool = false
-## P3 single-sample: the clamp fires once per preset per apply (9 loud lines
-## in the reference log for 4 presets). Only the first clamp is loud; the
-## rest are counted silently. fog_clamp_total() exposes the exact count.
-static var _fog_clamp_total: int = 0
-static var _fog_clamp_sample_logged: bool = false
+# REAP-WORLD cut: _fog_clamp_total/_fog_clamp_sample_logged deleted with
+# _clamped_fog_compensation (their only writer); no external reader exists.
 ## Desktop quality toggle (P2 companion). The old path enabled volumetric
 ## fog + SSIL + 48-step SSR on every desktop GPU with no way down. Levels:
 ## 2 = high (current desktop behaviour), 1 = medium (SSR steps halved, no
@@ -279,49 +274,10 @@ static var _invalid_value_warned: Dictionary = {}
 ## Fallback-environment dispatches this session (04-32 core half).
 static var _fallback_active_total: int = 0
 
-
-## P3: the old compensation divided up to 24x on pre-exposed dark presets
-## and whited out the fog. Capped at FOG_ENERGY_COMP_MAX; anything above
-## logs the preset so the authored value stays visible, never silently cut.
-static func _clamped_fog_compensation(
-	want_energy: float,
-	is_low_density: bool,
-	preset: Dictionary,
-) -> float:
-	if is_indoor_preset(preset):
-		return clampf(want_energy, 1.0, DEN_FOG_ENERGY_COMP_MAX)
-	if want_energy <= FOG_ENERGY_COMP_MAX:
-		return maxf(want_energy, 1.0)
-	_fog_clamp_total += 1
-	if _fog_clamp_sample_logged:
-		return FOG_ENERGY_COMP_MAX
-	_fog_clamp_sample_logged = true
-	var fog_c: Variant = fog_light_color(preset)
-	var lum_dbg: String = "?"
-	if fog_c is Color:
-		var fc: Color = fog_c as Color
-		lum_dbg = str(snappedf(0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b, 0.0005))
-	push_warning(
-		"[weather_profile] fog energy compensation clamped ",
-		snappedf(want_energy, 0.1),
-		"x -> ",
-		FOG_ENERGY_COMP_MAX,
-		"x for preset '",
-		str(preset.get("preset", "?")),
-		"' (fog_lum=",
-		lum_dbg,
-		", low_density=",
-		is_low_density,
-		", clamp_total=",
-		_fog_clamp_total,
-		")",
-	)
-	return FOG_ENERGY_COMP_MAX
-
-
-## Exact clamp count this session (first clamp is the loud sample line).
-static func fog_clamp_total() -> int:
-	return _fog_clamp_total
+## REAP-WORLD cut (reap-world-re.md §b): _clamped_fog_compensation() and
+## fog_clamp_total() are deleted with the Den fog-compensation application
+## (apply_environment ships authored inscattering verbatim instead).
+## No external consumer of either symbol exists in game/src or tools/.
 
 
 ## Fail-closed numeric validation: returns `float(raw)` ONLY when `raw` is an
@@ -335,6 +291,7 @@ static func _finite_number(raw: Variant) -> Variant:
 
 
 ## Counted note for an invalid authored value (once per preset+field).
+## Port-only: _invalid_note() port diagnostic-note glue; no shipped counterpart
 static func _invalid_note(preset: Dictionary, field: String, value: Variant) -> void:
 	_invalid_value_total += 1
 	var pid: String = str(preset.get("preset", "?"))
@@ -346,19 +303,25 @@ static func _invalid_note(preset: Dictionary, field: String, value: Variant) -> 
 
 
 ## Invalid authored values rejected this session (04-54).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func invalid_value_total() -> int:
 	return _invalid_value_total
 
 
 ## Fallback-environment dispatches this session (04-32).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func fallback_active_total() -> int:
 	return _fallback_active_total
 
 
-## PORT_DECISION "single-owner fallback; mission_controller must delegate here
+## STILL_UNVERIFIED "single-owner fallback; mission_controller must delegate here
 ## (integrator swap)" — replicates EXACTLY the values in
 ## mission_controller.gd `_apply_fallback_environment` (kept byte-identical
 ## until the integrator swaps the call site; do not edit mission_controller here).
+## Port-only: port single-owner fallback environment; mission_controller delegation still
+## STILL_UNVERIFIED per doc comment
 static func apply_fallback_environment(env: Environment) -> void:
 	if env == null:
 		return
@@ -377,10 +340,14 @@ static func apply_fallback_environment(env: Environment) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func set_quality_level(level: int) -> void:
 	_quality_override = clampi(level, 0, 2)
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func quality_level() -> int:
 	if _quality_override >= 0:
 		return _quality_override
@@ -400,6 +367,7 @@ static func quality_level() -> int:
 	return 2
 
 
+## Port-only: _load_json() port data-load glue; authored data read via Godot resources/JSON
 static func _load_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
@@ -410,12 +378,16 @@ static func _load_json(path: String) -> Variant:
 
 
 ## Drops all cached tables/presets so the next lookup re-reads disk.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func reload_weather_cache() -> void:
 	_map_table_cache = {}
 	_map_table_ready = false
 	_preset_cache = {}
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func load_map_table() -> Dictionary:
 	if _map_table_ready:
 		return _map_table_cache
@@ -436,6 +408,8 @@ static func load_map_table() -> Dictionary:
 	return _map_table_cache
 
 
+## Steam: UTATWeatherSettings::GetWeatherPresetClassForWeatherType (TAT.hpp:14192); port
+## map->preset-name table
 static func preset_name_for_map(map_id: String) -> String:
 	var table: Dictionary = load_map_table()
 	var entry: Variant = table.get(map_id)
@@ -444,6 +418,8 @@ static func preset_name_for_map(map_id: String) -> String:
 	return ""
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func load_preset(preset_name: String) -> Dictionary:
 	if preset_name == "":
 		return {}
@@ -466,12 +442,15 @@ static func load_preset(preset_name: String) -> Dictionary:
 	return {}
 
 
+## Steam: UTATWeatherSettings::GetCurrentWeatherPresetClass (TAT.hpp:14194); port preset loader
 static func preset_for_map(map_id: String) -> Dictionary:
 	return load_preset(preset_name_for_map(map_id))
 
 
 ## W6G: authored weather gameplay tag for a map (`weather_tag` in
 ## map_weather.json, e.g. Weather.Type.Gloomy). "" when the map has no row.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func weather_tag_for_map(map_id: String) -> String:
 	var entry_v: Variant = load_map_table().get(map_id)
 	if entry_v is Dictionary:
@@ -484,6 +463,8 @@ static func weather_tag_for_map(map_id: String) -> String:
 ## map/weather/side is unknown; the hearing layer then fails closed to 1.0.
 ## Indoor/outdoor is the same preset classification the environment apply uses
 ## (the Den is the only indoor preset), so AI hearing and fog share one rule.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sound_carry_for_map(map_id: String, indoors: bool) -> Dictionary:
 	var tag: String = weather_tag_for_map(map_id)
 	if tag == "":
@@ -493,6 +474,8 @@ static func sound_carry_for_map(map_id: String, indoors: bool) -> Dictionary:
 
 ## W6G: multiplicative sound-carry range modifier for the map's weather type and
 ## the indoor/outdoor side. 1.0 for unknown maps/weather (fail closed).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sound_carry_multiplier_for_map(map_id: String, indoors: bool) -> float:
 	var tag: String = weather_tag_for_map(map_id)
 	if tag == "":
@@ -500,6 +483,8 @@ static func sound_carry_multiplier_for_map(map_id: String, indoors: bool) -> flo
 	return HearingData.weather_sound_carry_multiplier(tag, indoors)
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func gi_mode() -> String:
 	var mode: String = OS.get_environment(ENV_GI_MODE).strip_edges().to_lower()
 	if mode == "off" or mode == "ssil" or mode == "sdfgi":
@@ -512,12 +497,16 @@ static func gi_mode() -> String:
 ## it with SSAO (see `apply_gi_and_ao`). Turning it off flattens contact depth
 ## against the shipped reference, so `TAT2_AO=off` stays a diagnostic / A-B
 ## capture switch, never the default. The default is ON.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func ao_enabled() -> bool:
 	return OS.get_environment(ENV_AO_MODE).strip_edges().to_lower() != "off"
 
 
 ## Applies the desktop indirect/occlusion passes. Called from apply_environment
 ## so the QA levers live in exactly one place.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func apply_gi_and_ao(env: Environment, desktop_quality: int) -> void:
 	if env == null or desktop_quality < 2:
 		return
@@ -553,12 +542,16 @@ static func apply_gi_and_ao(env: Environment, desktop_quality: int) -> void:
 
 
 ## True when the map's authored preset is the indoor (Den style) environment.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func map_is_indoor(map_id: String) -> bool:
 	return is_indoor_preset(preset_for_map(map_id))
 
 
 ## True when a ceiling/soffit is above `world_pos`. A missing world fails closed
 ## to the map preset (handled by the callers).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func is_indoors_at(
 	space: PhysicsDirectSpaceState3D,
 	world_pos: Vector3,
@@ -577,6 +570,8 @@ static func is_indoors_at(
 ## Sound-carry multiplier for a listener at `world_pos`: the preset indoor side
 ## wins when the map itself is indoor (the Den), otherwise the ceiling probe
 ## decides. 1.0 for unknown maps/weather (fail closed).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sound_carry_multiplier_at(
 	map_id: String,
 	space: PhysicsDirectSpaceState3D,
@@ -588,6 +583,7 @@ static func sound_carry_multiplier_at(
 	return sound_carry_multiplier_for_map(map_id, is_indoors_at(space, world_pos, exclude))
 
 
+## Port-only: _section() port data-section accessor; no shipped counterpart
 static func _section(preset: Dictionary, key: String) -> Dictionary:
 	var s: Variant = preset.get(key)
 	if s is Dictionary:
@@ -595,6 +591,7 @@ static func _section(preset: Dictionary, key: String) -> Dictionary:
 	return {}
 
 
+## Port-only: _color_of() port value-conversion helper; no shipped counterpart
 static func _color_of(arr: Variant) -> Variant:
 	if arr is Array and (arr as Array).size() >= 3:
 		var r: Variant = _finite_number(arr[0])
@@ -605,6 +602,7 @@ static func _color_of(arr: Variant) -> Variant:
 	return null
 
 
+## Port-only: _has_color() port accessor/predicate glue; no shipped counterpart
 static func _has_color(arr: Variant) -> bool:
 	if not (arr is Array) or (arr as Array).size() < 3:
 		return false
@@ -614,6 +612,8 @@ static func _has_color(arr: Variant) -> bool:
 # --- Typed getters (null / false when the source preset lacks the field). ---
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func fog_density(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "fog").get("density")
 	if raw == null:
@@ -625,6 +625,8 @@ static func fog_density(preset: Dictionary) -> Variant:
 	return v
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func fog_light_color(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "fog").get("inscattering")
 	if _has_color(c):
@@ -632,6 +634,8 @@ static func fog_light_color(preset: Dictionary) -> Variant:
 	return null
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func fog_sun_scatter(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "fog").get("directional_inscattering")
 	if c != null and not _has_color(c):
@@ -645,16 +649,21 @@ static func fog_sun_scatter(preset: Dictionary) -> Variant:
 ## Indoor presets keep the exact authored fog/inscattering: the Den sky is a
 ## window pane, not a horizon. Exact-id single owner (04-56): lowercased preset
 ## id == "midnight_clear_thieves_den" or == "thieves_den" — no substring checks.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func is_indoor_preset(preset: Dictionary) -> bool:
 	var pid: String = str(preset.get("preset", "")).to_lower()
 	return pid == "midnight_clear_thieves_den" or pid == "thieves_den"
 
 
-## Authored night rows (see NIGHT_EXPOSURE). A preset is a night preset when it
+## Authored night rows. Exposure ships authored pow(2,bias) only
+## (REAP-WORLD cut of the NIGHT_EXPOSURE floor). A preset is a night preset when it
 ## is `gloomy` or a `midnight_clear*` row, or when its authored weather tag says
 ## so. `dense_fog`/`heavy_rain` are deliberately excluded: the Old Manor and
 ## Jaspering night grading has no reference calibration in this repo, and
 ## changing their exposure would be an unmeasured edit.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func is_night_preset(preset: Dictionary) -> bool:
 	var pid: String = str(preset.get("preset", "")).to_lower()
 	if pid == "gloomy" or pid.begins_with("midnight_clear"):
@@ -666,6 +675,8 @@ static func is_night_preset(preset: Dictionary) -> bool:
 ## Authored V3 exposure-compensation curve, delegated to `auto_exposure.gd`
 ## (GameData's standalone curve index, transcribed keys as fallback). Kept as a
 ## WeatherProfile entry point because T07/probe code reads it here.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func ev_curve_bias(ev100: float) -> float:
 	return AutoExposure.ev_curve_bias(ev100)
 
@@ -673,6 +684,8 @@ static func ev_curve_bias(ev100: float) -> float:
 ## Authored UE LightSourceAngle -> Godot DirectionalLight3D.light_angular_distance
 ## (both degrees, 1:1). The soft night-sky moon is part of the authored look; the
 ## port left the angular distance at 0 (hard-edged shadows).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_source_angle(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "moon_light").get("source_angle")
 	if raw == null:
@@ -694,6 +707,8 @@ static func moon_source_angle(preset: Dictionary) -> Variant:
 ## APPROXIMATE: UE's exact height integral and its fog-base offset are not
 ## recovered (the base is assumed 0); indoor presets keep a uniform fog because
 ## the Den is a room, not a street.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func fog_height_density(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "fog").get("height_falloff")
 	if raw == null:
@@ -708,6 +723,8 @@ static func fog_height_density(preset: Dictionary) -> Variant:
 ## Authored volumetric-cloud visibility. False means the preset authors no
 ## volumetric cloud pass for that sky (the Den and midnight_clear); the port's
 ## procedural FBM stand-in used to draw clouds on every preset regardless.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_clouds_visible(preset: Dictionary) -> bool:
 	var raw: Variant = _section(preset, "sky").get("volumetric_cloud_visible")
 	# CR457: authored true/false are valid values (false = Den/midnight_clear
@@ -724,6 +741,8 @@ static func sky_clouds_visible(preset: Dictionary) -> bool:
 ## `res://assets/ue/Content/Cubemaps/<id>/face_*.hdr`, indexed by
 ## `cubemaps.json` (CubemapLoader.load_index()). Returns "" when the preset
 ## authors none.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_cubemap_path(preset: Dictionary) -> String:
 	return str(_section(preset, "sky").get("cubemap", ""))
 
@@ -732,6 +751,8 @@ static func sky_cubemap_path(preset: Dictionary) -> String:
 ## CubemapLoader.load_index(): by_ue_path maps the authored UE path to a cube
 ## id, and that record's `faces.px` is the shipped face path
 ## (e.g. res://assets/ue/Content/Cubemaps/<id>/face_px.hdr). "" on any miss.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_cubemap_res_path(preset: Dictionary) -> String:
 	var ue_path: String = sky_cubemap_path(preset)
 	if ue_path == "":
@@ -756,6 +777,8 @@ static func sky_cubemap_res_path(preset: Dictionary) -> String:
 ## sky_cubemap_res_path via CubemapLoader.load_index()); the caller keeps
 ## `ambient_light_sky_contribution = 0` (a flat authored colour) rather than
 ## mixing the display-space sky shader into ambient, which would darken it.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_ibl_state(preset: Dictionary) -> Dictionary:
 	var res_path: String = sky_cubemap_res_path(preset)
 	var available: bool = res_path != "" and ResourceLoader.exists(res_path)
@@ -773,13 +796,18 @@ static func sky_ibl_state(preset: Dictionary) -> Dictionary:
 ## ambient 0.16-0.35 (measurable 2.6x exposure and 11x ambient gap, finding
 ## C1-09). These are the same authored numbers the gameplay path applies, so T05
 ## can replace its constants with this dictionary and keep one grade.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func stage_grade_values(preset: Dictionary) -> Dictionary:
 	var amb: Variant = ambient_energy(preset)
 	var glow: Variant = glow_intensity(preset)
 	var night: bool = is_night_preset(preset)
+	# REAP-WORLD align: authored pow(2,bias) only; the invented
+	# NIGHT_EXPOSURE floor no longer applies here either.
+	var expo: Variant = tonemap_exposure(preset)
 	return {
 		"tonemap_mode": Environment.TONE_MAPPER_AGX if night else Environment.TONE_MAPPER_ACES,
-		"tonemap_exposure": NIGHT_EXPOSURE if night else 1.0,
+		"tonemap_exposure": float(expo) if expo != null else 1.0,
 		"ambient_light_color": ambient_color(preset),
 		"ambient_light_energy": float(amb) if amb != null else AMBIENT_ENERGY_MIN,
 		"glow_intensity": float(glow) if glow != null else 0.0,
@@ -790,6 +818,8 @@ static func stage_grade_values(preset: Dictionary) -> Dictionary:
 ## Outdoor fog/sky colour: authored FogInscatteringLuminance verbatim
 ## (cloud colour only when the preset authors no inscattering). Sprint
 ## Wave-3 W2 deleted the luminance floor + blend stages -- see fog_haze_color.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func fog_haze_color(preset: Dictionary) -> Variant:
 	# Sprint Wave-3 W2 (audit 04 P1): authored FogInscatteringLuminance hue
 	# at the authored luminance -- NO floor, NO blend stages. The old
@@ -804,6 +834,8 @@ static func fog_haze_color(preset: Dictionary) -> Variant:
 	return hue_v as Color
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_energy(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "moon_light").get("intensity")
 	if raw == null:
@@ -815,6 +847,8 @@ static func moon_energy(preset: Dictionary) -> Variant:
 	return clampf(float(v) * MOON_ENERGY_SCALE, MOON_ENERGY_MIN, MOON_ENERGY_MAX)
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_color(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "moon_light").get("color")
 	if _has_color(c):
@@ -828,6 +862,8 @@ static func moon_color(preset: Dictionary) -> Variant:
 ## to Godot space (tools/parse_tables.py:91), then the UE5 +X aim -> Godot -Z
 ## aim fix-up applied to lights in level_loader.gd:1479. Returns null when the
 ## preset carries no pitch/yaw.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_basis(preset: Dictionary) -> Variant:
 	var ml: Dictionary = _section(preset, "moon_light")
 	if ml.get("pitch") == null or ml.get("yaw") == null:
@@ -862,6 +898,8 @@ static func moon_basis(preset: Dictionary) -> Variant:
 	return Basis(c0, c1, c2) * Basis(Vector3.UP, -PI * 0.5)
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func ambient_color(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "sky").get("light_color")
 	if _has_color(c):
@@ -872,6 +910,8 @@ static func ambient_color(preset: Dictionary) -> Variant:
 ## The flat SkyLight substitute: a UI-space authored intensity mapped to a
 ## Godot ambient energy and clamped. This is the `TAT2_IBL=off` path and is
 ## **not** a measurement of the authored cube — see ibl_ambient_energy().
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func ambient_energy(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "sky").get("intensity")
 	if raw == null:
@@ -889,6 +929,8 @@ static func ambient_energy(preset: Dictionary) -> Variant:
 ## path multiplies a *measured* linear radiance by it. A SkyLight that authors
 ## no Intensity keeps UE's default of 1.0 rather than 0.0 (0.0 would erase the
 ## cube instead of leaving it un-scaled).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_intensity(preset: Dictionary) -> float:
 	var raw: Variant = _section(preset, "sky").get("intensity")
 	if raw == null:
@@ -906,10 +948,14 @@ static func sky_intensity(preset: Dictionary) -> float:
 ## Do not compare this with ambient_energy(): that one is a tuned 0..0.35
 ## substitute for the IBL, so `7.7e-4 * 2.0 = 1.54e-3` here versus
 ## `2.0 * 0.08 = 0.16` there is a different-quantity ratio, never a regression.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func ibl_ambient_energy(preset: Dictionary, irradiance_lum: float) -> float:
 	return maxf(irradiance_lum, 0.0) * sky_intensity(preset) * IBL_AMBIENT_PORT_SCALE
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func background_color(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "sky").get("overall_color")
 	if _has_color(c):
@@ -917,6 +963,8 @@ static func background_color(preset: Dictionary) -> Variant:
 	return null
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func saturation(preset: Dictionary) -> Variant:
 	var pp := _section(preset, "postprocess")
 	if pp.get("saturation") != null:
@@ -934,6 +982,8 @@ static func saturation(preset: Dictionary) -> Variant:
 	return null
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func brightness(preset: Dictionary) -> Variant:
 	var g: Variant = _section(preset, "postprocess").get("gain_midtones")
 	if g != null and not _has_color(g):
@@ -944,6 +994,8 @@ static func brightness(preset: Dictionary) -> Variant:
 	return null
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func shadow_gain(preset: Dictionary) -> Variant:
 	var g: Variant = _section(preset, "postprocess").get("gain_shadows")
 	if g != null and not _has_color(g):
@@ -964,6 +1016,8 @@ static func shadow_gain(preset: Dictionary) -> Variant:
 ## never subtracts, so the P0.1 midtones/highlights remain the floor. Omitting
 ## them (<= 0, the defaults) returns the legacy ramp bit-for-bit, so every
 ## pre-P1 caller is unchanged. Den P1 uses black_lift=0.022 / toe_end=0.030.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func build_shadow_toe_lut(
 	gain_shadow: float,
 	shadow_contrast: float = 1.0,
@@ -1041,6 +1095,8 @@ static func build_shadow_toe_lut(
 	return tex
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func tonemap_exposure(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "postprocess").get("auto_exposure_bias")
 	if raw == null:
@@ -1054,6 +1110,8 @@ static func tonemap_exposure(preset: Dictionary) -> Variant:
 	return clampf(pow(2.0, float(v)), 0.05, 16.0)
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func glow_intensity(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "postprocess").get("bloom_intensity")
 	if raw == null:
@@ -1065,6 +1123,7 @@ static func glow_intensity(preset: Dictionary) -> Variant:
 	return clampf(float(v) * BLOOM_TO_GLOW, 0.0, 0.8)
 
 
+## Steam: ATATWeatherPreset::EnableRain@0x2E8 (TAT.hpp:6944)
 static func enable_rain(preset: Dictionary) -> bool:
 	return bool(_section(preset, "rain").get("enabled", false))
 
@@ -1073,6 +1132,7 @@ static func enable_rain(preset: Dictionary) -> bool:
 ## parameter: it can leave the authored game-parameter domain (`blood_moon`
 ## authors 10.0). Consumers that feed the authored 0..1 RTPC or a 0..1 visual
 ## parameter must go through `rain_intensity_01()`.
+## Steam: ATATWeatherPreset::RainIntensity@0x2EC (TAT.hpp:6945)
 static func rain_intensity(preset: Dictionary) -> Variant:
 	return _section(preset, "rain").get("intensity")
 
@@ -1098,6 +1158,8 @@ static func rain_intensity(preset: Dictionary) -> Variant:
 ##
 ## Returns `null` when the preset carries no `rain.intensity` (the caller keeps
 ## its parameter at the authored/control-plane default).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func rain_intensity_01(preset: Dictionary) -> Variant:
 	var raw: Variant = rain_intensity(preset)
 	if raw == null:
@@ -1113,6 +1175,7 @@ static func rain_intensity_01(preset: Dictionary) -> Variant:
 
 
 ## Counts one out-of-domain rain intensity (and warns once per preset id).
+## Port-only: _rain_domain_note() port rain-domain diagnostic; no shipped counterpart
 static func _rain_domain_note(value: float, preset: Dictionary) -> void:
 	_rain_domain_total += 1
 	var pid: String = str(preset.get("preset", "?"))
@@ -1125,11 +1188,15 @@ static func _rain_domain_note(value: float, preset: Dictionary) -> void:
 
 ## Out-of-domain rain intensities seen this session (the warning path's count;
 ## suite 121 asserts it so the branch cannot silently disappear).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func rain_domain_warnings() -> int:
 	return _rain_domain_total
 
 
 ## Preset ids whose out-of-domain intensity has been reported (sorted).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func rain_domain_warned_presets() -> Array:
 	var out: Array = _rain_domain_warned.keys()
 	out.sort()
@@ -1137,23 +1204,49 @@ static func rain_domain_warned_presets() -> Array:
 
 
 ## QA hook: forgets the warning bookkeeping (suite 121 / a content reload).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func reset_rain_domain_warnings() -> void:
 	_rain_domain_total = 0
 	_rain_domain_warned.clear()
 
 
+## Steam: ATATWeatherPreset::GroundWetness@0xF0 (TAT.hpp:6946)
 static func ground_wetness(preset: Dictionary) -> Variant:
 	return _section(preset, "rain").get("ground_wetness")
+
+
+## Steam: ATATWeatherPreset::CameraWetness@0x2F4 (TAT.hpp:6947); generated
+## as the top-level preset key `camera_wetness` by tools/parse_weather.py:559
+## (gloomy 1.0, stormy 0.5, most rows 0.0). Domain guard clamp [0,1] mirrors
+## moon_source_angle. Null sentinel when absent/invalid (never an invented
+## default): weather_visuals falls back to rain-intensity behaviour only
+## in that case (reap-world-re.md §b row 19).
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
+static func camera_wetness(preset: Dictionary) -> Variant:
+	var raw: Variant = preset.get("camera_wetness")
+	if raw == null:
+		return null
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "camera_wetness", raw)
+		return null
+	return clampf(float(v), 0.0, 1.0)
 
 
 ## Raw sky/moon getters for weather_visuals (null when the source JSON lacks
 ## the field; no invention, fallbacks live in weather_visuals and are labelled).
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_stars_brightness(preset: Dictionary) -> Variant:
 	return _section(preset, "sky").get("stars_brightness")
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_cloud_color(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "sky").get("cloud_color")
 	if _has_color(c):
@@ -1161,14 +1254,20 @@ static func sky_cloud_color(preset: Dictionary) -> Variant:
 	return null
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func sky_cloud_opacity(preset: Dictionary) -> Variant:
 	return _section(preset, "sky").get("cloud_opacity")
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_disc_size(preset: Dictionary) -> Variant:
 	return _section(preset, "moon").get("size")
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_disc_visible(preset: Dictionary) -> bool:
 	var raw: Variant = _section(preset, "moon").get("visible")
 	# CR457: authored true/false are valid values, never invalid data.
@@ -1178,6 +1277,8 @@ static func moon_disc_visible(preset: Dictionary) -> bool:
 	return false
 
 
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_disc_brightness(preset: Dictionary) -> Variant:
 	var m := _section(preset, "moon")
 	if m.get("brightness") != null:
@@ -1199,6 +1300,8 @@ static func moon_disc_brightness(preset: Dictionary) -> Variant:
 ## `Sun / Moon Color` sky term, not the disc material colour and not the
 ## directional light colour (that is `moon_light.color`), so it is only a
 ## fallback.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func moon_disc_color(preset: Dictionary) -> Variant:
 	var m := _section(preset, "moon")
 	var e: Variant = m.get("emissive")
@@ -1213,6 +1316,8 @@ static func moon_disc_color(preset: Dictionary) -> Variant:
 ## Applies a parsed preset to env/moon. Fields missing from the preset are
 ## skipped so existing hand-tuned values survive. Returns false only when the
 ## preset itself is empty/missing; true otherwise (even if partially applied).
+## Steam: ATATWeatherPreset components PrimaryDirectionalLight/HeightFog/SkyLight
+## (TAT.hpp:6937-6940); port Environment applier
 static func apply_environment(
 	env: Environment,
 	moon: DirectionalLight3D,
@@ -1234,29 +1339,19 @@ static func apply_environment(
 			env.fog_light_color = fog_haze_color(preset)
 		elif fog_c != null:
 			env.fog_light_color = fog_c
-		# Compensate UE5 pre-exposed fog inscattering (0.001..0.004) via energy
-		# and aerial perspective while keeping fog_density & fog_light_color exact
-		# for Suites 10 & 17 (R3 APPROXIMATE Eye Adaptation replacement). Indoor
-		# presets keep the authored colour, so this only runs for the Den now;
-		# the outdoor haze floor replaces the divide-up path.
-		if fog_d != null and fog_c != null and is_indoor:
-			var fc: Color = fog_c as Color
-			var fog_lum: float = 0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b
-			var is_low_density: bool = float(fog_d) <= 0.1
-			if fog_lum > 0.0 and fog_lum < 0.02:
-				env.fog_light_energy = _clamped_fog_compensation(
-					DEN_FOG_ENERGY_TARGET_LOW / fog_lum,
-					is_low_density,
-					preset,
-				) if is_low_density else _clamped_fog_compensation(
-					DEN_FOG_ENERGY_TARGET_HIGH / fog_lum,
-					is_low_density,
-					preset,
-				)
-				env.fog_aerial_perspective = 0.65 if is_low_density else 0.25
+		# REAP-WORLD cut (reap-world-re.md §b): the invented Den fog-energy
+		# compensation (target/fog_lum clamped via _clamped_fog_compensation)
+		# is deleted. The indoor branch above ships authored inscattering
+		# verbatim (env.fog_light_color = fog_c), exactly like the outdoor
+		# fog_haze_color path; fog_light_energy/aerial_perspective stay at
+		# engine defaults (no invented divide-up).
 		var scatter: Variant = fog_sun_scatter(preset)
 		if scatter != null:
 			env.fog_sun_scatter = float(scatter)
+		# UNKNOWN (reap-world-re.md §b row 5): authored fog.second_fog
+		# {density, height_falloff, height_offset} is generated (gloomy
+		# 0.12/-3000.0, Den 0.05/+2.0) but Godot Environment has no
+		# second-fog slot; not fake-blended into the primary fog.
 		# Authored FogHeightFalloff (previously dead data). Outdoor presets only:
 		# the Den authors 1.0 as well, but a room has no height gradient.
 		var hf: Variant = fog_height_density(preset)
@@ -1285,65 +1380,25 @@ static func apply_environment(
 				"'",
 			)
 		if is_desktop and fog_d != null and desktop_quality >= 1:
-			# Gate ALSO on authored fog.volumetric_enabled == true (null/false
-			# -> skip block + counted note). Albedo/anisotropy/emission are
-			# consumed 1:1 from authored fields; density/length formulas have
-			# no authored Godot mapping and stay PORT_DECISION.
+			# REAP-WORLD cut (reap-world-re.md §b row 6): volumetric fog
+			# application is DISABLED (STILL_UNVERIFIED). The former
+			# length/density formulas were invented (length =
+			# maxf(vol_dist_m*2.5,120) / 60.0 Den; density =
+			# clamp(0.0035*ext+(0.002 if low),0.001,0.012)) and no honest
+			# verbatim mapping exists: length would map from authored
+			# volumetric_distance x0.01 (the former vol_dist_m), but
+			# authored extinction has no labelled Godot density scale, so
+			# nothing is invented here (re-enable needs UE shader RE).
+			# UNKNOWN (row 6): fog.volumetric_start_distance /
+			# volumetric_near_fade_in_distance have no Godot slot.
+			# UNKNOWN (row 18): sky.local_volumetric_fog_density feeds an
+			# MPC in the shipped build; the port has no MPC consumer.
+			# Steam: authored fog.volumetric_* in generated weather/*.json
+			# (tools/parse_weather.py).
 			var fog_sec: Dictionary = _section(preset, "fog")
 			var vol_enabled_raw: Variant = fog_sec.get("volumetric_enabled")
 			if vol_enabled_raw == true:
-				var vol_ext_raw: Variant = fog_sec.get("volumetric_extinction_scale", 0.6)
-				var vol_ext_v: Variant = _finite_number(vol_ext_raw)
-				if vol_ext_v == null:
-					_invalid_note(preset, "fog.volumetric_extinction_scale", vol_ext_raw)
-				var vol_ext: float = float(vol_ext_v) if vol_ext_v != null else 0.6
-				var vol_dist_raw: Variant = fog_sec.get("volumetric_distance", 4000.0)
-				var vol_dist_v: Variant = _finite_number(vol_dist_raw)
-				if vol_dist_v == null:
-					_invalid_note(preset, "fog.volumetric_distance", vol_dist_raw)
-				var vol_dist_m: float = clampf(
-					(float(vol_dist_v) if vol_dist_v != null else 4000.0) * 0.01,
-					25.0,
-					180.0,
-				)
-				var is_low_d: bool = float(fog_d) <= 0.1
-				var is_indoor_den: bool = is_indoor_preset(preset)
-				env.volumetric_fog_enabled = true
-				# Same horizon rule as fog_sky_affect: outdoor presets keep a small
-				# volumetric term over the sky, the Den keeps its pane clear.
-				env.volumetric_fog_sky_affect = 0.0 if is_indoor_den else VOLUMETRIC_FOG_SKY_AFFECT_FLOOR
-				env.volumetric_fog_gi_inject = 0.0
-				var aniso_raw: Variant = fog_sec.get("volumetric_scattering_distribution")
-				var aniso_v: Variant = _finite_number(aniso_raw) if aniso_raw != null else null
-				if aniso_v != null:
-					env.volumetric_fog_anisotropy = clampf(float(aniso_v), -1.0, 1.0)
-				else:
-					_invalid_note(preset, "fog.volumetric_scattering_distribution", aniso_raw)
-					# PORT_DECISION fallback (authored value absent/invalid).
-					env.volumetric_fog_anisotropy = 0.35
-				# PORT_DECISION: length/density formulas (no authored Godot mapping).
-				env.volumetric_fog_length = 60.0 if is_indoor_den else maxf(vol_dist_m * 2.5, 120.0)
-				env.volumetric_fog_density = clampf(
-					0.0035 * vol_ext + (0.002 if is_low_d else 0.0),
-					0.001,
-					0.012,
-				)
-				var albedo_v: Variant = _color_of(fog_sec.get("volumetric_albedo"))
-				if albedo_v != null:
-					env.volumetric_fog_albedo = albedo_v as Color
-				else:
-					# Leave env.volumetric_fog_albedo untouched (no invention).
-					_invalid_note(preset, "fog.volumetric_albedo", fog_sec.get("volumetric_albedo"))
-				var emission_v: Variant = _color_of(fog_sec.get("volumetric_emissive"))
-				if emission_v != null:
-					env.volumetric_fog_emission = emission_v as Color
-				else:
-					_invalid_note(
-						preset,
-						"fog.volumetric_emissive",
-						fog_sec.get("volumetric_emissive"),
-					)
-					env.volumetric_fog_emission = Color(0, 0, 0)
+				env.volumetric_fog_enabled = false
 			else:
 				_invalid_note(preset, "fog.volumetric_enabled", vol_enabled_raw)
 		var amb_c: Variant = ambient_color(preset)
@@ -1439,14 +1494,12 @@ static func apply_environment(
 		var expo: Variant = tonemap_exposure(preset)
 		if expo != null:
 			env.tonemap_exposure = float(expo)
-		# Guildhall's authored night is the one place the ACES 1.0 path crushed
-		# the gate into black while the interior practicals clipped. AGX rolls
-		# the highlights off instead of clipping them. Both authored night
-		# families take it, and both take the measured 1.15 anchor (see
-		# NIGHT_EXPOSURE: the lift used to be scoped to a preset no map uses).
+		# Guildhall's authored night: AGX rolls the highlights off instead of
+		# clipping them (the ACES 1.0 path crushed the gate). REAP-WORLD cut
+		# (reap-world-re.md §b): the invented NIGHT_EXPOSURE max-floor is
+		# deleted; tonemap_exposure above ships authored pow(2,bias) only.
 		if is_night_preset(preset):
 			env.tonemap_mode = Environment.TONE_MAPPER_AGX
-			env.tonemap_exposure = maxf(env.tonemap_exposure, NIGHT_EXPOSURE)
 			# Evidence line: the authored exposure path is recorded even where
 			# Godot cannot apply it (no auto exposure; EV curve is EV-space).
 			print("TAT-2 exposure: preset=%s mode=AGX exposure=%.3f authored_bias=%s ev100_night=%.1f authored_curve_bias=%.2f (curve recorded, not applied)" % [
@@ -1547,11 +1600,26 @@ static func apply_environment(
 		var mangle: Variant = moon_source_angle(preset)
 		if mangle != null:
 			moon.light_angular_distance = float(mangle)
+		# UNKNOWN (reap-world-re.md §b row 11): authored moon_light
+		# source_soft_angle/specular_scale/indirect_lighting_intensity/
+		# volumetric_scattering_intensity (gloomy 50.0/0.25/2.0/6.0) are
+		# generated but DirectionalLight3D has no slots for soft-angle,
+		# specular or indirect terms; source_angle above is the only
+		# consumed extra. No invented mapping.
+		# UNKNOWN (row 10): DynamicShadowDistanceMovableLight is authored
+		# 20000.0 in extracted BP_WeatherPreset_BloodMoon/MidnightClear/
+		# Stormy CDOs (extracted/json/Art/Environment/Weather/) but
+		# tools/parse_weather.py emits no such generated key, so
+		# directional_shadow_max_distance is NOT wired (no generated
+		# field to consume; tracked_surfaces.max_distance_cm is a
+		# different field and is not substituted).
 	return true
 
 
 ## Loads the preset mapped to map_id and applies it. Returns false (leaving
 ## env/moon untouched) when the map has no entry or its preset file is missing.
+## Steam: UTATWeatherSettings fallback chain (TAT.hpp:14172 FallbackWeatherPreset); port map
+## dispatch
 static func apply_for_map(env: Environment, moon: DirectionalLight3D, map_id: String) -> bool:
 	var preset: Dictionary = preset_for_map(map_id)
 	if preset.is_empty():
@@ -1560,6 +1628,8 @@ static func apply_for_map(env: Environment, moon: DirectionalLight3D, map_id: St
 
 
 ## Clears parsed preset/LUT caches held for the process lifetime.
+## Port-only: port Environment/DirectionalLight3D applier; shipped ATATWeatherPreset actors carry
+## components only (TAT.hpp:6935-6947)
 static func cleanup_static_caches() -> void:
 	_map_table_cache.clear()
 	_map_table_ready = false

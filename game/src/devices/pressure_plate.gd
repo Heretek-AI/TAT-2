@@ -58,12 +58,15 @@ var _needs_exit: bool = false
 var _built: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_detector")
 	_build()
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "pressure_plate"))
@@ -105,6 +108,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -123,6 +127,7 @@ func _build() -> void:
 	_apply_geometry()
 
 
+## Port-only: _apply_geometry() Godot state-application glue; no shipped UFunction cou
 func _apply_geometry() -> void:
 	if _shape_node == null:
 		return
@@ -131,6 +136,7 @@ func _apply_geometry() -> void:
 		sphere.radius = radius_m
 
 
+## Port-only: _build_meshes() Godot node/visual construction glue; shipped build is UE actor data
 func _build_meshes() -> void:
 	if _frame != null:
 		return
@@ -164,6 +170,7 @@ func _build_meshes() -> void:
 	_pad.position = Vector3(0.0, _pad_base_y, 0.0)
 
 
+## Port-only: _press_pad() port pad-animation glue; shipped motion is BP timeline/components
 func _press_pad() -> void:
 	if _pad == null:
 		return
@@ -182,6 +189,7 @@ func _press_pad() -> void:
 	tw.tween_callback(_restore_pad)
 
 
+## Port-only: _restore_pad() port pad-animation glue; shipped motion is BP timeline/components
 func _restore_pad() -> void:
 	if _pad != null and is_instance_valid(_pad):
 		_pad.position.y = _pad_base_y
@@ -191,24 +199,44 @@ func _restore_pad() -> void:
 		_pad_mat.emission_energy_multiplier = 0.35
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_player(p: Node3D) -> void:
 	player = p
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
+	# Detach the old source first: on a detached/null path a require=true
+	# device FAILS CLOSED (the OldManor sourceless placement fires nothing
+	# with no source). Ungated (require=false) devices stay live.
+	var old: Node = power_source
+	if old != null and is_instance_valid(old) and old.has_signal("powered"):
+		var cb := Callable(self, "_on_power_changed")
+		if old.is_connected("powered", cb):
+			old.disconnect("powered", cb)
 	power_source = src
 	if src != null and src.has_signal("powered"):
 		if not src.is_connected("powered", Callable(self, "_on_power_changed")):
 			src.connect("powered", Callable(self, "_on_power_changed"))
 		_powered = bool(src.call("is_powered")) if src.has_method("is_powered") else true
-	else:
+	elif src != null:
 		_powered = true
+	else:
+		# Detach: no source means no power for a gated device. A
+		# require=true plate with its source removed still fails CLOSED;
+		# an ungated (require=false) plate stays live.
+		_powered = not power_required
 
 
+## Port-only: _on_power_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -217,10 +245,14 @@ func _on_power_changed(on: bool) -> void:
 		_inside = false
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func can_trigger() -> bool:
 	return alive and awake and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 	monitoring = value
@@ -229,6 +261,8 @@ func set_awake(value: bool) -> void:
 		_inside = false
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func tick(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(0.0, _cooldown - delta)
@@ -260,6 +294,8 @@ func tick(delta: float) -> void:
 		_fire(target)
 
 
+## Steam: BP_Detector_PressurePlate_C
+## (extracted/json/Gameplay/Traps/Detectors/PressurePlate/BP_Detector_PressurePlate.json)
 func is_player_inside() -> bool:
 	return _inside
 
@@ -290,6 +326,7 @@ func _fire(target: Node3D) -> void:
 		AudioManager.call("play_cue", CUE_TRIGGER, global_position)
 
 
+## Port-only: _player_on_plate() port overlap/geometry predicate; shipped tests are UE
 func _player_on_plate(target: Node3D) -> bool:
 	var body: PackedVector3Array = Geometry.body_segment(target)
 	if body.size() < 2:
@@ -297,6 +334,7 @@ func _player_on_plate(target: Node3D) -> bool:
 	return Geometry.point_segment_distance(global_position, body[0], body[1]) <= radius_m
 
 
+## Port-only: _resolve_player() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_player() -> Node3D:
 	if player != null and is_instance_valid(player):
 		return player

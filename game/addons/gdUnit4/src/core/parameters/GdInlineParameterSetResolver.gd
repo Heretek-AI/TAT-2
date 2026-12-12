@@ -29,6 +29,7 @@ var _source_path := ""
 var _function_name := ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(
 	parameter_sets: PackedStringArray,
 	source_path: String,
@@ -45,6 +46,7 @@ func _init(
 		_preparse_parameter_set(index, bound_class_names[index])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_max_index() -> int:
 	return _parameter_sets.size()
 
@@ -65,6 +67,7 @@ func get_parameters(instance: Node, index: int) -> Array:
 	return _finalize_parameter_set(parameters)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _scan_bound_class_names(parameter_sets: PackedStringArray) -> Array[PackedStringArray]:
 	var bound_class_names: Array[PackedStringArray] = []
 	for index in bound_class_names.resize(parameter_sets.size()):
@@ -75,11 +78,13 @@ static func _scan_bound_class_names(parameter_sets: PackedStringArray) -> Array[
 	candidate_names.append_array(_get_user_class_paths().keys())
 	for clazz_name: String in candidate_names:
 		for index in parameter_sets.size():
-			if parameter_sets[index].contains(clazz_name) and not bound_class_names[index].has(clazz_name):
+			if (parameter_sets[index].contains(clazz_name)
+					and not bound_class_names[index].has(clazz_name)):
 				bound_class_names[index].append(clazz_name)
 	return bound_class_names
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _preparse_parameter_set(index: int, bound_class_names: PackedStringArray) -> void:
 	var input_names := bound_class_names
 	var input_values: Array = []
@@ -106,7 +111,12 @@ func _preparse_parameter_set(index: int, bound_class_names: PackedStringArray) -
 
 	var expression := Expression.new()
 	if expression.parse(expression_source, input_names) != OK:
-		_print_fallback_warning(_parameter_sets[index], expression.get_error_text(), _source_path, _function_name)
+		_print_fallback_warning(
+			_parameter_sets[index],
+			expression.get_error_text(),
+			_source_path,
+			_function_name,
+		)
 		_preparsed_expressions.append(null)
 	else:
 		_preparsed_expressions.append(expression)
@@ -114,7 +124,9 @@ func _preparse_parameter_set(index: int, bound_class_names: PackedStringArray) -
 
 
 ## Removes the underscore separators from number literals (e.g. `1_000`, `0xff_ff`), because
-## [Expression] does not support them (see godotengine/godot#97324). String literals are left untouched.
+## [Expression] does not support them (see godotengine/godot#97324). String literals are left
+## untouched.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _strip_number_separators(expression_source: String) -> String:
 	var result := ""
 	var last_end := 0
@@ -128,6 +140,7 @@ static func _strip_number_separators(expression_source: String) -> String:
 	return result + expression_source.substr(last_end)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_number_literal_regex() -> RegEx:
 	if _number_literal_regex == null:
 		_number_literal_regex = RegEx.new()
@@ -138,7 +151,13 @@ static func _get_number_literal_regex() -> RegEx:
 	return _number_literal_regex
 
 
-static func _print_fallback_warning(parameter_set: String, error_text: String, source_path: String, function_name: String) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func _print_fallback_warning(
+	parameter_set: String,
+	error_text: String,
+	source_path: String,
+	function_name: String,
+) -> void:
 	var array_cast := _get_array_cast_regex().search(parameter_set)
 	if array_cast != null:
 		push_warning("""
@@ -164,18 +183,23 @@ static func _print_fallback_warning(parameter_set: String, error_text: String, s
 		""".dedent() % [error_text, function_name, source_path, parameter_set])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _typed_array_constructor_hint(element_type: String) -> String:
 	if element_type.is_empty():
 		return "Array([...])"
 	if _get_user_class_paths().has(element_type):
 		var script: Script = _lazily_loaded_user_class(element_type)
-		return "Array([...], TYPE_OBJECT, \"%s\", %s)" % [script.get_instance_base_type(), element_type]
+		return "Array([...], TYPE_OBJECT, \"%s\", %s)" % [
+			script.get_instance_base_type(),
+			element_type,
+		]
 	var type_constant := GdBuiltinConstants.to_constant_name(element_type)
 	if ClassDB.class_exists(element_type) or type_constant.is_empty():
 		return "Array([...], TYPE_OBJECT, \"%s\", null)" % element_type
 	return "Array([...], %s, \"\", null)" % type_constant
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_array_cast_regex() -> RegEx:
 	if _array_cast_regex == null:
 		_array_cast_regex = RegEx.new()
@@ -190,6 +214,7 @@ static func _get_constant_token_regex() -> RegEx:
 	return _constant_token_regex
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_script_variant_type_regex() -> RegEx:
 	if _script_variant_type_regex == null:
 		_script_variant_type_regex = RegEx.new()
@@ -198,6 +223,7 @@ static func _get_script_variant_type_regex() -> RegEx:
 
 
 # This is a fallback option to run the expression by kind of reflection
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _run_expression_via_script(instance: Node, expression: String) -> Array:
 	var source_script: GDScript = instance.get_script()
 	var script := GDScript.new()
@@ -223,6 +249,7 @@ func _run_expression_via_script(instance: Node, expression: String) -> Array:
 
 
 ## Returns the shared class-name-to-instance map, building it once on first access.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_native_class_mapping() -> Dictionary[String, Variant]:
 	if _native_class_mapping.is_empty():
 		_native_class_mapping = _build_native_class_mapping()
@@ -236,6 +263,7 @@ static func _class_value_of(clazz_name: String) -> Variant:
 	return _lazily_loaded_user_class(clazz_name)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _lazily_loaded_user_class(clazz_name: String) -> Variant:
 	if not _resolved_user_classes.has(clazz_name):
 		_resolved_user_classes[clazz_name] = load(_get_user_class_paths()[clazz_name])
@@ -254,6 +282,7 @@ static func _get_user_class_paths() -> Dictionary[String, String]:
 ## Builds the class-name-to-instance map by generating and executing a GDScript that
 ## returns a dictionary literal — the only way to obtain live class references from
 ## [ClassDB] names, since GDScript has no eval or direct class-by-name lookup.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _build_native_class_mapping() -> Dictionary[String, Variant]:
 	var source := """
 		extends RefCounted
@@ -280,6 +309,7 @@ static func _build_native_class_mapping() -> Dictionary[String, Variant]:
 	return script.new().get_class_type_mappings()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func copy_properties(source: Object, dest: Object) -> void:
 	for property in source.get_property_list():
 		var property_name: String = property["name"]

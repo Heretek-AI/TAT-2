@@ -8,6 +8,7 @@ var _thread_context_by_id: Dictionary[int, GdUnitThreadContext] = {}
 var _current_thread_id: int = -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	# add initail the main thread
 	_current_thread_id = OS.get_thread_caller_id()
@@ -15,13 +16,17 @@ func _init() -> void:
 
 
 static func instance() -> GdUnitThreadManager:
-	return GdUnitSingleton.instance("GdUnitThreadManager", func() -> GdUnitThreadManager: return GdUnitThreadManager.new())
+	return GdUnitSingleton.instance(
+		"GdUnitThreadManager",
+		func() -> GdUnitThreadManager: return GdUnitThreadManager.new(),
+	)
 
 
 ## Runs a new thread by given name and Callable.[br]
 ## A new GdUnitThreadContext is created, which is used for the actual test execution.[br]
 ## We need this custom implementation while this bug is not solved
 ## Godot issue https://github.com/godotengine/godot/issues/79637
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func run(name: String, cb: Callable) -> Variant:
 	return await instance()._run(name, cb)
 
@@ -32,6 +37,7 @@ static func interrupt() -> void:
 
 
 ## Returns the current valid thread context
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_current_context() -> GdUnitThreadContext:
 	return instance()._get_current_context()
 
@@ -53,6 +59,7 @@ func _run(name: String, cb: Callable) -> Variant:
 	return result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _register_thread(thread: Thread, thread_id: int) -> void:
 	var context := GdUnitThreadContext.new(thread)
 	_thread_context_by_id[thread_id] = context
@@ -66,5 +73,6 @@ func _unregister_thread(thread_id: int) -> void:
 		context.dispose()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _get_current_context() -> GdUnitThreadContext:
 	return _thread_context_by_id.get(_current_thread_id)

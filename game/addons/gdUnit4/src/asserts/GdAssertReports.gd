@@ -5,6 +5,7 @@ const LAST_ERROR = "last_assert_error_message"
 const LAST_ERROR_LINE = "last_assert_error_line"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func report_success() -> void:
 	GdUnitSignals.instance().gdunit_set_test_failed.emit(false)
 	GdAssertReports.set_last_error_line_number(-1)
@@ -16,6 +17,7 @@ static func report_warning(message: String, line_number: int) -> void:
 	send_report(GdUnitReport.new().create(GdUnitReport.WARN, line_number, message))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func report_error(error: GdUnitError) -> void:
 	GdUnitSignals.instance().gdunit_set_test_failed.emit(true)
 	GdAssertReports.set_last_error_line_number(error._line_number)
@@ -29,6 +31,7 @@ static func report_error(error: GdUnitError) -> void:
 	send_report(GdUnitReport.new().from_error(GdUnitReport.FAILURE, error))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func reset_last_error_line_number() -> void:
 	Engine.remove_meta(LAST_ERROR_LINE)
 
@@ -37,6 +40,7 @@ static func set_last_error_line_number(line_number: int) -> void:
 	Engine.set_meta(LAST_ERROR_LINE, line_number)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_last_error_line_number() -> int:
 	if Engine.has_meta(LAST_ERROR_LINE):
 		return Engine.get_meta(LAST_ERROR_LINE)
@@ -49,6 +53,7 @@ static func _do_expect_assert_failing() -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func current_failure() -> String:
 	return Engine.get_meta(LAST_ERROR)
 

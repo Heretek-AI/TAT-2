@@ -25,10 +25,13 @@ of that caller.
 
 Runtime consumption: `game/src/core/vfx/niagara_event_bridge.gd` reads this
 artifact when present and falls back to an embedded copy of the same rows so
-headless suites (and pre-regen builds) still bind. REGEN-AT-MERGE: run
-`make normalize` at merged HEAD to refresh the generated artifact; this
-producer is safe to run standalone against a checkout with `extracted/`
-present.
+headless suites (and pre-regen builds) still bind. REGEN-AT-MERGE
+(standalone, ``OUT.write_text`` :376; NOT in ``Makefile`` NORMALIZERS
+:142-150, so ``make normalize`` never refreshes it): run
+``python3 tools/parse_niagara_events.py`` at merged HEAD -- its inputs
+(``vfx/systems.json`` :47, ``levels/**/*.tatlevel.json`` :48) come from a
+prior ``make normalize`` phase, but this producer itself is safe to run
+standalone against a checkout with ``extracted/`` present.
 """
 
 from __future__ import annotations

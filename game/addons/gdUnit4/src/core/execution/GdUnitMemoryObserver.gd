@@ -13,6 +13,7 @@ var _is_stdout_verbose := false
 
 
 ## Registration of an instance to be released when an execution phase is completed
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func register_auto_free(obj: Variant) -> Variant:
 	if not is_instance_valid(obj):
 		return obj
@@ -37,6 +38,7 @@ func register_auto_free(obj: Variant) -> Variant:
 
 
 # to disable instance guard when run into issues.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _is_instance_guard_enabled() -> bool:
 	return false
 
@@ -66,6 +68,7 @@ static func debug_observe(name: String, obj: Object, indent: int = 0) -> void:
 		prints(name, obj, obj.get_class(), obj.get_name())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func guard_instance(obj: Object) -> void:
 	if not _is_instance_guard_enabled():
 		return
@@ -76,6 +79,7 @@ static func guard_instance(obj: Object) -> void:
 	Engine.set_meta(tag, obj)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func unguard_instance(obj: Object, verbose := true) -> void:
 	if not _is_instance_guard_enabled():
 		return
@@ -86,6 +90,7 @@ static func unguard_instance(obj: Object, verbose := true) -> void:
 		Engine.remove_meta(tag)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func gc_guarded_instance(name: String, instance: Object) -> void:
 	if not _is_instance_guard_enabled():
 		return
@@ -105,6 +110,7 @@ static func gc_guarded_instance(name: String, instance: Object) -> void:
 		await (Engine.get_main_loop() as SceneTree).process_frame
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func gc_on_guarded_instances() -> void:
 	if not _is_instance_guard_enabled():
 		return
@@ -116,6 +122,7 @@ static func gc_on_guarded_instances() -> void:
 
 
 # store the object into global store aswell to be verified by 'is_marked_auto_free'
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _tag_object(obj: Variant) -> void:
 	var tagged_object: Array = Engine.get_meta(TAG_AUTO_FREE, [])
 	tagged_object.append(obj)
@@ -137,6 +144,7 @@ func gc() -> void:
 
 
 ## Checks whether the specified object is registered for automatic release
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_marked_auto_free(obj: Variant) -> bool:
 	var tagged_objects: Array = Engine.get_meta(TAG_AUTO_FREE, [])
 	return tagged_objects.has(obj)

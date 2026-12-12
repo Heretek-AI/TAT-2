@@ -274,6 +274,8 @@ static var _frustum_enabled: int = -1  # -1 unknown, 0 off, 1 on
 
 ## Authored row for a profile + escalation row name, JSON first, documented
 ## fallback second. Always complete: every field above is present.
+## Steam: AIC_GuardBase TATAISenseConfig_Sight_0 _EscalationStateToSettings
+## (extracted/json/AI/Controllers/AIC_GuardBase.json)
 static func row(profile: String, state_name: String) -> Dictionary:
 	var out: Dictionary = {}
 	var authored: Dictionary = AUTHORED_FALLBACK.get(profile, AUTHORED_FALLBACK["guardbase"])
@@ -286,6 +288,8 @@ static func row(profile: String, state_name: String) -> Dictionary:
 
 ## True when the row came from `guard_ai.json` (the producer half has landed for
 ## the five contract keys), false when any contract key is still the fallback.
+## Port-only: producer-contract probe over generated guard_ai.json rows;
+## shipped rows live in AIC_* _EscalationStateToSettings (see row()).
 static func row_is_produced(profile: String, state_name: String) -> bool:
 	var json_row: Dictionary = HearingData.escalation_row(profile, state_name)
 	for key: String in CONTRACT_KEYS:
@@ -295,37 +299,49 @@ static func row_is_produced(profile: String, state_name: String) -> bool:
 
 
 ## Profiles the producer builds today. Anything else is fallback-only.
+## Port-only: port producer coverage list for generated guard_ai.json
+## escalation rows; shipped profiles are authored per AIC_* controller.
 static func produced_profiles() -> Array[String]:
 	return ["guardbase", "bouncer"]
 
 
 ## Probe entry point for suite 91a: the controller file + authored row keys
 ## per profile, deep-copied so the probe cannot mutate the constant.
+## Steam: AIC_GuardBase/Bouncer/Hauntstable/Civilian _EscalationStateToSettings
+## (extracted/json/AI/Controllers/AIC_GuardBase.json, AIC_Bouncer.json,
+## AIC_Hauntstable.json, AIC_Civilian.json)
 static func asset_controllers() -> Dictionary:
 	return (ASSET_CONTROLLERS as Dictionary).duplicate(true)
 
 
+## Steam: FTATPerEscalationLevelSettings::MinimumSightRadius (TAT.hpp:2024)
 static func minimum_sight_radius_m(sight_row: Dictionary) -> float:
 	return maxf(0.0, float(sight_row.get("minimum_sight_radius_m", 1.0)))
 
 
+## Steam: FTATPerEscalationLevelSettings::PointOfViewBackwardOffset (TAT.hpp:2026)
 static func point_of_view_offset_m(sight_row: Dictionary) -> float:
 	return maxf(0.0, float(sight_row.get("point_of_view_backward_offset_m", 0.0)))
 
 
+## Steam: FTATPerEscalationLevelSettings::NearClippingRadius (TAT.hpp:2027)
 static func near_clipping_radius_m(sight_row: Dictionary) -> float:
 	return maxf(0.0, float(sight_row.get("near_clipping_radius_m", 0.0)))
 
 
+## Steam: FTATPerEscalationLevelSettings::FrustumAspectRatio (TAT.hpp:2028)
 static func frustum_aspect(sight_row: Dictionary) -> float:
 	return maxf(0.01, float(sight_row.get("frustum_aspect_ratio", 2.0)))
 
 
+## Steam: FTATPerEscalationLevelSettings::FrustumPitch (TAT.hpp:2029)
 static func frustum_pitch_deg(sight_row: Dictionary) -> float:
 	return float(sight_row.get("frustum_pitch_deg", -22.0))
 
 
 ## Vertical half-angle implied by the authored horizontal half-angle and aspect.
+## Port-only: derived vertical half-angle from authored PeripheralVision
+## AngleDegrees (TAT.hpp:2025) and FrustumAspectRatio (TAT.hpp:2028).
 static func vertical_half_angle_deg(horizontal_half_deg: float, aspect: float) -> float:
 	var half: float = clampf(horizontal_half_deg, 0.01, 89.9)
 	return rad_to_deg(atan(tan(deg_to_rad(half)) / maxf(aspect, 0.01)))
@@ -334,6 +350,8 @@ static func vertical_half_angle_deg(horizontal_half_deg: float, aspect: float) -
 ## Authored elevation band (degrees, min..max) of the view frustum. The centre is
 ## `frustum_pitch_deg` (negative = looking down) and the half-width is the
 ## vertical half-angle. Guard Fresh: [-44.75, +0.75].
+## Port-only: derived elevation band from authored FrustumPitch
+## (TAT.hpp:2029) plus the derived vertical half-angle.
 static func elevation_band_deg(sight_row: Dictionary) -> Vector2:
 	var half_h: float = float(sight_row.get("peripheral_half_angle_deg", 40.0))
 	var vhalf: float = vertical_half_angle_deg(half_h, frustum_aspect(sight_row))
@@ -343,6 +361,8 @@ static func elevation_band_deg(sight_row: Dictionary) -> Vector2:
 
 ## Perception eye: capsule origin + authored eye height, moved backwards along
 ## the body's forward axis by the authored POV offset.
+## Port-only: Godot eye derivation; EYE_HEIGHT_M is a port constant (no
+## shipped eye socket), offset uses authored PointOfViewBackwardOffset.
 static func eye_position(body: Node3D, sight_row: Dictionary) -> Vector3:
 	if body == null:
 		return Vector3.ZERO
@@ -361,6 +381,8 @@ static func eye_position(body: Node3D, sight_row: Dictionary) -> Vector3:
 ## actor is backed against (measured W10-A2: a civilian with a wall 0.6 m behind
 ## and the player 4 m in front could not see the player). Keep `eye_position()`
 ## for the angular frustum and use this for the line-of-sight ray.
+## Port-only: Godot head derivation using port EYE_HEIGHT_M constant; no
+## shipped eye-socket counterpart in the sense-config assets.
 static func head_position(body: Node3D) -> Vector3:
 	if body == null:
 		return Vector3.ZERO
@@ -368,12 +390,15 @@ static func head_position(body: Node3D) -> Vector3:
 
 
 ## World point the guard aims at on a target body.
+## Port-only: port torso sample using TARGET_HEIGHT_M constant; no shipped
+## target-point asset.
 static func target_point(target: Node3D) -> Vector3:
 	return target.global_position + Vector3.UP * TARGET_HEIGHT_M
 
 
 ## Horizontal half-angle of a flattened direction pair, degrees. Zero-length
 ## vectors read as "in front" so a degenerate pose cannot fake a blind spot.
+## Port-only: XZ angle helper for the authored peripheral-vision cone.
 static func horizontal_angle_deg(to_target: Vector3, forward: Vector3) -> float:
 	var a: Vector3 = Vector3(to_target.x, 0.0, to_target.z)
 	var b: Vector3 = Vector3(forward.x, 0.0, forward.z)
@@ -383,6 +408,7 @@ static func horizontal_angle_deg(to_target: Vector3, forward: Vector3) -> float:
 
 
 ## Elevation of `to_target` in degrees (positive = above the eye plane).
+## Port-only: elevation helper for the authored frustum pitch band.
 static func elevation_deg(to_target: Vector3) -> float:
 	var len: float = to_target.length()
 	if len < 0.0001:
@@ -391,6 +417,7 @@ static func elevation_deg(to_target: Vector3) -> float:
 
 
 ## Diagnostic switch: `--sight-frustum=off` disables only the vertical gate.
+## Port-only: --sight-frustum=off diagnostic switch for the vertical gate.
 static func frustum_enabled() -> bool:
 	if _frustum_enabled < 0:
 		_frustum_enabled = 1
@@ -403,6 +430,9 @@ static func frustum_enabled() -> bool:
 
 ## One query: does the authored frustum admit a target at `dist` along `dir`?
 ## Returns true when seen. `dist` is measured from the perception eye.
+## Steam: AIC_GuardBase TATAISenseConfig_Sight_0 _EscalationStateToSettings
+## frustum fields gate (MinimumSightRadius/peripheral/aspect/pitch)
+## (extracted/json/AI/Controllers/AIC_GuardBase.json)
 static func frustum_admits(
 	sight_row: Dictionary,
 	to_target: Vector3,

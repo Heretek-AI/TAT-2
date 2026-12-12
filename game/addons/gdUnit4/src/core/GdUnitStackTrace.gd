@@ -6,6 +6,7 @@ extends RefCounted
 var _stack_trace: Array[GdUnitStackTraceElement]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(stack_trace := _extract_test_stack_trace()) -> void:
 	_stack_trace = stack_trace
 	# Verify stacktrace
@@ -30,6 +31,7 @@ static func from_script_backtraces(script_backtraces: Array[ScriptBacktrace]) ->
 
 
 ## Returns a newline-separated string of all frames in the stack trace.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	return "\n".join(_stack_trace)
 
@@ -40,13 +42,16 @@ func get_frames() -> Array[GdUnitStackTraceElement]:
 
 
 ## Returns the line number of the topmost frame, or [code]-1[/code] if the stack trace is empty.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_line_number() -> int:
 	if _stack_trace.is_empty():
 		return -1
 	return _stack_trace.front()._line
 
 
-## Returns a formatted multi-line string with each frame listed as [code]at - source:line in function 'name'[/code].
+## Returns a formatted multi-line string with each frame listed as [code]at - source:line in
+## function 'name'[/code].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func print_stack_trace() -> String:
 	var output := ""
 	for frame in _stack_trace:
@@ -60,6 +65,7 @@ func print_stack_trace() -> String:
 
 
 ## Serializes the stack trace to a JSON string.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func serialize() -> String:
 	var frames: Array[Dictionary] = []
 	for frame in _stack_trace:
@@ -68,6 +74,7 @@ func serialize() -> String:
 
 
 ## Reconstructs a [GdUnitStackTrace] from a JSON string produced by [method serialize].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func deserialize(json: String) -> GdUnitStackTrace:
 	var data: Variant = JSON.parse_string(json)
 	if not data is Array:
@@ -80,6 +87,7 @@ static func deserialize(json: String) -> GdUnitStackTrace:
 
 ## Creates a [GdUnitStackTrace] from an existing array of [GdUnitStackTraceElement] frames.[br]
 ## Useful for constructing expected stack traces in assertions.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func of(stack_trace: Array[GdUnitStackTraceElement]) -> GdUnitStackTrace:
 	return GdUnitStackTrace.new(stack_trace)
 
@@ -108,6 +116,7 @@ static func _extract_test_stack_trace() -> Array[GdUnitStackTraceElement]:
 	return test_stack_trace
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func filter_sources(source: String) -> bool:
 	return (
 		source.begins_with("res://addons/gdUnit4/src/")

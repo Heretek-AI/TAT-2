@@ -1,21 +1,18 @@
 extends RefCounted
 ## Shadow StateTree runner (W9-P4 S1, B2.1 node-aware).
 ##
-## `TAT2_STATETREE=off|shadow|patrol` (default `off`, read once per process):
+## `TAT2_STATETREE=off|shadow` (default `off`, read once per process):
 ##   off     - nothing is loaded and no per-tick work happens;
 ##   shadow  - every spawned guard runs one interpreter beside the FSM, reads
 ##             its state, and writes a structured trace. NOTHING is written back
 ##             to the guard: the interpreter has no reference to the guard except
 ##             through `guard_bindings.gd`, whose `mutates()` is false, and the
-##             binding only calls getters/fields;
-##   patrol  - REFUSED INERT, unconditionally (Cycle-4 strip, #442: hand FSM
-##             ships, StateTree shadow-only). The experimental writer spike
-##             (`writer_spike.gd`, proof_census STRIP) is DELETED and its env
-##             leg (`TAT2_STATETREE_WRITER`) is inert: nothing reads the
-##             interpreter for movement, so `attach()` returns null, pushes one
-##             explicit error and records the refusal (`patrol_refusal()`),
-##             because `guard_bindings.mutates()` is false. Zero writer
-##             activation is the only stance -- no replacement writer exists.
+##             binding only calls getters/fields.
+## The former `patrol` mode was CUT (cycle6 REAP-AI): it was refused inert
+## unconditionally (Cycle-4 strip, #442: hand FSM ships, StateTree
+## shadow-only; the experimental writer spike is DELETED and nothing reads
+## the interpreter for movement). `patrol` now fails closed exactly like any
+## unknown value: warning + off. Zero writer activation remains the stance.
 ##
 ## B2.1 consumes payload /2's per-node `parameters` and `bound` map through
 ## `bindings.resolve()`; the coverage table separates structural coverage
@@ -37,25 +34,20 @@ const Trace = preload("res://src/ai/statetree/trace.gd")
 const GuardBindings = preload("res://src/ai/statetree/guard_bindings.gd")
 const BindingsBase = preload("res://src/ai/statetree/bindings.gd")
 const Coverage = preload("res://src/ai/statetree/coverage.gd")
-
 const MODE_OFF: String = "off"
 const MODE_SHADOW: String = "shadow"
-const MODE_PATROL: String = "patrol"
 const MODE_ENV: String = "TAT2_STATETREE"
 ## The resolver's default when the env var is unset. Suite 111 asserts this
 ## constant is `off`, so a flip cannot slip in unnoticed.
 const DEFAULT_MODE: String = MODE_OFF
-
 ## A state held this long is reported once as a stall (the FSM has no stuck
 ## timer for guards, RE-I-06; the shadow measures it instead of guessing).
 const STALL_SECONDS: float = 20.0
-
 ## Root tree for a guard: the authored room tree, which links ST_Patrol.
 const GUARD_ROOT: String = "ST_Guard"
 
 static var _mode: String = ""
 static var _library: Dictionary = {}
-static var _patrol_refusal: String = ""
 
 var guard: Node = null
 var interpreter: RefCounted = null
@@ -78,12 +70,15 @@ var events_emitted: Array[Dictionary] = []
 # ---------------------------------------------------------------------------
 
 
+## Port-only: cached TAT2_STATETREE env-mode resolver; port-authored.
 static func mode() -> String:
 	if _mode == "":
 		_mode = parse_mode(OS.get_environment(MODE_ENV))
 	return _mode
 
 
+## Port-only: parses off|shadow env value, fails closed to off. The former
+## `patrol` value was cut (cycle6): it now lands here as unknown -> off.
 static func parse_mode(raw: String) -> String:
 	var value: String = raw.strip_edges().to_lower()
 	if value == "":
@@ -92,37 +87,26 @@ static func parse_mode(raw: String) -> String:
 		return MODE_OFF
 	if value == MODE_SHADOW:
 		return MODE_SHADOW
-	if value == MODE_PATROL:
-		return MODE_PATROL
-	push_warning("TAT2_STATETREE='%s' is not off|shadow|patrol; using off" % raw)
+	push_warning("TAT2_STATETREE='%s' is not off|shadow; using off" % raw)
 	return MODE_OFF
 
 
-## Whether a runner may attach at all. Shadow-only (#442): `shadow` attaches
-## a read-only runner; `patrol` never attaches (writer spike deleted), so
-## the mode fails closed instead of running shadow under a `patrol` label.
+## Whether a runner may attach at all. Shadow-only (#442): only `shadow`
+## attaches a read-only runner; every other value (including the cut
+## `patrol`) fails closed to off.
+## Port-only: shadow-only attach gate (mode == shadow); port-authored.
 static func enabled() -> bool:
 	return mode() == MODE_SHADOW
 
 
-## The explicit refusal record for `TAT2_STATETREE=patrol` (always refused).
-## Suite 111 asserts `refused == true` and that the reason names `mutates()`.
-static func patrol_refusal() -> Dictionary:
-	var current: String = mode()
-	var refused: bool = current == MODE_PATROL
-	return {
-		"mode": current,
-		"refused": refused,
-		"reason": _patrol_refusal if refused else "",
-	}
-
-
 ## Test-only override. The env var stays the shipping switch; a test flips this
 ## before spawning guards and restores it with `set_mode_for_test("")`.
+## Port-only: test-only mode override hook; port-authored.
 static func set_mode_for_test(value: String) -> void:
 	_mode = value if value != "" else parse_mode(OS.get_environment(MODE_ENV))
 
 
+## Port-only: loads + warns on the payload tree library; port-authored.
 static func library() -> Dictionary:
 	if _library.is_empty():
 		_library = TreeModel.load_library()
@@ -133,15 +117,16 @@ static func library() -> Dictionary:
 	return _library
 
 
+## Port-only: trees() accessor over the loaded library; port-authored.
 static func trees() -> Dictionary:
 	return library().get("trees", {})
 
 
+## Port-only: resets static mode/library caches for tests; port-authored.
 static func cleanup_static_caches() -> void:
 	Trace.reset_shared()
 	_library = {}
 	_mode = ""
-	_patrol_refusal = ""
 
 
 # ---------------------------------------------------------------------------
@@ -149,15 +134,11 @@ static func cleanup_static_caches() -> void:
 # ---------------------------------------------------------------------------
 
 
-## Create and start a shadow runner for one guard. Returns null when shadow mode
-## is off, when `patrol` is refused (always -- writer spike deleted, #442) or
+## Create and start a shadow runner for one guard. Returns null when shadow
+## mode is off (including the cut `patrol` value, which parses to off) or
 ## when the tree cannot start, so the caller can keep a single null check.
+## Port-only: creates a shadow runner per guard.
 static func attach(p_guard: Node) -> RefCounted:
-	if mode() == MODE_PATROL:
-		if _patrol_refusal == "":
-			_patrol_refusal = "TAT2_STATETREE=patrol refused: guard_bindings.mutates() is false and the experimental writer spike is deleted (Cycle-4, #442 shadow-only); use TAT2_STATETREE=shadow"
-			push_error(_patrol_refusal)
-		return null
 	if not enabled():
 		return null
 	var runner: RefCounted = load("res://src/ai/statetree/shadow_runner.gd").new()
@@ -166,6 +147,7 @@ static func attach(p_guard: Node) -> RefCounted:
 	return runner
 
 
+## Port-only: starts interpreter on ST_Guard or fails closed; port-authored.
 func _start() -> void:
 	var lib: Dictionary = library()
 	var tree_set: Dictionary = lib.get("trees", {})
@@ -197,14 +179,16 @@ func _start() -> void:
 ## Push one authored `StateTreeEvent.*` tag into the live interpreter. This is
 ## the only write path an event has; the tag must be an authored one (see
 ## `events.gd`). The payload is trace metadata, never an invented parameter bag.
+## Port-only: pushes an authored event tag into the live interpreter.
 func push_event(tag: String, payload: Dictionary = {}) -> void:
 	if not started or interpreter == null or tag == "":
 		return
 	interpreter.push_event(tag, payload)
-	events_emitted.append({"tag": tag, "payload": payload.duplicate(true), "t": interpreter.time_s})
+	events_emitted.append({ "tag": tag, "payload": payload.duplicate(true), "t": interpreter.time_s })
 
 
 ## Advance the shadow by one frame. Safe to call when the runner failed to start.
+## Port-only: one shadow frame: observe + interpreter tick + stall trace.
 func tick(delta: float) -> void:
 	if not started or interpreter == null:
 		return
@@ -240,9 +224,10 @@ func tick(delta: float) -> void:
 
 
 ## Flat summary for tests/probes.
+## Port-only: flat runner summary for tests/probes; port-authored.
 func summary() -> Dictionary:
 	if interpreter == null:
-		return {"started": false, "reason": "no interpreter (shadow off or no library)"}
+		return { "started": false, "reason": "no interpreter (shadow off or no library)" }
 	return {
 		"started": started,
 		"guard": str(guard.name) if guard != null else "",
@@ -276,6 +261,7 @@ func summary() -> Dictionary:
 ##
 ## Returns {"traces": {tree: rows}, "started": n, "blocked": n, "rows": n,
 ##          "missing": [names]}.
+## Port-only: structural harness ticking every payload tree once.
 static func trace_all_trees(p_ticks: int = 4) -> Dictionary:
 	var lib: Dictionary = library()
 	var tree_set: Dictionary = lib.get("trees", {})
@@ -288,7 +274,12 @@ static func trace_all_trees(p_ticks: int = 4) -> Dictionary:
 		var bindings: RefCounted = BindingsBase.new()
 		var interp: RefCounted = Interpreter.new()
 		interp.setup(tree_set, tree_name, bindings, sink)
-		interp.trace_context = {"guard": "", "guard_id": 0, "mode": "structural", "tree_root": tree_name}
+		interp.trace_context = {
+			"guard": "",
+			"guard_id": 0,
+			"mode": "structural",
+			"tree_root": tree_name,
+		}
 		var ok: bool = interp.start()
 		start_rows[tree_name] = ok
 		if not ok:
@@ -315,6 +306,7 @@ static func trace_all_trees(p_ticks: int = 4) -> Dictionary:
 
 ## Coverage table for the payload with this build's guard bindings. Needs a
 ## guard instance only for `covers()`; pass null for the class-level table.
+## Port-only: builds the coverage table with guard bindings; port-authored.
 static func coverage(p_guard: Node = null) -> Dictionary:
 	var tree_set: Dictionary = trees()
 	var bindings: RefCounted = GuardBindings.new()

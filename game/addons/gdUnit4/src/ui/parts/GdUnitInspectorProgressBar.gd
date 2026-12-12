@@ -7,6 +7,7 @@ var _state: GdUnitInspectorTreeConstants.STATE
 @onready var style: StyleBoxFlat = get("theme_override_styles/fill")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	style.bg_color = Color.TRANSPARENT
 	value = 0
@@ -19,11 +20,16 @@ func _ready() -> void:
 			push_error("ProgressBar: Can't connect to MainPanel")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func update_text() -> void:
 	progress_counter.text = "%d:%d" % [value, max_value]
 
 
-func _on_test_counter_changed(index: int, total: int, state: GdUnitInspectorTreeConstants.STATE) -> void:
+func _on_test_counter_changed(
+	index: int,
+	total: int,
+	state: GdUnitInspectorTreeConstants.STATE,
+) -> void:
 	value = index
 	max_value = total
 	update_text()
@@ -44,6 +50,7 @@ func _on_test_counter_changed(index: int, total: int, state: GdUnitInspectorTree
 		style.bg_color = Color.DARK_GREEN
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_failed(state: GdUnitInspectorTreeConstants.STATE) -> bool:
 	return state in [
 		GdUnitInspectorTreeConstants.STATE.FAILED,

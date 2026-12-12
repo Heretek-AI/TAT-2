@@ -55,19 +55,23 @@ static var _cached_tier: int = 1
 static var _tier_dirty: bool = true
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func is_mobile() -> bool:
 	return _force_mobile or OS.has_feature("mobile")
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func set_force_mobile(value: bool) -> void:
 	_force_mobile = value
 	_tier_dirty = true
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func texture_cap_for_tier(tier: int) -> int:
 	return TEXTURE_CAPS[clampi(tier, 0, TEXTURE_CAPS.size() - 1)]
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func texture_cap() -> int:
 	if not is_mobile():
 		return 1024
@@ -76,6 +80,7 @@ static func texture_cap() -> int:
 
 ## D10 test isolation: set the tier without a SaveSystem (suites drive the
 ## profile directly). Production paths use set_tier(tier, save_system).
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func set_tier_for_test(tier: int) -> void:
 	_cached_tier = clampi(tier, 0, TIER_KEYS.size() - 1)
 	_tier_dirty = false
@@ -84,6 +89,7 @@ static func set_tier_for_test(tier: int) -> void:
 ## D10: test isolation. _force_mobile is static and persists across scene
 ## reloads, so suites that toggle it must call this between cases instead
 ## of leaking the override into the next test.
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func reset_test_state() -> void:
 	_force_mobile = false
 	_tier_dirty = true
@@ -93,29 +99,35 @@ static func reset_test_state() -> void:
 ## QA-only runtime caps. Pass -1 for either value to leave that cap authored.
 ## The perf matrix applies these before the mission loads; `reset_test_state()`
 ## is the test-isolation path that clears them again.
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func set_override_limits(lights: int, shadows: int) -> void:
 	_lights_override = lights if lights >= 0 else -1
 	_shadows_override = shadows if shadows >= 0 else -1
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func clear_override_limits() -> void:
 	_lights_override = -1
 	_shadows_override = -1
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func lights_override() -> int:
 	return _lights_override
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func shadows_override() -> int:
 	return _shadows_override
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func tier_from_key(key: String) -> int:
 	var idx: int = TIER_KEYS.find(key.to_lower())
 	return idx if idx >= 0 else int(Tier.BALANCED)
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func current_tier() -> int:
 	if _tier_dirty:
 		_cached_tier = tier_from_key(str(_settings().get("mobile_quality", "balanced")))
@@ -130,12 +142,14 @@ static func current_tier() -> int:
 	return _cached_tier
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func tier_label(tier: int) -> String:
 	return TIER_LABELS[clampi(tier, 0, TIER_LABELS.size() - 1)]
 
 
 ## D10: unknown tiers clamp (with a warning, never a silent no-op) and
 ## non-dictionary save data warns instead of silently dropping the write.
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func set_tier(tier: int, save_system: Node) -> void:
 	if save_system == null:
 		# C10-5: no-save callers (headless harnesses) still need the tier
@@ -168,6 +182,7 @@ static func set_tier(tier: int, save_system: Node) -> void:
 ## Environment override parser shared by the light budget and shadow count.
 ## Returns -1 when the variable is absent or not a valid non-negative integer,
 ## so callers can tell "no override" apart from an explicit 0.
+## Port-only: _env_int_override() port env-override parser; shipped has no such env seam
 static func _env_int_override(name: String, minimum: int) -> int:
 	var raw: String = OS.get_environment(name)
 	if raw.strip_edges() == "":
@@ -186,15 +201,18 @@ static func _env_int_override(name: String, minimum: int) -> int:
 ## asks for MobileProfile.max_lights() — DESKTOP_MAX_LIGHTS=193 owner raise,
 ## audit3_streaming §2; menu previews ask for less). TAT2_LIGHT_BUDGET=0 means "off"
 ## for the perf harness, not "zero lights", so only positive values override.
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func light_budget(fallback: int) -> int:
 	var override: int = _env_int_override(ENV_LIGHT_BUDGET, 1)
 	return fallback if override < 0 else override
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func shadow_heroes_override() -> int:
 	return _env_int_override(ENV_SHADOW_HEROES, 0)
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func max_lights() -> int:
 	if _lights_override >= 0:
 		return _lights_override
@@ -203,6 +221,7 @@ static func max_lights() -> int:
 	return light_budget(_mobile_max_lights())
 
 
+## Port-only: _mobile_max_lights() port mobile-tier helper; shipped targets desktop
 static func _mobile_max_lights() -> int:
 	match current_tier():
 		Tier.PERFORMANCE:
@@ -213,6 +232,7 @@ static func _mobile_max_lights() -> int:
 			return 24
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func hero_shadows() -> int:
 	if _shadows_override >= 0:
 		return _shadows_override
@@ -230,6 +250,7 @@ static func hero_shadows() -> int:
 			return 2
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func render_scale() -> float:
 	if not is_mobile():
 		return 1.0
@@ -242,6 +263,7 @@ static func render_scale() -> float:
 			return 0.85
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func lod_bias() -> float:
 	if not is_mobile():
 		return 1.0
@@ -254,12 +276,14 @@ static func lod_bias() -> float:
 			return 2.0
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func glow_enabled() -> bool:
 	if not is_mobile():
 		return true
 	return current_tier() != Tier.PERFORMANCE
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func target_fps() -> int:
 	if not is_mobile():
 		return 0
@@ -269,6 +293,7 @@ static func target_fps() -> int:
 ## Rain-particle scale per tier (W3 companion): Performance 0.35 /
 ## Balanced 0.6 / Quality 0.8 of the desktop amount. Desktop keeps 1.0.
 ## Ratios are perf policy, not extracted data.
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func rain_scale() -> float:
 	if not is_mobile():
 		return 1.0
@@ -284,6 +309,7 @@ static func rain_scale() -> float:
 ## Applies viewport scaling and frame cap. M2: early-out on desktop — the
 ## old path forced Engine.max_fps = 0 (stomping any prior cap) and enabled
 ## the bilinear 3D scaler at 1.0x (still a scaler pass) on every call.
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func apply_runtime(tree: SceneTree) -> void:
 	if tree == null:
 		return
@@ -298,6 +324,7 @@ static func apply_runtime(tree: SceneTree) -> void:
 	win.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 
 
+## Port-only: port Android quality tuner; shipped build has no mobile runtime profile function
 static func apply_environment(env: Environment) -> void:
 	if env == null:
 		return
@@ -312,6 +339,7 @@ static func apply_environment(env: Environment) -> void:
 		env.glow_bloom = minf(env.glow_bloom, 0.12)
 
 
+## Port-only: _settings() port settings seam; no shipped counterpart
 static func _settings() -> Dictionary:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null:

@@ -6,6 +6,7 @@ const _BASE_DIR := "res://addons/gdUnit4/src/update/patches/"
 var _patches := Dictionary()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func scan(current: GdUnit4Version) -> void:
 	_scan(_BASE_DIR, current)
 
@@ -18,6 +19,7 @@ func _scan(scan_path: String, current: GdUnit4Version) -> void:
 		_patches[path] = _scan_patches(path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func patch_count() -> int:
 	var count := 0
 	for key: String in _patches.keys():
@@ -26,6 +28,7 @@ func patch_count() -> int:
 	return count
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute() -> void:
 	for key: String in _patches.keys():
 		for path: String in _patches[key]:
@@ -36,6 +39,7 @@ func execute() -> void:
 					prints("error checked execution patch %s" % key + "/" + path)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _collect_patch_versions(scan_path: String, current: GdUnit4Version) -> PackedStringArray:
 	if not DirAccess.dir_exists_absolute(scan_path):
 		return PackedStringArray()
@@ -56,6 +60,7 @@ func _collect_patch_versions(scan_path: String, current: GdUnit4Version) -> Pack
 	return PackedStringArray(patches)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _scan_patches(path: String) -> PackedStringArray:
 	var patches := Array()
 	var dir := DirAccess.open(path)

@@ -44,12 +44,18 @@ var _meter_mode: String = AutoExposure.MODE_FIXED
 
 ## True when the meter controller should be instantiated at all. Callers use it
 ## to avoid creating (and leaking) a Node in the default `fixed` path.
+## Port-only: port runtime adapter node (meter->model->exposure); no shipped Script counterpart
 static func wanted() -> bool:
 	return AutoExposure.mode() == AutoExposure.MODE_METER
 
 
 ## True when this node should be added to the tree.
-func setup(environment: Environment, weather_preset: Dictionary) -> bool:
+## Port-only: port runtime adapter node (meter->model->exposure); no shipped Script counterpart
+func setup(
+	environment: Environment,
+	weather_preset: Dictionary,
+	explicit_camera: Camera3D = null,
+) -> bool:
 	if environment == null:
 		return false
 	_meter_mode = AutoExposure.mode()
@@ -57,6 +63,9 @@ func setup(environment: Environment, weather_preset: Dictionary) -> bool:
 		return false
 	env = environment
 	preset = weather_preset
+	# Explicit camera (menu SubViewport own-world): get_viewport() there is
+	# the main window, which has no 3D camera. Null keeps the mission path.
+	camera = explicit_camera
 	model = AutoExposure.new()
 	model.configure(preset)
 	model.reset(ATTACH_SCENE_EV100)
@@ -75,6 +84,7 @@ func setup(environment: Environment, weather_preset: Dictionary) -> bool:
 	return true
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if _meter_mode != AutoExposure.MODE_METER or model == null or env == null:
 		return
@@ -105,8 +115,12 @@ func _process(delta: float) -> void:
 	])
 
 
+## Port-only: _ensure_camera() port lazy-init glue; no shipped counterpart
 func _ensure_camera() -> bool:
 	if camera != null and is_instance_valid(camera):
+		# Explicit camera (menu own-world): attach here too — the early
+		# return used to skip _attach_meter entirely on this path.
+		_attach_meter()
 		return true
 	var vp: Viewport = get_viewport()
 	if vp == null:
@@ -118,6 +132,7 @@ func _ensure_camera() -> bool:
 	return true
 
 
+## Port-only: _attach_meter() port indexed-access helper; no shipped counterpart
 func _attach_meter() -> void:
 	if meter != null or camera == null:
 		return
@@ -136,6 +151,7 @@ func _attach_meter() -> void:
 	print("TAT-2 AEM meter: CompositorEffect attached to %s" % str(camera.name))
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	if _owns_compositor and camera != null:
 		if is_instance_valid(camera) and camera.compositor == _compositor:
@@ -155,6 +171,7 @@ func _exit_tree() -> void:
 	attached = false
 
 
+## Port-only: port runtime adapter node (meter->model->exposure); no shipped Script counterpart
 func state() -> Dictionary:
 	var m: Dictionary = meter.state() if meter != null and meter.has_method("state") else {}
 	return {

@@ -46,14 +46,17 @@ extends RefCounted
 ## Degradation contract: the JSON is derived content and is absent on a fresh
 ## clone. `load_data()` then returns false, `degraded_reason()` explains why,
 ## every getter returns a documented neutral value and `select_media()`
-## returns the input unchanged, so `audio_manager` keeps its pre-control-plane
-## behaviour (surface-token footstep pools) rather than going silent.
+## returns [] (loud refusal) instead of inventing a selection, so callers
+## refuse explicitly rather than playing an unselected clip.
 ##
 ## Curve interpolation: `Linear` and `Constant` segments are evaluated exactly
-## as Wwise defines them. The exponential/logarithmic/SCurve segment shapes are
-## not reproduced (Godot has no public formula for them), so they are evaluated
-## linearly and counted in `curve_report()`; that is a labelled approximation,
-## never an invented curve.
+## as Wwise defines them. Exp/Log/SCurve segments are NOT evaluated linearly
+## as values: `evaluate_curve` still computes a linear estimate for reporting,
+## but sets `approximated:true` (see `curve_evaluate_detailed`/`curve_report`)
+## and the gain/pitch/low-pass getters return the 0.0 sentinel when the
+## segment needed approximation. A curve with no node named by the caller is
+## never picked by most-nodes: `_find_curve` returns {} and the getters report
+## `node_unknown` (REAP-AUDIO C-18).
 
 const SCHEMA: String = "tat2.audio_control/1"
 const DEFAULT_PATH: String = "res://data/generated/audio_control.json"
@@ -101,12 +104,20 @@ var _switch_state: Dictionary = {}
 var _state_state: Dictionary = {}
 var _rtpc_state: Dictionary = {}
 ## Curve evaluation counters (approximation disclosure, never a gate).
+## `_last_approx` records whether the most recent evaluation needed a linear
+## approximation of a non-Linear segment; the getters read it immediately.
 var _curve_calls: int = 0
 var _curve_approx_calls: int = 0
+var _curve_last_approx: bool = false
+## REAP-AUDIO C-17: loud refusals from select_media (empty result), counted.
+var _select_refusals: int = 0
 
 
 ## Loads the control document. [param path] empty means the default path,
 ## overridable with TAT2_AUDIO_CONTROL_JSON (tests).
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func load_data(path: String = "") -> bool:
 	reset()
 	_path = path
@@ -243,6 +254,9 @@ func load_data(path: String = "") -> bool:
 
 
 ## Clears every index and every runtime value. Safe on a fresh instance.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func reset() -> void:
 	_loaded = false
 	_reason = ""
@@ -269,28 +283,48 @@ func reset() -> void:
 	_rtpc_state = {}
 	_curve_calls = 0
 	_curve_approx_calls = 0
+	_curve_last_approx = false
+	_select_refusals = 0
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func is_loaded() -> bool:
 	return _loaded
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func degraded_reason() -> String:
 	return _reason
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func counts() -> Dictionary:
 	return _counts.duplicate(true)
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_group_count() -> int:
 	return int(_counts.get("switch_groups", 0))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_group_count() -> int:
 	return int(_counts.get("state_groups", 0))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func rtpc_count() -> int:
 	return int(_counts.get("rtpcs", 0))
 
@@ -299,27 +333,45 @@ func rtpc_count() -> int:
 ## shipped bank). The named accessors above stay the producer's verified table;
 ## these count the whole emitted document, so a consumer can prove the id-only
 ## slice is loaded rather than silently absent.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_group_total() -> int:
 	return int(_counts.get("switch_groups_total", _switch_blocks.size()))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_group_total() -> int:
 	return int(_counts.get("state_groups_total", _state_blocks.size()))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func rtpc_total() -> int:
 	return int(_counts.get("rtpcs_total", _rtpc_blocks.size()))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_groups() -> Array:
 	return _switch_blocks.duplicate(true)
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_groups() -> Array:
 	return _state_blocks.duplicate(true)
 
 
 ## Names of every named RTPC, sorted. The 34 id-only rows are not in this list.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func rtpc_names() -> Array:
 	var out: Array = []
 	for row_v: Variant in _rtpc_blocks:
@@ -343,6 +395,10 @@ func rtpc_names() -> Array:
 ## Sets [param group] to [param value]. Both accept the authored name
 ## (case-insensitive) or the numeric id. Returns false and changes nothing when
 ## either side is unknown, so a typo can never silently select a default.
+## Steam: UAkGameplayStatics::SetSwitch (AkAudio.hpp:679); bank SwitchContainer
+## {GroupId, DefaultSwitch, SwitchPackages[]} via tools/parse_audio_control.py
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json); port selector over the
+## shipped bank
 func set_switch(group: Variant, value: Variant) -> bool:
 	if not _loaded:
 		return false
@@ -357,6 +413,9 @@ func set_switch(group: Variant, value: Variant) -> bool:
 
 
 ## Authored value name for the group's current switch, "" when unset/unknown.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_value(group: Variant) -> String:
 	var block: Dictionary = _find_switch_group(group)
 	if block.is_empty():
@@ -369,6 +428,9 @@ func switch_value(group: Variant) -> String:
 
 
 ## Current value id for the group, 0 when unset/unknown (0 is never a value id).
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_id(group: Variant) -> int:
 	var block: Dictionary = _find_switch_group(group)
 	if block.is_empty():
@@ -377,6 +439,9 @@ func switch_id(group: Variant) -> int:
 
 
 ## Names of the group's authored values, sorted.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_value_names(group: Variant) -> Array:
 	var block: Dictionary = _find_switch_group(group)
 	if block.is_empty():
@@ -390,6 +455,9 @@ func switch_value_names(group: Variant) -> Array:
 	return out
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func has_switch_group(group: Variant) -> bool:
 	return not _find_switch_group(group).is_empty()
 
@@ -401,6 +469,10 @@ func has_switch_group(group: Variant) -> bool:
 
 ## Sets [param group] to [param value] (name or id). Returns false on unknown.
 ## States drive authored property overrides, not media selection.
+## Steam: UAkGameplayStatics::SetState (AkAudio.hpp:680); bank StateGroups
+## overrides via tools/parse_audio_control.py
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json); port selector over the
+## shipped bank
 func set_state(group: Variant, value: Variant) -> bool:
 	if not _loaded:
 		return false
@@ -414,6 +486,9 @@ func set_state(group: Variant, value: Variant) -> bool:
 	return true
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_value(group: Variant) -> String:
 	var block: Dictionary = _find_state_group(group)
 	if block.is_empty():
@@ -425,6 +500,9 @@ func state_value(group: Variant) -> String:
 	return str(names.get(int(_state_state[gid]), ""))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_id(group: Variant) -> int:
 	var block: Dictionary = _find_state_group(group)
 	if block.is_empty():
@@ -432,6 +510,9 @@ func state_id(group: Variant) -> int:
 	return int(_state_state.get(int(block.get("id", 0)), 0))
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_value_names(group: Variant) -> Array:
 	var block: Dictionary = _find_state_group(group)
 	if block.is_empty():
@@ -449,6 +530,9 @@ func state_value_names(group: Variant) -> Array:
 ## node that carries them: [{param, param_id, value, node}]. Empty when the
 ## state is unset or has no override. This is the honest surface for a consumer
 ## that owns one of those nodes; there is no global "state volume".
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_override_rows(group: Variant) -> Array:
 	var block: Dictionary = _find_state_group(group)
 	if block.is_empty():
@@ -485,6 +569,10 @@ func state_override_rows(group: Variant) -> Array:
 
 ## Sets an RTPC by authored name or numeric id. Returns false when the id is not
 ## in the document (an id the bank never references cannot be set).
+## Steam: UAkGameplayStatics::SetRTPCValue (AkAudio.hpp:683); bank BaseParams.RtpcList
+## curves via tools/parse_audio_control.py
+## (extracted/json/Audio/WwiseSharedAssetLibrary.json); port selector over the
+## shipped bank
 func set_rtpc(name: Variant, value: float) -> bool:
 	if not _loaded:
 		return false
@@ -495,6 +583,9 @@ func set_rtpc(name: Variant, value: float) -> bool:
 	return true
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func rtpc_value(name: Variant) -> float:
 	var row: Dictionary = _find_rtpc(name)
 	if row.is_empty():
@@ -507,6 +598,9 @@ func rtpc_value(name: Variant) -> float:
 ## parameter (curves/nodes exist) but no authored event drives it — the #264
 ## "no consumer" class (slime/wind parameters). The parameter stays served by
 ## set_rtpc/rtpc_value; nothing is invented for it.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func rtpc_events(name: Variant) -> Array:
 	var row: Dictionary = _find_rtpc(name)
 	if row.is_empty():
@@ -518,21 +612,42 @@ func rtpc_events(name: Variant) -> Array:
 
 
 ## Authored additive gain in dB for the RTPC's current value, 0.0 when the RTPC
-## has no volume curve. [param node] ("Type:Id") picks that node's authored
-## curve; empty picks the curve carried by the most nodes.
+## has no volume curve, when [param node] is unknown, or when the segment
+## needed a linear approximation (sentinel 0.0, REAP-AUDIO C-18). [param node]
+## ("Type:Id") must name the node's authored curve; no most-nodes pick.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func gain_db(name: Variant, node: String = "") -> float:
-	return curve_value(name, PARAM_VOLUME, rtpc_value(name), node)
+	_curve_last_approx = false
+	_select_refusals = 0
+	var v: float = curve_value(name, PARAM_VOLUME, rtpc_value(name), node)
+	return 0.0 if _curve_last_approx else v
 
 
 ## Authored pitch offset as a linear ratio (2 ^ (cents / 1200)).
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func pitch_scale(name: Variant, node: String = "") -> float:
+	_curve_last_approx = false
+	_select_refusals = 0
 	var cents: float = curve_value(name, PARAM_PITCH, rtpc_value(name), node)
+	if _curve_last_approx:
+		return 0.0
 	return pow(2.0, cents / 1200.0)
 
 
 ## Authored low-pass cutoff in Hz, 0.0 when the RTPC has no low-pass curve.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func low_pass_hz(name: Variant, node: String = "") -> float:
+	_curve_last_approx = false
+	_select_refusals = 0
 	var percent: float = curve_value(name, PARAM_LOW_PASS, rtpc_value(name), node)
+	if _curve_last_approx:
+		return 0.0
 	if percent <= 0.0:
 		return 0.0
 	return FILTER_HZ_FLOOR * pow(2.0, clampf(percent, 0.0, 100.0) / FILTER_OCTAVES)
@@ -540,6 +655,9 @@ func low_pass_hz(name: Variant, node: String = "") -> float:
 
 ## Evaluates the authored curve for [param param] at [param x]. Returns 0.0 when
 ## the RTPC or the param has no curve.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func curve_value(name: Variant, param: String, x: float, node: String = "") -> float:
 	var curve: Dictionary = _find_curve(name, param, node)
 	if curve.is_empty():
@@ -549,8 +667,17 @@ func curve_value(name: Variant, param: String, x: float, node: String = "") -> f
 
 
 ## Pure curve evaluation, exposed for tests and for callers with their own
-## points. Clamps outside the authored range (Wwise behaviour).
+## points. Clamps outside the authored range (Wwise behaviour). Non-Linear
+## segments are linearly estimated here ONLY for reporting and set
+## `_curve_last_approx`; use `curve_evaluate_detailed` for the explicit
+## `{value, approximated}` result.
+## Steam: bank BaseParams.RtpcList ConversionTable GraphPoints via
+## tools/parse_audio_control.py; UAkGameplayStatics::SetRTPCValue (AkAudio.hpp:683)
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE
+## Script function
 func evaluate_curve(points: Array, interpolation: Array, x: float) -> float:
+	_curve_last_approx = false
+	_select_refusals = 0
 	if points.is_empty():
 		return 0.0
 	_curve_calls += 1
@@ -577,16 +704,41 @@ func evaluate_curve(points: Array, interpolation: Array, x: float) -> float:
 			return _point_y(left)
 		if mode != "Linear":
 			_curve_approx_calls += 1
+			_curve_last_approx = true
 		var t: float = (x - x0) / (x1 - x0)
 		return lerpf(_point_y(left), _point_y(right), t)
 	var last: Array = points[points.size() - 1] as Array
 	return _point_y(last)
 
 
+## Explicit evaluation result: `{value, approximated, calls, approximated_calls}`.
+## `approximated:true` means the containing segment was authored non-Linear and
+## the value is a linear estimate - callers must not treat it as exact.
+## Port-only: port curve-evaluation reporting; no UE Script function
+func curve_evaluate_detailed(points: Array, interpolation: Array, x: float) -> Dictionary:
+	var before: int = _curve_approx_calls
+	var v: float = evaluate_curve(points, interpolation, x)
+	return {
+		"value": v,
+		"approximated": _curve_last_approx,
+		"calls": _curve_calls,
+		"approximated_calls": _curve_approx_calls,
+		"was_approximated": _curve_approx_calls > before,
+	}
+
+
 ## What the curve evaluator actually did, for QA. `approximated` counts segments
 ## whose authored shape (Exp/Log/SCurve) was evaluated linearly.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func curve_report() -> Dictionary:
-	return { "calls": _curve_calls, "approximated": _curve_approx_calls }
+	return {
+		"calls": _curve_calls,
+		"approximated": _curve_approx_calls,
+		"approximated_flag": _curve_last_approx,
+		"last_approximated": _curve_last_approx,
+	}
 
 
 ## ---------------------------------------------------------------------------
@@ -595,12 +747,18 @@ func curve_report() -> Dictionary:
 
 
 ## The authored MusicSwitchContainers (2 in the shipped bank), copied.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func music_containers() -> Array:
 	return _music_containers.duplicate(true)
 
 
 ## Container id for a group name/id (`Music_Switch_Phase` / `Music_Switch_Escape`
 ## or the numeric group id). 0 when unknown.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func music_container_for_group(group: Variant) -> int:
 	var wanted_name: String = str(group).strip_edges().to_lower()
 	var wanted_id: int = int(group) if group is int or group is float else -1
@@ -617,6 +775,9 @@ func music_container_for_group(group: Variant) -> int:
 
 ## Container id whose authored play events include [param event_name], 0 when
 ## the event is not bound to a MusicSwitchContainer.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func music_container_for_event(event_name: String) -> int:
 	var wanted: String = event_name.strip_edges()
 	if wanted.is_empty():
@@ -638,6 +799,9 @@ func music_container_for_event(event_name: String) -> int:
 ## to an authored switch value, or a document without the music block all return
 ## `{found: false, reason: ...}`. No value name is invented and the 3 unresolved
 ## keys stay id-only.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func music_select(group: Variant, value: Variant) -> Dictionary:
 	var out: Dictionary = { "found": false, "reason": "no_music_block" }
 	if _music_containers.is_empty():
@@ -702,6 +866,9 @@ func music_select(group: Variant, value: Variant) -> Dictionary:
 ## should use: `src.transition_ms` when authored (the source fades out), else
 ## `dest.transition_ms`. `fade_source` says which side supplied it, so a caller
 ## never has to guess. Fail closed for an unknown container or no rule.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func music_transition(container_id: int) -> Dictionary:
 	var container_v: Variant = _music_by_id.get(int(container_id), null)
 	if not (container_v is Dictionary):
@@ -736,6 +903,9 @@ func music_transition(container_id: int) -> Dictionary:
 
 ## The authored stinger rows for a music container (1 in the shipped bank).
 ## Empty for an unknown container or a container with no stinger.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func music_stingers(container_id: int) -> Array:
 	var container_v: Variant = _music_by_id.get(int(container_id), null)
 	if not (container_v is Dictionary):
@@ -753,6 +923,9 @@ func music_stingers(container_id: int) -> Array:
 ##     `VERB_*` reverb buses, none of which carry a state row), so those rows
 ##     are deferred rather than applied to a global bus.
 ## `state_override_rows(group)` stays the per-selection API and is unchanged.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_override_report() -> Dictionary:
 	var rows: int = 0
 	var nodes: Dictionary = {}
@@ -811,6 +984,9 @@ func state_override_report() -> Dictionary:
 ## Control surface an event reaches, straight from the document: {event_id,
 ## containers, switch_groups, state_groups, rtpcs}. Empty for an event with no
 ## authored control.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func event_control(event_name: String) -> Dictionary:
 	var block: Variant = _events.get(event_name, null)
 	if block is Dictionary:
@@ -824,15 +1000,22 @@ func event_control(event_name: String) -> Dictionary:
 
 
 ## Filters [param media_ids] (MediaIds from audio_events.json) down to what the
-## current switch values can play. Identity when the event has no control data
-## or the document is absent, and the identity again if the ban would empty the
-## event (fail-open: a port must never go silent because a value is unset).
+## current switch values can play. Fail-closed (REAP-AUDIO C-17): when the
+## document is absent, the event has no control data, or the ban would empty
+## the event, this returns [] loudly - the caller refuses instead of playing
+## an unselected clip. The authored `DefaultSwitch` package leg is kept.
+## Steam: UAkGameplayStatics::PostEvent media selection (AkAudio.hpp:717);
+## bank SwitchContainer{SwitchPackages, DefaultSwitch} via
+## tools/parse_audio_control.py (extracted/json/Audio/WwiseSharedAssetLibrary.json);
+## port switch-ban filter
 func select_media(event_name: String, media_ids: Array) -> Array:
 	if not _loaded or media_ids.is_empty():
-		return media_ids
+		_select_refusals += 1
+		return []
 	var block_v: Variant = _events.get(event_name, null)
 	if not (block_v is Dictionary):
-		return media_ids
+		_select_refusals += 1
+		return []
 	var block: Dictionary = block_v as Dictionary
 	var banned: Dictionary = {}
 	var have_ban: bool = false
@@ -886,13 +1069,17 @@ func select_media(event_name: String, media_ids: Array) -> Array:
 		if not banned.has(int(media_v)):
 			out.append(media_v)
 	if out.is_empty():
-		return media_ids
+		_select_refusals += 1
+		return []
 	return out
 
 
 ## Media ids the event's packages for [param group] = [param value] cover,
 ## unioned across every reached container of that group. Used by the footstep
 ## test and by QA; it is the raw authored package data, not a selection.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func media_ids_for(event_name: String, group: Variant, value: Variant) -> Array:
 	var block_v: Variant = _events.get(event_name, null)
 	var group_block: Dictionary = _find_switch_group(group)
@@ -923,6 +1110,9 @@ func media_ids_for(event_name: String, group: Variant, value: Variant) -> Array:
 
 
 ## Current switch/state/RTPC values, for QA and the wave report.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state() -> Dictionary:
 	var switches: Dictionary = {}
 	for gid_v: Variant in _switch_state.keys():
@@ -954,12 +1144,16 @@ func state() -> Dictionary:
 		"states": states,
 		"rtpc_values": rtpcs,
 		"curves": curve_report(),
+		"select_refusals": _select_refusals,
 	}
 
 
 ## The authored node (Type:Id) of the first curve for [param param] whose type
 ## matches [param type_prefix] (e.g. "MusicRandomSequenceContainer"). Lets a
 ## caller bind a curve by node type without inventing a binding; "" when none.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func curve_node_for_type(name: Variant, param: String, type_prefix: String) -> String:
 	var row: Dictionary = _find_rtpc(name)
 	if row.is_empty():
@@ -978,6 +1172,9 @@ func curve_node_for_type(name: Variant, param: String, type_prefix: String) -> S
 
 
 ## Group name for an id, for reporting an unnamed (id-only) group as its id.
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func switch_name_for(group_id: int) -> String:
 	var block: Dictionary = _switch_by_id.get(group_id, {})
 	# Id-only groups carry an explicit JSON null name (key present, value
@@ -988,6 +1185,9 @@ func switch_name_for(group_id: int) -> String:
 	return name if not name.is_empty() else str(group_id)
 
 
+## Port-only: port Wwise control-plane consumer over the shipped bank document; no UE Script
+## function (UAkGameplayStatics SetSwitch/SetState/SetRTPCValue @ AkAudio.hpp:679,680,683 cover only
+## the setters)
 func state_name_for(group_id: int) -> String:
 	var block: Dictionary = _state_by_id.get(group_id, {})
 	var raw_state: Variant = block.get("name", "")
@@ -998,6 +1198,7 @@ func state_name_for(group_id: int) -> String:
 ## ---------------------------------------------------------------------------
 ## Internals
 ## ---------------------------------------------------------------------------
+## Port-only: _find_switch_group() port scene/autoload lookup glue; no shipped counterpart
 func _find_switch_group(group: Variant) -> Dictionary:
 	if group is int:
 		var by_id: Variant = _switch_by_id.get(int(group), null)
@@ -1014,6 +1215,7 @@ func _find_switch_group(group: Variant) -> Dictionary:
 	return (by_name as Dictionary) if by_name is Dictionary else {}
 
 
+## Port-only: _find_state_group() port scene/autoload lookup glue; no shipped counterpart
 func _find_state_group(group: Variant) -> Dictionary:
 	if group is int:
 		var by_id: Variant = _state_by_id.get(int(group), null)
@@ -1030,6 +1232,7 @@ func _find_state_group(group: Variant) -> Dictionary:
 	return (by_name as Dictionary) if by_name is Dictionary else {}
 
 
+## Port-only: _find_rtpc() port scene/autoload lookup glue; no shipped counterpart
 func _find_rtpc(name: Variant) -> Dictionary:
 	if name is int:
 		var by_id: Variant = _rtpc_by_id.get(int(name), null)
@@ -1046,6 +1249,7 @@ func _find_rtpc(name: Variant) -> Dictionary:
 	return (by_name as Dictionary) if by_name is Dictionary else {}
 
 
+## Port-only: _resolve_switch_value() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_switch_value(block: Dictionary, value: Variant) -> int:
 	var gid: int = int(block.get("id", 0))
 	var names: Dictionary = _switch_values.get(gid, {})
@@ -1061,6 +1265,7 @@ func _resolve_switch_value(block: Dictionary, value: Variant) -> int:
 	return int(names.get(key.to_lower(), 0))
 
 
+## Port-only: _resolve_state_value() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_state_value(block: Dictionary, value: Variant) -> int:
 	var gid: int = int(block.get("id", 0))
 	var names: Dictionary = _state_values.get(gid, {})
@@ -1076,14 +1281,17 @@ func _resolve_state_value(block: Dictionary, value: Variant) -> int:
 	return int(names.get(key.to_lower(), 0))
 
 
-## Best authored curve for (rtpc, param): the named node's curve when given,
-## otherwise the curve carried by the most nodes (tie -> first authored row).
+## Authored curve for (rtpc, param) carried by [param node] exactly. When
+## [param node] is empty or unknown this returns {} (REAP-AUDIO C-18: the old
+## most-nodes pick was an invented binding) and `_curve_last_approx` stays
+## false with the caller reporting `node_unknown`.
+## Port-only: _find_curve() port scene/autoload lookup glue; no shipped counterpart
 func _find_curve(name: Variant, param: String, node: String) -> Dictionary:
 	var row: Dictionary = _find_rtpc(name)
 	if row.is_empty():
 		return {}
-	var best: Dictionary = {}
-	var best_nodes: int = -1
+	if node.is_empty():
+		return {}
 	for curve_v: Variant in row.get("curves", []) as Array:
 		if not (curve_v is Dictionary):
 			continue
@@ -1091,20 +1299,19 @@ func _find_curve(name: Variant, param: String, node: String) -> Dictionary:
 		if str(curve.get("param", "")) != param:
 			continue
 		var nodes: Array = curve.get("nodes", []) as Array
-		if not node.is_empty() and nodes.has(node):
+		if nodes.has(node):
 			return curve
-		if nodes.size() > best_nodes:
-			best = curve
-			best_nodes = nodes.size()
-	return best
+	return {}
 
 
+## Port-only: _point_x() port curve-point accessor; no shipped counterpart
 func _point_x(point: Variant) -> float:
 	if point is Array and (point as Array).size() >= 2:
 		return float((point as Array)[0])
 	return 0.0
 
 
+## Port-only: _point_y() port curve-point accessor; no shipped counterpart
 func _point_y(point: Variant) -> float:
 	if point is Array and (point as Array).size() >= 2:
 		return float((point as Array)[1])

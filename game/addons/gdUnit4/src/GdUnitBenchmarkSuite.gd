@@ -13,6 +13,7 @@ var __auto_free: Array = []
 
 
 ## Called before every benchmark, may [code]await[/code].
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func setup() -> void:
 	pass
 
@@ -23,6 +24,7 @@ func cleanup() -> void:
 
 
 ## Registers [param obj] to be freed after [method cleanup] and returns it.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func auto_free(obj: Variant) -> Variant:
 	__auto_free.append(obj)
 	return obj

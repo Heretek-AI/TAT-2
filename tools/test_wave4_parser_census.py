@@ -13,7 +13,7 @@ committed generated/ledger/runtime sources (nothing here writes to
   ``tools/parse_vfx.py`` must decode the plain scalar/vector types
   (NiagaraFloat/Int32/Bool, Vector2f/3f/4f, NiagaraPosition, LinearColor)
   and must NOT invent defaults for reference/data-interface types
-  (18 of 287 offset entries at the measured census: Object, Material,
+  (18 of 295 offset entries at the measured census (287 NS_ + 8 NE_): Object, Material,
   Texture, StaticMesh, NiagaraDataInterface*). Literal anchors measured
   from the raw dumps: NS_SmokeBomb ParticleScale=1.0 / VelocityScale=[1,1,1],
   NS_AntiStealth_TripwireEffect BeamBrightness=40.0 / BeamEnd=[600,0,0] /
@@ -150,12 +150,13 @@ def test_niagara_parameter_data() -> None:
             repr({k: firefly.get(k) for k in ("Color", "Scale")}),
         )
 
-    # Census over all 120 systems, counted on SortedParameterOffsets
-    # entries (287): 269 plain types decoded, 18 reference types not.
+    # Census over all 122 systems (120 NS_ + 2 NE_, A1-L5-10), counted on
+    # SortedParameterOffsets entries (287 NS_ + 8 NE = 295): 277 plain types
+    # decoded, 18 reference types not.
     total_decoded = 0
     total_params = 0
     systems = 0
-    for path in sorted(EX.rglob("NS_*.json")):
+    for path in sorted(EX.rglob("NS_*.json")) + sorted(EX.rglob("NE_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         for e in data:
             if e.get("Type") != "NiagaraSystem":
@@ -163,16 +164,20 @@ def test_niagara_parameter_data() -> None:
             systems += 1
             ep = (e.get("Properties") or {}).get("ExposedParameters") or {}
             total_params += len(ep.get("SortedParameterOffsets") or [])
-    check(systems == 120, "Niagara: 120 NS systems in extracted/", str(systems))
     check(
-        total_params == 287,
-        "Niagara: 287 exposed-parameter offset entries (live census)",
+        systems == 122,
+        "Niagara: 122 systems in extracted/ (120 NS_ + 2 NE_)",
+        str(systems),
+    )
+    check(
+        total_params == 295,
+        "Niagara: 295 exposed-parameter offset entries (287 NS_ + 8 NE)",
         str(total_params),
     )
     # Producer-side census: run the parser over every system and sum the
     # per-system summary the producer records (unique offset entries).
     decoded = undecodable = 0
-    for path in sorted(EX.rglob("NS_*.json")):
+    for path in sorted(EX.rglob("NS_*.json")) + sorted(EX.rglob("NE_*.json")):
         rec = parse_vfx._parse_system(path, {})
         if rec is None:
             continue
@@ -181,8 +186,8 @@ def test_niagara_parameter_data() -> None:
             decoded += int(summary.get("decoded", 0))
             undecodable += int(summary.get("undecodable", 0))
     check(
-        decoded == 269 and undecodable == 18,
-        "Niagara: producer decodes 269 plain params, leaves 18 reference params undecodable",
+        decoded == 277 and undecodable == 18,
+        "Niagara: producer decodes 277 plain params (269 NS_ + 8 NE), leaves 18 reference params undecodable",
         f"decoded={decoded} undecodable={undecodable}",
     )
 
@@ -219,9 +224,10 @@ def test_ga_ge_census() -> None:
         f"first_diff={[x for x in ge_live if x not in ge_ledger][:3]}",
     )
     check(
-        ge_entry.get("status") == "carried"
-        and "parse_gameplay" in ge_entry.get("reason", ""),
-        "GE entry is carried and names the per-constant parse_gameplay exceptions",
+        "produced" in ge_entry.get("status", "")
+        and "parse_gameplay" in ge_entry.get("reason", "")
+        and "parse_gas" in ge_entry.get("reason", ""),
+        "GE entry is produced (parse_gas) and names the per-constant parse_gameplay exceptions",
         repr(ge_entry.get("status")) + " " + ge_entry.get("reason", "")[:200],
     )
 

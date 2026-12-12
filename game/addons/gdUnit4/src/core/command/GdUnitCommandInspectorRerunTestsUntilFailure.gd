@@ -11,6 +11,7 @@ var force_stop := false
 var _current_execution_count := 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	super(ID, GdUnitShortcut.ShortCut.RERUN_TESTS_UNTIL_FAILURE)
 	icon = GdUnitUiTools.get_icon("Play")
@@ -36,6 +37,7 @@ func execute(..._parameters: Array) -> void:
 	stop()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _do_stop() -> void:
 	force_stop = true
 	if GdUnitSignals.instance().gdunit_event.is_connected(_on_test_event):
@@ -47,6 +49,7 @@ func _do_stop() -> void:
 	GdUnitSignals.instance().gdunit_event.emit(GdUnitSessionClose.new())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _prepare_test_session() -> void:
 	var base_control := EditorInterface.get_base_control()
 	var inspector: GdUnitInspectorTreeMainPanel = base_control.get_meta("GdUnit4Inspector")
@@ -65,6 +68,7 @@ func _prepare_test_session() -> void:
 	GdUnitScriptEditorControls.save_all_open_script()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_test_event(event: GdUnitEvent) -> void:
 	if event.type() == GdUnitEvent.SESSION_START:
 		GdUnitSignals.instance().gdunit_message.emit("[color=RED]Execution Mode: ReRun until failure! (iteration %d:%d)[/color]" % [

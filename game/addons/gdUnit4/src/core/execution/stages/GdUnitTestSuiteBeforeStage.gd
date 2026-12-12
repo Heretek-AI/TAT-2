@@ -4,11 +4,16 @@ extends IGdUnitExecutionStage
 ## It executes the 'before()' block from the test-suite.
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute(context: GdUnitExecutionContext) -> void:
 	var test_suite := context.test_suite
 
 	fire_event(GdUnitEvent.new()\
-		.suite_before(context.get_test_suite_path(), test_suite.get_name(), test_suite.get_child_count()))
+		.suite_before(
+			context.get_test_suite_path(),
+			test_suite.get_name(),
+			test_suite.get_child_count(),
+		))
 
 	context.snapshot_project_settings()
 

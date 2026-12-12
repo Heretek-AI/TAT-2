@@ -1368,6 +1368,28 @@ def check_guard(check: Check) -> None:
         EXPECTED_CONSIDERATIONS,
         "targeting_considerations list",
     )
+    # R-17/A10: every leaf must carry its authored Considerations[]
+    # wiring (36 entries over the 9 DAs in the dump) plus the DA-level
+    # TargetingTag. Data-carry only -- no consumer exists yet (#442).
+    total_considerations = 0
+    for leaf in data.get("targeting_considerations") or []:
+        check.expect(
+            bool(leaf.get("targeting_tag")),
+            f"targeting leaf {leaf.get('name')} missing targeting_tag",
+        )
+        cons = leaf.get("considerations") or []
+        check.expect(
+            bool(cons),
+            f"targeting leaf {leaf.get('name')} missing considerations wiring",
+        )
+        total_considerations += len(cons)
+        for entry in cons:
+            check.expect(
+                bool(entry.get("input_name")) and bool(entry.get("response_curve")),
+                f"targeting leaf {leaf.get('name')} consideration missing "
+                "input_name/response_curve",
+            )
+    check.equal(total_considerations, 36, "authored considerations total")
     for leaf in data.get("condition_classes") or []:
         check.expect(
             leaf.get("name", "").startswith("STC_"),

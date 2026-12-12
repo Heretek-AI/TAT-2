@@ -16,6 +16,7 @@ var _download_url: String
 @onready var _spinner_img := GdUnitUiTools.get_spinner()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	init_progress(6)
 
@@ -25,6 +26,7 @@ func _process(_delta: float) -> void:
 		_progress_content.queue_redraw()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func init_progress(max_value: int) -> void:
 	_cancel_btn.disabled = false
 	_update_btn.disabled = false
@@ -33,6 +35,7 @@ func init_progress(max_value: int) -> void:
 	message_h4("Press [Update] to start.", Color.GREEN, false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func setup(update_client: GdUnitUpdateClient, download_url: String) -> void:
 	_update_client = update_client
 	_download_url = download_url
@@ -43,9 +46,10 @@ func update_progress(message: String, color := Color.GREEN) -> void:
 	_progress_bar.value += 1
 	if _debug_mode:
 		await get_tree().create_timer(3).timeout
-	await get_tree().create_timer(.2).timeout
+	await get_tree().create_timer(0.2).timeout
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _colored(message: String, color: Color) -> String:
 	return "[color=#%s]%s[/color]" % [color.to_html(), message]
 
@@ -60,6 +64,7 @@ func message_h4(message: String, color: Color, show_spinner := true) -> void:
 
 
 @warning_ignore("return_value_discarded")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func run_update() -> void:
 	_cancel_btn.disabled = true
 	_update_btn.disabled = true
@@ -105,6 +110,7 @@ func run_update() -> void:
 	restart_godot()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func patch_uids(path := "res://addons/gdUnit4/src/") -> void:
 	var to_reimport: PackedStringArray
 	for file in DirAccess.get_files_at(path):
@@ -128,6 +134,7 @@ func patch_uids(path := "res://addons/gdUnit4/src/") -> void:
 	await get_tree().process_frame
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func remove_uids_from_file(file_path: String) -> bool:
 	var file := FileAccess.open(file_path, FileAccess.READ)
 	if file == null:
@@ -159,6 +166,7 @@ func remove_uids_from_file(file_path: String) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func restart_godot() -> void:
 	prints("Force restart Godot")
 	EditorInterface.restart_editor(true)
@@ -175,6 +183,7 @@ func enable_gdunit() -> void:
 	ProjectSettings.save()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func disable_gdunit() -> void:
 	EditorInterface.set_plugin_enabled("gdUnit4", false)
 
@@ -186,6 +195,7 @@ func temp_dir() -> String:
 	return GDUNIT_TEMP
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func create_temp_dir(folder_name: String) -> String:
 	var new_folder := temp_dir() + "/" + folder_name
 	GdUnitFileAccess.delete_directory(new_folder)
@@ -195,6 +205,7 @@ func create_temp_dir(folder_name: String) -> String:
 	return new_folder
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func copy_directory(from_dir: String, to_dir: String) -> bool:
 	if not DirAccess.dir_exists_absolute(from_dir):
 		printerr("Source directory not found '%s'" % from_dir)
@@ -232,6 +243,7 @@ func copy_directory(from_dir: String, to_dir: String) -> bool:
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func extract_zip(zip_package: String, dest_path: String) -> Variant:
 	var zip: ZIPReader = ZIPReader.new()
 	var err := zip.open(zip_package)
@@ -256,6 +268,7 @@ func extract_zip(zip_package: String, dest_path: String) -> Variant:
 	return dest_path
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func download_release() -> void:
 	var zip_file := GdUnitFileAccess.temp_dir() + "/update.zip"
 	var response: GdUnitUpdateClient.HttpResponse
@@ -271,6 +284,7 @@ func download_release() -> void:
 		await get_tree().create_timer(3).timeout
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func rebuild_project() -> void:
 	# Check if this is a Godot .NET runtime instance
 	if not ClassDB.class_exists("CSharpScript"):
@@ -291,6 +305,7 @@ func rebuild_project() -> void:
 	await get_tree().process_frame
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_confirmed() -> void:
 	await run_update()
 
@@ -299,5 +314,6 @@ func _on_cancel_pressed() -> void:
 	hide()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_update_pressed() -> void:
 	await run_update()

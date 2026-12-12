@@ -21,20 +21,24 @@ var _base: Dictionary = {}
 var _unknown_count: int = 0
 
 
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func unknown_count() -> int:
 	return _unknown_count
 
 
 ## bases: {attribute_name: float} authored values only (e.g. CT_PlayerStats
 ## BaseHealth level-1 key = 300.0; never invented here).
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func setup(bases: Dictionary) -> void:
 	_base = bases.duplicate()
 
 
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func has_attribute(attr: String) -> bool:
 	return _base.has(attr)
 
 
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func base_value(attr: String) -> float:
 	if not _base.has(attr):
 		_unknown_count += 1
@@ -45,6 +49,7 @@ func base_value(attr: String) -> float:
 
 ## modifiers: authored rows {attribute, op, value} in GE list order.
 ## active instances are re-evaluated from base each call (expiry restores).
+## Port-only: port UE GAS AttributeSet subset over parse_gas output; engine body not mirrored 1:1
 func current_value(attr: String, modifiers: Array) -> float:
 	if not _base.has(attr) and not _has_modifier(modifiers, attr):
 		_unknown_count += 1
@@ -61,6 +66,18 @@ func current_value(attr: String, modifiers: Array) -> float:
 	for m in modifiers:
 		var row: Dictionary = m as Dictionary
 		if str(row.get("attribute", "")) != attr:
+			continue
+		# Curve magnitudes are STILL_UNVERIFIED in the port (the curve
+		# table/row is carried verbatim by apply_effect, e.g.
+		# CT_StaminaSystem/StaminaPerSecond.Dodge): never fold the raw
+		# scalable_value in as if it were the curve result.
+		# Steam: GE_ConsumeStamina_Dodge_C curve row @extracted/json/
+		#   Gameplay/Abilities/Effects/Stamina/GE_ConsumeStamina_Dodge.json
+		if str(row.get("curve_row", "")) != "" or str(row.get("curve_table", "")) != "":
+			_unknown_count += 1
+			push_warning(
+				"AttributeSet: curve modifier '" + str(row.get("curve_table", ""))
+				+ "/" + str(row.get("curve_row", "")) + "' STILL_UNVERIFIED (counted, skipped)")
 			continue
 		seen = true
 		var v: float = float(row.get("value", 0.0))
@@ -92,6 +109,7 @@ func current_value(attr: String, modifiers: Array) -> float:
 	return result
 
 
+## Port-only: _has_modifier() port accessor/predicate glue; no shipped counterpart
 func _has_modifier(modifiers: Array, attr: String) -> bool:
 	for m in modifiers:
 		if str((m as Dictionary).get("attribute", "")) == attr:

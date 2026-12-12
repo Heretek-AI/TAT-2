@@ -76,6 +76,8 @@ var actors: Array[Dictionary] = []
 ## to be untransformed. The settle path writes global positions, which keeps a
 ## transformed host correct anyway; this warning exists for consumers that
 ## reason in the host's local space (QA expectations, derived tooling).
+## Port-only: spawner seam over CLS_Personal_Spider_01..04 pins
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 func setup(p_host: Node3D, p_hud: Node = null) -> void:
 	host = p_host
 	hud = p_hud
@@ -89,6 +91,8 @@ func setup(p_host: Node3D, p_hud: Node = null) -> void:
 ## Spawn every pin the current beat places on `map_id` for one thief. Previous
 ## actors of this pass are released first; returns the persistent `actors` array
 ## (same reference). A non-Spider thief yields an empty plan and no actors.
+## Port-only: spawner seam over CLS_Personal_Spider_01..04 pins
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 func spawn_for_map(map_id: String, p_thief_id: String = "") -> Array[Dictionary]:
 	thief_id = PersonalQuestScript.runtime_thief(p_thief_id)
 	_release_actors()
@@ -109,6 +113,8 @@ func spawn_for_map(map_id: String, p_thief_id: String = "") -> Array[Dictionary]
 
 ## Spawn one pin. Idempotent per anchor id and per occupied point; returns the
 ## record stored in `actors` ({} when the pin is not spawnable).
+## Port-only: spawner seam over CLS_Personal_Spider_01..04 pins
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 func spawn_anchor(rec: Dictionary, p_thief_id: String = "") -> Dictionary:
 	var anchor_id: String = str(rec.get("id", ""))
 	if anchor_id == "":
@@ -166,6 +172,8 @@ func spawn_anchor(rec: Dictionary, p_thief_id: String = "") -> Dictionary:
 ## Called after the Owl is taken: the Lounge courier appears at once instead of
 ## waiting for the next deploy. Returns the spawned record ({}) when the map,
 ## thief or beat has no courier pin.
+## Port-only: spawner seam over CLS_Personal_Spider_01..04 pins
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 func on_owl_taken(p_thief_id: String = "") -> Dictionary:
 	if host == null or not is_instance_valid(host):
 		return {}
@@ -191,6 +199,7 @@ func on_owl_taken(p_thief_id: String = "") -> Dictionary:
 ## Release the actors of a previous pass (map switch or a new deploy) so one pin
 ## never accumulates duplicate nodes. In-tree nodes are queued; off-tree nodes
 ## (preview/tests) are freed at once, which is also what `queue_free()` requires.
+## Port-only: _release_actors() port spawner glue over expansion records; no shipped counterpart
 func _release_actors() -> void:
 	for rec: Dictionary in actors:
 		var node_v: Variant = rec.get("node", null)
@@ -204,6 +213,8 @@ func _release_actors() -> void:
 	actors.clear()
 
 
+## Port-only: find() port glue - no shipped UFunction counterpart verified; behaviour anchor in file
+## header
 func find(anchor_id: String) -> Dictionary:
 	for rec: Dictionary in actors:
 		if str(rec.get("anchor_id", "")) == anchor_id:
@@ -222,6 +233,8 @@ func find(anchor_id: String) -> Dictionary:
 ##               with no authored surface is a content defect; there is no
 ##               invented floor fallback.
 ##   npc/info_npc  feet: floor ray + GROUND_CLEARANCE.
+## Port-only: spawner seam over CLS_Personal_Spider_01..04 pins
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/01/CLS_Personal_Spider_01.json)
 static func placement_position(kind: String, pin: Vector3, floor_y: float) -> Dictionary:
 	var authored: bool = is_finite(pin.x) and is_finite(pin.y) and is_finite(pin.z)
 	var floor_ok: bool = is_finite(floor_y)
@@ -257,6 +270,7 @@ static func placement_position(kind: String, pin: Vector3, floor_y: float) -> Di
 ## y then comes from `placement_position()`, so a readable/quest item keeps its
 ## authored pin y. Off-tree previews/tests keep the primary pin and the same
 ## per-kind policy. Empty means no authored candidate was usable.
+## Port-only: _resolve_anchor() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_anchor(rec: Dictionary) -> Dictionary:
 	var kind: String = str(rec.get("kind", ""))
 	var candidates: Array[Dictionary] = []
@@ -302,6 +316,7 @@ func _resolve_anchor(rec: Dictionary) -> Dictionary:
 
 ## One authored candidate from a record with an `actor`/`pos`, or {} when the
 ## record has no usable three-component `pos` (never Vector3.ZERO).
+## Port-only: _candidate() port lookup/index helper; no shipped counterpart verified
 static func _candidate(rec: Dictionary, source: String) -> Dictionary:
 	var pv: Variant = rec.get("pos", null)
 	if not (pv is Array) or (pv as Array).size() < 3:
@@ -317,6 +332,7 @@ static func _candidate(rec: Dictionary, source: String) -> Dictionary:
 	}
 
 
+## Port-only: _anchor_occupied() port spawner glue over expansion records; no shipped counterpart
 func _anchor_occupied(pos: Vector3) -> bool:
 	for e: Dictionary in actors:
 		var ep: Vector3 = e.get("pos", Vector3.ZERO)
@@ -326,6 +342,8 @@ func _anchor_occupied(pos: Vector3) -> bool:
 	return false
 
 
+## Port-only: vec3_from() port glue - no shipped UFunction counterpart verified; behaviour anchor in
+## file header
 static func vec3_from(v: Variant) -> Vector3:
 	if v is Array and (v as Array).size() >= 3:
 		var a: Array = v as Array
@@ -335,6 +353,8 @@ static func vec3_from(v: Variant) -> Vector3:
 
 ## World floor query shared by the spawner and the QA probes: +2 m down to -6 m
 ## on the layer-1 world. Empty when the host is off-tree or has no world.
+## Port-only: floor_hit() port glue - no shipped UFunction counterpart verified; behaviour anchor in
+## file header
 static func floor_hit(parent: Node3D, pos: Vector3) -> Dictionary:
 	if parent == null or not parent.is_inside_tree():
 		return {}
@@ -346,6 +366,7 @@ static func floor_hit(parent: Node3D, pos: Vector3) -> Dictionary:
 	return w3d.direct_space_state.intersect_ray(q)
 
 
+## Port-only: _make_node() port node construction glue; shipped spawn is UE/BP data
 func _make_node(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 	match str(rec.get("kind", "")):
 		"readable":
@@ -365,6 +386,7 @@ func _make_node(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 ## (local y -0.00494..+0.00737). At the authored pin (28.0021) over the table
 ## top (28.000) the sheet bottom sits 2.84 mm into the table: desirable paper
 ## contact, so the pin is not moved and no vertical offset is applied.
+## Port-only: _make_note() port node construction glue; shipped spawn is UE/BP data
 func _make_note(rec: Dictionary, pos: Vector3) -> Node3D:
 	var chain: Dictionary = PersonalQuestScript.chain()
 	var note: Node = ClueItemScript.new()
@@ -387,6 +409,7 @@ func _make_note(rec: Dictionary, pos: Vector3) -> Node3D:
 ## value/objective). The authored mesh comes from the expansion record and the
 ## item is marked `is_quest_item` so its highlighting and prompt match quest
 ## loot without joining the loot economy.
+## Port-only: _make_owl() port node construction glue; shipped spawn is UE/BP data
 func _make_owl(rec: Dictionary, pos: Vector3) -> Node3D:
 	var chain: Dictionary = PersonalQuestScript.chain()
 	var owl_data: Dictionary = chain.get("owl", {}) as Dictionary
@@ -418,6 +441,7 @@ func _make_owl(rec: Dictionary, pos: Vector3) -> Node3D:
 ## the informant variant 1 when available (visual variety only, no authorship).
 ## Meshes come from GameData (spawners.json civilian_meshes), not mission state.
 ## `thief` binds the NPC's talk chain so it can never advance another thief.
+## Port-only: _make_npc() port node construction glue; shipped spawn is UE/BP data
 func _make_npc(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 	var civilians: Array[Dictionary] = civilian_variants()
 	var idx: int = 1 if str(rec.get("id", "")) == "informant" else 0
@@ -432,6 +456,8 @@ func _make_npc(rec: Dictionary, pos: Vector3, thief: String) -> Node3D:
 
 
 ## Authored civilian body/head variants from GameData (never mission state).
+## Port-only: civilian_variants() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func civilian_variants() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if GameData != null and GameData.has_method("get_civilian_meshes"):
@@ -448,6 +474,7 @@ static func civilian_variants() -> Array[Dictionary]:
 ## (`readable`, `quest_item`) keep the authored pin exactly: no vertical drop
 ## and no AABB compensation. `yaw_deg` is applied to NPCs only (authored facing);
 ## props are never rotated, so the Owl's visual spin and the flat note are safe.
+## Port-only: _settle_node() port spawner glue over expansion records; no shipped counterpart
 func _settle_node(kind: String, node: Node3D, pos: Vector3, yaw_deg: float = NAN) -> void:
 	if node == null or not is_instance_valid(node):
 		return
@@ -464,6 +491,8 @@ func _settle_node(kind: String, node: Node3D, pos: Vector3, yaw_deg: float = NAN
 ## root, civilian mesh root). Includes each MeshInstance3D's authored scale and
 ## rotation so the AABB bottom is the real resting point; 0.0 when the node
 ## carries no mesh (small clearance only).
+## Port-only: mesh_bottom() port glue - no shipped UFunction counterpart verified; behaviour anchor
+## in file header
 static func mesh_bottom(node: Node3D) -> float:
 	var boxes: Array[AABB] = []
 	_collect_mesh_boxes(node, Transform3D.IDENTITY, boxes)
@@ -475,6 +504,7 @@ static func mesh_bottom(node: Node3D) -> float:
 	return box.position.y
 
 
+## Port-only: _collect_mesh_boxes() port scene-walk helper; no shipped counterpart
 static func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array[AABB]) -> void:
 	for c: Node in n.get_children():
 		var tr: Transform3D = parent_tr
@@ -488,6 +518,7 @@ static func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array[AA
 
 
 ## intro -> letter. The note read is the only writer of this beat.
+## Port-only: _on_letter_read() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_letter_read(title: String, body: String) -> void:
 	var advance: Dictionary = PersonalQuestScript.record("letter", thief_id)
 	if not bool(advance.get("ok", false)):

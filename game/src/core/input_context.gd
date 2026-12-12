@@ -69,7 +69,6 @@ const LOCKPICK_CANCEL_CM: float = 200.0
 ## past its HUD transition. The dispatchers call _sync_hud_modals() directly
 ## on open/close; this poll is the safety net only.
 const HUD_SCAN_INTERVAL: float = 0.1
-
 ## B2-07 (collision-safe subset): authored Enhanced Input context
 ## priorities, recorded (not simulated) — the port flattens the three
 ## shipping IMCs into one always-live InputMap, so there is no per-context
@@ -90,7 +89,6 @@ const CONTEXT_PRIORITY: Dictionary = {
 	"IMC_Radial": 90,
 	"IMC_Character_Testing": 0,
 }
-
 ## B2-21: actions released on focus loss / pause suspend. Movement polls,
 ## holds and toggles freeze when a release edge is lost while unfocused, so
 ## every gameplay action is released (the player re-presses on refocus).
@@ -119,6 +117,7 @@ var _lb_chord_held_s: float = 0.0
 var _lb_chord_engaged: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_table = InputActions.load_table()
@@ -129,6 +128,7 @@ func _ready() -> void:
 	_ready_done = true
 
 
+## Port-only: _input() Godot _input event glue; shipped input is UE Enhanced Input
 func _input(event: InputEvent) -> void:
 	InputGlyphs.note_event(event)
 	if InputGlyphs.current_device() != _device:
@@ -156,6 +156,7 @@ func _input(event: InputEvent) -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
@@ -168,6 +169,7 @@ func _process(delta: float) -> void:
 	_tick_cancel_distance()
 
 
+## Port-only: _save_settings() port save/state seam (autoload); no shipped counterpart
 func _save_settings() -> Dictionary:
 	var ss: Node = get_node_or_null("/root/SaveSystem")
 	if ss == null:
@@ -180,6 +182,8 @@ func _save_settings() -> Dictionary:
 
 
 ## Re-applies the table plus the saved overrides. Safe to call after a rebind.
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func reload_bindings() -> Dictionary:
 	var report: Dictionary = InputActions.apply_to_input_map(_table.get("rows", []), _overrides)
 	report["source"] = str(_table.get("source", ""))
@@ -187,25 +191,36 @@ func reload_bindings() -> Dictionary:
 	return report
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func bindings_source() -> String:
 	return str(_table.get("source", ""))
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func overrides() -> Dictionary:
 	return _overrides.duplicate(true)
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func set_overrides(next: Dictionary, persist_now: bool = true) -> void:
+	var before: Dictionary = _overrides.duplicate(true)
 	_overrides = next.duplicate(true)
 	reload_bindings()
 	if persist_now:
 		if not InputRebinder.persist(_overrides):
-			push_warning("[input_context] set_overrides persist failed; bindings are memory-only this boot")
+			_overrides = before
+			reload_bindings()
+			push_warning("[input_context] set_overrides persist failed; previous bindings restored")
 
 
 ## Rebinds through the service so the InputMap and the save agree.
 ## B2-29/C10: a refused persist rolls the in-memory overrides back so
 ## the failed bind never presents as standing; the caller sees ok=false.
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func rebind(action: String, device: String, event: InputEvent) -> Dictionary:
 	var before: Dictionary = _overrides.duplicate(true)
 	var result: Dictionary = InputRebinder.rebind(action, device, event, _overrides)
@@ -219,6 +234,8 @@ func rebind(action: String, device: String, event: InputEvent) -> Dictionary:
 	return result
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func reset_bindings() -> void:
 	var before: Dictionary = _overrides.duplicate(true)
 	_overrides.clear()
@@ -234,6 +251,8 @@ func reset_bindings() -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func device() -> String:
 	return _device
 
@@ -245,6 +264,8 @@ func device() -> String:
 
 ## Push (or replace) a modal gate. `disabled` is the action id list; `cancel_cm`
 ## is the authored walk-away distance (0 = no cancel).
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func push_modal(id: String, disabled: Array, cancel_cm: float = 0.0) -> void:
 	if id == "":
 		return
@@ -262,6 +283,8 @@ func push_modal(id: String, disabled: Array, cancel_cm: float = 0.0) -> void:
 	modal_changed.emit(id, true)
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func pop_modal(id: String) -> void:
 	for i: int in range(_modals.size()):
 		if str((_modals[i] as Dictionary).get("id", "")) == id:
@@ -270,6 +293,8 @@ func pop_modal(id: String) -> void:
 			return
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func is_modal(id: String) -> bool:
 	for m: Dictionary in _modals:
 		if str(m.get("id", "")) == id:
@@ -277,10 +302,14 @@ func is_modal(id: String) -> bool:
 	return false
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func has_modal() -> bool:
 	return not _modals.is_empty()
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func active_modals() -> Array[String]:
 	var out: Array[String] = []
 	for m: Dictionary in _modals:
@@ -290,6 +319,8 @@ func active_modals() -> Array[String]:
 
 ## The 200 cm walk-away cancel needs the world position the minigame started at.
 ## T05 passes the lock's global_position when it opens the minigame.
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func set_cancel_anchor(id: String, world_position: Vector3) -> void:
 	for m: Dictionary in _modals:
 		if str(m.get("id", "")) == id:
@@ -297,6 +328,8 @@ func set_cancel_anchor(id: String, world_position: Vector3) -> void:
 			return
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func blocks(action: String) -> bool:
 	if _modals.is_empty():
 		return false
@@ -307,6 +340,8 @@ func blocks(action: String) -> bool:
 
 
 ## True while any modal owns gameplay input (movement / look / interaction).
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func blocks_gameplay() -> bool:
 	if _modals.is_empty():
 		return false
@@ -317,6 +352,8 @@ func blocks_gameplay() -> bool:
 	return false
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func blocks_look() -> bool:
 	return blocks("look_gamepad") or blocks("move_forward")
 
@@ -331,6 +368,7 @@ func _disabled_actions() -> Array[String]:
 	return out
 
 
+## Port-only: _to_string_array() port glue helper; no shipped UFunction counterpart verified
 func _to_string_array(values: Array) -> Array[String]:
 	var out: Array[String] = []
 	for v: Variant in values:
@@ -340,6 +378,7 @@ func _to_string_array(values: Array) -> Array[String]:
 	return out
 
 
+## Port-only: _tick_gates() port tick glue; shipped cadence is a UE actor tick
 func _tick_gates() -> void:
 	if _modals.is_empty():
 		return
@@ -360,6 +399,7 @@ func _tick_gates() -> void:
 ## because IA_Move's pad mapping is a separate row from its kb rows; the
 ## port cannot distinguish sources inside one action, so the release is
 ## applied only while the pad device is active).
+## Steam: InputTriggerChordAction IA_ControllerLeftShoulder chord (header)
 func _tick_chords(delta: float) -> void:
 	if not InputMap.has_action("input_chord_lb"):
 		return
@@ -400,6 +440,7 @@ func _tick_chords(delta: float) -> void:
 ## attribution. A kb press flips the device to kb before the next
 ## _process tick runs, so kb rows stay live exactly as authored; a pad
 ## press while the chord is down is gated.
+## Steam: authored IA_Move pad/kb rows (header); chord source attribution
 func _pad_sourced(action: String) -> bool:
 	if not InputMap.has_action(action):
 		return false
@@ -413,6 +454,8 @@ func _pad_sourced(action: String) -> bool:
 ## (Hud._notification -> here) and on pause suspend. The player re-presses
 ## on refocus; no gesture survives the suspend. Also resets the player's
 ## transient gesture state (dodge tap window, crouch-hold, wire crank).
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func on_focus_lost() -> void:
 	for action: String in FOCUS_RELEASE_ACTIONS:
 		if InputMap.has_action(action) and Input.is_action_pressed(action):
@@ -424,6 +467,7 @@ func on_focus_lost() -> void:
 		player.call("reset_input_gesture_state")
 
 
+## Port-only: _tick_cancel_distance() port tick glue; shipped cadence is a UE actor tick
 func _tick_cancel_distance() -> void:
 	# H-M10: the cancel is decided during the walk but applied after it.
 	# pop_modal() mutates _modals, which must never happen mid-iteration
@@ -451,6 +495,8 @@ func _tick_cancel_distance() -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: port input gating service; shipped behaviours are IMC/trigger assets + GA_Lockpick
+## CDO, no Script service
 func register_hud(node: Node) -> void:
 	_hud = node
 
@@ -466,6 +512,7 @@ func _find_player() -> Node3D:
 	return null
 
 
+## Port-only: _sync_hud_modals() port state-sync glue; no shipped UFunction counterpart verified
 func _sync_hud_modals() -> void:
 	if not is_instance_valid(_hud):
 		_hud = _discover_hud()
@@ -497,6 +544,7 @@ func _sync_hud_modals() -> void:
 	)
 
 
+## Port-only: _sync_auto() port state-sync glue; no shipped UFunction counterpart verified
 func _sync_auto(id: String, active: bool, disabled: Array[String], cancel_cm: float) -> void:
 	if active and not is_modal(id):
 		push_modal(id, disabled, cancel_cm)
@@ -504,6 +552,7 @@ func _sync_auto(id: String, active: bool, disabled: Array[String], cancel_cm: fl
 		pop_modal(id)
 
 
+## Port-only: _discover_hud() port scene/autoload lookup glue; no shipped counterpart
 func _discover_hud() -> Node:
 	var tree: SceneTree = get_tree()
 	if tree == null:

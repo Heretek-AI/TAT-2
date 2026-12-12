@@ -5,6 +5,7 @@ var _current: Variant
 var _auto_deep_check_mode: bool
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(current: Variant, auto_deep_check_mode := false) -> void:
 	_current = current
 	_auto_deep_check_mode = auto_deep_check_mode
@@ -15,6 +16,7 @@ func is_match(value: Variant) -> bool:
 	return GdObjects.equals(_current, value, case_sensitive_check, compare_mode(value))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func compare_mode(value: Variant) -> GdObjects.CompareMode:
 	if _auto_deep_check_mode and is_instance_valid(value):
 		# we do deep check on all InputEvent's

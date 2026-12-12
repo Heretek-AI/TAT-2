@@ -14,6 +14,8 @@ const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const TutorialUIScript := preload("res://src/ui/tutorial_ui.gd")
 const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
+const MenuClothScript := preload("res://src/ui/menu_cloth.gd")
+const AutoExposureControllerScript := preload("res://src/core/auto_exposure_controller.gd")
 const STARTSCREEN_GUARD_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview.glb"
 const STARTSCREEN_GUARD_UE_MESH: String = "/Game/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview"
 ## The startscreen authors its own rain layer (NiagaraActor_8 / NS_Rain_BC in
@@ -54,6 +56,38 @@ const STARTSCREEN_CAM_FWD: Vector3 = Vector3(0.67051, 0.238533, -0.702509)
 const STARTSCREEN_CAM_FOCUS_M: float = 17.03233
 const STARTSCREEN_CAM_VFOV: float = 48.03
 const STARTSCREEN_CAM_PITCH_DEG: float = 13.8
+## T05-10 cloth (main-menu ONLY): Chaos cloth for the backdrop tarp
+## actors, consumed by src/ui/menu_cloth.gd (verlet core + authored
+## pinning). Steam: BP_PhysicalCloth (TarpMesh SkeletalMeshComponent ->
+## SKM_TarpA, TickInterval 0.04 @ TG_PostPhysics,
+## extracted/json/ClothSimulation/BP_PhysicalCloth.json) +
+## ChaosClothConfig (SKM_TarpA/B: CollisionThickness 0.0,
+## SelfCollisionThickness 1.0, bUseGeodesicDistance false; SKM_TarpC adds
+## Density 35.0, no SelfCollisionThickness) / ChaosClothSharedSimConfig
+## (MaxIterationCount 1) / ClothingAssetCommon PhysicalMeshData
+## (SKM_TarpA/B/C, skeleton_package SK_TarpA/B/C) -- normalised by
+## tools/parse_cloth_simulation.py from extracted/json/ClothSimulation.
+## Consumer decision: the 12 BP_PhysicalCloth_C placements in
+## BeautifulCorner_Startscreen_P bind this config; the 3 coinciding with
+## SM_Tarp* statics stay untouched, the other 9 spawn as SKM_TarpA.glb
+## drapes. Missions keep SM_Tarp* statics (225 placements), no cloth sim.
+## All authored InverseMasses are 0.0 (A 599 / B 542 / C 744 verts) and
+## every SelfCollisionVertexSet is empty, so shipped meshes are static
+## drapes by authored pinning while the solver honors the authored
+## tick/iterations when data frees particles. No authored gravity/wind/
+## density-default field exists in the ChaosClothConfig exports, so none
+## is invented; missing physical_mesh yields an empty state and leaves
+## placements untouched, and missing/unreadable JSON degrades to {}
+## (no invented defaults).
+const CLOTH_SIMULATION_PATH := "res://data/generated/cloth_simulation.json"
+const CLOTH_LEVEL_PATH := (
+	"res://data/generated/levels/Menus/MainMenu/"
+	+ "BeautifulCorner_Startscreen_P.tatlevel.json"
+)
+const CLOTH_DRAPE_GLB := "res://assets/ue/Content/ClothSimulation/SKM_TarpA.glb"
+const CLOTH_DRAPE_UE_MESH := "/Game/ClothSimulation/SKM_TarpA"
+const CLOTH_BP_PACKAGE := "/Game/ClothSimulation/BP_PhysicalCloth"
+const CLOTH_ACTOR_CLASS := "BP_PhysicalCloth_C"
 ## T1-03-E: Left-corner trim specular fix (KF01 shopfront scrollwork).
 ## The authored trim metals (SM_Trim_SmB_*/MI_Trim*) resolve through the shared
 ## PBR path with Godot's default specular reflectance (0.5), which blows out
@@ -70,6 +104,12 @@ const STARTSCREEN_TRIM_ROUGHNESS_MIN := 0.55
 ## paths always build the backdrop.
 static var skip_stage_for_test: bool = false
 
+var _cloth_simulation: Dictionary = {}
+var _cloth_state: Dictionary = {}
+## No authored accel field exists in the ChaosClothConfig exports (see
+## the T05-10 block above), so the bound verlet state advances with zero
+## accel; shipped all-pinned data is motionless either way.
+var _cloth_accel := Vector3.ZERO
 var _menu_cam: Camera3D
 var _menu_pp_settings: Dictionary
 var _menu_fog_vol: Dictionary
@@ -94,16 +134,20 @@ var _menu_logo: Control = null
 ## viewport fractions in apply_menu_responsive_for on every resize.
 var _menu_right_anchor: Control = null
 var _menu_spacer: Control = null
-## 02-30 two-step quit arm: first press relabels QUIT to the authored
-## ST_Screens Screen.MainMenu.Quit.Confirmation row; second press quits.
-var _quit_armed: bool = false
 var _quit_btn: Button = null
+## Steam: BPUI_TitleScreen Quit -> BPUI_ConfirmationWindow
+## (QuitConfirmationWindow, OnQuitGameConfirmed). Non-null while the authored
+## quit confirmation window is up; see _open_quit_confirmation().
+var _quit_layer: CanvasLayer = null
 ## C3-04: PLAY / PlayTutorial rows, stored so the decoded
 ## UpdatePlayButtonVisibility predicate can toggle them after build.
 var _play_btn: Button = null
 var _tutorial_btn: Button = null
+var _settings_btn: Button = null
+var _credits_btn: Button = null
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	# QA perf matrix: release export templates do not honour `--script`, so the
 	# exported client enters the same runner through this flag. The menu
@@ -141,6 +185,7 @@ func _ready() -> void:
 	_maybe_autostart_contract()
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	# Defensive: scene changes free the whole menu, but stop the emitter first
 	# so no particle system can outlive the Den transition.
@@ -152,7 +197,14 @@ func _exit_tree() -> void:
 	_menu_rain = null
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
+	## Steam: BP_PhysicalCloth_C TarpMesh TickInterval 0.04 @ TG_PostPhysics
+	## (extracted/json/ClothSimulation/BP_PhysicalCloth.json). Advances the
+	## bound menu_cloth state on the authored tick cadence; shipped data is
+	## all-pinned (InverseMasses 0.0), so motion is a no-op static drape.
+	if not _cloth_state.is_empty():
+		MenuClothScript.advance(_cloth_state, delta, _cloth_accel)
 	_sway_t += delta
 	if _menu_cam != null:
 		var sway_eye: Vector3 = STARTSCREEN_CAM_EYE + Vector3(
@@ -169,8 +221,199 @@ func _process(delta: float) -> void:
 		_shop_glow.light_energy = 1.55 + sin(_sway_t * 7.5) * 0.10 + cos(_sway_t * 17.0) * 0.05
 
 
+## Steam: BPUI_ConfirmationWindow Cancel/GenericBack (inline cite below)
+func _unhandled_input(event: InputEvent) -> void:
+	# Steam: BPUI_ConfirmationWindow Cancel button carries GenericBack, so
+	# ui_cancel dismisses the quit confirmation exactly like its Cancel button.
+	if _quit_layer != null and is_instance_valid(_quit_layer) \
+			and event.is_action_pressed("ui_cancel"):
+		_close_quit_confirmation()
+		get_viewport().set_input_as_handled()
+
+
+## Steam: BP_PhysicalCloth_C TarpMesh (SkeletalMeshComponent -> SKM_TarpA,
+## TickInterval 0.04 @ TG_PostPhysics) + SKM_TarpA/B/C ChaosClothConfig /
+## ChaosClothSharedSimConfig / ClothingAssetCommon PhysicalMeshData
+## (skeleton_package SK_TarpA/B/C) -- see the T05-10 const block above.
+## Loads cloth_simulation.json (tools/parse_cloth_simulation.py), builds
+## the menu_cloth verlet state for the BP-default drape mesh, binds the
+## authored tick interval, and spawns SKM_TarpA.glb instances at the
+## cloth-only placements (12 BP_PhysicalCloth_C minus 3 coinciding with
+## SM_Tarp* statics). All authored InverseMasses are 0.0, so the bound
+## state is a static drape; _process keeps the authored tick cadence.
+## Unreadable/missing JSON leaves _cloth_simulation empty and placements
+## untouched -- no invented defaults.
+## Steam: generated JSON inputs for the cloth bind (cloth_simulation.json
+## from SKM_TarpA/B/C ClothingAssetCommon; BeautifulCorner_Startscreen_P
+## .tatlevel.json actors[] BP_PhysicalCloth_C). Absent/unreadable/non-object
+## JSON binds {} -- no invented defaults, placements untouched.
+## Steam: BP_PhysicalCloth cloth records (extracted/json/ClothSimulation/SKM_TarpA.json et al.)
+static func _cloth_load_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+## Steam: BP_PhysicalCloth TarpMesh -> SKM_TarpA
+## (extracted/json/ClothSimulation/BP_PhysicalCloth.json;
+## extracted/json/ClothSimulation/SKM_TarpA.json)
+func _bind_menu_cloth_config(scene_root: Node3D, loader: Node) -> void:
+	var doc: Dictionary = _cloth_load_json(CLOTH_SIMULATION_PATH)
+	_cloth_simulation = doc
+	if doc.is_empty() or scene_root == null:
+		return
+	var level: Dictionary = _cloth_load_json(CLOTH_LEVEL_PATH)
+	if level.is_empty():
+		print("[main_menu] cloth: WARN level absent/unreadable; placements untouched")
+		return
+	var placements: Array = MenuClothScript.cloth_only_placements(level)
+	var drape_path: String = MenuClothScript.drape_mesh_path(doc)
+	var ue_mesh_path: String = drape_path if drape_path != "" else CLOTH_DRAPE_UE_MESH
+	var mesh_rec: Dictionary = MenuClothScript.mesh_record(doc, drape_path)
+	_cloth_state = MenuClothScript.make_state(mesh_rec)
+	_cloth_state["tick_interval"] = MenuClothScript.tick_interval(doc)
+	_cloth_accel = Vector3.ZERO
+	var bound: int = _spawn_menu_cloth(scene_root, loader, placements, ue_mesh_path)
+	var positions_arr: Array = _cloth_state.get("positions", [])
+	var pinned: int = MenuClothScript.pinned_count(_cloth_state)
+	print(
+		"[main_menu] cloth: %d placement(s) bound %s (tick %.3f, iter %d, pinned %d/%d)"
+		% [
+			bound,
+			ue_mesh_path,
+			float(_cloth_state.get("tick_interval", 0.0)),
+			int(_cloth_state.get("iterations", 0)),
+			pinned,
+			positions_arr.size(),
+		]
+	)
+
+
+## Steam: BP_PhysicalCloth TarpMesh -> SKM_TarpA (SK_TarpA skeleton_package,
+## extracted/json/ClothSimulation/SKM_TarpA.json) rendered from
+## SKM_TarpA.glb. Instantiates the shared drape mesh at each cloth-only
+## placement (transform mirroring LevelLoader._dict_to_transform's generic
+## pos/basis/scale path) and binds loader materials by ue_mesh slots.
+## Absent GLB skips all placements with a warning. Returns bound count.
+## Steam: BP_PhysicalCloth (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
+func _spawn_menu_cloth(
+	scene_root: Node3D, loader: Node, placements: Array, ue_mesh_path: String
+) -> int:
+	if placements.is_empty():
+		return 0
+	if not ResourceLoader.exists(CLOTH_DRAPE_GLB):
+		push_warning("[main_menu] cloth: drape GLB absent, skipping placements: " + CLOTH_DRAPE_GLB)
+		return 0
+	var packed_v: Variant = ResourceLoader.load(CLOTH_DRAPE_GLB)
+	if not (packed_v is PackedScene):
+		push_warning("[main_menu] cloth: drape GLB not a PackedScene: " + CLOTH_DRAPE_GLB)
+		return 0
+	var packed: PackedScene = packed_v as PackedScene
+	var slots: Array = _menu_cloth_material_slots(loader, ue_mesh_path)
+	var bound: int = 0
+	for idx: int in placements.size():
+		var actor_v: Variant = placements[idx]
+		if not (actor_v is Dictionary):
+			continue
+		var actor: Dictionary = actor_v as Dictionary
+		var inst: Node = packed.instantiate()
+		if not (inst is Node3D):
+			inst.queue_free()
+			continue
+		var node3d: Node3D = inst as Node3D
+		var actor_name: String = str(actor.get("name", "actor_%d" % idx))
+		node3d.name = "MenuCloth_" + actor_name
+		scene_root.add_child(node3d)
+		node3d.transform = _cloth_actor_transform(actor)
+		node3d.set_meta("ue_mesh", ue_mesh_path)
+		_bind_menu_cloth_materials(node3d, loader, slots)
+		bound += 1
+	return bound
+
+
+## Steam: BeautifulCorner_Startscreen_P BP_PhysicalCloth_C actor rows
+## (pos/basis/scale, metres) placed by LevelLoader._dict_to_transform
+## (game/src/core/level_loader.gd) in the shipped level. Replicates only
+## that generic path: Basis from basis-array columns, scaled_local(scale),
+## origin from pos; malformed records fall back to identity like the loader.
+## Steam: BeautifulCorner_Startscreen_P BP_PhysicalCloth_C actor rows
+## (extracted/json/UI/Frontend/BPUI_MainMenu.json backdrop; cloth placements from generated
+## tatlevel)
+func _cloth_actor_transform(actor: Dictionary) -> Transform3D:
+	var pv: Variant = actor.get("pos", [0.0, 0.0, 0.0])
+	var bv: Variant = actor.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+	var sv: Variant = actor.get("scale", [1.0, 1.0, 1.0])
+	var malformed: bool = (
+		(actor.has("pos") and not (pv is Array and (pv as Array).size() >= 3))
+		or (actor.has("basis") and not (bv is Array and (bv as Array).size() >= 9))
+		or (actor.has("scale") and not (sv is Array and (sv as Array).size() >= 3))
+	)
+	if malformed:
+		return Transform3D.IDENTITY
+	var p: Array = pv as Array
+	var b: Array = bv as Array
+	var s: Array = sv as Array
+	var basis := Basis(
+		Vector3(float(b[0]), float(b[3]), float(b[6])),
+		Vector3(float(b[1]), float(b[4]), float(b[7])),
+		Vector3(float(b[2]), float(b[5]), float(b[8]))
+	).scaled_local(Vector3(float(s[0]), float(s[1]), float(s[2])))
+	return Transform3D(basis, Vector3(float(p[0]), float(p[1]), float(p[2])))
+
+
+## Steam: /Game/ClothSimulation/SKM_TarpA material slots via the loader's
+## mesh-material database (same lookup _spawn_startscreen_guard uses for
+## SK_GuardEnforcer__Preview). Returns the authored slot paths for
+## ue_mesh_path, or [] when the loader has no binding (GLB defaults kept).
+## Port-only: material-slot binding for generated cloth GLBs; shipped BP_PhysicalCloth materials
+## stay in UE (extracted/json/ClothSimulation/BP_PhysicalCloth.json)
+func _menu_cloth_material_slots(loader: Node, ue_mesh_path: String) -> Array:
+	if loader == null:
+		return []
+	var db_v: Variant = loader.get("_mesh_mats_db")
+	var slots_v: Variant = null
+	if db_v is Dictionary:
+		slots_v = (db_v as Dictionary).get(ue_mesh_path, null)
+	if not (slots_v is Array):
+		var db_low_v: Variant = loader.get("_mesh_mats_db_lower")
+		if db_low_v is Dictionary:
+			slots_v = (db_low_v as Dictionary).get(ue_mesh_path.to_lower(), null)
+	return slots_v as Array if slots_v is Array else []
+
+
+## Steam: SKM_TarpA.glb surface slots bound to authored materials through
+## LevelLoader.get_material_for_ue (see _spawn_startscreen_guard). Empty
+## slots keep the GLB default material; cast_shadow stays on (default).
+## Port-only: binds generated GLB slots to port materials (see _menu_cloth_material_slots)
+func _bind_menu_cloth_materials(node3d: Node3D, loader: Node, slots: Array) -> void:
+	var meshes: Array[Node] = []
+	if node3d is MeshInstance3D:
+		meshes.append(node3d)
+	meshes.append_array(node3d.find_children("*", "MeshInstance3D", true, false))
+	for m_node: Node in meshes:
+		var mi: MeshInstance3D = m_node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if loader == null or slots.is_empty():
+			continue
+		var count: int = mini(mi.mesh.get_surface_count(), slots.size())
+		for s: int in range(count):
+			var mat_path: String = str(slots[s])
+			if mat_path == "":
+				continue
+			var mat: Material = loader.call("get_material_for_ue", mat_path) as Material
+			if mat != null:
+				mi.set_surface_override_material(s, mat)
+
+
 ## True when `want` appears verbatim in user args (after `--`) or engine args.
 ## Shared by the QA perf matrix entry point; no gameplay path calls it.
+## Port-only: CLI arg helper
 func _has_cmdline_arg(want: String) -> bool:
 	for args: PackedStringArray in [OS.get_cmdline_user_args(), OS.get_cmdline_args()]:
 		for arg: String in args:
@@ -186,6 +429,7 @@ func _has_cmdline_arg(want: String) -> bool:
 ## hosting order, and `--qa-mission=<id>` picks the mission row by id (a
 ## side-mission id such as Mission.Guildhall.LootTheRoom becomes a first-class
 ## Cleanout deploy: banked haul, no hosting-contract credit).
+## Port-only: QA/autostart entry seam (no shipped counterpart)
 func _maybe_autostart_contract() -> void:
 	var order: int = int(ProjectSettings.get_setting("tat2/debug_autostart_contract", 0))
 	var mission_id: String = ""
@@ -261,6 +505,8 @@ func _maybe_autostart_contract() -> void:
 	_change_to_mission_deferred()
 
 
+## Port-only: Godot SubViewport backdrop reconstruction; shipped startscreen is a UE level
+## (BeautifulCorner_Startscreen_P) with no Godot counterpart
 func _build_3d_backdrop() -> void:
 	var svc := SubViewportContainer.new()
 	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -284,6 +530,7 @@ func _build_3d_backdrop() -> void:
 	]
 	var load_res: Dictionary = loader.load_sublevels(sublevels, scene_root, null, 32, false)
 	_apply_startscreen_trim_specular(scene_root)
+	_bind_menu_cloth_config(scene_root, loader)
 	# The masked-discard decal cuts its black background, revealing the
 	# storefront interior. The port's interior glass/neon is much brighter than
 	# the UE reference, so put a dim brown backing just behind the decals
@@ -447,6 +694,8 @@ func _build_3d_backdrop() -> void:
 ## the preset (sky/fog/moon) is left untouched. The volume is a child of the
 ## menu SubViewport scene root, so it is freed with the menu and cannot follow
 ## the player into the Den.
+## Port-only: startscreen rain-layer stand-in (shipped NS_Rain_BC Niagara not convertible; intensity
+## scalar STILL_UNVERIFIED)
 func _spawn_menu_rain(scene_root: Node3D) -> void:
 	if scene_root == null or _menu_preset.is_empty():
 		return
@@ -459,6 +708,7 @@ func _spawn_menu_rain(scene_root: Node3D) -> void:
 	_menu_rain = WeatherVisuals.make_rain(scene_root, rain_preset)
 
 
+## Port-only: backdrop environment/lighting for Godot viewport
 func _bind_menu_env() -> void:
 	# Godot 4.7: an Environment resource created before this own-world
 	# SubViewport has rendered is never picked up by the camera, and a
@@ -513,18 +763,41 @@ func _bind_menu_env() -> void:
 		# authored source and are deleted. Desktop still authors the
 		# startscreen volumetric enable + SSR/SSIL (E2E T1-03-C/T1-04-C/
 		# T2-03-D/T3-09/T4-01).
-		e.volumetric_fog_enabled = true
+		# PR#459 #56: the enable must follow the SAME quality gate that
+		# initializes the parameters (weather_profile.gd:1287, quality>=1).
+		# At low quality apply_environment writes no volumetric params, so
+		# an unconditional enable would keep engine defaults (density
+		# 0.05, white albedo, sky_affect 1.0) and white out the backdrop.
+		var menu_quality: int = WeatherProfile.quality_level()
+		e.volumetric_fog_enabled = menu_quality >= 1
 		e.ssr_enabled = true
 		e.ssr_max_steps = 48
 		e.ssr_fade_in = 0.15
 		e.ssr_fade_out = 2.0
 		e.ssr_depth_tolerance = 0.2
-		e.ssil_enabled = true
+		# Same PR#459 #56 quality gate: low drops SSIL too
+		# (weather_profile.gd:267 "0 = low (no volumetric/SSIL/SSR)";
+		# apply_gi_and_ao gates SSIL at quality>=2, so medium keeps the
+		# menu's authored startscreen SSIL and high is unchanged).
+		e.ssil_enabled = menu_quality >= 1
 		e.ssil_radius = 4.0
 		e.ssil_intensity = 1.1
 	_menu_cam.environment = e
+	# P4.1b/c parity with mission_controller: `TAT2_AEM=meter` attaches the
+	# live CompositorEffect meter here too, so the startscreen adapts to the
+	# authored AEM_Basic chain like missions do (fixed is byte-identical:
+	# wanted() false creates no node). The menu SubViewport's own-world
+	# camera is found by the controller's _ensure_camera().
+	if AutoExposureControllerScript.wanted():
+		var aem_controller := AutoExposureControllerScript.new()
+		if aem_controller.setup(e, _menu_preset, _menu_cam):
+			aem_controller.name = "AutoExposureController"
+			add_child(aem_controller)
+		else:
+			aem_controller.free()
 
 
+## Port-only: backdrop specular trim for generated GLBs
 func _apply_startscreen_trim_specular(scene_root: Node3D) -> void:
 	if scene_root == null:
 		return
@@ -537,6 +810,7 @@ func _apply_startscreen_trim_specular(scene_root: Node3D) -> void:
 		_clamp_trim_node_materials(gi)
 
 
+## Port-only: backdrop material clamp for generated GLBs
 func _clamp_trim_node_materials(gi: GeometryInstance3D) -> void:
 	if gi is MeshInstance3D:
 		var mi: MeshInstance3D = gi as MeshInstance3D
@@ -569,6 +843,7 @@ func _clamp_trim_node_materials(gi: GeometryInstance3D) -> void:
 		mmi.multimesh.mesh = dup_mesh
 
 
+## Port-only: backdrop trim-material predicate (generated-asset workaround)
 static func _trim_material_needs_clamp(m: Material) -> bool:
 	if not (m is StandardMaterial3D):
 		return false
@@ -576,6 +851,7 @@ static func _trim_material_needs_clamp(m: Material) -> bool:
 	return sm.metallic_specular > 0.35 or sm.roughness < 0.45
 
 
+## Port-only: backdrop trim-material clamp (generated-asset workaround)
 static func _clamped_trim_material(m: Material) -> StandardMaterial3D:
 	if not _trim_material_needs_clamp(m):
 		return null
@@ -587,6 +863,7 @@ static func _clamped_trim_material(m: Material) -> StandardMaterial3D:
 
 ## Spawns the extracted Startscreen idle Constable guard (SkeletalMeshActor_16 from
 ## BeautifulCorner_Startscreen_P.json) with authored PBR slots and neutral idle clip.
+## Port-only: guard preview spawn for backdrop viewport (mesh path authored, staging port-only)
 func _spawn_startscreen_guard(scene_root: Node3D, loader: Node) -> void:
 	if not ResourceLoader.exists(STARTSCREEN_GUARD_GLB):
 		return
@@ -658,6 +935,7 @@ func _spawn_startscreen_guard(scene_root: Node3D, loader: Node) -> void:
 					ap.play("neutral_idle")
 
 
+## Port-only: locale-uppercase helper
 func _loc_upper(source: String) -> String:
 	var loc: Node = get_node_or_null("/root/Loc")
 	if loc != null and loc.has_method("t"):
@@ -665,6 +943,7 @@ func _loc_upper(source: String) -> String:
 	return source.to_upper()
 
 
+## Port-only: Godot button factory (labels authored via ST_Screens; widget chrome port-only)
 func _make_menu_btn(text: String, font: Font) -> Button:
 	# P1 chrome route (audit-ui P1-4): flat left-aligned KF01 menu text keeps its
 	# look but reads tokens — IVORY idle / GOLD hover / GOLD_DIM pressed — from
@@ -678,12 +957,17 @@ func _make_menu_btn(text: String, font: Font) -> Button:
 	b.add_theme_color_override("font_color", ArtNouveauTheme.IVORY)
 	b.add_theme_color_override("font_hover_color", ArtNouveauTheme.GOLD)
 	b.add_theme_color_override("font_pressed_color", ArtNouveauTheme.GOLD_DIM)
-	b.add_theme_color_override("font_focus_color", ArtNouveauTheme.GOLD)
+	# KF002 (00:03s): PLAY focused yet white with no box — focused row keeps
+	# the idle ivory text colour; authored BPUI_Button_Menu has no focused
+	# brush animation (BP_ButtonStyle_Base SingleMaterialBrush=NoDrawType).
+	b.add_theme_color_override("font_focus_color", ArtNouveauTheme.IVORY)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	if font != null:
 		b.add_theme_font_override("font", font)
 	return b
 
 
+## Steam: BPUI_MainMenu (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _build_ui() -> void:
 	var menu_font := ResourceLoader.load("res://assets/ue/fonts/Raleway-Regular.ttf") as Font
 	var serif := ResourceLoader.load("res://assets/ue/fonts/SourceSerifPro-Bold.ttf") as Font
@@ -788,6 +1072,7 @@ func _build_ui() -> void:
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Settings", "SETTINGS"),
 		menu_font,
 	)
+	_settings_btn = settings_btn
 	settings_btn.pressed.connect(_on_settings_pressed)
 	menu_v.add_child(settings_btn)
 
@@ -795,6 +1080,7 @@ func _build_ui() -> void:
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Credits", "CREDITS"),
 		menu_font,
 	)
+	_credits_btn = credits_btn
 	credits_btn.pressed.connect(_on_credits_pressed)
 	menu_v.add_child(credits_btn)
 
@@ -804,10 +1090,6 @@ func _build_ui() -> void:
 	)
 	_quit_btn = quit_btn
 	quit_btn.pressed.connect(_on_quit_pressed)
-	# Arm lives only while the pointer/focus stays on QUIT; leaving either
-	# disarms back to the plain QUIT label (02-30).
-	quit_btn.mouse_exited.connect(_disarm_quit)
-	quit_btn.focus_exited.connect(_disarm_quit)
 	menu_v.add_child(quit_btn)
 
 	# C3-04 (docs/re_validation/cycle3_hud_payout.md): the decoded
@@ -833,42 +1115,119 @@ func _build_ui() -> void:
 	# ring and focuses the first row so a pad can enter the menu at all.
 	FocusNavScript.install_and_focus(menu_v)
 
+	# NUI1 (native recovery): authored entry point — on activation CommonUI
+	# asks BP_GetDesiredFocusTarget, which BPUI_MainMenu implements as
+	# GetFirstVisibleChild over ButtonsBox (dump ChildProperties carry
+	# CallFunc_GetFirstVisibleChild_ReturnValue). FocusNav grabs the first
+	# tree-order control; re-grab the authored first VISIBLE row so a hidden
+	# PlayTutorial (ftue != 0 ships) never eats the initial focus.
+	var desired: Control = desired_focus_target()
+	if desired != null and desired != get_viewport().gui_get_focus_owner():
+		desired.grab_focus()
+
 	# T9: no journal drawer. Contract selection, difficulty, and co-op deploy live
 	# only in the Den map table (contract_table_ui -> mission_prep_ui -> the T7
 	# deploy closure); a menu drawer would be a second deploy path around it.
 
 
+## Port-only: viewport-resize relayout glue
 func _on_menu_resized() -> void:
 	_apply_menu_responsive()
 
 
-## 02-30: authored quit asks first. BPUI_TitleScreen Quit pushes
-## BPUI_ConfirmationWindow; the row is ST_Screens
-## Screen.MainMenu.Quit.Confirmation ("Quit and close the game?", verified in
-## game/data/generated/tables/StringTables/ST_Screens.json). No
-## ConfirmationWindow helper exists in game/src/ui, so the QUIT row itself
-## carries the confirmation: first press arms (relabel to the authored
-## row), second press quits. PORT_DECISION (no window widget built).
+## Steam: BPUI_TitleScreen Quit -> BPUI_ConfirmationWindow. The shipped
+## TitleScreen owns a `QuitConfirmationWindow` (BPUI_ConfirmationWindow_C)
+## pushed on Quit and an `OnQuitGameConfirmed` callback; the window widget
+## (`extracted/json/UI/Modal/BPUI_ConfirmationWindow.json`) carries a
+## ConfirmationText body plus Confirm/Cancel action buttons set through
+## SetConfirmationText / SetConfirmButtonText / SetCancelButtonText, with
+## OnConfirmButtonClicked / OnCancelButtonClicked delegates and
+## bAutoRestoreFocus=true on its CDO. Body copy is the authored ST_Screens row
+## Screen.MainMenu.Quit.Confirmation ("Quit and close the game?"). The
+## TitleScreen setter arguments are Blueprint graph bytecode absent from the
+## extracted property dumps, so the confirm label is the authored ST_GeneralUI
+## "Yes" row (BPUI_ConfirmationDialog's ConfirmButtonText default) and cancel
+## is the window's own authored "Cancel" default (its CDO CancelButtonText /
+## BPUI_Cancel_Button_Action ButtonText, routed via loc() like hud.gd) — no
+## other dialog copy is invented. The window has no title widget, so the modal
+## is built title-less, matching the shipped tree.
+## Steam: BPUI_TitleScreen Quit -> BPUI_ConfirmationWindow
+## (extracted/json/UI/Frontend/BPUI_TitleScreen.json;
+## extracted/json/UI/Modal/BPUI_ConfirmationWindow.json)
 func _on_quit_pressed() -> void:
-	if _quit_btn == null:
+	_open_quit_confirmation()
+
+
+## Steam: BPUI_ConfirmationWindow (SetConfirmationText / SetConfirmButtonText /
+## SetCancelButtonText; GenericAccept=Confirm slot 0, GenericBack=Cancel
+## slot 1 in HorizontalBox_0). Opens the authored quit confirmation window:
+## ST_Screens Screen.MainMenu.Quit.Confirmation body, ST_GeneralUI "Yes"
+## confirm, authored "Cancel" cancel.
+## Steam: BPUI_ConfirmationWindow (extracted/json/UI/Modal/BPUI_ConfirmationWindow.json)
+func _open_quit_confirmation() -> void:
+	if _quit_layer != null and is_instance_valid(_quit_layer):
 		return
-	if not _quit_armed:
-		_quit_armed = true
-		_quit_btn.text = UIStringsScript.st_upper(
-			"ST_Screens", "Screen.MainMenu.Quit.Confirmation", "Quit and close the game?"
-		)
-		return
+	FocusNavScript.remember()
+	var layer := CanvasLayer.new()
+	layer.name = "QuitConfirmationLayer"
+	layer.layer = 30
+	add_child(layer)
+	_quit_layer = layer
+	var modal: Dictionary = ArtNouveauTheme.make_modal(layer, Vector2(560, 0), "", "")
+	var vb: VBoxContainer = modal["vbox"] as VBoxContainer
+	var body := Label.new()
+	body.name = "QuitConfirmationText"
+	body.text = UIStringsScript.st_text(
+		"ST_Screens", "Screen.MainMenu.Quit.Confirmation", "Quit and close the game?"
+	)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", ArtNouveauTheme.PX_SESSION)
+	body.add_theme_color_override("font_color", ArtNouveauTheme.TEAL_TEXT)
+	var body_font: Font = ArtNouveauTheme.font_sans()
+	if body_font != null:
+		body.add_theme_font_override("font", body_font)
+	vb.add_child(body)
+	var btn_row := HBoxContainer.new()
+	btn_row.name = "QuitConfirmationButtons"
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vb.add_child(btn_row)
+	var confirm_btn := Button.new()
+	confirm_btn.name = "QuitConfirmButton"
+	confirm_btn.text = UIStringsScript.st_text("ST_GeneralUI", "Yes", "Yes")
+	confirm_btn.custom_minimum_size = Vector2(180, 42)
+	ArtNouveauTheme.style_teal_button(confirm_btn, true, ArtNouveauTheme.PX_BODY)
+	confirm_btn.pressed.connect(_on_quit_confirmed)
+	btn_row.add_child(confirm_btn)
+	var cancel_btn := Button.new()
+	cancel_btn.name = "QuitCancelButton"
+	cancel_btn.text = UIStringsScript.loc("Cancel")
+	cancel_btn.custom_minimum_size = Vector2(180, 42)
+	ArtNouveauTheme.style_teal_button(cancel_btn, false, ArtNouveauTheme.PX_BODY)
+	cancel_btn.pressed.connect(_close_quit_confirmation)
+	btn_row.add_child(cancel_btn)
+	FocusNavScript.install_and_focus(vb)
+
+
+## Steam: BPUI_ConfirmationWindow OnCancelButtonClicked (GenericBack). Dismisses
+## the window and hands pad focus back to the menu column.
+## Steam: BPUI_ConfirmationWindow OnCancelButtonClicked
+## (extracted/json/UI/Modal/BPUI_ConfirmationWindow.json)
+func _close_quit_confirmation() -> void:
+	if _quit_layer != null and is_instance_valid(_quit_layer):
+		_quit_layer.queue_free()
+	_quit_layer = null
+	_on_modal_closed()
+
+
+## Steam: BPUI_TitleScreen OnQuitGameConfirmed (confirmation accepted).
+func _on_quit_confirmed() -> void:
+	_quit_layer = null
 	get_tree().quit()
 
 
-func _disarm_quit() -> void:
-	if not _quit_armed:
-		return
-	_quit_armed = false
-	if _quit_btn != null:
-		_quit_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT")
-
-
+## Port-only: responsive relayout glue (see apply_menu_responsive_for)
 func _apply_menu_responsive() -> void:
 	var s: Vector2 = Vector2(1920, 1080)
 	if get_viewport() != null:
@@ -878,6 +1237,8 @@ func _apply_menu_responsive() -> void:
 	apply_menu_responsive_for(s)
 
 
+## Port-only: responsive fraction layout for Godot viewport sizes (no authored UMG anchor curve
+## found)
 func apply_menu_responsive_for(size: Vector2) -> void:
 	var w: float = size.x
 	var h: float = size.y
@@ -907,6 +1268,7 @@ func apply_menu_responsive_for(size: Vector2) -> void:
 		_menu_v.offset_bottom = -maxf(16.0, h * 0.02)
 
 
+## Steam: BPUI_MainMenu Settings button (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _on_settings_pressed() -> void:
 	# W10-A INV-1b.4/1b.5: remember the opener AND connect the modal's `closed`
 	# to the restore step (the HUD pause menu's Settings handler is the pattern).
@@ -923,6 +1285,7 @@ func _on_settings_pressed() -> void:
 ## Pad focus hand-back for both menu modals: re-ring the menu column and put
 ## focus on the remembered opener. Pad-only — no mouse events, and no specific
 ## button is grabbed, so the opener is whatever the player focused.
+## Port-only: modal-close focus-return glue
 func _on_modal_closed() -> void:
 	FocusNavScript.install(_menu_v)
 	FocusNavScript.restore()
@@ -937,6 +1300,7 @@ func _on_modal_closed() -> void:
 ## flags both False). SaveSystem access is defensive (autoload lookup +
 ## has_method guards) so a missing/older save layer falls back to
 ## Unstarted with both rows untouched only when the save is invalid.
+## Steam: BPUI_MainMenu UpdatePlayButtonVisibility (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _update_play_button_visibility() -> void:
 	if _play_btn == null or _tutorial_btn == null:
 		return
@@ -960,6 +1324,7 @@ func _update_play_button_visibility() -> void:
 
 ## Pure half of the C3-04 predicate: row visibility from (state, flags)
 ## only, so the shipped-flags truth table can be pinned without a save.
+## Steam: BPUI_MainMenu UpdatePlayButtonVisibility (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _apply_play_button_visibility(
 	state: int,
 	show_tut_after: bool,
@@ -971,9 +1336,26 @@ func _apply_play_button_visibility(
 		_play_btn.visible = (state != 0) or show_normal_unstarted
 
 
+## NUI1: authored `BP_GetDesiredFocusTarget` (BPUI_MainMenu). The dump's
+## function carries `CallFunc_GetFirstVisibleChild_ReturnValue`: return the
+## first VISIBLE row of ButtonsBox in authored slot order
+## (VerticalBoxSlot_7 PlayTutorial, _8 Play, _10 Settings, _0 Credits,
+## _12 Quit — ButtonsBox Slots list order in BPUI_MainMenu.json). Hidden
+## rows (the C3-04 ftue predicate above) are skipped exactly as UMG's
+## GetFirstVisibleChild skips collapsed widgets. Null when no row shows.
+## Steam: BPUI_MainMenu BP_GetDesiredFocusTarget (extracted/json/UI/Frontend/BPUI_MainMenu.json)
+func desired_focus_target() -> Control:
+	for row: Button in [_tutorial_btn, _play_btn, _settings_btn, _credits_btn, _quit_btn]:
+		if row != null and is_instance_valid(row) and row.visible and row.is_visible_in_tree() \
+				and not row.disabled:
+			return row
+	return null
+
+
 ## Authored FTUE entry: the browser lists every ST_Tutorial row; its
 ## START TUTORIAL button boots the authored FTUE map set (GameData.get_ftue_sublevels,
 ## which mission_controller loads as active_map_id "ftue").
+## Steam: BPUI_MainMenu PlayTutorial button (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _on_tutorial_pressed() -> void:
 	# W10-A INV-1b.8/1b.9: same restore connection as Settings. TutorialUI
 	# releases focus and emits `closed` (tutorial_ui.gd:115-121) but does not
@@ -1002,6 +1384,8 @@ func _on_tutorial_pressed() -> void:
 ## instance. The poll self-terminates on mission_ready or when the overlay
 ## is freed; a mission that never becomes current_scene leaves the overlay
 ## visible (correct: nothing to reveal yet).
+## Port-only: boot preload overlay glue (shipped flow is BPUI_TitleScreen login/queue, not
+## reproduced)
 func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	var loading: Node = LoadingScreenScript.new()
 	# Deferred add: the autostart path calls this from _ready while the root
@@ -1028,6 +1412,7 @@ func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 		return
 
 
+## Port-only: Godot scene-change deferral glue
 func _change_to_mission_deferred() -> void:
 	# A4-08: deferred calls onto the SceneTree itself are never dropped on
 	# free; the _launching latch (not the free) is what guarantees exactly
@@ -1035,6 +1420,7 @@ func _change_to_mission_deferred() -> void:
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
 
 
+## Port-only: FTUE launch seam (DA_Tutorial step engine absent; see tutorial_ui.gd)
 func _start_tutorial_mission() -> void:
 	if _launching:
 		return
@@ -1057,6 +1443,8 @@ func _start_tutorial_mission() -> void:
 ## T9: PLAY is a quick boot into the default contract. Full contract selection,
 ## difficulty, thief, and co-op deploy live only in the Den map table, which
 ## threads active_mission_id + active_mission_mode across reset_run (T7).
+## Port-only: contract launch seam (shipped PLAY -> ThievesDen; delta STILL_UNVERIFIED per team09
+## T09-02)
 func _launch() -> void:
 	if _launching:
 		return
@@ -1082,6 +1470,7 @@ func _launch() -> void:
 	_change_to_mission_deferred()
 
 
+## Steam: BPUI_MainMenu Credits button (extracted/json/UI/Frontend/BPUI_MainMenu.json)
 func _on_credits_pressed() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.layer = 30

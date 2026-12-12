@@ -3,15 +3,18 @@ extends RefCounted
 
 ## APPROX_SHADER procedural materials (HL-1) for the KF set-piece looks. Each
 ## was authored from the published KF frames, never from decompiled VM/shader
-## bytecode; the cooked UE graphs stay unread. The four set-piece builders that
-## use them (spawn_foyer_security_beam, spawn_arcane_ward, spawn_vine_lock,
-## spawn_crimson_alarm) are QA_ONLY probe/capture helpers with no gameplay
-## caller; their doc comments name the in-game carrier for each look. See
-## build/qa/review_20261124/findings/RE-E-vfx.md (RE-E-08).
+## bytecode; the cooked UE graphs stay unread. The four KF set-piece builders
+## that used tat_ward/tat_alarm (RE-E-08) were cut in the REAP-VFX wave: whole-tree
+## grep found zero callers (build/qa/ does not exist in this tree; the claimed
+## probe callers are stale). The ward look stays in its owning device
+## (game/src/devices/ward_zone.gd preloads tat_ward.gdshader itself); the
+## crimson alarm look stays in game/src/devices/alarm_eye.gd.
+## Steam: docs/loop/cycle6/reap-vfx-re.md §e.i (consumer grep, 2026-12-11)
 const SMOKE_SHADER: Shader = preload("res://src/core/tat_smoke.gdshader")
+## Port-only: beam shader retained for _aim_node callers that still build
+## cylinder beams (godray/electric arc); the foyer-beam builder that was its
+## other user is cut (see header). Cooked UE graph unread.
 const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
-const WARD_SHADER: Shader = preload("res://src/core/tat_ward.gdshader")
-const ALARM_SHADER: Shader = preload("res://src/core/tat_alarm.gdshader")
 ## Authored footstep decal: `NS_MagicMarker_Footstep`
 ## (Art/Effects/Thiefvision_Footprints) is a mesh renderer whose material
 ## `MI_FootSteps_ThievesTrail` binds this diffuse (game/data/generated/vfx/
@@ -46,7 +49,7 @@ static var _footstep_mask_tex: Texture2D = null
 ## fallback (`_get_footprint_base_material()`), never a per-decal instance.
 static var _footprint_base_mat: StandardMaterial3D = null
 ## V4: every footstep allocated a PlaneMesh + StandardMaterial3D + Tween +
-## 6.1 s timer (sprinting = dozens of live transparent quads). The mesh is
+## lifetime timer (sprinting = dozens of live transparent quads). The mesh is
 ## now one shared static; live decals are capped with oldest-first eviction
 ## (counted, never silent). Per-decal materials stay unique — the fade tween
 ## drives each decal's own albedo alpha, so sharing them would fade all.
@@ -70,6 +73,8 @@ static var niagara_dynamic_requests: int = 0
 ## a 5 x 5 x 4 m box. `half_extents` defaults to the real volume; `ttl`
 ## defaults to the real InitialLifeSpan (25.0 s). Gameplay callers
 ## (smoke_projectile, mission_controller) share the layered KF20 plume look.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_smoke_cloud(
 	parent: Node,
 	pos: Vector3,
@@ -86,125 +91,14 @@ static func spawn_smoke_cloud(
 	return plume
 
 
-## `duration` is the visible flight time; the Pickpocket Fairy caller passes
-## dist / FAIRY_SPEED (4.5 m/s). Kept 0.45 s by default for older callers.
-static func spawn_fairy_orb(
-	parent: Node,
-	from_pos: Vector3,
-	to_pos: Vector3,
-	duration: float = 0.45,
-) -> void:
-	const FAIRY_ORB_ENERGY_CAP := 0.65
-	const ORBLIGHT_ENERGY_CAP := 0.65
-	if parent == null:
-		return
-	var root: Node3D = Node3D.new()
-	root.name = "FairyOrb"
-	parent.add_child(root)
-	root.global_position = from_pos
-
-	var orb_mesh: SphereMesh = SphereMesh.new()
-	orb_mesh.radius = 0.16
-	orb_mesh.height = 0.32
-	orb_mesh.radial_segments = 16
-	orb_mesh.rings = 12
-
-	var orb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	orb_mat.albedo_color = Color(0.55, 0.95, 1.0, 1.0)
-	orb_mat.emission_enabled = true
-	orb_mat.emission = Color(0.4, 0.9, 1.0, 1.0)
-	orb_mat.emission_energy_multiplier = FAIRY_ORB_ENERGY_CAP
-	assert(
-		orb_mat.emission_energy_multiplier <= FAIRY_ORB_ENERGY_CAP + 0.001,
-		"FairyOrbCap: fairy orb energy exceeds cap",
-	)
-	print(
-		"FairyOrbCap: fairy orb emission_energy=",
-		orb_mat.emission_energy_multiplier,
-		" cap=",
-		FAIRY_ORB_ENERGY_CAP,
-		" (no UE orb authoring; mission glow 0.65)",
-	)
-	orb_mesh.material = orb_mat
-
-	var orb: MeshInstance3D = MeshInstance3D.new()
-	orb.name = "OrbMesh"
-	orb.mesh = orb_mesh
-	root.add_child(orb)
-
-	var glow: OmniLight3D = OmniLight3D.new()
-	glow.name = "OrbLight"
-	glow.light_color = Color(0.4, 0.95, 1.0)
-	glow.omni_range = 4.0
-	glow.light_energy = ORBLIGHT_ENERGY_CAP
-	assert(
-		glow.light_energy <= ORBLIGHT_ENERGY_CAP + 0.001,
-		"OrbLightCap: orb light energy exceeds cap",
-	)
-	print(
-		"OrbLightCap: orb light energy=",
-		glow.light_energy,
-		" cap=",
-		ORBLIGHT_ENERGY_CAP,
-		" (no UE orb light; mission glow 0.65)",
-	)
-	root.add_child(glow)
-
-	var tree: SceneTree = parent.get_tree()
-	if tree == null:
-		root.queue_free()
-		return
-	var tween: Tween = tree.create_tween()
-	tween.tween_property(root, "global_position", to_pos, maxf(duration, 0.01))
-	tween.tween_callback(root.queue_free)
-
-
-static func spawn_grapple_beam(
-	parent: Node,
-	from_pos: Vector3,
-	to_pos: Vector3,
-	ttl: float = 0.35,
-) -> void:
-	if parent == null:
-		return
-	var dist: float = (to_pos - from_pos).length()
-	if dist < 0.001:
-		return
-	var midpoint: Vector3 = (from_pos + to_pos) * 0.5
-
-	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = 0.025
-	cyl.bottom_radius = 0.025
-	cyl.height = dist
-	cyl.radial_segments = 12
-	cyl.rings = 1
-
-	var beam_mat: StandardMaterial3D = StandardMaterial3D.new()
-	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_mat.albedo_color = Color(0.45, 0.9, 1.0, 0.9)
-	beam_mat.emission_enabled = true
-	beam_mat.emission = Color(0.35, 0.85, 1.0, 1.0)
-	beam_mat.emission_energy_multiplier = 2.5
-	cyl.material = beam_mat
-
-	var beam: MeshInstance3D = MeshInstance3D.new()
-	beam.name = "GrappleBeam"
-	beam.mesh = cyl
-	parent.add_child(beam)
-	beam.global_position = midpoint
-
-	# D9: Y-beam aim consolidated on _aim_node (same +Y convention).
-	_aim_node(beam, from_pos, to_pos)
-
-	var tree: SceneTree = parent.get_tree()
-	if tree == null:
-		beam.queue_free()
-		return
-	tree.create_timer(ttl).timeout.connect(beam.queue_free)
-
-
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror. APPROX_SHADER: the 0.65 "mission glow" energies
+## below are port inventions (no authored emission budget exists in
+## extracted/json Art/Effects/SlimeBomb or in the r2wave shards — see
+## docs/loop/cycle6/reap-vfx-re.md §b.3). Kept only because
+## slithersap_projectile.gd calls this spawner; the cap is a budget guard, NOT
+## an authored value. Missing evidence: MI_SlimeBomb EmissiveStrength
+## (print at the spark material admits it is unrecovered).
 static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	const SAP_SPARK_ENERGY_CAP := 0.65
 	const SAP_FLASH_ENERGY_CAP := 0.65
@@ -285,6 +179,8 @@ static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	tree.create_timer(0.9).timeout.connect(root.queue_free)
 
 
+## Port-only: lazy candle-quad mesh cache (procedural Shader); no shipped candle-quad UFunction
+## verified
 static func _get_candle_quad() -> QuadMesh:
 	if _candle_quad != null:
 		return _candle_quad
@@ -333,6 +229,8 @@ void fragment() {
 	return _candle_quad
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_candle_flame(parent: Node, pos: Vector3) -> void:
 	if parent == null:
 		return
@@ -349,6 +247,8 @@ static func spawn_candle_flame(parent: Node, pos: Vector3) -> void:
 	root.add_child(flame)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_lockpick_sparks(parent: Node, pos: Vector3) -> void:
 	if parent == null:
 		return
@@ -391,6 +291,8 @@ static func spawn_lockpick_sparks(parent: Node, pos: Vector3) -> void:
 	tree.create_timer(0.6).timeout.connect(root.queue_free)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_blackjack_swing(parent: Node, pos: Vector3, dir: Vector3) -> void:
 	if parent == null:
 		return
@@ -441,6 +343,8 @@ static func spawn_blackjack_swing(parent: Node, pos: Vector3, dir: Vector3) -> v
 	tree.create_timer(0.18).timeout.connect(root.queue_free)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_window_godray(
 	parent: Node,
 	pos: Vector3,
@@ -509,6 +413,9 @@ static func spawn_window_godray(
 ## V5 registry: caller-owned (ttl <= 0) decor. Weakrefs pruned on every
 ## register/count so the list stays exact; capped at MAX_PERSISTENT_VFX
 ## entries (the total stays exact past the cap).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## shipped Script UFunction counterpart verified (header RE-E-08) -- caller-owned decor
+## registry (WeakRef prune + cap per doc above)
 static func _register_persistent_vfx(node: Node3D, label: String) -> void:
 	for i: int in range(_persistent_vfx.size() - 1, -1, -1):
 		var wr: Variant = _persistent_vfx[i]
@@ -530,6 +437,8 @@ static func _register_persistent_vfx(node: Node3D, label: String) -> void:
 
 
 ## Live caller-owned VFX for the ledger (prunes dead weakrefs first).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func persistent_vfx_count() -> int:
 	for i: int in range(_persistent_vfx.size() - 1, -1, -1):
 		var wr: Variant = _persistent_vfx[i]
@@ -538,11 +447,15 @@ static func persistent_vfx_count() -> int:
 	return _persistent_vfx.size()
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func register_niagara_culler(culler: Node) -> void:
 	_niagara_culler_ref = weakref(culler) if culler != null else null
 
 
 ## The live registered culler, or null when none is registered/freed.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func niagara_culler() -> Node3D:
 	var node: Object = _niagara_culler_ref.get_ref() if _niagara_culler_ref is WeakRef else null
 	if node == null or not is_instance_valid(node):
@@ -553,6 +466,8 @@ static func niagara_culler() -> Node3D:
 
 ## Switch one authored Niagara system. Returns the number of chunk nodes whose
 ## visibility changed (0 when no culler is registered or no chunk matches).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func set_niagara_system_active(system: String, on: bool) -> int:
 	var culler: Node3D = niagara_culler()
 	if culler == null or system.strip_edges() == "":
@@ -562,6 +477,8 @@ static func set_niagara_system_active(system: String, on: bool) -> int:
 
 ## 03-08: per-instance switch — only chunks authored under [param source_actor]
 ## flip; other instances sharing the system name are untouched.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func set_niagara_system_active_for_actor(
 	system: String,
 	source_actor: String,
@@ -577,6 +494,8 @@ static func set_niagara_system_active_for_actor(
 
 ## Whether [param system] is switched on (true when no culler is registered:
 ## authored-on is the fail-open default, matching the culler itself).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func niagara_system_active(system: String) -> bool:
 	var culler: Node3D = niagara_culler()
 	if culler == null or system.strip_edges() == "":
@@ -587,6 +506,8 @@ static func niagara_system_active(system: String) -> bool:
 ## Drop the registered culler (level unload/tests). With a node argument only
 ## the matching registration is cleared, so a late unload cannot null a newer
 ## map's culler.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func clear_niagara_culler(culler: Node = null) -> void:
 	if culler == null:
 		_niagara_culler_ref = null
@@ -596,6 +517,7 @@ static func clear_niagara_culler(culler: Node = null) -> void:
 		_niagara_culler_ref = null
 
 
+## Port-only: live-footprint WeakRef pruner; no shipped UFunction counterpart verified
 static func _prune_footprints() -> void:
 	for i: int in range(_footprints_live.size() - 1, -1, -1):
 		var wr: Variant = _footprints_live[i]
@@ -604,6 +526,8 @@ static func _prune_footprints() -> void:
 			_footprints_live.remove_at(i)
 
 
+## Steam: NS_MagicMarker_Footstep / MI_FootSteps_ThievesTrail diffuse (header: systems.json +
+## materials.json); luminance->alpha bake is port glue
 static func _get_footstep_mask_tex() -> Texture2D:
 	if _footstep_mask_tex != null:
 		return _footstep_mask_tex
@@ -663,6 +587,8 @@ static func _get_footstep_mask_tex() -> Texture2D:
 
 ## V6 companion: bakes the mask now (loading screen) instead of on the
 ## first wet footstep. Safe to call repeatedly; the cache makes it a no-op.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func prewarm_footstep_mask() -> void:
 	_get_footstep_mask_tex()
 
@@ -671,13 +597,25 @@ static func prewarm_footstep_mask() -> void:
 ## alpha-blended with the depth test kept on, double-sided, zero emission and
 ## the baked authored mask. Every decal gets its own instance (alpha is tweened
 ## per decal); the shared mesh keeps one immutable copy as its fallback.
-static func _make_footprint_material() -> StandardMaterial3D:
+## Steam: extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json
+## [18].Properties.ExposedParameters.ParameterData bytes [12:28]
+## [154,153,153,62, 102,187,2,62, 226,2,144,61, 0,0,128,63] decode (LE float32)
+## to User.FootStep_Color LinearColor = [0.300, 0.128, 0.070, 1.0] — default
+## VALUE present (case A, verified in the sibling tree 2026-12-11; the same
+## bytes sit at [18].Properties.SystemCompiledData.InstanceParamStore.
+## ParameterData). Alpha: the authored a=1.0 is kept; per-texel shape comes
+## from the baked mask texture (Godot multiplies albedo alpha x texture
+## alpha). The former invented (0.68,0.74,0.80,0.55) albedo is removed.
+## Port-only: per-decal StandardMaterial3D builder glue around that look.
+static func _make_footprint_material(
+	footstep_color: Color = Color(0.300, 0.128, 0.070, 1.0),
+) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.no_depth_test = false
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.68, 0.74, 0.80, 0.55)
+	mat.albedo_color = footstep_color
 	mat.roughness = 0.85
 	mat.emission_enabled = false
 	var mask_tex: Texture2D = _get_footstep_mask_tex()
@@ -688,13 +626,39 @@ static func _make_footprint_material() -> StandardMaterial3D:
 
 ## Immutable material on the shared footprint PlaneMesh. Assigned once when the
 ## mesh is created and never rewritten, so live decals keep independent alpha.
+## Port-only: immutable shared PlaneMesh material cache (doc above); no shipped counterpart
 static func _get_footprint_base_material() -> StandardMaterial3D:
 	if _footprint_base_mat == null:
 		_footprint_base_mat = _make_footprint_material()
 	return _footprint_base_mat
 
 
-static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool) -> void:
+## Steam: extracted/json/Art/Effects/Thiefvision_Footprints/NS_MagicMarker_Footstep.json
+## [18].Properties.ExposedParameters.ParameterData — User.FootStep_Lifetime
+## NiagaraFloat @28 bytes [0,0,160,65] = 20.0 and User.Fade Duration
+## NiagaraFloat @8 bytes [0,0,0,0] = 0.0 (default VALUES present, case A,
+## verified in the sibling tree 2026-12-11; same bytes in
+## [18].Properties.SystemCompiledData.InstanceParamStore.ParameterData).
+## STILL_UNVERIFIED units/envelope: the compiled Steps emitter graph is
+## unread, so whether 20.0 is seconds (and what envelope Fade Duration
+## drives) is NOT proven. The new args default to the authored values and
+## are used as total-visible / final-fade seconds under that explicit label,
+## replacing the former invented hardcoded 6.0 s fade / 6.1 s free. Missing
+## evidence: the decompiled Steps spawn/lifetime/fade modules. User.Fade @4
+## bytes [202,27,14,90] decode to 1.0e16 garbage and stay UNKNOWN — never
+## wired. User.HasMajorLoot / User.ColorMultiplier / User.TimeOffset are
+## enumerated as dropped in niagara_params PARAM_STATUS (no channel here).
+## Zero-touch: existing 3-arg callers (thief_character.gd) keep the defaults.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
+static func spawn_footprint_decal(
+	pos: Vector3,
+	forward: Vector3,
+	is_left: bool,
+	footstep_color: Color = Color(0.300, 0.128, 0.070, 1.0),
+	footstep_lifetime: float = 20.0,
+	fade_duration: float = 0.0,
+) -> void:
 	_prune_footprints()
 	# V4 cap: evict the oldest live decal instead of growing transparent
 	# quads without bound; evictions are counted for the ledger.
@@ -744,7 +708,7 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 	# onto the shared PlaneMesh, so the second footstep replaced the first
 	# decal's material (and its fade tween). Per-instance alpha lives on
 	# material_override; the shared mesh material is only a static fallback.
-	var mat: StandardMaterial3D = _make_footprint_material()
+	var mat: StandardMaterial3D = _make_footprint_material(footstep_color)
 	var decal: MeshInstance3D = MeshInstance3D.new()
 	decal.name = "FootprintQuad"
 	decal.mesh = quad
@@ -753,117 +717,23 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 		decal.scale = Vector3(-1.0, 1.0, 1.0)
 	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(decal)
-	var fade_tween: Tween = tree.create_tween()
-	fade_tween.tween_property(mat, "albedo_color:a", 0.0, 6.0)
-	tree.create_timer(6.1).timeout.connect(root.queue_free)
+	# STILL_UNVERIFIED units (see header): footstep_lifetime is the total
+	# visible span and fade_duration the final fade slice. The authored
+	# Fade Duration default 0.0 means no fade ramp (hard cut at free).
+	var total_lifetime: float = maxf(footstep_lifetime, 0.0)
+	if fade_duration > 0.0 and total_lifetime > 0.0:
+		var fade_len: float = minf(fade_duration, total_lifetime)
+		var fade_tween: Tween = tree.create_tween()
+		fade_tween.tween_interval(total_lifetime - fade_len)
+		fade_tween.tween_property(mat, "albedo_color:a", 0.0, fade_len)
+	# Port-only epsilon (0.1 s, no authored source): frees just after the
+	# authored lifetime so a faded decal never outlives its envelope.
+	tree.create_timer(total_lifetime + 0.1).timeout.connect(root.queue_free)
 	_footprints_live.append(weakref(root))
 
 
-static func spawn_blue_wisp(
-	parent: Node3D,
-	local_pos: Vector3,
-	light_energy: float = 0.30,
-) -> Node3D:
-	if parent == null:
-		return null
-	# V3: caller-controlled energy is clamped to the shared 0.65 mission-glow
-	# cap (old default 0.30 kept); over-cap callers are logged, not silently
-	# honoured. The bob tween is node-bound (orb.create_tween dies with the
-	# orb), so no orphan tween survives a freed wisp.
-	const WISP_LIGHT_ENERGY_CAP := 0.65
-	var wisp_energy: float = clampf(light_energy, 0.0, WISP_LIGHT_ENERGY_CAP)
-	if light_energy != wisp_energy:
-		push_warning(
-			"[vfx_manager] blue wisp energy clamped ",
-			light_energy,
-			" -> ",
-			wisp_energy,
-			" (cap ",
-			WISP_LIGHT_ENERGY_CAP,
-			")",
-		)
-	assert(wisp_energy <= WISP_LIGHT_ENERGY_CAP + 0.001, "WispCap: wisp light energy exceeds cap")
-	print("WispCap: wisp light energy=", wisp_energy, " cap=", WISP_LIGHT_ENERGY_CAP)
-	var root: Node3D = Node3D.new()
-	root.name = "BlueWisp"
-	parent.add_child(root)
-	root.position = local_pos
-	var orb_mesh: SphereMesh = SphereMesh.new()
-	orb_mesh.radius = 0.09
-	orb_mesh.height = 0.18
-	orb_mesh.radial_segments = 16
-	orb_mesh.rings = 12
-	var orb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	orb_mat.albedo_color = Color(0.55, 0.9, 1.0, 1.0)
-	orb_mat.emission_enabled = true
-	orb_mat.emission = Color(0.35, 0.8, 1.0, 1.0)
-	orb_mat.emission_energy_multiplier = 3.0
-	orb_mesh.material = orb_mat
-	var orb: MeshInstance3D = MeshInstance3D.new()
-	orb.name = "WispOrb"
-	orb.mesh = orb_mesh
-	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(orb)
-	var halo_mesh: SphereMesh = SphereMesh.new()
-	halo_mesh.radius = 0.17
-	halo_mesh.height = 0.34
-	halo_mesh.radial_segments = 16
-	halo_mesh.rings = 12
-	var halo_mat: StandardMaterial3D = StandardMaterial3D.new()
-	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	halo_mat.albedo_color = Color(0.4, 0.8, 1.0, 0.22)
-	halo_mesh.material = halo_mat
-	var halo: MeshInstance3D = MeshInstance3D.new()
-	halo.name = "WispHalo"
-	halo.mesh = halo_mesh
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(halo)
-	var glow: OmniLight3D = OmniLight3D.new()
-	glow.name = "WispLight"
-	glow.light_color = Color(0.4, 0.8, 1.0)
-	glow.omni_range = 6.0
-	glow.light_energy = wisp_energy
-	glow.shadow_enabled = false
-	root.add_child(glow)
-	var mote_mesh: SphereMesh = SphereMesh.new()
-	mote_mesh.radius = 0.02
-	mote_mesh.height = 0.04
-	mote_mesh.radial_segments = 6
-	mote_mesh.rings = 4
-	var mote_mat: StandardMaterial3D = StandardMaterial3D.new()
-	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mote_mat.albedo_color = Color(0.6, 0.95, 1.0, 1.0)
-	mote_mat.emission_enabled = true
-	mote_mat.emission = Color(0.5, 0.9, 1.0, 1.0)
-	mote_mat.emission_energy_multiplier = 2.5
-	mote_mesh.material = mote_mat
-	var motes: CPUParticles3D = CPUParticles3D.new()
-	motes.name = "WispMotes"
-	motes.amount = 24
-	motes.lifetime = 1.8
-	motes.emitting = true
-	motes.mesh = mote_mesh
-	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	motes.emission_sphere_radius = 0.12
-	motes.direction = Vector3(0.0, 1.0, 0.0)
-	motes.spread = 25.0
-	motes.gravity = Vector3(0.0, 0.5, 0.0)
-	motes.initial_velocity_min = 0.35
-	motes.initial_velocity_max = 0.9
-	motes.scale_amount_min = 0.5
-	motes.scale_amount_max = 1.0
-	root.add_child(motes)
-	var bob_tween: Tween = orb.create_tween()
-	bob_tween.set_loops()
-	bob_tween.tween_property(orb, "position:y", 0.12, 1.2).set_trans(Tween.TRANS_SINE)
-	bob_tween.tween_property(orb, "position:y", -0.05, 1.2).set_trans(Tween.TRANS_SINE)
-	return root
-
-
+## Port-only: lazy prop-outline ShaderMaterial cache; no shipped outline-material UFunction
+## verified
 static func _get_prop_outline_material() -> ShaderMaterial:
 	if _prop_outline_mat != null:
 		return _prop_outline_mat
@@ -888,6 +758,8 @@ void fragment() {
 	return _prop_outline_mat
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func set_prop_highlight(target: Node, enabled: bool) -> void:
 	if target == null:
 		return
@@ -962,6 +834,10 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 ##   PlumeCore   - fast dense core thrown out at the ignition instant
 ##   PlumeBillow - slower, larger puffs that expand horizontally over ~5 s
 ##   PlumeHaze   - long-lived low drift layer that fades across the 25 s ttl
+## The 0.65 ignition-flash energy below is a port budget guard, NOT an
+## authored value (no UE flash light is authored; see reap-vfx-re.md §b.3).
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_smoke_plume(
 	parent: Node,
 	pos: Vector3,
@@ -998,6 +874,9 @@ static func spawn_smoke_plume(
 	)
 	root.add_child(flash)
 
+	# Port-only/APPROX: invented grey-white tint. No authored vector to wire:
+	# MI_SmokeVolumetric (sibling game/data/generated/materials.json) carries
+	# "tint": null. Counts/lifetimes stay invented stand-ins (header above).
 	var tint: Color = Color(0.86, 0.88, 0.91, 1.0)
 	var ext: Vector3 = Vector3(
 		maxf(half_extents.x, 0.2),
@@ -1031,6 +910,8 @@ static func spawn_smoke_plume(
 	return root
 
 
+## Port-only: SMOKE_SHADER ShaderMaterial builder (procedural, header HL-1); no shipped
+## smoke-material UFunction verified
 static func _smoke_material(density: float, glow: float, tint: Color) -> ShaderMaterial:
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = SMOKE_SHADER
@@ -1040,6 +921,7 @@ static func _smoke_material(density: float, glow: float, tint: Color) -> ShaderM
 	return mat
 
 
+## Port-only: smoke growth Curve resource (2.0 max, points per body); no shipped counterpart
 static func _smoke_growth_curve() -> CurveTexture:
 	var curve: Curve = Curve.new()
 	curve.max_value = 2.0
@@ -1051,6 +933,7 @@ static func _smoke_growth_curve() -> CurveTexture:
 	return tex
 
 
+## Port-only: smoke alpha Gradient ramp (offsets/colours per body); no shipped counterpart
 static func _smoke_alpha_ramp(tint: Color, peak: float) -> GradientTexture1D:
 	var grad: Gradient = Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.08, 0.72, 1.0])
@@ -1065,6 +948,8 @@ static func _smoke_alpha_ramp(tint: Color, peak: float) -> GradientTexture1D:
 	return tex
 
 
+## Port-only: GPUParticles3D smoke layer builder over _smoke_* helpers; no shipped layer-builder
+## UFunction verified
 static func _add_smoke_layer(root: Node3D, layer_name: String, amount: int, lifetime: float,
 		explosiveness: float, one_shot: bool, puff_radius: float, extents: Vector3,
 		velocity_min: float, velocity_max: float, scale_mul: float, tint: Color,
@@ -1108,138 +993,12 @@ static func _add_smoke_layer(root: Node3D, layer_name: String, amount: int, life
 	return mat
 
 
-## QA_ONLY (probe/capture), RE-E-08: KF27 foyer security beams (S24).
-## Two crisp horizontal white volumetric beams span wall-to-wall from the
-## mid-height circular emitter (KF27#1) with the glowing cyan diamond node
-## above the far doors (KF27#3). No gameplay caller exists: only
-## build/qa/probe_vfx.gd and build/qa/capture_w1_trim_neon.gd call it. In game
-## the look is the authored detector cards paired with
-## game/src/devices/security_beam.gd, whose fallback cylinder uses
-## tat_beam.gdshader. Sweep/trip logic lives in HL-3 territory; this only
-## dresses the S24 look. Never an extraction.
-static func spawn_foyer_security_beam(
-	parent: Node,
-	emitter_pos: Vector3,
-	far_pos: Vector3,
-	beam_gap: float = 0.7,
-	ttl: float = 0.0,
-) -> Node3D:
-	if parent == null:
-		return null
-	var root: Node3D = Node3D.new()
-	root.name = "FoyerSecurityBeam"
-	parent.add_child(root)
-	root.global_position = emitter_pos
-	for i: int in [-1, 1]:
-		var a: Vector3 = emitter_pos + Vector3(0.0, float(i) * beam_gap * 0.5, 0.0)
-		var b: Vector3 = far_pos + Vector3(0.0, float(i) * beam_gap * 0.5, 0.0)
-		_add_beam_mesh(root, a, b, 0.0075, Color(5.0, 4.3813, 3.5156, 0.5), 3.0)
-	var housing_mesh: SphereMesh = SphereMesh.new()
-	housing_mesh.radius = 0.12
-	housing_mesh.height = 0.24
-	var housing_mat: StandardMaterial3D = StandardMaterial3D.new()
-	housing_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	housing_mat.albedo_color = Color(1.0, 1.0, 1.0)
-	housing_mat.emission_enabled = true
-	housing_mat.emission = Color(1.0, 1.0, 1.0)
-	housing_mat.emission_energy_multiplier = 3.0
-	housing_mesh.material = housing_mat
-	var housing: MeshInstance3D = MeshInstance3D.new()
-	housing.name = "BeamEmitter"
-	housing.mesh = housing_mesh
-	housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(housing)
-	housing.global_position = emitter_pos
-	var glow: OmniLight3D = OmniLight3D.new()
-	glow.name = "EmitterGlow"
-	glow.light_color = Color(1.0, 1.0, 1.0)
-	glow.omni_range = 5.0
-	glow.light_energy = 1.2
-	root.add_child(glow)
-	glow.global_position = emitter_pos
-	var node_mesh: BoxMesh = BoxMesh.new()
-	node_mesh.size = Vector3(0.22, 0.22, 0.22)
-	var node_mat: StandardMaterial3D = StandardMaterial3D.new()
-	node_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	node_mat.albedo_color = Color(0.3, 0.95, 1.0)
-	node_mat.emission_enabled = true
-	node_mat.emission = Color(0.3, 0.95, 1.0)
-	node_mat.emission_energy_multiplier = 3.0
-	node_mesh.material = node_mat
-	var node: MeshInstance3D = MeshInstance3D.new()
-	node.name = "CeilingNode"
-	node.mesh = node_mesh
-	node.rotation = Vector3(0.0, 0.0, deg_to_rad(45.0))
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(node)
-	node.global_position = (emitter_pos + far_pos) * 0.5 + Vector3(0.0, 1.6, 0.0)
-	# KF27#2: flush square metallic floor plate between the beams. The caller
-	# owns the real foyer floor height; 2 cm sits flush on a y=0 floor tile.
-	var plate_mesh: BoxMesh = BoxMesh.new()
-	plate_mesh.size = Vector3(0.86, 0.03, 0.86)
-	var plate_mat: StandardMaterial3D = StandardMaterial3D.new()
-	plate_mat.albedo_color = Color(0.55, 0.57, 0.60)
-	plate_mat.metallic = 0.85
-	plate_mat.roughness = 0.28
-	plate_mat.emission_enabled = true
-	plate_mat.emission = Color(0.80, 0.92, 1.0)
-	plate_mat.emission_energy_multiplier = 0.35
-	plate_mesh.material = plate_mat
-	var plate: MeshInstance3D = MeshInstance3D.new()
-	plate.name = "FloorPlate"
-	plate.mesh = plate_mesh
-	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(plate)
-	plate.global_position = Vector3((emitter_pos.x + far_pos.x) * 0.5, 0.015, far_pos.z)
-	_register_or_free(root, parent, ttl, "FoyerSecurityBeam")
-	return root
-
-
-## Shared unshaded beam quad-strip used by the foyer/grapple-style beams.
-static func _add_beam_mesh(
-	root: Node3D,
-	a: Vector3,
-	b: Vector3,
-	radius: float,
-	color: Color,
-	energy: float,
-) -> void:
-	var offset: Vector3 = b - a
-	var dist: float = offset.length()
-	if dist < 0.001:
-		return
-	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = radius
-	cyl.bottom_radius = radius
-	cyl.height = dist
-	cyl.radial_segments = 12
-	cyl.rings = 1
-	# Authored MI_LightBeam_SM centre-line material (1.5 cm line, 6 % glow,
-	# 25 m fade). The cylinder axis is local Y, so radial_axis=1.
-	var beam_mat: ShaderMaterial = ShaderMaterial.new()
-	beam_mat.shader = BEAM_SHADER
-	beam_mat.set_shader_parameter("beam_color", color)
-	beam_mat.set_shader_parameter("emissive_multiplier", energy)
-	beam_mat.set_shader_parameter("center_line_thickness", 0.015)
-	beam_mat.set_shader_parameter("center_line_opacity", 0.5)
-	beam_mat.set_shader_parameter("fake_glow_opacity", 0.06)
-	beam_mat.set_shader_parameter("fake_glow_center_width", 0.085)
-	beam_mat.set_shader_parameter("fade_distance", 25.0)
-	beam_mat.set_shader_parameter("radial_axis", 1)
-	cyl.material = beam_mat
-	var beam: MeshInstance3D = MeshInstance3D.new()
-	beam.name = "SecurityBeam"
-	beam.mesh = cyl
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(beam)
-	beam.global_position = (a + b) * 0.5
-	_aim_node(beam, a, b)
-
-
 ## D9: shared +Y aim (cylinder/cone beams are modeled along +Y). Callers:
 ## grapple beam, security beam, godray shaft, foyer beams, alarm cone.
 ## Z-facing streaks (blackjack swing) and -Z spotlights keep their own
 ## convention (_aim_spot / inline with a comment) — same math, different axis.
+## Port-only: shared +Y aim helper (D9 per doc above: grapple/security/godray/foyer/alarm callers);
+## math is port glue
 static func _aim_node(node: Node3D, a: Vector3, b: Vector3) -> void:
 	var offset: Vector3 = b - a
 	if offset.length() < 0.001:
@@ -1253,185 +1012,11 @@ static func _aim_node(node: Node3D, a: Vector3, b: Vector3) -> void:
 	node.basis = Basis(x_axis, y_axis, z_axis)
 
 
-## QA_ONLY (probe/capture), RE-E-08: KF28 purple arcane ward (S25).
-## Faceted crystalline barrier sealing the foyer archway (KF28#2) plus the
-## sustained ward hum lighting. Shard layout is eyeballed from the frame;
-## nothing here decodes a Niagara system. No gameplay caller exists: only
-## build/qa/probe_vfx.gd and build/qa/capture_w1_trim_neon.gd call it. In game
-## the ward is game/src/devices/ward_zone.gd, one BoxMesh at the authored zone
-## size with tat_ward.gdshader. Never an extraction.
-static func spawn_arcane_ward(
-	parent: Node,
-	pos: Vector3,
-	facing_yaw: float = 0.0,
-	width: float = 3.2,
-	height: float = 2.6,
-	ttl: float = 0.0,
-) -> Node3D:
-	# V2: ward energies (wash 1.6, veil 2.4, shards 2.8) sat above every other
-	# cap with no shared budget. Capped + asserted here; stacked wards stay
-	# inside the Forward+ budget instead of busting it silently.
-	const WARD_WASH_ENERGY := 1.2
-	const WARD_SHADER_ENERGY := 2.0
-	assert(
-		WARD_WASH_ENERGY <= 1.2 and WARD_SHADER_ENERGY <= 2.0,
-		"WardCap: ward energies exceed budget",
-	)
-	print(
-		"WardCap: wash=",
-		WARD_WASH_ENERGY,
-		" shader=",
-		WARD_SHADER_ENERGY,
-		" (KF28 ward; shared VFX budget, was 1.6/2.4/2.8)",
-	)
-	if parent == null:
-		return null
-	var root: Node3D = Node3D.new()
-	root.name = "ArcaneWard"
-	parent.add_child(root)
-	root.global_position = pos
-	root.rotation.y = facing_yaw
-	var veil_mesh: QuadMesh = QuadMesh.new()
-	veil_mesh.size = Vector2(width, height)
-	# APPROX_SHADER (HL-1, KF28): procedural faceted crystal cells + rim vein
-	# stand in for the cooked ward graph (never decompiled). edge_fade keeps
-	# the archway veil feathered; the shard meshes keep full coverage.
-	var veil_mat: ShaderMaterial = ShaderMaterial.new()
-	veil_mat.shader = WARD_SHADER
-	veil_mat.set_shader_parameter("ward_color", Color(0.62, 0.28, 1.0, 0.40))
-	veil_mat.set_shader_parameter("energy", WARD_SHADER_ENERGY)
-	veil_mat.set_shader_parameter("facet_scale", 6.5)
-	veil_mat.set_shader_parameter("edge_fade", 1.0)
-	veil_mesh.material = veil_mat
-	var veil: MeshInstance3D = MeshInstance3D.new()
-	veil.name = "WardVeil"
-	veil.mesh = veil_mesh
-	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(veil)
-	veil.position = Vector3(0.0, height * 0.5, 0.0)
-	var shard_mat: ShaderMaterial = ShaderMaterial.new()
-	shard_mat.shader = WARD_SHADER
-	shard_mat.set_shader_parameter("ward_color", Color(0.66, 0.32, 1.0, 0.90))
-	shard_mat.set_shader_parameter("energy", WARD_SHADER_ENERGY)
-	shard_mat.set_shader_parameter("facet_scale", 4.0)
-	shard_mat.set_shader_parameter("edge_fade", 0.0)
-	for i: int in range(6):
-		var shard_mesh: BoxMesh = BoxMesh.new()
-		var t: float = float(i) / 5.0
-		shard_mesh.size = Vector3(0.18, height * (0.45 + 0.25 * (1.0 - absf(t * 2.0 - 1.0))), 0.08)
-		shard_mesh.material = shard_mat
-		var shard: MeshInstance3D = MeshInstance3D.new()
-		shard.name = "WardShard"
-		shard.mesh = shard_mesh
-		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(shard)
-		shard.position = Vector3(
-			lerpf(-width * 0.45, width * 0.45, t),
-			height * 0.5,
-			0.05 * float(i % 2),
-		)
-		shard.rotation = Vector3(0.0, 0.12 * float(i - 2), 0.10 * float((i % 3) - 1))
-	var wash: OmniLight3D = OmniLight3D.new()
-	wash.name = "WardWash"
-	wash.light_color = Color(0.55, 0.25, 1.0)
-	wash.omni_range = 7.0
-	wash.light_energy = WARD_WASH_ENERGY
-	assert(
-		wash.light_energy <= WARD_WASH_ENERGY + 0.001,
-		"WardWashCap: ward wash energy exceeds cap",
-	)
-	root.add_child(wash)
-	wash.position = Vector3(0.0, height * 0.6, 1.0)
-	var mote_mesh: SphereMesh = SphereMesh.new()
-	mote_mesh.radius = 0.035
-	mote_mesh.height = 0.07
-	var mote_mat: StandardMaterial3D = StandardMaterial3D.new()
-	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mote_mat.albedo_color = Color(0.7, 0.4, 1.0)
-	mote_mat.emission_enabled = true
-	mote_mat.emission = Color(0.65, 0.35, 1.0)
-	mote_mat.emission_energy_multiplier = 2.0
-	mote_mesh.material = mote_mat
-	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(width * 0.45, 0.2, 0.3)
-	pm.direction = Vector3(0.0, 1.0, 0.0)
-	pm.spread = 20.0
-	pm.gravity = Vector3(0.0, 0.4, 0.0)
-	pm.initial_velocity_min = 0.3
-	pm.initial_velocity_max = 0.8
-	pm.scale_min = 0.5
-	pm.scale_max = 1.0
-	pm.color = Color(0.7, 0.4, 1.0, 1.0)
-	var motes: GPUParticles3D = GPUParticles3D.new()
-	motes.name = "WardMotes"
-	motes.amount = 28
-	motes.lifetime = 2.2
-	motes.process_material = pm
-	motes.draw_pass_1 = mote_mesh
-	motes.visibility_aabb = AABB(Vector3(-4, -1, -2), Vector3(8, 5, 4))
-	root.add_child(motes)
-	motes.position = Vector3(0.0, 0.4, 0.0)
-	motes.emitting = true
-	_register_or_free(root, parent, ttl, "ArcaneWard")
-	return root
-
-
-## QA_ONLY (probe/capture), RE-E-08: KF28 green vine lock (S25).
-## Emissive thorny vines across the Basement Stairs doorway (KF28#5). No
-## gameplay caller exists (only the QA probe/capture scripts) and no in-game
-## carrier exists at all: the port has no vine-lock device or interactable, so
-## this look is unreachable in play. Placement/trigger is HL-3 gameplay logic.
-## Never an extraction.
-static func spawn_vine_lock(
-	parent: Node,
-	pos: Vector3,
-	facing_yaw: float = 0.0,
-	width: float = 2.0,
-	height: float = 2.4,
-	ttl: float = 0.0,
-) -> Node3D:
-	if parent == null:
-		return null
-	var root: Node3D = Node3D.new()
-	root.name = "VineLock"
-	parent.add_child(root)
-	root.global_position = pos
-	root.rotation.y = facing_yaw
-	var vine_mat: StandardMaterial3D = StandardMaterial3D.new()
-	vine_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	vine_mat.albedo_color = Color(0.25, 0.9, 0.35)
-	vine_mat.emission_enabled = true
-	vine_mat.emission = Color(0.2, 0.85, 0.3)
-	vine_mat.emission_energy_multiplier = 2.0
-	for i: int in range(8):
-		var strand_mesh: CylinderMesh = CylinderMesh.new()
-		strand_mesh.top_radius = 0.02
-		strand_mesh.bottom_radius = 0.07
-		strand_mesh.height = height * (0.5 + 0.1 * float(i % 3))
-		strand_mesh.radial_segments = 6
-		strand_mesh.material = vine_mat
-		var strand: MeshInstance3D = MeshInstance3D.new()
-		strand.name = "VineStrand"
-		strand.mesh = strand_mesh
-		strand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(strand)
-		var t: float = float(i) / 7.0
-		strand.position = Vector3(lerpf(-width * 0.45, width * 0.45, t), height * 0.45, 0.0)
-		strand.rotation = Vector3(0.15 * float((i % 3) - 1), 0.0, lerpf(-0.5, 0.5, t))
-	var glow: OmniLight3D = OmniLight3D.new()
-	glow.name = "VineGlow"
-	glow.light_color = Color(0.25, 0.9, 0.35)
-	glow.omni_range = 5.0
-	glow.light_energy = 1.2
-	root.add_child(glow)
-	glow.position = Vector3(0.0, height * 0.5, 0.6)
-	_register_or_free(root, parent, ttl, "VineLock")
-	return root
-
-
 ## V5 shared tail: timed spawns self-free; caller-owned (ttl <= 0) decor
 ## registers in the persistent set instead of vanishing from accounting.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## shipped Script UFunction counterpart verified (header RE-E-08) -- timed self-free vs
+## persistent-register tail (doc above)
 static func _register_or_free(root: Node3D, parent: Node, ttl: float, label: String) -> void:
 	if ttl > 0.0:
 		var tree: SceneTree = parent.get_tree()
@@ -1441,116 +1026,8 @@ static func _register_or_free(root: Node3D, parent: Node, ttl: float, label: Str
 		_register_persistent_vfx(root, label)
 
 
-## QA_ONLY (probe/capture), RE-E-08: KF29 crimson alarm wash (S26).
-## Intense crimson spotlight from the wall security fixture over the slate
-## stairs (KF29#2, 03:38.20-03:39.60), with a strobing volumetric cone so the
-## alarm reads as a sweeping wash rather than a point light. The crimson cast
-## is authored light, not a particle effect. ttl frees the fixture wash. No
-## gameplay caller exists (only build/qa/probe_vfx.gd): in game the crimson cue
-## is game/src/devices/alarm_eye.gd's unshaded red emissive flash, and
-## tat_alarm.gdshader has no game-side consumer today (this builder is its only
-## user). Never an extraction.
-static func spawn_crimson_alarm(
-	parent: Node,
-	fixture_pos: Vector3,
-	target_pos: Vector3,
-	ttl: float = 6.0,
-) -> Node3D:
-	# V1: the old strobe peaked at 5.4 (base 4.5 + overshoot) while a second
-	# fade tween drove the same light_energy — last-writer-wins flicker/pop.
-	# Now the strobe dips 4.5 -> 2.2 -> 4.5 (no overshoot), the strobe is
-	# killed before the fade owns the property, and caps assert loudly.
-	const ALARM_BASE_ENERGY := 4.5
-	const ALARM_DIP_ENERGY := 2.2
-	const ALARM_BULB_ENERGY := 3.0
-	assert(ALARM_BASE_ENERGY <= 4.5 and ALARM_DIP_ENERGY >= 2.0, "AlarmCap: strobe bounds changed")
-	print(
-		"AlarmCap: spot base=",
-		ALARM_BASE_ENERGY,
-		" dip=",
-		ALARM_DIP_ENERGY,
-		" bulb=",
-		ALARM_BULB_ENERGY,
-		" (KF29 alarm wash; strobe never exceeds base)",
-	)
-	if parent == null:
-		return null
-	var root: Node3D = Node3D.new()
-	root.name = "CrimsonAlarm"
-	parent.add_child(root)
-	root.global_position = fixture_pos
-	var offset: Vector3 = target_pos - fixture_pos
-	var dist: float = maxf(offset.length(), 0.5)
-	var spot: SpotLight3D = SpotLight3D.new()
-	spot.name = "AlarmSpot"
-	spot.light_color = Color(1.0, 0.07, 0.05)
-	spot.light_energy = ALARM_BASE_ENERGY
-	spot.spot_range = dist + 4.0
-	spot.spot_angle = 32.0
-	spot.spot_attenuation = 1.0
-	root.add_child(spot)
-	_aim_spot(spot, offset)
-	# APPROX_SHADER (HL-1; QA_ONLY per RE-E-08): TIME-strobed volume cone.
-	var cone_mesh: CylinderMesh = CylinderMesh.new()
-	cone_mesh.top_radius = 0.12
-	cone_mesh.bottom_radius = clampf(dist * tan(deg_to_rad(16.0)), 0.25, 4.0)
-	cone_mesh.height = dist
-	cone_mesh.radial_segments = 20
-	cone_mesh.rings = 1
-	cone_mesh.cap_top = false
-	cone_mesh.cap_bottom = false
-	var cone_mat: ShaderMaterial = ShaderMaterial.new()
-	cone_mat.shader = ALARM_SHADER
-	cone_mat.set_shader_parameter("alarm_color", Color(1.0, 0.07, 0.05, 0.12))
-	cone_mat.set_shader_parameter("energy", 2.2)
-	cone_mat.set_shader_parameter("strobe_hz", 2.2)
-	cone_mesh.material = cone_mat
-	var cone: MeshInstance3D = MeshInstance3D.new()
-	cone.name = "AlarmCone"
-	cone.mesh = cone_mesh
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(cone)
-	cone.global_position = fixture_pos + offset * 0.5
-	_aim_node(cone, fixture_pos, target_pos)
-	var bulb_mesh: SphereMesh = SphereMesh.new()
-	bulb_mesh.radius = 0.09
-	bulb_mesh.height = 0.18
-	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bulb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bulb_mat.albedo_color = Color(1.0, 0.1, 0.08)
-	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(1.0, 0.08, 0.06)
-	bulb_mat.emission_energy_multiplier = ALARM_BULB_ENERGY
-	assert(
-		bulb_mat.emission_energy_multiplier <= ALARM_BULB_ENERGY + 0.001,
-		"AlarmBulbCap: alarm bulb energy exceeds cap",
-	)
-	bulb_mesh.material = bulb_mat
-	var bulb: MeshInstance3D = MeshInstance3D.new()
-	bulb.name = "AlarmBulb"
-	bulb.mesh = bulb_mesh
-	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(bulb)
-	var tree: SceneTree = parent.get_tree()
-	if tree != null and ttl > 0.0:
-		# Alarm strobe pulse (KF29): two dips per second through the wash.
-		var strobe: Tween = tree.create_tween()
-		strobe.set_loops(maxi(int(ttl * 2.2), 2))
-		strobe.tween_property(spot, "light_energy", ALARM_DIP_ENERGY, 0.11)
-		strobe.tween_property(spot, "light_energy", ALARM_BASE_ENERGY, 0.11)
-		var fade: Tween = tree.create_tween()
-		fade.tween_interval(maxf(ttl - 0.6, 0.1))
-		# The fade owns light_energy last: kill the strobe first so the two
-		# tweens never fight over the same property (old flicker/pop).
-		fade.tween_callback(strobe.kill)
-		fade.tween_property(spot, "light_energy", 0.0, 0.6)
-		var cone_fade: Tween = tree.create_tween()
-		cone_fade.tween_interval(maxf(ttl - 0.8, 0.1))
-		cone_fade.tween_property(cone_mat, "shader_parameter/energy", 0.0, 0.8)
-		tree.create_timer(ttl + 0.1).timeout.connect(root.queue_free)
-	return root
-
-
+## Port-only: -Z spotlight aim helper (convention per _aim_node doc above); no shipped aim
+## UFunction verified
 static func _aim_spot(spot: SpotLight3D, offset: Vector3) -> void:
 	if offset.length() < 0.001:
 		return
@@ -1565,6 +1042,8 @@ static func _aim_spot(spot: SpotLight3D, offset: Vector3) -> void:
 	spot.basis = Basis(x_axis, y_axis, z_axis)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func record_vfx_request(system: String) -> void:
 	last_vfx_request = system
 	if vfx_requests.size() >= 64:
@@ -1577,6 +1056,8 @@ static func record_vfx_request(system: String) -> void:
 ## is registered; with no culler the request is recorded and counted so the
 ## missing emission is visible, never silent. `parent`/`pos` anchor future
 ## per-instance spawning; placed systems ignore them.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func request_niagara_system(
 	system: String,
 	parent: Node = null,
@@ -1590,10 +1071,14 @@ static func request_niagara_system(
 	return set_niagara_system_active(system, true)
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func last_vfx() -> String:
 	return last_vfx_request
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_muzzle_flash(
 	parent: Node,
 	pos: Vector3,
@@ -1635,6 +1120,8 @@ static func spawn_muzzle_flash(
 	return root
 
 
+## Port-only: UE-material resolver via level_loader (ANN2-A); shipped materials are cooked assets,
+## resolver is port glue
 static func _resolve_ue_material(ue_path: String) -> Material:
 	if _material_loader == null or not is_instance_valid(_material_loader):
 		var ll_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
@@ -1652,6 +1139,8 @@ static func _resolve_ue_material(ue_path: String) -> Material:
 	return m as Material if m is Material else null
 
 
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_lightning_beam(
 	parent: Node,
 	from_pos: Vector3,
@@ -1718,10 +1207,15 @@ static func spawn_lightning_beam(
 
 
 ## Lane C1 (#337, KF052): cyan electric lightning for the security-turret
-## fire/KO chain and the guard baton hit. Authored hue
-## Color(0.28, 0.90, 1.0); the arc flight defaults to 0.18 s. Gameplay
-## callers: security_turret._fire (arc) and turret_projectile._impact
-## (impact flash). Additive only; existing helpers are untouched.
+## fire/KO chain and the guard baton hit. The cyan hue below was claimed
+## "authored" (KF052) but no extracted/json dump cite backs it: the authored
+## NE_Lightning_Projectile beam is a sprite-material effect (M_Lightning),
+## not this fabricated zigzag cylinder geometry. Labelled honestly:
+## APPROX_SHADER, geometry invented, hue STILL_UNVERIFIED. The arc flight
+## defaults to 0.18 s. Gameplay callers: guard_ai.gd (baton arc) and
+## turret_projectile.gd (impact flash). Additive only.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_electric_arc(
 	parent: Node,
 	from_pos: Vector3,
@@ -1780,6 +1274,8 @@ static func spawn_electric_arc(
 
 
 ## One zigzag leg of spawn_electric_arc (shared additive material).
+## Port-only: one zigzag leg builder for spawn_electric_arc (doc above); no shipped arc-segment
+## UFunction verified
 static func _add_arc_segment(
 	root: Node3D,
 	a: Vector3,
@@ -1809,6 +1305,8 @@ static func _add_arc_segment(
 
 ## Lane C1 (#337, KF052): cyan electric impact flash for a turret-projectile
 ## KO (turret_projectile._impact). Additive only; existing helpers untouched.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func spawn_electric_impact(parent: Node, pos: Vector3, ttl: float = 0.35) -> Node3D:
 	if parent == null:
 		return null
@@ -1862,6 +1360,8 @@ static func spawn_electric_impact(parent: Node, pos: Vector3, ttl: float = 0.35)
 
 
 ## Drops every process-lifetime VFX resource so shutdown reports no leaks.
+## Port-only: port procedural/approx VFX spawner; shipped visuals are cooked Niagara systems, no
+## Script function to mirror
 static func cleanup_static_caches() -> void:
 	_candle_quad = null
 	_godray_shader = null

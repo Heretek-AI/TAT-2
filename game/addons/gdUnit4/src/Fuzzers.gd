@@ -16,13 +16,19 @@ extends Resource
 ## Generates random strings with length between [param min_length] and
 ## [param max_length] (inclusive), using characters from [param charset].
 ## See [StringFuzzer] for detailed documentation and examples.
-static func rand_str(min_length: int, max_length: int, charset := StringFuzzer.DEFAULT_CHARSET) -> StringFuzzer:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func rand_str(
+	min_length: int,
+	max_length: int,
+	charset := StringFuzzer.DEFAULT_CHARSET,
+) -> StringFuzzer:
 	return StringFuzzer.new(min_length, max_length, charset)
 
 
 ## Creates a [BoolFuzzer] for generating random boolean values.[br]
 ##
 ## See [BoolFuzzer] for detailed documentation and examples.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func boolean() -> BoolFuzzer:
 	return BoolFuzzer.new()
 
@@ -32,6 +38,7 @@ static func boolean() -> BoolFuzzer:
 ## Generates random integers between [param from] and [param to] (inclusive)
 ## using [constant IntFuzzer.NORMAL] mode.
 ## See [IntFuzzer] for detailed documentation and examples.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func rangei(from: int, to: int) -> IntFuzzer:
 	return IntFuzzer.new(from, to)
 
@@ -40,6 +47,7 @@ static func rangei(from: int, to: int) -> IntFuzzer:
 ##
 ## Generates random float values between [param from] and [param to] (inclusive).
 ## See [FloatFuzzer] for detailed documentation and examples.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func rangef(from: float, to: float) -> FloatFuzzer:
 	return FloatFuzzer.new(from, to)
 
@@ -49,6 +57,7 @@ static func rangef(from: float, to: float) -> FloatFuzzer:
 ## Generates random Vector2 values where each component is bounded by
 ## [param from] and [param to] (inclusive).
 ## See [Vector2Fuzzer] for detailed documentation and examples.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func rangev2(from: Vector2, to: Vector2) -> Vector2Fuzzer:
 	return Vector2Fuzzer.new(from, to)
 
@@ -58,6 +67,7 @@ static func rangev2(from: Vector2, to: Vector2) -> Vector2Fuzzer:
 ## Generates random Vector3 values where each component is bounded by
 ## [param from] and [param to] (inclusive).
 ## See [Vector3Fuzzer] for detailed documentation and examples.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func rangev3(from: Vector3, to: Vector3) -> Vector3Fuzzer:
 	return Vector3Fuzzer.new(from, to)
 
@@ -67,6 +77,7 @@ static func rangev3(from: Vector3, to: Vector3) -> Vector3Fuzzer:
 ## Generates random even integers between [param from] and [param to] (inclusive)
 ## using [constant IntFuzzer.EVEN] mode.
 ## See [IntFuzzer] for detailed documentation about even number generation.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func eveni(from: int, to: int) -> IntFuzzer:
 	return IntFuzzer.new(from, to, IntFuzzer.EVEN)
 
@@ -76,5 +87,6 @@ static func eveni(from: int, to: int) -> IntFuzzer:
 ## Generates random odd integers between [param from] and [param to] (inclusive)
 ## using [constant IntFuzzer.ODD] mode.
 ## See [IntFuzzer] for detailed documentation about odd number generation.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func oddi(from: int, to: int) -> IntFuzzer:
 	return IntFuzzer.new(from, to, IntFuzzer.ODD)

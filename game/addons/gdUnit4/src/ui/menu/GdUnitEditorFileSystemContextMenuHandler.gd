@@ -4,6 +4,7 @@ extends EditorContextMenuPlugin
 var _context_menus: Array[GdUnitContextMenuItem] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init() -> void:
 	var is_test_suite := func is_visible(script: Script, is_ts: bool) -> bool:
 		if script == null:
@@ -22,6 +23,7 @@ func _init() -> void:
 	))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _popup_menu(paths: PackedStringArray) -> void:
 	# Filter for directories and test suite files
 	var valid_paths := Array(paths)\
@@ -40,6 +42,14 @@ func _popup_menu(paths: PackedStringArray) -> void:
 	for menu_item in _context_menus:
 		if menu_item.shortcut():
 			add_menu_shortcut(menu_item.shortcut(), menu_item.execute.bindv(valid_paths).unbind(1))
-			add_context_menu_item_from_shortcut(menu_item.name, menu_item.shortcut(), menu_item.icon)
+			add_context_menu_item_from_shortcut(
+				menu_item.name,
+				menu_item.shortcut(),
+				menu_item.icon,
+			)
 		else:
-			add_context_menu_item(menu_item.name, menu_item.execute.bindv(valid_paths).unbind(1), menu_item.icon)
+			add_context_menu_item(
+				menu_item.name,
+				menu_item.execute.bindv(valid_paths).unbind(1),
+				menu_item.icon,
+			)

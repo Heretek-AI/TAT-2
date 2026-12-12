@@ -6,6 +6,7 @@ extends Panel
 @onready var message_template: RichTextLabel = %message
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clear() -> void:
 	for child in report_list.get_children():
 		report_list.remove_child(child)
@@ -18,6 +19,7 @@ func show_report(reports: Array[GdUnitReport]) -> void:
 		report_list.add_child(build_report(report))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_report(report: GdUnitReport) -> RichTextLabel:
 	var message: RichTextLabel = message_template.duplicate()
 	GdUnitFonts.init_fonts(message)
@@ -29,6 +31,7 @@ func build_report(report: GdUnitReport) -> RichTextLabel:
 	return message
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func add_stack_trace(message: RichTextLabel, trace: GdUnitStackTrace) -> void:
 	if trace == null:
 		return
@@ -57,6 +60,7 @@ func add_stack_trace(message: RichTextLabel, trace: GdUnitStackTrace) -> void:
 		message.meta_clicked.connect(_on_meta_clicked)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_meta_clicked(meta: Variant) -> void:
 	var frame: GdUnitStackTraceElement = meta
 	GdUnitScriptEditorControls.edit_script(frame._source, frame._line)

@@ -10,6 +10,7 @@ var __mock_state := GdUnitMockDoublerState.new()
 var __verifier_instance := GdUnitObjectInteractionsVerifier.new()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and Engine.has_meta(__INSTANCE_ID):
 		Engine.remove_meta(__INSTANCE_ID)
@@ -21,6 +22,7 @@ func __init(__script: GDScript, mock_working_mode: String) -> void:
 	__mock_state.working_mode = mock_working_mode
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __doubler_state() -> GdUnitMockDoublerState:
 	if Engine.has_meta(__INSTANCE_ID):
 		return Engine.get_meta(__INSTANCE_ID).__mock_state
@@ -31,6 +33,7 @@ func __init_doubler() -> void:
 	Engine.set_meta(__INSTANCE_ID, self)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __get_verifier() -> GdUnitObjectInteractionsVerifier:
 	# not yet initialized, happens when a base class field initializer calls an overridden
 	# function before the mock's `__init()` had a chance to run `__init_doubler()`
@@ -39,6 +42,7 @@ static func __get_verifier() -> GdUnitObjectInteractionsVerifier:
 	return Engine.get_meta(__INSTANCE_ID).__verifier_instance
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __is_prepare_return_value() -> bool:
 	var doubler_state := __doubler_state()
 	return doubler_state != null and doubler_state.is_prepare_return
@@ -53,6 +57,7 @@ static func __sort_by_argument_matcher(__left_args: Array, __right_args: Array) 
 
 
 # we need to sort by matcher arguments so that they are all at the end of the list
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __sort_dictionary(__unsorted_args: Dictionary) -> Dictionary:
 	# only need to sort if contains more than one entry
 	if __unsorted_args.size() <= 1:
@@ -66,6 +71,7 @@ static func __sort_dictionary(__unsorted_args: Dictionary) -> Dictionary:
 	return __sorted_result
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __save_function_return_value(__func_name: String, __func_args: Array) -> void:
 	var doubler_state := __doubler_state()
 	var mocked_return_value_by_args: Dictionary = doubler_state.return_values.get(__func_name, {})
@@ -76,6 +82,7 @@ static func __save_function_return_value(__func_name: String, __func_args: Array
 	doubler_state.is_prepare_return = false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __is_mocked_args_match(__func_args: Array, __mocked_args: Array) -> bool:
 	var __is_matching := false
 	for __index in __mocked_args.size():
@@ -98,7 +105,12 @@ static func __is_mocked_args_match(__func_args: Array, __mocked_args: Array) -> 
 	return __is_matching
 
 
-static func __return_mock_value(__func_name: String, __func_args: Array, __default_return_value: Variant) -> Variant:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+static func __return_mock_value(
+	__func_name: String,
+	__func_args: Array,
+	__default_return_value: Variant,
+) -> Variant:
 	var doubler_state := __doubler_state()
 	if not doubler_state.return_values.has(__func_name):
 		return __default_return_value
@@ -111,6 +123,7 @@ static func __return_mock_value(__func_name: String, __func_args: Array, __defau
 	return __default_return_value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func __is_do_not_call_real_func(__func_name: String, __func_args := []) -> bool:
 	var doubler_state := __doubler_state()
 	# not yet initialized, fall back to calling the real function
@@ -125,6 +138,7 @@ static func __is_do_not_call_real_func(__func_name: String, __func_args := []) -
 	return not __is_call_real_func
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func __exclude_method_call(exluded_methods: PackedStringArray) -> void:
 	__doubler_state().excluded_methods.append_array(exluded_methods)
 

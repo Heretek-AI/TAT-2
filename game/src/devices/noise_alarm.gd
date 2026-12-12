@@ -37,6 +37,8 @@ var fires: int = 0
 var _built: bool = false
 
 
+## Steam: BP_Trap_Action_NoiseAlarm_C
+## (extracted/json/Gameplay/Traps/Actions/BP_Trap_Action_NoiseAlarm.json)
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "noise_alarm"))
@@ -61,18 +63,22 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_build()
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_action")
 	_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
 	_built = true
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_power_source(src: Node) -> void:
 	power_source = src
 	if src != null and src.has_signal("powered"):
@@ -83,6 +89,7 @@ func set_power_source(src: Node) -> void:
 		_powered = true
 
 
+## Port-only: _on_power_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -90,16 +97,22 @@ func _on_power_changed(on: bool) -> void:
 		pending_seconds = 0.0
 
 
+## Steam: BP_Trap_Action_NoiseAlarm_C
+## (extracted/json/Gameplay/Traps/Actions/BP_Trap_Action_NoiseAlarm.json)
 func can_trigger() -> bool:
 	return alive and awake and (not power_required or _powered)
 
 
+## Port-only: device-runtime protocol seam (configure/set_*/tick) - Godot port contract, no shipped
+## UFunction counterpart; data bound by file-header BP/CDO rows
 func set_awake(value: bool) -> void:
 	awake = value
 
 
 ## Linked detector entry point. A second call while pending restarts the
 ## authored delay rather than stacking stimuli.
+## Steam: BP_Trap_Action_NoiseAlarm_C
+## (extracted/json/Gameplay/Traps/Actions/BP_Trap_Action_NoiseAlarm.json)
 func trigger_from(_source: Node = null) -> void:
 	if not can_trigger():
 		return
@@ -109,14 +122,20 @@ func trigger_from(_source: Node = null) -> void:
 	pending_seconds = trigger_seconds
 
 
+## Steam: BP_Trap_Action_NoiseAlarm_C
+## (extracted/json/Gameplay/Traps/Actions/BP_Trap_Action_NoiseAlarm.json)
 func activate_from(source: Node = null) -> void:
 	trigger_from(source)
 
 
+## Steam: BP_Trap_Action_NoiseAlarm_C
+## (extracted/json/Gameplay/Traps/Actions/BP_Trap_Action_NoiseAlarm.json)
 func activate() -> void:
 	trigger_from(null)
 
 
+## Steam: BP_Trap_Action_NoiseAlarm_C
+## (extracted/json/Gameplay/Traps/Actions/BP_Trap_Action_NoiseAlarm.json)
 func tick(delta: float) -> void:
 	if pending_seconds <= 0.0:
 		return
@@ -128,6 +147,7 @@ func tick(delta: float) -> void:
 		_emit_alarm()
 
 
+## Steam: BP_Trap_Action_NoiseAlarm (doc below); NS_NoiseAlarm_TargetEffect emit
 func _emit_alarm() -> void:
 	fires += 1
 	# A5-01: BP_Trap_Action_NoiseAlarm authors NS_NoiseAlarm_TargetEffect

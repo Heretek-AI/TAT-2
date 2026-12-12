@@ -75,6 +75,7 @@ const SHIPPED_SHADOW_MAX_DISTANCE: int = 80
 ##   unset).
 ## Unknown `--perf-*` flags fail too, so a typo cannot silently measure the
 ## previous configuration again.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func parse_args(args: PackedStringArray) -> Dictionary:
 	var cfg: Dictionary = {
 		"ok": true,
@@ -171,6 +172,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 ## Scans user args (after `--`) first, then engine args. Avoids parsing the
 ## same flag twice when Godot already merged user args into get_cmdline_args().
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func collect_cli_config() -> Dictionary:
 	var cfg: Dictionary = parse_args(OS.get_cmdline_user_args())
 	if bool(cfg.get("requested", false)):
@@ -181,6 +183,7 @@ static func collect_cli_config() -> Dictionary:
 ## Applies a parsed config to the live tree and prints one `PERF_CONFIG` line
 ## with the effective (not merely requested) values. No-op when the config is
 ## invalid or no perf flags were supplied.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func apply(tree: SceneTree, cfg: Dictionary, log_line: bool = true) -> void:
 	if tree == null or not bool(cfg.get("ok", false)) or not bool(cfg.get("requested", false)):
 		return
@@ -223,6 +226,7 @@ static func apply(tree: SceneTree, cfg: Dictionary, log_line: bool = true) -> vo
 ## the weather preset/sky apply, because the moon does not exist when
 ## `apply()` runs at startup. No-op without a valid requested config, so normal
 ## play is untouched.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func apply_directional_shadow(
 	moon: DirectionalLight3D,
 	cfg: Dictionary,
@@ -255,6 +259,7 @@ static func apply_directional_shadow(
 
 ## Convenience for the main menu: parse + apply in one call. Invalid flags do
 ## not apply anything; the caller decides how loud to be about `errors`.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func apply_cli(tree: SceneTree) -> Dictionary:
 	var cfg: Dictionary = collect_cli_config()
 	if bool(cfg.get("ok", false)):
@@ -262,6 +267,7 @@ static func apply_cli(tree: SceneTree) -> Dictionary:
 	return cfg
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func build_config_line(tree: SceneTree, cfg: Dictionary = {}) -> String:
 	var resolution: String = "unknown"
 	var window: String = "unknown"
@@ -333,6 +339,7 @@ static func build_config_line(tree: SceneTree, cfg: Dictionary = {}) -> String:
 ## only. The blocking git fallback runs solely under the explicit dev
 ## opt-in `TAT_ALLOW_GIT_SHA=1`; otherwise "unknown" is returned — explicit,
 ## never fabricated, and never via an inherited-PATH spawn.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func git_sha() -> String:
 	var env_sha: String = OS.get_environment("TAT_GIT_SHA").strip_edges()
 	if env_sha != "":
@@ -360,6 +367,7 @@ static func git_sha() -> String:
 	return "unknown"
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func effective_config(tree: SceneTree) -> Dictionary:
 	return {
 		"quality": QUALITY_KEYS[clampi(WeatherProfile.quality_level(), 0, QUALITY_KEYS.size() - 1)],
@@ -376,26 +384,31 @@ static func effective_config(tree: SceneTree) -> Dictionary:
 ## The lens a run will measure: explicit `--perf-fov`/`--perf-far`, else the
 ## shipped values. Shared by the matrix runner and the config line so the two
 ## cannot drift apart.
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_fov(cfg: Dictionary) -> float:
 	var fov: float = float(cfg.get("fov", -1.0))
 	return DEFAULT_FOV if fov <= 0.0 else fov
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_far(cfg: Dictionary) -> float:
 	var far: float = float(cfg.get("far", -1.0))
 	return DEFAULT_FAR if far <= 0.0 else far
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_dir_shadow(cfg: Dictionary) -> int:
 	var value: int = int(cfg.get("dir_shadow", -1))
 	return SHIPPED_DIR_SHADOW if value < 0 else value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_shadow_splits(cfg: Dictionary) -> int:
 	var value: int = int(cfg.get("shadow_splits", -1))
 	return SHIPPED_SHADOW_SPLITS if value <= 0 else value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func resolved_shadow_max_distance(cfg: Dictionary) -> int:
 	var value: int = int(cfg.get("shadow_max_distance", -1))
 	return SHIPPED_SHADOW_MAX_DISTANCE if value <= 0 else value
@@ -405,6 +418,7 @@ static func resolved_shadow_max_distance(cfg: Dictionary) -> int:
 ## Returns an array of human-readable mismatches (empty == match). `camera` is
 ## optional: when supplied, the FOV/far plane actually used for the frames is
 ## checked too (the matrix runner passes the player camera).
+## Port-only: port QA --perf-* override parser; no shipped counterpart
 static func config_mismatches(
 	tree: SceneTree,
 	cfg: Dictionary,
@@ -471,11 +485,15 @@ static func config_mismatches(
 	return out
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- flag=value text extractor
 static func _value(arg: String) -> String:
 	var idx: int = arg.find("=")
 	return arg.substr(idx + 1) if idx >= 0 else ""
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- bounded-int limit parser (0..MAX_LIMIT per body)
 static func _parse_limit(cfg: Dictionary, arg: String, flag: String) -> int:
 	var text: String = _value(arg)
 	if not text.is_valid_int():
@@ -488,6 +506,8 @@ static func _parse_limit(cfg: Dictionary, arg: String, flag: String) -> int:
 	return value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- ranged-int limit parser (lo..hi per body)
 static func _parse_limit_range(cfg: Dictionary, arg: String, flag: String, lo: int, hi: int) -> int:
 	var text: String = _value(arg)
 	if not text.is_valid_int():
@@ -500,6 +520,8 @@ static func _parse_limit_range(cfg: Dictionary, arg: String, flag: String, lo: i
 	return value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- positive-float flag parser
 static func _parse_positive_float(
 	cfg: Dictionary,
 	arg: String,
@@ -518,6 +540,8 @@ static func _parse_positive_float(
 	return value
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- on/off switch parser
 static func _parse_switch(cfg: Dictionary, arg: String, flag: String) -> int:
 	match _value(arg).to_lower():
 		"on", "enabled", "1", "true":
@@ -529,6 +553,8 @@ static func _parse_switch(cfg: Dictionary, arg: String, flag: String) -> int:
 			return -1
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- splits -> DirectionalLight3D shadow-mode mapper (Godot enum)
 static func _shadow_mode_for_splits(splits: int) -> int:
 	match splits:
 		2:
@@ -539,6 +565,8 @@ static func _shadow_mode_for_splits(splits: int) -> int:
 			return DirectionalLight3D.SHADOW_ORTHOGONAL
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- shadow-mode -> splits mapper (Godot enum)
 static func _splits_for_shadow_mode(mode: int) -> int:
 	match mode:
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
@@ -552,6 +580,9 @@ static func _splits_for_shadow_mode(mode: int) -> int:
 ## The mission's moon; used only to verify directional-shadow overrides after
 ## the mission is up. The stable `MissionMoon` name wins, so an authored
 ## DirectionalLight3D from the extracted level can never be mistaken for it.
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- MissionMoon lookup (stable name wins per doc above; moon itself is
+## mission_controller ANN2-A)
 static func _find_directional_light(tree: SceneTree) -> DirectionalLight3D:
 	if tree == null or tree.root == null:
 		return null
@@ -566,35 +597,46 @@ static func _find_directional_light(tree: SceneTree) -> DirectionalLight3D:
 	return null
 
 
+## Port-only: root Viewport.use_occlusion_culling reader (--perf-occlusion leg, header); reader is
+## port glue
 static func _root_occlusion(tree: SceneTree) -> bool:
 	if tree == null or tree.root == null:
 		return false
 	return tree.root.use_occlusion_culling
 
 
+## Port-only: root Viewport.mesh_lod_threshold reader (--perf-mesh-lod leg, header; -1 sentinel
+## when absent)
 static func _root_mesh_lod(tree: SceneTree) -> float:
 	if tree == null or tree.root == null:
 		return -1.0
 	return tree.root.mesh_lod_threshold
 
 
+## Port-only: port QA --perf-* override parser; no shipped counterpart (header fail-closed
+## envelope) -- cfg error recorder (ok=false + message append)
 static func _fail(cfg: Dictionary, msg: String) -> void:
 	cfg["ok"] = false
 	(cfg["errors"] as Array).append(msg)
 
 
+## Port-only: root Viewport.scaling_3d_scale reader (--perf-scale leg, header; -1 sentinel when
+## absent)
 static func _root_scale(tree: SceneTree) -> float:
 	if tree == null or tree.root == null:
 		return -1.0
 	return tree.root.scaling_3d_scale
 
 
+## Port-only: root Viewport.scaling_3d_mode reader (--perf-scaling leg, header; -1 sentinel when
+## absent)
 static func _root_scaling_mode(tree: SceneTree) -> int:
 	if tree == null or tree.root == null:
 		return -1
 	return tree.root.scaling_3d_mode
 
 
+## Port-only: scaling-mode -> bilinear/fsr1/fsr2 name mapper; no shipped counterpart
 static func _scaling_name(mode: int) -> String:
 	match mode:
 		Viewport.SCALING_3D_MODE_BILINEAR:
@@ -607,6 +649,7 @@ static func _scaling_name(mode: int) -> String:
 			return "mode_" + str(mode)
 
 
+## Port-only: vsync-mode -> off/on name mapper; no shipped counterpart
 static func _vsync_name(mode: int) -> String:
 	match mode:
 		DisplayServer.VSYNC_DISABLED:

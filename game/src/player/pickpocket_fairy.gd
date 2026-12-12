@@ -5,7 +5,7 @@ extends Node3D
 ## Authored (BP_PickpocketFairy_FollowActor CDO, verified):
 ##   FairySpeed 450 cm/s, FairyLifeDuration 20.0 s,
 ##   MaximumFacingAngleToBlock 30 deg, DelayedStartTime 0.2 s,
-##   Minor Loot Chance 1.0 / Major Loot Chance 6.0 (roll thresholds),
+##   Minor Loot Chance 1.0 / Major Loot Chance 6.0 (relative weights),
 ##   DefaultPickpocketFailureMode DropOnGroundBySource,
 ##   PlayFairyChase loop while chasing.
 ## The fairy is a PERSISTENT follow actor: it chases the mark, steals
@@ -27,12 +27,18 @@ const FAIRY_SPEED_M_S: float = 4.5  # 450 cm/s authored
 const FAIRY_LIFE_S: float = 20.0  # authored
 const BLOCK_ANGLE_DEG: float = 30.0  # authored MaximumFacingAngleToBlock
 const DELAYED_START_S: float = 0.2  # authored DelayedStartTime
-const MINOR_LOOT_CHANCE: float = 1.0  # authored roll threshold (%)
-# 05-38: STATE UNVERIFIED / PORT_DECISION pending -- owner undecided
-# (fairy CDO Major 6.0 vs GA_Pickpocket_AcquireTarget Major 3.0 conflict;
-# percent-roll semantics stay as-is, unverified: neither JSON carries a
-# RandFloat/FRand node, only FindRandomItemOfCategory).
-const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (%)
+const MINOR_LOOT_CHANCE: float = 1.0  # authored relative weight
+# 05-38 / N1 RESOLVED (cycle5 N1_NATIVE.md): the native
+# UTATLootInventoryComponent::GetRandomLootItem body @0x145079700
+# (TAT.hpp:10829; exec stub @0x1450952f0; loot string VA 0x1481bf868 --
+# 0x1481bec68 is IsLargeCarry) treats the two chances as RELATIVE WEIGHTS:
+# absent tier weight forced 0, total = sum of clamped weights, tier picked
+# by cumulative walk on rand01*total, then a uniform index inside the tier.
+# NOT percent-vs-100 rolls. Single-slot fold below (ported pocket holds
+# one item) keeps the tier test in _pick_loot_type() -- see its comment.
+# Owner values ARE proven: fairy CDO Major 6.0 (GA Major 3.0 is dead --
+# 0 GetRandomLootItem calls in GA bytecode).
+const MAJOR_LOOT_CHANCE: float = 6.0  # authored relative weight
 
 var mark: Node3D = null
 var thief: Node = null
@@ -43,11 +49,15 @@ var _age_s: float = 0.0
 var _arrived: bool = false
 var _failed: bool = false
 
-# 05-42 PORT_DECISION presentation values (no UE CDO source; mesh-bounds
+# 05-42 STILL_UNVERIFIED presentation values (no UE CDO source; mesh-bounds
 # citation absent): target offset UP*1.2, arrive distance 0.35, spawn
 # offset UP*1.3, sphere r=0.09, omni 0.35 / range 3.0. Values kept as-is.
 
 
+## Steam: BP_PickpocketFairy_FollowActor CDO FairySpeed 450cm/s, FairyLifeDuration 20.0s,
+## DelayedStartTime 0.2s
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json) —
+## flight integration port-only
 func _physics_process(delta: float) -> void:
 	if _arrived or _failed:
 		return
@@ -75,6 +85,7 @@ func _physics_process(delta: float) -> void:
 	global_position += to.normalized() * step
 
 
+## Port-only: spawn/presentation seam (mesh/light values STILL_UNVERIFIED; steal contract authored)
 static func deploy(
 	parent: Node,
 	from_pos: Vector3,
@@ -109,6 +120,8 @@ static func deploy(
 	return fairy
 
 
+## Steam: BP_PickpocketFairy_FollowActor MaximumFacingAngleToBlock 30deg
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _is_blocked() -> bool:
 	if thief == null or not is_instance_valid(thief) or not (thief is Node3D):
 		return false
@@ -123,6 +136,8 @@ func _is_blocked() -> bool:
 	return rad_to_deg(gf.normalized().angle_to(to_thief.normalized())) <= BLOCK_ANGLE_DEG
 
 
+## Steam: BP_PickpocketFairy_FollowActor TryPickpocketLoot (bytecode export .28;
+## extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _arrive() -> void:
 	_arrived = true
 	# 05-41 toggleable-by-fairy verb (guarded; see header scoped-out note:
@@ -148,7 +163,8 @@ func _arrive() -> void:
 	# stmt24 @892 TryPickpocketKey, whose FindRandomItemOfCategory
 	# (Item.Key, params tag+stackId only -- NO chance arg) transfers the
 	# key deterministically. So: loot pockets roll the authored chances
-	# (Minor 1.0 / Major 6.0, C3-3 percent semantics still PORT_DECISION),
+	# (Minor 1.0 / Major 6.0 relative weights, N1 native @0x145079700),
+
 	# a failed loot roll falls through to the key try, and key pockets
 	# never roll at all. Port single-slot pocket fold: kind dispatch --
 	# _try_loot_leg declines key pockets untouched (no randf consumed),
@@ -157,9 +173,11 @@ func _arrive() -> void:
 	# (DropOnGroundBySource in UE is only the AuthorityMoveLoot failure
 	# disposition argument, never a failed-roll drop; GotLoot=false just
 	# plays NoLoot cues). steal_carried_item() is called at most once.
-	if (mark != null
-			and mark.has_method("has_carried_item")
-			and mark.has_method("steal_carried_item")):
+	if (
+		mark != null
+		and mark.has_method("has_carried_item")
+		and mark.has_method("steal_carried_item")
+	):
 		if bool(mark.call("has_carried_item")):
 			var transferred: bool = _try_loot_leg()
 			if not transferred:
@@ -171,8 +189,10 @@ func _arrive() -> void:
 		queue_free()
 		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
-	# Non-guard marks keep the direct-child loot proxy path below. Chance
-	# rolls use the authored thresholds (Minor 1.0 / Major 6.0 percent);
+	# Non-guard marks keep the direct-child loot proxy path below. The roll
+	# is the N1 native relative-weight walk (Minor 1.0 / Major 6.0 weights,
+	# single-slot fold -- see _pick_loot_type); the proxy's own tier is the
+	# only present tier.
 	# C3-1: a failed proxy roll transfers NOTHING and drops NOTHING --
 	# the pre-fix DropOnGroundBySource detach-on-fail was invented (UE
 	# uses that mode only as the AuthorityMoveLootToOtherInventory
@@ -180,9 +200,8 @@ func _arrive() -> void:
 	var stolen: Node3D = _find_mark_inventory_item()
 	if stolen != null:
 		var is_major: bool = bool(stolen.get_meta("is_major_loot", false))
-		var chance: float = MAJOR_LOOT_CHANCE if is_major else MINOR_LOOT_CHANCE
-		var roll: float = randf() * 100.0
-		if roll <= chance or chance >= 100.0:
+		var picked: int = _pick_loot_type(not is_major, is_major)
+		if picked != 0:
 			if stolen.has_method("interact") and thief != null:
 				stolen.call("interact", thief)
 				_play_pickpocket_cue("pickpocket_success")
@@ -193,6 +212,40 @@ func _arrive() -> void:
 	queue_free()
 
 
+## Steam: UTATLootInventoryComponent::GetRandomLootItem native @0x145079700
+## (exec stub @0x1450952f0; TAT.hpp:10829)
+## Native semantics (N1_NATIVE.md): absent tier weight forced 0, total =
+## sum of clamped weights, tier by cumulative walk on rand01*total, then a
+## uniform index inside the tier. The port pocket holds ONE item, so the
+## two-tier table collapses to the present tier only: minor_present /
+## major_present come from the pocket's authored type (never cash value),
+## the walk consumes exactly one randf (rand01), and the pick is the sole
+## item (uniform index over count 1). Empty pocket / both weights 0 ->
+## no pick (native returns falsey with outType 0 / outIndex -1). Returns
+## 0 = none, 1 = MinorLoot, 2 = MajorLoot (ETATLootType).
+## Steam: UTATLootInventoryComponent::GetRandomLootItem native @0x145079700 (TAT.hpp:10829;
+## docs/loop/cycle5/N1_NATIVE.md)
+static func _pick_loot_type(minor_present: bool, major_present: bool) -> int:
+	var w_minor: float = MINOR_LOOT_CHANCE if minor_present else 0.0
+	var w_major: float = MAJOR_LOOT_CHANCE if major_present else 0.0
+	w_minor = maxf(w_minor, 0.0)
+	w_major = maxf(w_major, 0.0)
+	var total: float = w_minor + w_major
+	if total <= 0.0:
+		return 0
+	var roll: float = randf() * total
+	# Native walk admits the first entry with roll <= cumulative; with
+	# w_minor == 0 that admits a zero roll into the absent tier, so guard
+	# each tier on its own weight instead of the bare cumulative test.
+	if w_minor > 0.0 and roll <= w_minor:
+		return 1
+	if w_major > 0.0:
+		return 2
+	return 0
+
+
+## Steam: UTATLootInventoryComponent::GetRandomLootItem native @0x145079700 (TAT.hpp:10829;
+## docs/loop/cycle5/N1_NATIVE.md)
 func _try_loot_leg() -> bool:
 	# Bytecode TryPickpocketLoot: roll the authored loot chance on the
 	# mark's loot pocket; transfer ONLY on a pass. Key pockets are not
@@ -201,14 +254,33 @@ func _try_loot_leg() -> bool:
 	var peek: Dictionary = mark.get("carried_item") as Dictionary
 	if str(peek.get("kind", "")) == "key":
 		return false
-	var is_major_pocket: bool = int(peek.get("value", 0)) > 0
-	var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
-	if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
-		mark.call("steal_carried_item")
-		return true
+	# Authored selector is the pocket's loot TYPE (GetRandomLootItem out
+	# ETATLootType), carried on the guard pocket as tier/authored type or an
+	# explicit major flag. Cash value never selects the tier; an untyped
+	# pocket fails closed to the minor tier.
+	var loot_type: String = (
+		str(peek.get("authored_loot_type", peek.get("tier", peek.get("loot_type", "")))).to_lower()
+	)
+	var is_major_pocket: bool = (
+		bool(peek.get("is_major", peek.get("is_major_loot", false)))
+		or loot_type == "major"
+		or loot_type.ends_with("majorloot")
+	)
+	# Single-slot fold: only the pocket's own tier is present in the bag
+	# (absent tier weight 0 -- N1 native). Untyped pockets fail closed to
+	# the minor tier, as before.
+	var picked: int = _pick_loot_type(not is_major_pocket, is_major_pocket)
+	if picked != 0:
+		# PR#459 #54: propagate the actual transfer result — a refused lift
+		# (e.g. duplicate key, guard_ai.gd steal_carried_item) returns {}
+		# and must not play the success cue. Nonempty dict == transferred.
+		var lifted: Variant = mark.call("steal_carried_item")
+		return lifted is Dictionary and not (lifted as Dictionary).is_empty()
 	return false
 
 
+## Steam: BP_PickpocketFairy_FollowActor TryPickpocketKey deterministic (bytecode comment;
+## extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _try_key_leg() -> bool:
 	# Bytecode TryPickpocketKey (stmt24 @892 fallthrough_target too):
 	# FindRandomItemOfCategory(Item.Key) -> AuthorityAddItem ->
@@ -221,10 +293,14 @@ func _try_key_leg() -> bool:
 	var peek: Dictionary = mark.get("carried_item") as Dictionary
 	if str(peek.get("kind", "")) != "key":
 		return false
-	mark.call("steal_carried_item")
-	return true
+	# PR#459 #54: nonempty result only — a duplicate-key refusal ({})
+	# must fall through to the fail cue, not claim a transfer.
+	var lifted_key: Variant = mark.call("steal_carried_item")
+	return lifted_key is Dictionary and not (lifted_key as Dictionary).is_empty()
 
 
+## Port-only: guarded inert seam (no port actor sets toggleable_by_fairy; ATATPowerSource
+## TAT.hpp:5776 cited in header)
 func _find_toggleable_by_fairy() -> Node:
 	# 05-41: walk mark -> parents; an actor opts in via `toggleable_by_fairy`
 	# meta or an `_toggleableByFairy` property set true (UE
@@ -239,6 +315,7 @@ func _find_toggleable_by_fairy() -> Node:
 	return null
 
 
+## Port-only: mark-inventory proxy search glue
 func _find_mark_inventory_item() -> Node3D:
 	if mark == null:
 		return null
@@ -260,6 +337,7 @@ func _find_mark_inventory_item() -> Node3D:
 ## Fired at the exact authored outcomes: a transfer in _arrive (success) and
 ## the _fail() terminal paths (blocked/lifetime/mark_freed). AudioManager is
 ## an autoload lookup so isolated fixtures without it stay inert.
+## Port-only: AudioManager dispatch glue
 func _play_pickpocket_cue(cue: String) -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
@@ -269,6 +347,8 @@ func _play_pickpocket_cue(cue: String) -> void:
 		am.call("play_cue", cue, global_position)
 
 
+## Steam: BP_PickpocketFairy_FollowActor FairyDeathSystem/PlayFairyDeath
+## (extracted/json/Gameplay/Tools/PrimaryTools/Pickpocket/BP_PickpocketFairy_FollowActor.json)
 func _fail(reason: String) -> void:
 	_failed = true
 	_play_pickpocket_cue("pickpocket_fail")

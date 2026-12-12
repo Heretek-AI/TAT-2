@@ -11,6 +11,7 @@ var _timeout := DEFAULT_TIMEOUT
 var _interrupted := false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(emitter: Object) -> void:
 	# save the actual assert instance on the current thread context
 	var context := GdUnitThreadManager.get_current_context()
@@ -21,6 +22,7 @@ func _init(emitter: Object) -> void:
 	GdAssertReports.reset_last_error_line_number()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		_interrupted = true
@@ -29,6 +31,7 @@ func _notification(what: int) -> void:
 		_emitter = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_success() -> GdUnitAssert:
 	GdAssertReports.report_success()
 	return self
@@ -39,12 +42,18 @@ func report_warning(message: String) -> GdUnitAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func report_error(failure: String) -> GdUnitAssert:
-	var failure_message := GdAssertMessages.build_failure_message(failure, _additional_failure_message, _custom_failure_message)
+	var failure_message := GdAssertMessages.build_failure_message(
+		failure,
+		_additional_failure_message,
+		_custom_failure_message,
+	)
 	GdAssertReports.report_error(GdUnitError.new(failure_message, _line_number, GdUnitStackTrace.new()))
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitSignalAssert:
 	_custom_failure_message = message
 	return self
@@ -55,6 +64,7 @@ func append_failure_message(message: String) -> GdUnitSignalAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func wait_until(timeout := 2000) -> GdUnitSignalAssert:
 	if timeout <= 0:
 		@warning_ignore("return_value_discarded")
@@ -65,6 +75,7 @@ func wait_until(timeout := 2000) -> GdUnitSignalAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitSignalAssert:
 	if _emitter != null:
 		return report_error(GdAssertMessages.error_is_null(_emitter))
@@ -77,6 +88,7 @@ func is_not_null() -> GdUnitSignalAssert:
 	return report_success()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(_expected: Variant) -> GdUnitSignalAssert:
 	return report_error("Not implemented")
 
@@ -86,6 +98,7 @@ func is_not_equal(_expected: Variant) -> GdUnitSignalAssert:
 
 
 # Verifies the signal exists checked the emitter
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_signal_exists(signal_or_name: Variant) -> GdUnitSignalAssert:
 	if not (signal_or_name is String or signal_or_name is Signal):
 		return report_error("Invalid signal_name: expected String or Signal, but is '%s'" % type_string(typeof(signal_or_name)))
@@ -99,6 +112,7 @@ func is_signal_exists(signal_or_name: Variant) -> GdUnitSignalAssert:
 
 
 # Verifies that given signal is emitted until waiting time
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_emitted(signal_name: Variant, ...signal_args: Array) -> GdUnitSignalAssert:
 	_line_number = GdUnitStackTrace.new().get_line_number()
 	@warning_ignore("unsafe_call_argument")
@@ -109,6 +123,7 @@ func is_emitted(signal_name: Variant, ...signal_args: Array) -> GdUnitSignalAsse
 
 
 # Verifies that given signal is NOT emitted until waiting time
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_not_emitted(signal_name: Variant, ...signal_args: Array) -> GdUnitSignalAssert:
 	_line_number = GdUnitStackTrace.new().get_line_number()
 	@warning_ignore("unsafe_call_argument")
@@ -118,6 +133,7 @@ func is_not_emitted(signal_name: Variant, ...signal_args: Array) -> GdUnitSignal
 		true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _wrap_arguments(...args: Array) -> Array:
 	# Check using old syntax
 	if not args.is_empty() and args[0] is Array:
@@ -125,7 +141,11 @@ func _wrap_arguments(...args: Array) -> Array:
 	return args
 
 
-func _wail_until_signal(signal_or_name: Variant, expected_args: Array, expect_not_emitted: bool) -> GdUnitSignalAssert:
+func _wail_until_signal(
+	signal_or_name: Variant,
+	expected_args: Array,
+	expect_not_emitted: bool,
+) -> GdUnitSignalAssert:
 	if _emitter == null:
 		return report_error("Can't wait for signal checked a NULL object.")
 	if not (signal_or_name is String or signal_or_name is Signal):
@@ -162,6 +182,7 @@ func _wail_until_signal(signal_or_name: Variant, expected_args: Array, expect_no
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_signal_name(signal_or_name: Variant) -> String:
 	@warning_ignore("unsafe_cast")
 	return (signal_or_name as Signal).get_name() if signal_or_name is Signal else signal_or_name

@@ -36,6 +36,7 @@ var _statistics := Dictionary()
 var _reports: Array[GdUnitReport] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func suite_before(p_resource_path: String, p_suite_name: String, p_total_count: int) -> GdUnitEvent:
 	_guid = GdUnitGUID.new()
 	_event_type = TESTSUITE_BEFORE
@@ -46,7 +47,13 @@ func suite_before(p_resource_path: String, p_suite_name: String, p_total_count: 
 	return self
 
 
-func suite_after(p_resource_path: String, p_suite_name: String, p_statistics: Dictionary = {}, p_reports: Array[GdUnitReport] = []) -> GdUnitEvent:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func suite_after(
+	p_resource_path: String,
+	p_suite_name: String,
+	p_statistics: Dictionary = {},
+	p_reports: Array[GdUnitReport] = [],
+) -> GdUnitEvent:
 	_guid = GdUnitGUID.new()
 	_event_type = TESTSUITE_AFTER
 	_resource_path = p_resource_path
@@ -57,13 +64,19 @@ func suite_after(p_resource_path: String, p_suite_name: String, p_statistics: Di
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func test_before(p_guid: GdUnitGUID) -> GdUnitEvent:
 	_event_type = TESTCASE_BEFORE
 	_guid = p_guid
 	return self
 
 
-func test_after(p_guid: GdUnitGUID, name: String, p_statistics: Dictionary = {}, p_reports: Array[GdUnitReport] = []) -> GdUnitEvent:
+func test_after(
+	p_guid: GdUnitGUID,
+	name: String,
+	p_statistics: Dictionary = {},
+	p_reports: Array[GdUnitReport] = [],
+) -> GdUnitEvent:
 	_event_type = TESTCASE_AFTER
 	_guid = p_guid
 	_test_name = name
@@ -72,6 +85,7 @@ func test_after(p_guid: GdUnitGUID, name: String, p_statistics: Dictionary = {},
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func type() -> int:
 	return _event_type
 
@@ -80,6 +94,7 @@ func guid() -> GdUnitGUID:
 	return _guid
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func suite_name() -> String:
 	return _suite_name
 
@@ -88,6 +103,7 @@ func test_name() -> String:
 	return _test_name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func elapsed_time() -> int:
 	return _statistics.get(ELAPSED_TIME, 0)
 
@@ -96,6 +112,7 @@ func orphan_nodes() -> int:
 	return _statistics.get(ORPHAN_NODES, 0)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func statistic(p_type: String) -> int:
 	return _statistics.get(p_type, 0)
 
@@ -104,6 +121,7 @@ func total_count() -> int:
 	return _total_count
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func success_count() -> int:
 	return total_count() - error_count() - failed_count() - skipped_count()
 
@@ -112,6 +130,7 @@ func error_count() -> int:
 	return _statistics.get(ERROR_COUNT, 0)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func failed_count() -> int:
 	return _statistics.get(FAILED_COUNT, 0)
 
@@ -120,6 +139,7 @@ func skipped_count() -> int:
 	return _statistics.get(SKIPPED_COUNT, 0)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func retry_count() -> int:
 	return _statistics.get(RETRY_COUNT, 0)
 
@@ -128,6 +148,7 @@ func resource_path() -> String:
 	return _resource_path
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_success() -> bool:
 	return not is_failed() and not is_error()
 
@@ -136,6 +157,7 @@ func is_warning() -> bool:
 	return _statistics.get(WARNINGS, false) or orphan_nodes() > 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_failed() -> bool:
 	return _statistics.get(FAILED, false)
 
@@ -144,6 +166,7 @@ func is_error() -> bool:
 	return _statistics.get(ERRORS, false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_flaky() -> bool:
 	return _statistics.get(FLAKY, false)
 
@@ -152,14 +175,23 @@ func is_skipped() -> bool:
 	return _statistics.get(SKIPPED, false)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reports() -> Array[GdUnitReport]:
 	return _reports
 
 
 func _to_string() -> String:
-	return "Event: %s id:%s %s:%s, %s, %s" % [_event_type, _guid, _suite_name, _test_name, _statistics, _reports]
+	return "Event: %s id:%s %s:%s, %s, %s" % [
+		_event_type,
+		_guid,
+		_suite_name,
+		_test_name,
+		_statistics,
+		_reports,
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func serialize() -> Dictionary:
 	var serialized := {
 		"type": _event_type,
@@ -175,6 +207,7 @@ func serialize() -> Dictionary:
 	return serialized
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func deserialize(serialized: Dictionary) -> GdUnitEvent:
 	_event_type = serialized.get("type", null)
 	_guid = GdUnitGUID.new(str(serialized.get("guid", "")))
@@ -192,6 +225,7 @@ func deserialize(serialized: Dictionary) -> GdUnitEvent:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _serialize_test_reports() -> Array[Dictionary]:
 	var serialized_reports: Array[Dictionary] = []
 	for report in _reports:

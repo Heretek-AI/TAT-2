@@ -1,6 +1,7 @@
 class_name GdUnitSceneRunnerView
 extends TextureRect
-## Displays the scene runner viewport in the window and draws the simulated mouse cursor on top of it.[br]
+## Displays the scene runner viewport in the window and draws the simulated mouse cursor on top of
+## it.[br]
 ## The cursor is drawn on the view only, so it never appears in the scene viewport texture.
 
 static var _arrow_polygon := PackedVector2Array([
@@ -20,6 +21,7 @@ var _drawn_mouse_position := Vector2.INF
 var _drawn_mouse_mode := -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(viewport: SubViewport) -> void:
 	_viewport = viewport
 	name = "GdUnitSceneRunnerView"
@@ -31,9 +33,13 @@ func _init(viewport: SubViewport) -> void:
 	var custom_image: String = ProjectSettings.get_setting("display/mouse_cursor/custom_image", "")
 	if not custom_image.is_empty() and ResourceLoader.exists(custom_image):
 		_cursor_image = load(custom_image)
-		_cursor_hotspot = ProjectSettings.get_setting("display/mouse_cursor/custom_image_hotspot", Vector2.ZERO)
+		_cursor_hotspot = ProjectSettings.get_setting(
+			"display/mouse_cursor/custom_image_hotspot",
+			Vector2.ZERO,
+		)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process(_delta: float) -> void:
 	if needs_redraw():
 		queue_redraw()
@@ -54,12 +60,15 @@ func _draw() -> void:
 	draw_polyline(arrow, Color.BLACK)
 
 
-## The drawn cursor stays on screen until the mouse position or mouse mode changes, a resize redraws the view by itself.
+## The drawn cursor stays on screen until the mouse position or mouse mode changes, a resize redraws
+## the view by itself.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func needs_redraw() -> bool:
 	return _viewport.get_mouse_position() != _drawn_mouse_position or Input.mouse_mode != _drawn_mouse_mode
 
 
-## Maps a position in the scene viewport to the view, where the viewport texture is scaled and centered.
+## Maps a position in the scene viewport to the view, where the viewport texture is scaled and
+## centered.
 func to_view_position(viewport_position: Vector2) -> Vector2:
 	var viewport_size := Vector2(_viewport.size)
 	var scale_factor := minf(size.x / viewport_size.x, size.y / viewport_size.y)
@@ -67,6 +76,8 @@ func to_view_position(viewport_position: Vector2) -> Vector2:
 	return offset + viewport_position * scale_factor
 
 
-## The cursor is hidden when the scene hides or captures the mouse, e.g. to draw its own cursor node.
+## The cursor is hidden when the scene hides or captures the mouse, e.g. to draw its own cursor
+## node.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_cursor_visible(mouse_mode: Input.MouseMode) -> bool:
 	return mouse_mode not in [Input.MOUSE_MODE_HIDDEN, Input.MOUSE_MODE_CONFINED_HIDDEN, Input.MOUSE_MODE_CAPTURED]

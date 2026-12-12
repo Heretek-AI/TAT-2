@@ -4,6 +4,7 @@ extends GdUnitArgumentMatcher
 var _type: PackedInt32Array = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(type: PackedInt32Array) -> void:
 	_type = type
 
@@ -12,6 +13,7 @@ func is_match(value: Variant) -> bool:
 	return _type.has(typeof(value))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_string() -> String:
 	match _type[0]:
 		TYPE_BOOL: return "any_bool()"

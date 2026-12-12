@@ -2,6 +2,7 @@
 extends GdUnitCommandTestSession
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_id: String, p_shortcut: GdUnitShortcut.ShortCut) -> void:
 	super(p_id, p_shortcut)
 

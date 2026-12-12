@@ -5,13 +5,15 @@ extends IGdUnitExecutionStage
 var _stage_single_test: IGdUnitExecutionStage = GdUnitTestCaseSingleExecutionStage.new()
 var _stage_fuzzer_test: IGdUnitExecutionStage = GdUnitTestCaseFuzzedExecutionStage.new()
 
-
 ## Executes the test case 'test_<name>()'.[br]
 ## It executes synchronized following stages[br]
 ##  -> test_before() [br]
 ##  -> test_case() [br]
 ##  -> test_after() [br]
+
+
 @warning_ignore("redundant_await")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute(context: GdUnitExecutionContext) -> void:
 	var test_case := context.test_case
 
@@ -30,6 +32,7 @@ func _execute(context: GdUnitExecutionContext) -> void:
 		context.test_case.dispose()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_debug_mode(debug_mode: bool = false) -> void:
 	super.set_debug_mode(debug_mode)
 	_stage_single_test.set_debug_mode(debug_mode)

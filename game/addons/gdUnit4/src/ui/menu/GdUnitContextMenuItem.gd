@@ -23,8 +23,12 @@ var icon: Texture2D:
 		return GdUnitCommandHandler.instance().command_icon(command_id)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_command_id: String, p_name: StringName, p_is_visible: Callable) -> void:
-	assert(p_command_id != null and not p_command_id.is_empty(), "(%s) missing command id " % p_command_id)
+	assert(
+		p_command_id != null and not p_command_id.is_empty(),
+		"(%s) missing command id " % p_command_id,
+	)
 	assert(p_is_visible != null, "(%s) missing parameter 'GdUnitCommand'" % p_name)
 
 	self.command_id = p_command_id
@@ -32,6 +36,7 @@ func _init(p_command_id: String, p_name: StringName, p_is_visible: Callable) -> 
 	self.visible = p_is_visible
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func shortcut() -> Shortcut:
 	return GdUnitCommandHandler.instance().command_shortcut(command_id)
 
@@ -40,5 +45,6 @@ func is_visible(...args: Array) -> bool:
 	return visible.callv(args)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(...args: Array) -> void:
 	GdUnitCommandHandler.instance().command_execute(command_id, args)

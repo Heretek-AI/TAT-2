@@ -935,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--quiet", action="store_true", help="suppress the success summary"
     )
+    parser.add_argument("--check", action="store_true", help="regen to temp and diff (fail on drift)")
     args = parser.parse_args(argv)
 
     try:
@@ -943,11 +944,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"parse_input: FAIL-CLOSED: {exc}", file=sys.stderr)
         return 1
 
+    rendered = json.dumps(payload, indent=2, allow_nan=False) + "\n"
     out_path = args.out_dir / "gameplay" / "input_actions.json"
+    if args.check:
+        try:
+            actual = out_path.read_text(encoding="utf-8")
+        except OSError:
+            actual = None
+        if actual != rendered:
+            print("parse_input: CHECK FAILED: gameplay/input_actions.json drifted", file=sys.stderr)
+            return 1
+        print("parse_input: CHECK PASS (gameplay/input_actions.json)")
+        return 0
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(
-        json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+    out_path.write_text(rendered, encoding="utf-8")
     if not args.quiet:
         counts = payload["counts"]
         print(

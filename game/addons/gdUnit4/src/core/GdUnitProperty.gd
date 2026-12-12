@@ -9,7 +9,15 @@ var _value_set: PackedStringArray
 var _default: Variant
 
 
-func _init(p_name: String, p_type: int, p_value: Variant, p_default_value: Variant, p_help := "", p_value_set := PackedStringArray()) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	p_name: String,
+	p_type: int,
+	p_value: Variant,
+	p_default_value: Variant,
+	p_help := "",
+	p_value_set := PackedStringArray(),
+) -> void:
 	_name = p_name
 	_type = p_type
 	_value = p_value
@@ -18,6 +26,7 @@ func _init(p_name: String, p_type: int, p_value: Variant, p_default_value: Varia
 	_help = p_help
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func name() -> String:
 	return _name
 
@@ -26,6 +35,7 @@ func type() -> int:
 	return _type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func value() -> Variant:
 	return _value
 
@@ -34,6 +44,7 @@ func int_value() -> int:
 	return _value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func value_as_string() -> String:
 	return _value
 
@@ -42,6 +53,7 @@ func value_set() -> PackedStringArray:
 	return _value_set
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_selectable_value() -> bool:
 	return not _value_set.is_empty()
 
@@ -62,6 +74,7 @@ func set_value(p_value: Variant) -> void:
 			_value = p_value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func default() -> Variant:
 	return _default
 
@@ -73,9 +86,17 @@ func category() -> String:
 	return ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func help() -> String:
 	return _help
 
 
 func _to_string() -> String:
-	return "%-64s %-10s %-10s (%s) help:%s set:%s" % [name(), type(), value(), default(), help(), _value_set]
+	return "%-64s %-10s %-10s (%s) help:%s set:%s" % [
+		name(),
+		type(),
+		value(),
+		default(),
+		help(),
+		_value_set,
+	]

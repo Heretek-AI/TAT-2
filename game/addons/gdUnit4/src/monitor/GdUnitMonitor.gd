@@ -6,6 +6,7 @@ var _id: String
 
 
 # constructs new Monitor with given id
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_id: String) -> void:
 	_id = p_id
 
@@ -16,6 +17,7 @@ func id() -> String:
 
 
 # starts monitoring
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func start() -> void:
 	pass
 

@@ -64,11 +64,13 @@ var _stuck_ttl: float = 0.0
 var _built: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	_build()
 	_upgrade_material()
 
 
+## Port-only: _physics_process() Godot _physics_process glue; shipped tick is a UE actor tick
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
@@ -101,6 +103,8 @@ func _physics_process(delta: float) -> void:
 	global_position = to
 
 
+## Steam: BP_Projectile_SecurityTurret_C
+## (extracted/json/Gameplay/Traps/Turrets/BP_Projectile_SecurityTurret.json)
 func configure(
 	origin: Vector3,
 	dir: Vector3,
@@ -121,6 +125,7 @@ func configure(
 	_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -157,6 +162,7 @@ func _build() -> void:
 	_apply_fallback_material(mesh)
 
 
+## Port-only: _authored_shaft_mesh() port authored-data accessor; values authored, acc
 func _authored_shaft_mesh() -> Mesh:
 	if _shaft_cache != null:
 		return _shaft_cache
@@ -184,6 +190,7 @@ func _authored_shaft_mesh() -> Mesh:
 	return out
 
 
+## Port-only: _find_first_mesh() port scene/autoload lookup glue; no shipped counterpart
 static func _find_first_mesh(node: Node) -> MeshInstance3D:
 	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
 		return node as MeshInstance3D
@@ -196,6 +203,7 @@ static func _find_first_mesh(node: Node) -> MeshInstance3D:
 
 ## Point the shaft's longest axis along the flight direction. The mesh is read
 ## from the authored GLB, whose local axis is not pinned, so measure it.
+## Port-only: _orient_shaft() port orientation glue for imported mesh; no shipped counterpart
 func _orient_shaft(mesh: MeshInstance3D, shaft: Mesh) -> void:
 	var size: Vector3 = shaft.get_aabb().size
 	var long_axis: int = 0
@@ -226,6 +234,7 @@ func _orient_shaft(mesh: MeshInstance3D, shaft: Mesh) -> void:
 ## the cyan electric emission, so a bolt with no loader live is never invented
 ## white and still reads as the authored lightning. Per-instance overrides
 ## only; the shared imported Mesh is never mutated.
+## Port-only: _apply_fallback_material() Godot state-application glue; no shipped UFun
 func _apply_fallback_material(mesh: MeshInstance3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = FALLBACK_TINT
@@ -246,6 +255,7 @@ func _apply_fallback_material(mesh: MeshInstance3D) -> void:
 ## loader is live the call is skipped silently: the suite must stay free of
 ## new warning classes, so the static binder (which warns once per process on
 ## missing slots) is only reached with a loader present.
+## Port-only: _upgrade_material() port material-upgrade glue; no shipped counterpart
 func _upgrade_material() -> void:
 	if material_source.begins_with("authored:"):
 		return
@@ -263,6 +273,7 @@ func _upgrade_material() -> void:
 ## authored cyan electric emission. The authored MetalCleanA base (tint,
 ## metallic) is preserved; only the emission is electric. Null-safe: a visual
 ## without overrides keeps the fallback material.
+## Port-only: _apply_electric_upgrade() Godot state-application glue; no shipped UFunc
 func _apply_electric_upgrade() -> void:
 	var visual: Node = get_node_or_null("ProjectileVisual")
 	if not (visual is MeshInstance3D):
@@ -294,6 +305,7 @@ func _apply_electric_upgrade() -> void:
 ## path) or apply_damage. A guard in the lane is therefore chipped and
 ## alerted, never free ablative cover; a civilian is chipped toward its 40 HP
 ## downed. Device-side only: guard/civilian internals are untouched.
+## Port-only: _impact() port impact glue; shipped overlap handling is UE physics/BP
 func _impact(body: Node) -> bool:
 	if body == null or body == self:
 		return false
@@ -329,5 +341,7 @@ func _impact(body: Node) -> bool:
 	return true
 
 
+## Steam: BP_Projectile_SecurityTurret_C
+## (extracted/json/Gameplay/Traps/Turrets/BP_Projectile_SecurityTurret.json)
 func remaining_life() -> float:
 	return _ttl

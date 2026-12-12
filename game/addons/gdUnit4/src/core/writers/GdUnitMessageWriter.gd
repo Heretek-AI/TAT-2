@@ -62,6 +62,7 @@ var _current_effect := GdUnitMessageWriter.Effect.NONE
 ## [br]
 ## [param value] The color to be used for the text.
 ## Returns self for method chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func color(value: Color) -> GdUnitMessageWriter:
 	_current_color = value
 	return self
@@ -71,6 +72,7 @@ func color(value: Color) -> GdUnitMessageWriter:
 ## [br]
 ## [param value] The number of indentation levels, where each level equals two spaces.
 ## Returns self for method chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func indent(value: int) -> GdUnitMessageWriter:
 	_current_indent = value
 	return self
@@ -80,6 +82,7 @@ func indent(value: int) -> GdUnitMessageWriter:
 ## [br]
 ## [param value] A combination of style flags (BOLD, ITALIC, UNDERLINE).
 ## Returns self for method chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func style(value: int) -> GdUnitMessageWriter:
 	_current_flags = value
 	return self
@@ -89,6 +92,7 @@ func style(value: int) -> GdUnitMessageWriter:
 ## [br]
 ## [param value] The effect to apply to the text (NONE, WAVE).
 ## Returns self for method chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func effect(value: GdUnitMessageWriter.Effect) -> GdUnitMessageWriter:
 	_current_effect = value
 	return self
@@ -98,6 +102,7 @@ func effect(value: GdUnitMessageWriter.Effect) -> GdUnitMessageWriter:
 ## [br]
 ## [param value] The alignment to use (LEFT, RIGHT).
 ## Returns self for method chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func align(value: Align) -> GdUnitMessageWriter:
 	_current_align = value
 	return self
@@ -112,6 +117,7 @@ func align(value: Align) -> GdUnitMessageWriter:
 ## - align: LEFT[br]
 ## - effect: NONE[br]
 ## Returns self for method chaining.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reset() -> GdUnitMessageWriter:
 	_current_color = Color.WHITE
 	_current_indent = 0
@@ -124,6 +130,7 @@ func reset() -> GdUnitMessageWriter:
 ## Prints a warning message in golden color.[br]
 ## [br]
 ## [param message] The warning message to print.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func prints_warning(message: String) -> void:
 	color(Color.GOLDENROD).println_message(message)
 
@@ -138,6 +145,7 @@ func prints_error(message: String) -> void:
 ## Prints a message with current formatting settings.[br]
 ## [br]
 ## [param message] The text to print.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func print_message(message: String) -> GdUnitMessageWriter:
 	_print_message(message, _current_color, _current_indent, _current_flags)
 	reset()
@@ -147,6 +155,7 @@ func print_message(message: String) -> GdUnitMessageWriter:
 ## Prints a message with current formatting settings followed by a newline.[br]
 ## [br]
 ## [param message] The text to print.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func println_message(message: String) -> GdUnitMessageWriter:
 	_println_message(message, _current_color, _current_indent, _current_flags)
 	reset()
@@ -157,6 +166,7 @@ func println_message(message: String) -> GdUnitMessageWriter:
 ## [br]
 ## [param message] The text to print.[br]
 ## [param cursor_pos] The column position where the text should start.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func print_at(message: String, cursor_pos: int) -> void:
 	_print_at(message, cursor_pos, _current_color, _current_effect, _current_align, _current_flags)
 	reset()
@@ -165,6 +175,7 @@ func print_at(message: String, cursor_pos: int) -> void:
 ## Prints a stack trace with the current indentation setting.[br]
 ## [br]
 ## [param stack_trace] The stack trace to print.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func print_stack_trace(stack_trace: GdUnitStackTrace) -> void:
 	if stack_trace:
 		_print_stack_trace(stack_trace, _current_indent)
@@ -211,7 +222,14 @@ func print_stack_trace(stack_trace: GdUnitStackTrace) -> void:
 ## [param _effect] The effect to apply.[br]
 ## [param _align] The text alignment.[br]
 ## [param _flags] The style flags to apply.
-@abstract func _print_at(_message: String, _cursor_pos: int, _color: Color, _effect: GdUnitMessageWriter.Effect, _align: Align, _flags: int) -> void
+@abstract func _print_at(
+	_message: String,
+	_cursor_pos: int,
+	_color: Color,
+	_effect: GdUnitMessageWriter.Effect,
+	_align: Align,
+	_flags: int,
+) -> void
 
 
 ## Clears all output content.[br]

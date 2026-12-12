@@ -29,8 +29,11 @@ extends RefCounted
 ## carries any, they are counted and skipped-but-reported, never
 ## silently evaluated.
 
-
-enum Status {FAILURE, SUCCESS, RUNNING}
+enum Status {
+	FAILURE,
+	SUCCESS,
+	RUNNING,
+}
 
 const BlackboardScript := preload("res://src/ai/graphs/blackboard.gd")
 
@@ -40,7 +43,6 @@ var _blackboard: RefCounted = null
 var _running_child: int = -1
 var _wait_elapsed: float = 0.0
 var _wait_started: bool = false
-
 var unverified_count: int = 0
 var unresolved_count: int = 0
 
@@ -51,6 +53,9 @@ var unresolved_count: int = 0
 ## `blackboard` may be null; a Wait with no authored WaitTime param falls
 ## back to the blackboard `WaitTime` key (the authored `BB_NPC_Base` Float
 ## key the UE task binds to), and with neither source it is UNRESOLVED.
+## Steam: BT_WaitInfinite RootNode BTComposite_Selector_1
+## Children[0] BTTask_Wait_1 WaitTime
+## (extracted/json/AI/BehaviorTrees/Trees/Utility/BT_WaitInfinite.json)
 func setup(tree_def: Dictionary, blackboard: RefCounted = null) -> void:
 	_blackboard = blackboard
 	var root: Dictionary = tree_def.get("root", {}) as Dictionary
@@ -71,18 +76,24 @@ func setup(tree_def: Dictionary, blackboard: RefCounted = null) -> void:
 	reset()
 
 
+## Port-only: port-local Selector/Wait run-state reset for the BT_WaitInfinite
+## runtime; the shipped asset authors structure only, no reset function.
 func reset() -> void:
 	_running_child = -1
 	_wait_elapsed = 0.0
 	_wait_started = false
 
 
+## Port-only: port-local STILL_UNVERIFIED/UNRESOLVED diagnostic counters for
+## the BT_WaitInfinite runtime; no shipped counter-reset counterpart exists.
 func reset_counters() -> void:
 	unverified_count = 0
 	unresolved_count = 0
 
 
 ## Ticks the tree once. Returns a `Status` int.
+## Steam: BT_WaitInfinite BTComposite_Selector_1 Selector tick semantics
+## (extracted/json/AI/BehaviorTrees/Trees/Utility/BT_WaitInfinite.json)
 func tick(delta: float) -> int:
 	if _root_class != "BTComposite_Selector":
 		unverified_count += 1
@@ -107,6 +118,8 @@ func tick(delta: float) -> int:
 	return Status.FAILURE
 
 
+## Steam: BT_WaitInfinite BTComposite_Selector_1 Children[0] task dispatch
+## (extracted/json/AI/BehaviorTrees/Trees/Utility/BT_WaitInfinite.json)
 func _tick_child(index: int, delta: float) -> int:
 	var child: Dictionary = _children[index]
 	var decorators: Array = child.get("decorators", []) as Array
@@ -130,6 +143,8 @@ func _tick_child(index: int, delta: float) -> int:
 	return Status.RUNNING
 
 
+## Steam: BT_WaitInfinite BTTask_Wait_1 WaitTime accumulation (authored 0.1 s)
+## (extracted/json/AI/BehaviorTrees/Trees/Utility/BT_WaitInfinite.json)
 func _tick_wait(child: Dictionary, delta: float) -> int:
 	if not _wait_started:
 		_wait_elapsed = 0.0
@@ -147,6 +162,8 @@ func _tick_wait(child: Dictionary, delta: float) -> int:
 	return Status.RUNNING
 
 
+## Steam: BT_WaitInfinite BTTask_Wait_1 WaitTime param, BB_NPC_Base WaitTime
+## key fallback (extracted/json/AI/BehaviorTrees/Trees/Utility/BT_WaitInfinite.json)
 func _resolve_wait_time(child: Dictionary) -> float:
 	var params: Dictionary = child.get("params", {}) as Dictionary
 	if params.has("WaitTime"):

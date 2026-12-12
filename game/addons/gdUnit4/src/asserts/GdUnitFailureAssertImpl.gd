@@ -9,6 +9,7 @@ var _custom_failure_message := ""
 var _additional_failure_message := ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _set_do_expect_fail(enabled: bool = true) -> void:
 	Engine.set_meta(GdUnitConstants.EXPECT_ASSERT_REPORT_FAILURES, enabled)
 
@@ -41,6 +42,7 @@ func execute_and_await(assertion: Callable, do_await := true) -> GdUnitFailureAs
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(assertion: Callable) -> GdUnitFailureAssert:
 	@warning_ignore("return_value_discarded")
 	execute_and_await(assertion, false)
@@ -51,6 +53,7 @@ func _on_test_failed(value: bool) -> void:
 	_is_failed = value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(_expected: Variant) -> GdUnitFailureAssert:
 	return _report_error("Not implemented")
 
@@ -59,6 +62,7 @@ func is_not_equal(_expected: Variant) -> GdUnitFailureAssert:
 	return _report_error("Not implemented")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitFailureAssert:
 	return _report_error("Not implemented")
 
@@ -67,6 +71,7 @@ func is_not_null() -> GdUnitFailureAssert:
 	return _report_error("Not implemented")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitFailureAssert:
 	_custom_failure_message = message
 	return self
@@ -77,6 +82,7 @@ func append_failure_message(message: String) -> GdUnitFailureAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_success() -> GdUnitFailureAssert:
 	if _is_failed:
 		return _report_error("Expect: assertion ends successfully.")
@@ -89,6 +95,7 @@ func is_failed() -> GdUnitFailureAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_line(expected: int) -> GdUnitFailureAssert:
 	var current := GdAssertReports.get_last_error_line_number()
 	if current != expected:
@@ -104,6 +111,7 @@ func has_stack_trace(stack_trace_elements: Array[GdUnitStackTraceElement]) -> Gd
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_message(expected: String) -> GdUnitFailureAssert:
 	@warning_ignore("return_value_discarded")
 	is_failed()
@@ -116,6 +124,7 @@ func has_message(expected: String) -> GdUnitFailureAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func contains_message(expected: String) -> GdUnitFailureAssert:
 	var expected_error := GdUnitTools.normalize_text(expected)
 	var current_error := GdUnitTools.normalize_text(GdUnitTools.richtext_normalize(_failure_message))
@@ -126,6 +135,7 @@ func contains_message(expected: String) -> GdUnitFailureAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func starts_with_message(expected: String) -> GdUnitFailureAssert:
 	var expected_error := GdUnitTools.normalize_text(expected)
 	var current_error := GdUnitTools.normalize_text(GdUnitTools.richtext_normalize(_failure_message))
@@ -136,14 +146,20 @@ func starts_with_message(expected: String) -> GdUnitFailureAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _report_error(error_message: String, failure_line_number: int = -1) -> GdUnitAssert:
 	var stack_trace := GdUnitStackTrace.new()
 	var line_number := failure_line_number if failure_line_number != -1 else stack_trace.get_line_number()
-	var failure_message := GdAssertMessages.build_failure_message(error_message, _additional_failure_message, _custom_failure_message)
+	var failure_message := GdAssertMessages.build_failure_message(
+		error_message,
+		_additional_failure_message,
+		_custom_failure_message,
+	)
 	GdAssertReports.report_error(GdUnitError.new(failure_message, line_number, stack_trace))
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _report_success() -> GdUnitFailureAssert:
 	GdAssertReports.report_success()
 	return self

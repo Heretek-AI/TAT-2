@@ -78,6 +78,8 @@ const EXPANSION_BINDINGS: Dictionary = {
 
 ## True when [param port_action] may be bound under the current build class.
 ## Expansion bindings are refused in parity-only mode.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func binding_allowed(port_action: String, parity_only: bool) -> bool:
 	if not parity_only:
 		return true
@@ -85,12 +87,16 @@ static func binding_allowed(port_action: String, parity_only: bool) -> bool:
 
 
 ## The recorded expansion binding for a port action, or {} when it is 1:1.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func expansion_binding(port_action: String) -> Dictionary:
 	var v: Variant = EXPANSION_BINDINGS.get(port_action, null)
 	return v as Dictionary if v is Dictionary else {}
 
 
 ## True only for the documented on-values. Empty / "0" / anything else is off.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func env_truthy(value: String) -> bool:
 	match value.strip_edges().to_lower():
 		"1", "true", "yes", "on":
@@ -100,15 +106,21 @@ static func env_truthy(value: String) -> bool:
 
 ## Default-off switch. Read on every call so tests and capture scripts can
 ## toggle it in-process with OS.set_environment().
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func enabled() -> bool:
 	return env_truthy(OS.get_environment(ENV_FLAG))
 
 
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func is_parity_class(value: String) -> bool:
 	return value in PARITY_CLASSES
 
 
 ## A class is applied only when the flag is off, or when it is a restoration.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func class_allowed(parity_class: String, parity_only: bool) -> bool:
 	if not parity_only:
 		return true
@@ -116,16 +128,22 @@ static func class_allowed(parity_class: String, parity_only: bool) -> bool:
 
 
 ## Runtime mirror of the producer's per-rule filter.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func rule_applies(rule: Dictionary) -> bool:
 	return class_allowed(str(rule.get("parity_class", "")), enabled())
 
 
 ## True when a whole tracked expansion record may be read. Non-registry paths
 ## are allowed (this registry is the exhaustive list of TAT-2 expansion files).
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func record_allowed(path: String) -> bool:
 	return record_allowed_for(path, enabled())
 
 
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func record_allowed_for(path: String, parity_only: bool) -> bool:
 	if not parity_only:
 		return true
@@ -133,6 +151,8 @@ static func record_allowed_for(path: String, parity_only: bool) -> bool:
 
 
 ## The registered expansion kind for a path, or "" when it is not expansion.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func expansion_record_kind(path: String) -> String:
 	for rec: Dictionary in EXPANSION_RECORDS:
 		if str(rec.get("path", "")) == path:
@@ -141,10 +161,14 @@ static func expansion_record_kind(path: String) -> String:
 
 
 ## Runtime-placed TAT-2 nodes (candle flames) are excluded wholesale.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func expansion_nodes_allowed() -> bool:
 	return not enabled()
 
 
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func expansion_node_kind_allowed(kind: String) -> bool:
 	if not enabled():
 		return true
@@ -152,12 +176,16 @@ static func expansion_node_kind_allowed(kind: String) -> bool:
 
 
 ## The TAT-2 ENet transport is invented content; a parity-only run is solo.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func coop_transport_allowed() -> bool:
 	return not enabled()
 
 
 ## Tracked rule id -> parity_class. Missing table yields {} and every tagged
 ## mesh becomes "unclassified" in parity-only, i.e. skipped with a count.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func load_rule_classes() -> Dictionary:
 	var out: Dictionary = {}
 	if not FileAccess.file_exists(CONTENT_OVERRIDES_PATH):
@@ -183,6 +211,8 @@ static func load_rule_classes() -> Dictionary:
 ## table is the fallback (data regenerated before P0b). In parity-only anything
 ## that is not a restoration is skipped: tat2_expansion by label, unknown by
 ## fail-closed.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func mesh_decision(
 	entry: Dictionary,
 	rule_classes: Dictionary,
@@ -210,6 +240,8 @@ static func mesh_decision(
 ## every other payload key are returned untouched. Counts are returned for the
 ## caller's diagnostic. This is the exact contract `level_loader.gd` applies
 ## per entry, exposed so the standalone test can prove non-mesh records survive.
+## Port-only: port-only governance classifier (TAT2_PARITY_ONLY); no shipped counterpart by
+## construction
 static func filter_level_payload(
 	payload: Dictionary,
 	rule_classes: Dictionary,

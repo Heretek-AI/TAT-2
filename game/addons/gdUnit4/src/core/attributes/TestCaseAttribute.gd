@@ -8,7 +8,8 @@ extends Resource
 ## - Fuzzing parameters[br]
 ## - Random seed values[br]
 
-## When set, no specific timeout value is configured and test will use the [code]test_timeout[/code][br]
+## When set, no specific timeout value is configured and test will use the
+## [code]test_timeout[/code][br]
 ## value from [GdUnitSettings].
 const DEFAULT_TIMEOUT := -1
 
@@ -53,7 +54,10 @@ var fuzzers: Array[GdFunctionArgument] = []
 
 # There is a bug in `duplicate` see https://github.com/godotengine/godot/issues/98644
 # we need in addition to overwrite default values with the source values
+
+
 @warning_ignore("native_method_override")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func clone() -> Resource:
 	var copy: TestCaseAttribute = TestCaseAttribute.new()
 	copy.timeout = timeout

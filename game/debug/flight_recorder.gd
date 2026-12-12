@@ -39,6 +39,9 @@ var _last_paused: bool = false
 var _samples: int = 0
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- env/arg-gated enable + meta banner (true no-op when
+## disabled, header)
 func _ready() -> void:
 	_log_path = resolve_log_path()
 	if _log_path == "":
@@ -59,6 +62,8 @@ func _ready() -> void:
 	})
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- log close on teardown
 func _exit_tree() -> void:
 	if _file != null:
 		_file.close()
@@ -66,6 +71,8 @@ func _exit_tree() -> void:
 	_enabled = false
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- 10 Hz sampler + transition flush (header contract)
 func _process(delta: float) -> void:
 	if not _enabled or _file == null:
 		return
@@ -124,6 +131,7 @@ func _process(delta: float) -> void:
 	})
 
 
+## Port-only: resolve_log_path() port glue helper; no shipped UFunction counterpart verified
 static func resolve_log_path() -> String:
 	## User-arg form wins over the env var; empty string means disabled.
 	for arg in OS.get_cmdline_user_args():
@@ -137,6 +145,7 @@ static func resolve_log_path() -> String:
 	return OS.get_environment(ENV_TELEMETRY_LOG).strip_edges()
 
 
+## Port-only: is_enabled() port glue helper; no shipped UFunction counterpart verified
 func is_enabled() -> bool:
 	return _enabled
 
@@ -146,6 +155,7 @@ func is_enabled() -> bool:
 ## capture_e2e_parity.gd `_controls_inside_viewport` exactly, except the
 ## viewport size comes from the live window instead of the hardcoded
 ## 1280x720 capture size. An empty array is the M9 pass condition.
+## Steam: mirrors capture_e2e_parity.gd _controls_inside_viewport (doc above)
 static func clipped_controls(root: Window) -> Array:
 	var out: Array = []
 	if root == null:
@@ -154,6 +164,9 @@ static func clipped_controls(root: Window) -> Array:
 	return out
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- visible-control-outside-viewport census
+## (build/qa/capture_e2e_parity.gd semantics per header)
 static func _collect_clipped(node: Node, vp_size: Vector2, out: Array) -> void:
 	if node is Control:
 		var c := node as Control
@@ -171,6 +184,8 @@ static func _collect_clipped(node: Node, vp_size: Vector2, out: Array) -> void:
 		_collect_clipped(child, vp_size, out)
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- clipped-ancestor guard (ScrollContainer walk)
 static func _has_clipped_ancestor(ctrl: Control) -> bool:
 	var p: Node = ctrl.get_parent()
 	while p != null:
@@ -180,6 +195,8 @@ static func _has_clipped_ancestor(ctrl: Control) -> bool:
 	return false
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- JSONL line writer
 func _write(rec: Dictionary) -> void:
 	if _file == null:
 		return
@@ -187,12 +204,16 @@ func _write(rec: Dictionary) -> void:
 	_file.flush()
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- monotonic ticks-msec clock (delta-aligned, header)
 func _clock() -> float:
 	# Monotonic-ish run clock; wall time is intentionally not recorded so
 	# two runs align by delta, not by machine clock.
 	return float(Time.get_ticks_msec()) / 1000.0
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- current scene name probe
 func _current_scene_name() -> String:
 	var cs: Node = get_tree().current_scene
 	if cs != null:
@@ -200,6 +221,8 @@ func _current_scene_name() -> String:
 	return "none"
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- viewport camera probe
 func _active_camera() -> Camera3D:
 	var vp := get_viewport()
 	if vp == null:
@@ -207,6 +230,8 @@ func _active_camera() -> Camera3D:
 	return vp.get_camera_3d()
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- XrayOverlay meta probe (autoload-free per body cite)
 func _thief_vision_active() -> bool:
 	# XrayOverlay autoload-free read: the overlay node sets a well-known
 	# meta on the player/viewport when active. Cheap probe, no hard ref.
@@ -221,5 +246,7 @@ func _thief_vision_active() -> bool:
 	return false
 
 
+## Port-only: opt-in telemetry autoload (Milestone 2 per header); ships no counterpart in the UE5.5
+## game -- deletion-review entry -- Vector3 -> JSON array formatter
 static func _vec(v: Vector3) -> Array:
 	return [v.x, v.y, v.z]

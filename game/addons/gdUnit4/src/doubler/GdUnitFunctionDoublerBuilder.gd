@@ -121,6 +121,7 @@ var prepare_block: String = ""
 var mock_return: String = ""
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(descriptor: GdFunctionDescriptor) -> void:
 	# verify all default types are covered
 	for type_key in TYPE_MAX:
@@ -134,6 +135,7 @@ func _init(descriptor: GdFunctionDescriptor) -> void:
 	default_return = default_return_value()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_func_signature() -> String:
 	var return_type := ":" if fd._return_type == TYPE_VARIANT else " -> %s:" % fd.return_type_as_string()
 	return "{static}func {func_name}({args}){return_type}".format({
@@ -144,6 +146,7 @@ func build_func_signature() -> String:
 		})
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func arguments_full_quilified() -> String:
 	var collect := PackedStringArray()
 	for arg in fd.args():
@@ -163,6 +166,7 @@ func arguments_full_quilified() -> String:
 	return ", ".join(collect)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func argument_name(arg: GdFunctionArgument) -> String:
 	return arg.name() + "_"
 
@@ -171,6 +175,7 @@ func argument_names() -> PackedStringArray:
 	return fd.args().map(argument_name)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func argument_default(arg: GdFunctionArgument) -> String:
 	return (arg.value_as_string()
 		if arg.has_default()
@@ -192,6 +197,7 @@ func build_constructor_arguments() -> String:
 	return ", ".join(arguments)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_arguments() -> String:
 	return "\tvar __args := [{args}]{varargs}".format({
 		"args": ", ".join(func_args),
@@ -214,6 +220,7 @@ func build_super_calls() -> String:
 	return match_block
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build_vararg_list(count: int) -> Array:
 	var arg_list := []
 	for index in count:
@@ -243,6 +250,7 @@ func default_return_value() -> String:
 
 
 # Determine the enum default by reflection
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_enum_default(value: String) -> Variant:
 	var script := GDScript.new()
 	script.source_code = """
@@ -260,6 +268,7 @@ func get_enum_default(value: String) -> Variant:
 	return script.new().call("get_enum_default")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_void_func() -> bool:
 	return fd.return_type() == TYPE_NIL or fd.return_type() == TYPE_VOID
 
@@ -272,6 +281,7 @@ func with_verify_block() -> GdUnitFunctionDoublerBuilder:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func with_prepare_block() -> GdUnitFunctionDoublerBuilder:
 	if fd.return_type() == TYPE_NIL or fd.return_type() == GdObjects.TYPE_VOID:
 		prepare_block = def_void_prepare_block
@@ -284,6 +294,7 @@ func with_prepare_block() -> GdUnitFunctionDoublerBuilder:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func with_mocked_return_value() -> GdUnitFunctionDoublerBuilder:
 	if is_void_func():
 		mock_return = def_void_mock_return.format({
@@ -297,6 +308,7 @@ func with_mocked_return_value() -> GdUnitFunctionDoublerBuilder:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func build() -> PackedStringArray:
 	if fd.name() == "_init":
 		return [def_constructor.format({

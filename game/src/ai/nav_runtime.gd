@@ -100,7 +100,6 @@ var _ready_ms: int = 0
 var _last_warning: String = ""
 var _warned_assets: bool = false
 
-
 ## `TAT2_NAV` resolution (audit_navmesh.md §7, line 114): the authored
 ## navmesh is ON by default — an absent (or empty) variable resolves on, so
 ## the shipped UE 5.5 `ARecastNavMesh` (present for all 3 Steam maps) is used
@@ -112,6 +111,8 @@ var _warned_assets: bool = false
 static var _unknown_warned: bool = false
 
 
+## Port-only: TAT2_NAV env gate for consuming generated nav payloads; the
+## shipped cooked ARecastNavMesh has no env-gate counterpart.
 static func is_enabled() -> bool:
 	var v := OS.get_environment("TAT2_NAV").strip_edges().to_lower()
 	if v == "":
@@ -126,6 +127,8 @@ static func is_enabled() -> bool:
 	return false
 
 
+## Port-only: builds Godot NavigationRegion3D/links from generated .nav.bin
+## + manifest (tools/parse_nav.py); shipped cooked ARecastNavMesh unread.
 func setup(map_id: String) -> bool:
 	var started := Time.get_ticks_msec()
 	_map_id = map_id
@@ -235,6 +238,7 @@ func setup(map_id: String) -> bool:
 
 
 ## Wait until the server has committed the region and a mesh point answers.
+## Port-only: polls Godot NavigationServer3D commit for the generated region.
 func wait_ready(max_frames: int = READY_MAX_FRAMES) -> bool:
 	if _state != STATE_BUILT:
 		return false
@@ -280,6 +284,9 @@ func wait_ready(max_frames: int = READY_MAX_FRAMES) -> bool:
 ## adopts any authored baked off-mesh link that crosses it (radius + parallel
 ## rule above), so the prison's always-on baked link cannot cross a closed
 ## door.
+## Port-only: synthesizes Godot door NavigationLink3Ds from swinging_door
+## actors over generated payload; shipped USwingingDoorNavLinkComponent
+## (TAT.hpp:7996) NavLinkFront/Back links are not consumed.
 func register_swinging_doors() -> int:
 	if _state != STATE_READY:
 		return 0
@@ -411,6 +418,8 @@ func register_swinging_doors() -> int:
 ## Bind authored baked links that physically cross a linked door. The link's
 ## state then follows the door exactly like the generated door link, which is
 ## what closes the "always-on baked link can cross a closed prison door" hole.
+## Port-only: port Phase-3 radius/parallel rule binding generated baked
+## links to linked doors over the generated .nav.bin payload.
 func _bind_baked_links() -> void:
 	for rec: Dictionary in _door_audit:
 		if not bool(rec.get("linked", false)):
@@ -466,6 +475,8 @@ func _bind_baked_links() -> void:
 ## Re-enable every bound baked link before the bindings are rebuilt: the
 ## authored link's default is enabled, and a re-registration must not leave a
 ## link disabled by a previous door state.
+## Port-only: port binding cleanup re-enabling generated baked links before
+## re-registration rebuilds door bindings.
 func _unbind_baked_links() -> void:
 	for rec: Dictionary in _baked_bindings:
 		var link: NavigationLink3D = rec.get("link", null) as NavigationLink3D
@@ -474,6 +485,7 @@ func _unbind_baked_links() -> void:
 	_baked_bindings.clear()
 
 
+## Port-only: port lookup over generated baked-link door bindings.
 func _baked_link_index_bound(index: int) -> int:
 	for i in range(_baked_bindings.size()):
 		if int(_baked_bindings[i].get("index", -1)) == index:
@@ -481,6 +493,7 @@ func _baked_link_index_bound(index: int) -> int:
 	return -1
 
 
+## Steam: UTATAIFunctionLibrary::SetNavLinkEnabled (TAT.hpp:8048)
 func _physics_process(_delta: float) -> void:
 	for rec: Dictionary in _door_links:
 		var link: NavigationLink3D = rec.get("link", null) as NavigationLink3D
@@ -500,6 +513,7 @@ func _physics_process(_delta: float) -> void:
 			_door_toggles += 1
 
 
+## Port-only: frees generated Godot door NavigationLink3D nodes.
 func _free_door_links() -> void:
 	for rec: Dictionary in _door_links:
 		var link: NavigationLink3D = rec.get("link", null) as NavigationLink3D
@@ -507,6 +521,8 @@ func _free_door_links() -> void:
 	_door_links.clear()
 
 
+## Port-only: port 70-degree door-open predicate over swinging_door leaves
+## gating generated door/baked links.
 func _doors_open(doors: Array) -> bool:
 	if doors.is_empty():
 		return false
@@ -518,6 +534,7 @@ func _doors_open(doors: Array) -> bool:
 	return true
 
 
+## Port-only: port counter over enabled generated Godot door links.
 func _open_door_link_count() -> int:
 	var n := 0
 	for rec: Dictionary in _door_links:
@@ -529,6 +546,7 @@ func _open_door_link_count() -> int:
 
 ## Remove the region and every link. Safe to call twice; called at contract
 ## start and on teardown so a reload cannot stack navigation regions.
+## Port-only: tears down generated Godot region/links and port nav state.
 func clear() -> void:
 	set_physics_process(false)
 	for link: NavigationLink3D in _links:
@@ -557,46 +575,58 @@ func clear() -> void:
 	_state = STATE_OFF
 
 
+## Port-only: accessor for generated-navmesh runtime state (_state).
 func status() -> String:
 	return _state
 
 
+## Port-only: accessor for the generated nav payload map id (_map_id).
 func map_id() -> String:
 	return _map_id
 
 
+## Port-only: accessor for the Godot region built from generated payload.
 func region() -> NavigationRegion3D:
 	return _region
 
 
+## Port-only: accessor for the Godot NavigationMesh built from generated
+## .nav.bin polygons/vertices.
 func navmesh() -> NavigationMesh:
 	return _navmesh
 
 
+## Port-only: count of generated baked NavigationLink3D links.
 func link_count() -> int:
 	return _links.size()
 
 
+## Port-only: count of bidirectional generated baked links from .nav.bin.
 func bidirectional_link_count() -> int:
 	return _baked_bidirectional
 
 
+## Port-only: count of one-way generated baked links from .nav.bin.
 func one_way_link_count() -> int:
 	return _baked_one_way
 
 
+## Port-only: count of generated Godot door links.
 func door_link_count() -> int:
 	return _door_links.size()
 
 
+## Port-only: count of authored swinging_door groups seen at registration.
 func door_group_count() -> int:
 	return _door_groups
 
 
+## Port-only: port counter of door groups refused a generated link.
 func door_skipped_count() -> int:
 	return _door_skipped
 
 
+## Port-only: port counter of generated link enabled-state toggles.
 func door_toggle_count() -> int:
 	return _door_toggles
 
@@ -607,10 +637,12 @@ func door_toggle_count() -> int:
 ## `snap_both`), `snap_a`, `snap_b`, `baked_links` and the live `doors` array.
 ## A probe asserts a route-critical actor is present with `linked == true`
 ## instead of trusting the linked total.
+## Port-only: read-only audit rows for generated door-link registration.
 func door_audit() -> Array[Dictionary]:
 	return _door_audit
 
 
+## Port-only: lookup over port door-registration audit rows.
 func door_audit_entry(actor: String) -> Dictionary:
 	for rec: Dictionary in _door_audit:
 		if str(rec.get("actor", "")) == actor:
@@ -618,6 +650,7 @@ func door_audit_entry(actor: String) -> Dictionary:
 	return {}
 
 
+## Port-only: debug snapshot of generated door links and leaf angles.
 func debug_door_states() -> Array:
 	var out: Array = []
 	for rec: Dictionary in _door_links:
@@ -631,46 +664,56 @@ func debug_door_states() -> Array:
 	return out
 
 
+## Port-only: count of port bindings of generated baked links to doors.
 func baked_door_binding_count() -> int:
 	return _baked_bindings.size()
 
 
+## Port-only: accessor for port baked-link-to-door binding records.
 func baked_door_bindings() -> Array[Dictionary]:
 	return _baked_bindings
 
 
+## Port-only: port predicate over generated baked-link bindings.
 func is_baked_link_bound(index: int) -> bool:
 	return _baked_link_index_bound(index) >= 0
 
 
+## Port-only: midpoint accessor for generated baked links.
 func link_midpoint(index: int) -> Vector3:
 	if index < 0 or index >= _link_mids.size():
 		return Vector3.ZERO
 	return _link_mids[index]
 
 
+## Port-only: accessor for generated baked NavigationLink3D nodes.
 func link_at(index: int) -> NavigationLink3D:
 	if index < 0 or index >= _links.size():
 		return null
 	return _links[index]
 
 
+## Port-only: port build-time diagnostic for generated payload setup.
 func build_ms() -> int:
 	return _build_ms
 
 
+## Port-only: port readiness diagnostic (frames to generated-region commit).
 func ready_frames() -> int:
 	return _ready_frames
 
 
+## Port-only: port readiness diagnostic (ms to generated-region commit).
 func ready_ms() -> int:
 	return _ready_ms
 
 
+## Port-only: accessor for the last generated-payload load warning.
 func last_warning() -> String:
 	return _last_warning
 
 
+## Port-only: port diagnostic report over generated navmesh runtime state.
 func report() -> Dictionary:
 	return {
 		"state": _state,
@@ -694,6 +737,8 @@ func report() -> Dictionary:
 
 
 # --------------------------------------------------------------- asset reading
+## Port-only: parser for generated .nav.bin tiles/polygons/links
+## (tools/parse_nav.py output over the shipped cooked ARecastNavMesh).
 func _read_bin(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		_warn_once("nav binary missing: %s" % path)
@@ -779,11 +824,13 @@ func _read_bin(path: String) -> Dictionary:
 	return { "vertices": verts, "polygons": polys, "links": links }
 
 
+## Port-only: signed i32 reader for generated .nav.bin payload fields.
 static func _read_i32(f: FileAccess) -> int:
 	var raw := f.get_32()
 	return raw - 0x100000000 if (raw & 0x80000000) != 0 else raw
 
 
+## Port-only: text reader for the generated nav manifest payload.
 static func _read_text(path: String) -> String:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -793,12 +840,14 @@ static func _read_text(path: String) -> String:
 	return text
 
 
+## Port-only: Recast cm Y-up to Godot metre conversion for generated tiles.
 static func _nav_to_world(cm: Vector3i) -> Vector3:
 	# Nav space is Recast Y-up centimetres; the port maps it to Godot metres
 	# with (x, y, -z), matching parse_tables.ue_mat4_to_godot_trs.
 	return Vector3(cm.x * 0.01, cm.y * 0.01, -cm.z * 0.01)
 
 
+## Port-only: probe point from generated mesh polygon 0 for readiness poll.
 func _probe_point() -> Vector3:
 	if _navmesh == null or _navmesh.get_polygon_count() == 0:
 		return Vector3.ZERO
@@ -812,12 +861,14 @@ func _probe_point() -> Vector3:
 	return p / float(poly.size())
 
 
+## Port-only: Godot World3D navigation-map RID accessor for generated map.
 func _map_rid() -> RID:
 	if not is_inside_tree() or get_world_3d() == null:
 		return RID()
 	return get_world_3d().navigation_map
 
 
+## Port-only: once-per-process warning for generated-payload load failures.
 func _warn_once(msg: String) -> void:
 	_last_warning = msg
 	if _warned_assets:
@@ -826,6 +877,7 @@ func _warn_once(msg: String) -> void:
 	push_warning("[nav_runtime] " + msg)
 
 
+## Port-only: Godot node-free helper for generated region/link nodes.
 func _free_node(node: Node) -> void:
 	if node == null or not is_instance_valid(node):
 		return

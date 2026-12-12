@@ -9,6 +9,7 @@ var _orphan_ids_at_stop: Array[int] = []
 var _collected_orphan_infos: Array[GdUnitOrphanNodeInfo] = []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(name: String) -> void:
 	super("OrphanNodesMonitor:" + name)
 	_orphan_detection_enabled = GdUnitSettings.is_verbose_orphans()
@@ -21,6 +22,7 @@ func add_child_monitor(monitor: GdUnitOrphanNodesMonitor) -> void:
 	_child_monitors.append(monitor)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func start() -> void:
 	if not _orphan_detection_enabled:
 		return
@@ -29,10 +31,12 @@ func start() -> void:
 	_orphan_ids_at_start = _get_orphan_node_ids()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stop() -> void:
 	if not _orphan_detection_enabled:
 		return
-	# Collect only new detected orphan id's, we want only to collect orphans between start and stop time
+	# Collect only new detected orphan id's, we want only to collect orphans between start and stop
+	# time
 	_orphan_ids_at_stop = _get_orphan_node_ids().filter(
 		func(element: int) -> bool:
 			# Excluding sub monitores orphans
@@ -43,6 +47,7 @@ func stop() -> void:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _collect_child_orphan_ids() -> Array[int]:
 	var collected_ids: Array[int] = []
 	for child_monitor in _child_monitors:
@@ -51,6 +56,7 @@ func _collect_child_orphan_ids() -> Array[int]:
 	return collected_ids
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func detected_orphans() -> Array[GdUnitOrphanNodeInfo]:
 	if not _orphan_detection_enabled:
 		return []
@@ -59,6 +65,7 @@ func detected_orphans() -> Array[GdUnitOrphanNodeInfo]:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func orphans_count() -> int:
 	if not _orphan_detection_enabled:
 		return 0
@@ -79,6 +86,7 @@ func collect() -> void:
 		_collect_orphan_info(orphan_node, script_backtraces)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _collect_orphan_info(orphan_node: Object, script_backtraces: Array[ScriptBacktrace]) -> void:
 	if orphan_node == null:
 		return
@@ -104,6 +112,7 @@ func _collect_orphan_info(orphan_node: Object, script_backtraces: Array[ScriptBa
 		)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_orphan_at_node(orphan_node: Object, node: Node) -> GdUnitOrphanNodeInfo:
 	var script: Script = node.get_script()
 	if script is not GDScript:
@@ -151,7 +160,11 @@ func _find_orphan_at_node(orphan_node: Object, node: Node) -> GdUnitOrphanNodeIn
 	return null
 
 
-func _find_orphan_on_backtraces(orphan_node: Object, script_backtraces: Array[ScriptBacktrace]) -> GdUnitOrphanNodeInfo:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _find_orphan_on_backtraces(
+	orphan_node: Object,
+	script_backtraces: Array[ScriptBacktrace],
+) -> GdUnitOrphanNodeInfo:
 	for script_backtrace in script_backtraces:
 		for frame in script_backtrace.get_frame_count():
 			var frame_file := script_backtrace.get_frame_file(frame)
@@ -167,11 +180,18 @@ func _find_orphan_on_backtraces(orphan_node: Object, script_backtraces: Array[Sc
 					if node == null:
 						continue
 					if variable == orphan_node:
-						var variable_name := script_backtrace.get_local_variable_name(frame, l_index)
+						var variable_name := script_backtrace.get_local_variable_name(
+							frame,
+							l_index,
+						)
 						var source_script := script_backtrace.get_frame_file(frame)
 						var source_function := script_backtrace.get_frame_function(frame)
 						var script: Script = load(source_script)
-						var source_line := _find_line_for_property(script, source_function, variable_name)
+						var source_line := _find_line_for_property(
+							script,
+							source_function,
+							variable_name,
+						)
 						return GdUnitOrphanNodeInfo.new(
 							orphan_node.get_instance_id(),
 							orphan_node.get_class(),
@@ -204,6 +224,7 @@ func _find_orphan_on_backtraces(orphan_node: Object, script_backtraces: Array[Sc
 	return null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _find_line_for_property(script: Script, func_name: String, property_name: String) -> int:
 	if script == null or not script.has_source_code():
 		return -1
@@ -225,10 +246,12 @@ func _find_line_for_property(script: Script, func_name: String, property_name: S
 	return -1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_orphan_node_ids() -> Array[int]:
 	@warning_ignore("unsafe_property_access", "unsafe_method_access")
 	var ids: Array[int] = Engine.get_main_loop().root.get_orphan_node_ids()
-	# a node queued for deletion, or inside a subtree queued for deletion, is guaranteed to be freed, it is never a leak
+	# a node queued for deletion, or inside a subtree queued for deletion, is guaranteed to be
+	# freed, it is never a leak
 	return ids.filter(
 		func(node_id: int) -> bool:
 			var node := instance_from_id(node_id) as Node
@@ -236,6 +259,7 @@ static func _get_orphan_node_ids() -> Array[int]:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _is_node_or_ancestor_queued_for_deletion(node: Node) -> bool:
 	var current := node
 	while current != null:

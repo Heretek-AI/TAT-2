@@ -23,6 +23,7 @@ var _font_size: float
 @onready var _update_tab: Control = %Update
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	set_name("GdUnitSettingsDialog")
 	# initialize for testing
@@ -37,12 +38,14 @@ func _ready() -> void:
 	check_for_update()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _sort_by_key(left: GdUnitProperty, right: GdUnitProperty) -> bool:
 	return left.name() < right.name()
 
 
 func setup_properties(properties_parent: Control, property_category: String) -> void:
-	# Do remove first potential previous added properties (could be happened when the dlg is opened at twice)
+	# Do remove first potential previous added properties (could be happened when the dlg is opened
+	# at twice)
 	for child in properties_parent.get_children():
 		properties_parent.remove_child(child)
 
@@ -107,6 +110,7 @@ func setup_properties(properties_parent: Control, property_category: String) -> 
 	properties_parent.custom_minimum_size.x = min_size_overall
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _create_input_element(property: GdUnitProperty, reset_btn: Button) -> Node:
 	if property.is_selectable_value():
 		var options := OptionButton.new()
@@ -138,6 +142,7 @@ func _create_input_element(property: GdUnitProperty, reset_btn: Button) -> Node:
 	return Control.new()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func to_shortcut(keys: PackedInt32Array) -> String:
 	var input_event := InputEventKey.new()
 	for key in keys:
@@ -151,6 +156,7 @@ func to_shortcut(keys: PackedInt32Array) -> String:
 	return input_event.as_text()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func to_keys(input_event: InputEventKey) -> PackedInt32Array:
 	var keys := PackedInt32Array()
 	if input_event.ctrl_pressed:
@@ -165,6 +171,7 @@ func to_keys(input_event: InputEventKey) -> PackedInt32Array:
 	return keys
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_human_readable(value: String) -> String:
 	return value.split("/")[-1].capitalize()
 
@@ -177,13 +184,17 @@ func _get_btn_icon(p_name: String) -> Texture2D:
 	return GdUnitUiTools.get_icon(p_name)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _install_examples() -> void:
 	_init_progress(5)
 	update_progress("Downloading examples")
 	await get_tree().process_frame
 	var tmp_path := GdUnitFileAccess.create_temp_dir("download")
 	var zip_file := tmp_path + "/examples.zip"
-	var response: GdUnitUpdateClient.HttpResponse = await _update_client.request_zip_package(EAXAMPLE_URL, zip_file)
+	var response: GdUnitUpdateClient.HttpResponse = await _update_client.request_zip_package(
+		EAXAMPLE_URL,
+		zip_file,
+	)
 	if response.status() != 200:
 		push_warning("Examples cannot be retrieved from GitHub! \n Error code: %d : %s" % [response.status(), response.response()])
 		update_progress("Install examples failed! Try it later again.")
@@ -207,6 +218,7 @@ func _install_examples() -> void:
 	stop_progress()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func rescan() -> void:
 	await get_tree().process_frame
 	var fs := EditorInterface.get_resource_filesystem()
@@ -215,6 +227,7 @@ func rescan() -> void:
 		await get_tree().create_timer(1).timeout
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func reimport(path: String) -> void:
 	await get_tree().process_frame
 	var files := DirAccess.get_files_at(path)
@@ -223,6 +236,7 @@ func reimport(path: String) -> void:
 		reimport(directory)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func check_for_update() -> void:
 	if not GdUnitSettings.is_update_notification_enabled():
 		return
@@ -234,10 +248,14 @@ func check_for_update() -> void:
 	var latest_version := _update_client.extract_latest_version(response)
 	if latest_version.is_greater(GdUnit4Version.current()):
 		var tab_index := _tab_container.get_tab_idx_from_control(_update_tab)
-		_tab_container.set_tab_button_icon(tab_index, GdUnitUiTools.get_icon("Notification", Color.YELLOW))
+		_tab_container.set_tab_button_icon(
+			tab_index,
+			GdUnitUiTools.get_icon("Notification", Color.YELLOW),
+		)
 		_tab_container.set_tab_tooltip(tab_index, "An new update is available.")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_report_bug_pressed() -> void:
 	@warning_ignore("return_value_discarded")
 	OS.shell_open("https://github.com/MikeSchulze/gdUnit4/issues/new?assignees=MikeSchulze&labels=bug&projects=projects%2F5"
@@ -250,6 +268,7 @@ func _on_btn_request_feature_pressed() -> void:
 		+ "&template=feature_request.md&title=")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_btn_install_examples_pressed() -> void:
 	_btn_install.disabled = true
 	await _install_examples()
@@ -260,7 +279,12 @@ func _on_btn_close_pressed() -> void:
 	hide()
 
 
-func _on_btn_property_reset_pressed(property: GdUnitProperty, input: Node, reset_btn: Button) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _on_btn_property_reset_pressed(
+	property: GdUnitProperty,
+	input: Node,
+	reset_btn: Button,
+) -> void:
 	if input is CheckButton:
 		var is_default_pressed: bool = property.default()
 		(input as CheckButton).button_pressed = is_default_pressed
@@ -277,7 +301,12 @@ func _on_btn_property_reset_pressed(property: GdUnitProperty, input: Node, reset
 		_on_property_text_changed(value, property, reset_btn)
 
 
-func _on_property_text_changed(new_value: Variant, property: GdUnitProperty, reset_btn: Button) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _on_property_text_changed(
+	new_value: Variant,
+	property: GdUnitProperty,
+	reset_btn: Button,
+) -> void:
 	property.set_value(new_value)
 	reset_btn.disabled = property.value() == property.default()
 	var error: Variant = GdUnitSettings.update_property(property)
@@ -290,6 +319,7 @@ func _on_property_text_changed(new_value: Variant, property: GdUnitProperty, res
 			_property_error.position = control.global_position + Vector2(self.position) + Vector2(40, 40)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_option_selected(index: int, property: GdUnitProperty, reset_btn: Button) -> void:
 	property.set_value(index)
 	reset_btn.disabled = property.value() == property.default()
@@ -310,6 +340,7 @@ func _on_shortcut_change(input_button: Button, property: GdUnitProperty, reset_b
 	set_process_input(true)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init_progress(max_value: int) -> void:
 	_progress_bar.visible = true
 	_progress_bar.max_value = max_value
@@ -320,6 +351,7 @@ func _progress() -> void:
 	_progress_bar.value += 1
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stop_progress() -> void:
 	_progress_bar.visible = false
 

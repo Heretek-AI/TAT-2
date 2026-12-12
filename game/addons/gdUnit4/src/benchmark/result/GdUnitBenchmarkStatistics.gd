@@ -19,6 +19,7 @@ var maximum := NA
 var outliers := PackedFloat64Array()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(samples := PackedFloat64Array()) -> void:
 	if samples.is_empty():
 		return
@@ -48,6 +49,7 @@ func _init(samples := PackedFloat64Array()) -> void:
 	error = t_quantile(count - 1) * stddev / sqrt(count)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func is_na(value: float) -> bool:
 	return is_nan(value)
 
@@ -60,6 +62,7 @@ static func t_quantile(degrees_of_freedom: int) -> float:
 	return T_TABLE[degrees_of_freedom - 1]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _quantile(sorted_values: PackedFloat64Array, probability: float) -> float:
 	var position := probability * (sorted_values.size() - 1)
 	var lower := floori(position)
@@ -75,6 +78,7 @@ func ratio(baseline: GdUnitBenchmarkStatistics) -> float:
 	return mean / baseline.mean
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func ratio_sd(baseline: GdUnitBenchmarkStatistics) -> float:
 	var current_ratio := ratio(baseline)
 	if is_na(current_ratio) or is_na(stddev) or is_na(baseline.stddev):

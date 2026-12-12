@@ -11,6 +11,7 @@ var _server: TCPServer
 var _server_name: String
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(server_name := "GdUnit4 TCP Server") -> void:
 	_server_name = server_name
 	GdUnitSignals.instance().gdunit_test_session_terminate.connect(
@@ -21,6 +22,7 @@ func _init(server_name := "GdUnit4 TCP Server") -> void:
 	)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _ready() -> void:
 	_server = TCPServer.new()
 	client_connected.connect(_on_client_connected)
@@ -32,6 +34,7 @@ func _notification(what: int) -> void:
 		stop()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _process(_delta: float) -> void:
 	if _server != null and not _server.is_listening():
 		return
@@ -40,6 +43,7 @@ func _process(_delta: float) -> void:
 		add_child(TcpConnection.new(_server))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func start(server_port := GdUnitServerConstants.GD_TEST_SERVER_PORT) -> GdUnitResult:
 	var err := OK
 	for retry in GdUnitServerConstants.DEFAULT_SERVER_START_RETRY_TIMES:
@@ -58,6 +62,7 @@ func start(server_port := GdUnitServerConstants.GD_TEST_SERVER_PORT) -> GdUnitRe
 	return GdUnitResult.success(server_port)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func stop() -> void:
 	if _server:
 		_server.stop()
@@ -69,6 +74,7 @@ func stop() -> void:
 	_server = null
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func disconnect_client(client_id: int) -> void:
 	client_disconnected.emit(client_id)
 
@@ -77,6 +83,7 @@ func _on_client_connected(client_id: int) -> void:
 	console("Client connected %d" % client_id)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_client_disconnected(client_id: int) -> void:
 	for connection in get_children():
 		@warning_ignore("unsafe_method_access")
@@ -86,6 +93,7 @@ func _on_client_disconnected(client_id: int) -> void:
 			remove_child(connection)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func console(value: Variant) -> void:
 	print(_server_name, ":	", value)
 

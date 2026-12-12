@@ -51,6 +51,7 @@ var _splash_anim_count: int = 0
 var _splash_tween: Tween = null
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -62,6 +63,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -89,12 +91,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _ui_sfx(cue: String) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui(cue)
 
 
 ## Instance helper: show the table and take mouse control.
+## Steam: GameData.contracts <- DT_Contracts_1_to_16
+## (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json); difficulty labels ST_GeneralUI
+## (extracted/json/StringTables/ST_GeneralUI.json); place labels ST_ThievesDen
+## (extracted/json/StringTables/ST_ThievesDen.json)
 func open_table() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -104,11 +111,13 @@ func open_table() -> void:
 
 
 ## Instance helper: restore mouse, emit closed, hide.
+## Port-only: contract-table glue (data anchored at open_table)
 func close_table() -> void:
 	_close_ui()
 
 
 ## Confirmation-modal keys: [SPACE/F] prepare, [ESC] cancel, [H] difficulty, [R] mode.
+## Port-only: contract-table glue (data anchored at open_table)
 func _confirm_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
@@ -132,6 +141,8 @@ func _confirm_input(event: InputEvent) -> void:
 				return
 
 
+## Steam: BPUI_MapPreview city-map selection (extracted/json/UI/CityMap/BPUI_MapPreview.json) —
+## Godot chrome port-side
 func _build_ui() -> void:
 	var root: Control = Control.new()
 	_main_root = root
@@ -307,6 +318,7 @@ func _build_ui() -> void:
 	bottom.add_child(close_btn)
 
 
+## Steam: DT_Contracts_1_to_16 rows (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json)
 func _collect_contracts() -> void:
 	_contracts.clear()
 	var raw_var: Variant = GameData.contracts
@@ -318,6 +330,7 @@ func _collect_contracts() -> void:
 	_contracts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("order", 0)) < int(b.get("order", 0)))
 
 
+## Steam: DT_Contracts_1_to_16 (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json)
 func _refresh_list() -> void:
 	if _list == null:
 		return
@@ -345,6 +358,7 @@ func _refresh_list() -> void:
 		_diff_opt.select(diff_idx)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _on_contract_selected(idx: int, play_sfx: bool = true) -> void:
 	if idx < 0 or idx >= _contracts.size():
 		return
@@ -360,6 +374,7 @@ func _on_contract_selected(idx: int, play_sfx: bool = true) -> void:
 	_refresh_details(c)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _refresh_details(c: Dictionary) -> void:
 	var disp: Dictionary = GameData.get_contract_display(selected_order)
 	var title_text: String = str(disp.get("title", c.get("id", "Contract")))
@@ -385,6 +400,7 @@ func _refresh_details(c: Dictionary) -> void:
 
 ## UI3-06: authored map names for the contract list/details. The raw map ids
 ## (`guildhall`, `old_manor`, `thieves_den`) are load keys, never copy.
+## Port-only: contract-table glue (data anchored at open_table)
 func _map_display_name(map_id: String, order: int = 0) -> String:
 	var mid: String = map_id.strip_edges().to_lower()
 	if mid == "guildhall":
@@ -400,6 +416,7 @@ func _map_display_name(map_id: String, order: int = 0) -> String:
 	return mid.replace("_", " ").to_upper() ## PORT COPY (unknown map key)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _update_splash(map_id: String) -> void:
 	if _splash_rect == null:
 		return
@@ -421,6 +438,7 @@ func _update_splash(map_id: String) -> void:
 ## Identical grow/shrink pulse for every map: pivot-centered scale from
 ## 1.08 back to 1.0 over 0.25 s. No per-map branch -- guildhall and
 ## old_manor animate exactly alike.
+## Port-only: contract-table glue (data anchored at open_table)
 func _animate_splash(map_id: String) -> void:
 	_splash_anim_map = map_id
 	_splash_anim_count += 1
@@ -445,6 +463,7 @@ func _animate_splash(map_id: String) -> void:
 ## the extract ships exactly one guildhall splash file, so no invented
 ## per-contract art exists to bind. Returns null (map fallback wins)
 ## unless a future extract ships order-keyed art.
+## Port-only: splash candidate glue
 func _splash_for_order(order: int, _map_id: String) -> Texture2D:
 	var stem: String = "MapSplash_Contract_%02d" % order
 	for base_dir: String in [
@@ -460,6 +479,7 @@ func _splash_for_order(order: int, _map_id: String) -> Texture2D:
 	return null
 
 
+## Port-only: splash texture candidate list (art authored; selection port-side)
 func _splash_for(map_id: String) -> Texture2D:
 	# P2-5: non-Manor/Guildhall maps fall back to the mission_prep
 	# LOCATION_ART_MAP portraits (jaspering_hall / thieves_den) before hiding.
@@ -498,20 +518,25 @@ func _splash_for(map_id: String) -> Texture2D:
 	return null
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _on_difficulty_selected(idx: int) -> void:
 	_ui_sfx("click")
 	GameState.difficulty = clampi(idx + 1, 1, 3)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _on_deploy_pressed() -> void:
 	_show_confirm()
 
 
 ## Public helper: open the blurred confirmation dialog for the current selection.
+## Steam: CityMap.ConfirmJoinLobby / JoinLobby (extracted/json/StringTables/ST_ThievesDen.json) —
+## confirm modal is port step (BPUI_MissionLobby stack MISSING_IN_PORT)
 func open_confirm() -> void:
 	_show_confirm()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _difficulty_label() -> String:
 	var d: int = int(GameState.difficulty)
 	if d == 1:
@@ -521,6 +546,7 @@ func _difficulty_label() -> String:
 	return "Master Thief"
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _confirm_text() -> String:
 	# The authored row separates its lines with \r\n; Labels render \n only.
 	return UIStringsScript.st_template("ST_ThievesDen", "CityMap.ConfirmJoinLobby",
@@ -531,6 +557,7 @@ func _confirm_text() -> String:
 		}).replace("\r\n", "\n").replace("\r", "\n")
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _show_confirm() -> void:
 	if _confirm_root == null:
 		_build_confirm()
@@ -543,6 +570,7 @@ func _show_confirm() -> void:
 	FocusNavScript.install_and_focus(_confirm_root)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _hide_confirm(play_sfx: bool = true) -> void:
 	if play_sfx:
 		_ui_sfx("back")
@@ -556,11 +584,13 @@ func _hide_confirm(play_sfx: bool = true) -> void:
 		FocusNavScript.restore()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _refresh_confirm_text() -> void:
 	if _confirm_lbl != null:
 		_confirm_lbl.text = _confirm_text()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _build_confirm() -> void:
 	var dim: Control = Control.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -627,6 +657,7 @@ func _build_confirm() -> void:
 		AudioManager.wire_hover_sfx(self)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _cycle_difficulty() -> void:
 	_ui_sfx("click")
 	GameState.difficulty = clampi(int(GameState.difficulty) % 3 + 1, 1, 3)
@@ -636,6 +667,7 @@ func _cycle_difficulty() -> void:
 	_refresh_confirm_text()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _toggle_mode() -> void:
 	_ui_sfx("click")
 	if coop_mode == "Solo":
@@ -646,6 +678,7 @@ func _toggle_mode() -> void:
 
 
 ## Confirm: emit the selection flow and open MissionPrepUI on top of the table.
+## Port-only: contract-table glue (data anchored at open_table)
 func _confirm_prepare() -> void:
 	_hide_confirm(false)
 	_ui_sfx("confirm")
@@ -660,6 +693,7 @@ func _confirm_prepare() -> void:
 ## authored Mission.Guildhall.LootTheRoom row (MissionPrepUI's free-play path
 ## does that by id) and opens prep with free_play = true; the normal list /
 ## DEPLOY path above is untouched.
+## Port-only: contract-table glue (data anchored at open_table)
 func _start_free_play() -> void:
 	if _confirm_visible:
 		return
@@ -685,6 +719,7 @@ func _start_free_play() -> void:
 ## side mission on the Guildhall hosting order with free_play=false. It banks
 ## the haul but earns no contract progress/reward; the normal list and the
 ## free-play button are untouched.
+## Port-only: contract-table glue (data anchored at open_table)
 func _stage_cleanout_selection() -> void:
 	_ui_sfx("confirm")
 	free_play = false
@@ -703,6 +738,7 @@ func _stage_cleanout_selection() -> void:
 	mission_selected.emit(selected_order, selected_map_id, int(GameState.difficulty), coop_mode)
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _start_cleanout() -> void:
 	if _confirm_visible:
 		return
@@ -711,6 +747,7 @@ func _start_cleanout() -> void:
 
 
 ## Open MissionPrepUI for the current selection, threading the free-play flag.
+## Port-only: contract-table glue (data anchored at open_table)
 func _open_prep() -> void:
 	var prep: Control = MissionPrepUIScript.new() as Control
 	_prep = prep
@@ -737,6 +774,7 @@ func _open_prep() -> void:
 			GameState.FREE_PLAY_MISSION_ID if cleanout else "")
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _on_prep_ready(p_map_id: String, p_difficulty: int, p_mode: String, p_order: int) -> void:
 	GameState.difficulty = clampi(p_difficulty, 1, 3)
 	# T7: the table-local coop_mode never reached GameState — the deploy closure only
@@ -754,6 +792,7 @@ func _on_prep_ready(p_map_id: String, p_difficulty: int, p_mode: String, p_order
 	queue_free()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _on_prep_closed() -> void:
 	_prep = null
 	# Back out of prep (including a cancelled free-play/Cleanout prep): the table
@@ -766,10 +805,12 @@ func _on_prep_closed() -> void:
 	_refresh_list()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _on_close_pressed() -> void:
 	_close_ui()
 
 
+## Port-only: contract-table glue (data anchored at open_table)
 func _close_ui() -> void:
 	FocusNavScript.release_if_inside(_panel)
 	_ui_sfx("back")

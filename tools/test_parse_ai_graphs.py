@@ -3,9 +3,10 @@
 
 Run with: ``python3 -m pytest tools/test_parse_ai_graphs.py -q``
 
-Pins, against the landed dump2 output
-``/tmp/opencode/dump2/static_extract/ai_graphs.json``
-(schema ``tat2.dump2.ai_graphs/1``, commit bed8e3a4):
+Pins, against the live extraction (RE-5 Top-1: the producer now scans
+``extracted/json`` directly -- the dump2 scan is inlined, so there is
+no ``/tmp`` dependency; ``--src`` remains a legacy override for the
+drift-refusal tests below):
 
 * counts 1 BT / 1 BB / 11 EQS / 50 ABP (fail-closed on drift),
 * every BB key carries a type and an ``instance_synced`` flag,
@@ -14,6 +15,8 @@ Pins, against the landed dump2 output
 * BT_WaitInfinite root selector -> BTTask_Wait with authored WaitTime 0.1,
 * missing/malformed/short-count sources REFUSE (SystemExit), never
   silently emit empty output,
+* the direct scan is byte-equal to the dump2 standalone extraction
+  (``tools/re/offline_dump/dump2/extract_ai_graphs.py`` output),
 * the port-consumption join lists the constants the port already spends
   on EQS-shaped questions (C7 handoff rows), each verified against the
   live source line it cites.
@@ -29,6 +32,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PRODUCER = ROOT / "tools" / "parse_ai_graphs.py"
+# Legacy dump2 extraction output, kept only as the byte-equality oracle
+# for the inlined direct scan below; the producer no longer needs it.
 REAL_SRC = Path("/tmp/opencode/dump2/static_extract/ai_graphs.json")
 
 
@@ -42,10 +47,9 @@ def load_producer():
 
 @pytest.fixture(scope="module")
 def built():
-    if not REAL_SRC.exists():
-        pytest.skip(f"dump2 source missing: {REAL_SRC}")
     mod = load_producer()
-    return mod, mod.build(ROOT, REAL_SRC)
+    # RE-5: build straight from extracted/json (no /tmp source needed).
+    return mod, mod.build(ROOT)
 
 
 def test_counts_exactly_1_1_11_50(built):
@@ -145,6 +149,9 @@ def test_missing_source_refuses(tmp_path):
     mod = load_producer()
     with pytest.raises(SystemExit):
         mod.build(ROOT, tmp_path / "does-not-exist.json")
+    # Direct scan of a tree without extracted/json refuses too.
+    with pytest.raises(SystemExit):
+        mod.build(tmp_path)
 
 
 def test_malformed_source_refuses(tmp_path):
@@ -184,16 +191,31 @@ def test_untyped_bb_key_refuses(tmp_path):
         mod.build(ROOT, shrunk)
 
 
-def test_cli_writes_generated_output(tmp_path):
+def test_direct_scan_matches_dump2_extraction(built):
+    """RE-5: the inlined scan must reproduce the dump2 standalone output."""
     if not REAL_SRC.exists():
-        pytest.skip(f"dump2 source missing: {REAL_SRC}")
+        pytest.skip(f"dump2 oracle missing: {REAL_SRC}")
+    mod, out = built
+    scan = mod.scan_dump2(ROOT)
+    oracle = json.loads(REAL_SRC.read_text())
+    assert scan == oracle
+    # And the payload built from the scan equals the legacy --src build.
+    assert out == mod.build(ROOT, REAL_SRC)
+
+
+def test_cli_writes_generated_output(tmp_path):
     mod = load_producer()
     dest = tmp_path / "ai" / "ai_graphs.json"
-    rc = mod.main(["--repo", str(ROOT), "--src", str(REAL_SRC), "--out", str(dest)])
+    # No --src: the default path scans extracted/json directly (RE-5).
+    rc = mod.main(["--repo", str(ROOT), "--out", str(dest)])
     assert rc == 0
     out = json.loads(dest.read_text())
     assert out["schema"] == "tat2.ai_graphs/1"
     assert out["validation"]["counts_ok"] is True
+    # --check passes against the fresh output and refuses on drift.
+    assert mod.main(["--repo", str(ROOT), "--out", str(dest), "--check"]) == 0
+    dest.write_text("{}")
+    assert mod.main(["--repo", str(ROOT), "--out", str(dest), "--check"]) == 1
 
 
 if __name__ == "__main__":

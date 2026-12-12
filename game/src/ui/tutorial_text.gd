@@ -37,6 +37,8 @@ static var _loaded: bool = false
 static var _style_fallbacks: int = 0
 
 
+## Steam: DT_RichTextInputs + DT_RichTextStyleSheet_FTUE (extracted/json/UI/HUD/FTUE/) via generated
+## tables
 static func ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -45,6 +47,8 @@ static func ensure_loaded() -> void:
 	_load_styles()
 
 
+## Steam: DT_RichTextInputs (extracted/json/UI/HUD/FTUE/DT_RichTextInputs.json) via generated FTUE
+## tables
 static func _load_inputs() -> void:
 	_input_rows.clear()
 	if not FileAccess.file_exists(INPUTS_PATH):
@@ -71,6 +75,8 @@ static func _load_inputs() -> void:
 			_input_rows[str(id_v)] = ia_name
 
 
+## Steam: DT_RichTextStyleSheet_FTUE 5 rows
+## (extracted/json/UI/HUD/FTUE/DT_RichTextStyleSheet_FTUE.json)
 static func _load_styles() -> void:
 	_style_colors.clear()
 	if FileAccess.file_exists(STYLE_PATH):
@@ -95,6 +101,7 @@ static func _load_styles() -> void:
 			_style_fallbacks += 1
 
 
+## Port-only: FTUE renderer glue/telemetry (authored tables cited at loaders)
 static func _object_name(raw: String) -> String:
 	# "InputAction'IA_Movement_Jump'" -> "IA_Movement_Jump"
 	var a: int = raw.find("'")
@@ -105,6 +112,7 @@ static func _object_name(raw: String) -> String:
 
 
 ## Port action id for a DT_RichTextInputs id ("Jump" -> "jump"), or "".
+## Port-only: FTUE renderer glue/telemetry (authored tables cited at loaders)
 static func action_for_input_id(id: String) -> String:
 	ensure_loaded()
 	var ia_name: String = str(_input_rows.get(id, ""))
@@ -114,6 +122,8 @@ static func action_for_input_id(id: String) -> String:
 
 
 ## Authored colour for a style-sheet row name ("Danger" -> "#bd1f1f").
+## Steam: DT_RichTextStyleSheet_FTUE colours
+## (extracted/json/UI/HUD/FTUE/DT_RichTextStyleSheet_FTUE.json)
 static func color_for(name: String) -> String:
 	ensure_loaded()
 	return str(_style_colors.get(name, _style_colors.get("Default", "#ffffff")))
@@ -121,6 +131,8 @@ static func color_for(name: String) -> String:
 
 ## Render authored FTUE copy to Godot BBCode. `device` empty follows the active
 ## device in InputGlyphs.
+## Steam: UTATRichTextInputDecorator (TAT.hpp:12255); DT_RichTextInputs
+## (extracted/json/UI/HUD/FTUE/DT_RichTextInputs.json) — renderer port-side
 static func render(body: String, device: String = "") -> String:
 	if body == "":
 		return ""
@@ -131,6 +143,8 @@ static func render(body: String, device: String = "") -> String:
 	return out
 
 
+## Steam: DT_RichTextInputs <img> ids via InputGlyphs
+## (extracted/json/UI/HUD/FTUE/DT_RichTextInputs.json)
 static func _replace_input_icons(text: String, device: String) -> String:
 	var re: RegEx = RegEx.new()
 	# Both the self-closing authored form and a bare form.
@@ -148,6 +162,8 @@ static func _replace_input_icons(text: String, device: String) -> String:
 	return out
 
 
+## Steam: DT_RichTextStyleSheet_FTUE tags
+## (extracted/json/UI/HUD/FTUE/DT_RichTextStyleSheet_FTUE.json)
 static func _replace_style_tags(text: String) -> String:
 	var re: RegEx = RegEx.new()
 	if re.compile("<([A-Za-z][A-Za-z0-9_]*)>(.+?)</>") != OK:
@@ -165,6 +181,7 @@ static func _replace_style_tags(text: String) -> String:
 
 
 ## Plain-text form for tests/logs: tags and icons removed, authored prose kept.
+## Port-only: FTUE renderer glue/telemetry (authored tables cited at loaders)
 static func strip_tags(body: String) -> String:
 	var out: String = body
 	var re_img: RegEx = RegEx.new()
@@ -178,10 +195,12 @@ static func strip_tags(body: String) -> String:
 
 ## Diagnostic: how many style rows came from the fallback table (must be 0 in a
 ## normal install; a test pins it).
+## Port-only: FTUE renderer glue/telemetry (authored tables cited at loaders)
 static func style_fallbacks() -> int:
 	return _style_fallbacks
 
 
+## Port-only: FTUE renderer glue/telemetry (authored tables cited at loaders)
 static func input_id_count() -> int:
 	ensure_loaded()
 	return _input_rows.size()

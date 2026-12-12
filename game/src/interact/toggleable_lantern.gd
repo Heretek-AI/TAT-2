@@ -86,6 +86,7 @@ var missing_materials: int = 0
 var last_sfx_cue: String = ""
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	_build()
@@ -95,6 +96,7 @@ func _ready() -> void:
 ## Resolve one authored mesh through the live loader (the same
 ## `_get_mesh_and_shape` path the level build uses, so the GLB material join is
 ## identical). Returns null and counts a miss when the loader/asset is absent.
+## Port-only: _mesh_for() port mesh lookup glue via loader seam; no shipped counterpart
 func _mesh_for(ue_path: String) -> MeshInstance3D:
 	if level_loader == null or not level_loader.has_method("_get_mesh_and_shape"):
 		missing_meshes += 1
@@ -110,6 +112,7 @@ func _mesh_for(ue_path: String) -> MeshInstance3D:
 	return mi
 
 
+## Port-only: _material_for() port material-path helper; no shipped counterpart verified
 func _material_for(ue_path: String) -> Material:
 	if level_loader == null or not level_loader.has_method("get_material_for_ue"):
 		missing_materials += 1
@@ -120,6 +123,7 @@ func _material_for(ue_path: String) -> Material:
 	return mat
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if cage != null:
 		return
@@ -181,6 +185,7 @@ func _build() -> void:
 
 ## Fallback only for a broken material import: the authored glass tone with no
 ## texture (counted in `missing_materials` so the probe can report it).
+## Port-only: _fallback_glass_material() port fallback-material glue; no shipped counterpart
 func _fallback_glass_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.0955, 0.1391, 0.1667, 1.0)
@@ -191,6 +196,7 @@ func _fallback_glass_material() -> StandardMaterial3D:
 ## Drive the three visible states of the authored toggle: spot visibility, the
 ## glass surface emission and the flame shape. Handles the loader's
 ## StandardMaterial3D path and its HDR ShaderMaterial path.
+## Port-only: _apply_lit_state() Godot state-application glue; no shipped UFunction co
 func _apply_lit_state(on: bool) -> void:
 	lit = on
 	if flame_light != null:
@@ -226,6 +232,7 @@ func _apply_lit_state(on: bool) -> void:
 				)
 
 
+## Port-only: _shader_has_uniform() port shader-uniform probe; Godot shader seam, no s
 func _shader_has_uniform(mat: ShaderMaterial, uniform_name: String) -> bool:
 	if mat.shader == null:
 		return false
@@ -235,16 +242,22 @@ func _shader_has_uniform(mat: ShaderMaterial, uniform_name: String) -> bool:
 	return false
 
 
+## Steam: BP_ToggleableLanternA_C
+## (extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func set_lit(on: bool, announce: bool = true) -> void:
 	_apply_lit_state(on)
 	if announce:
 		toggled.emit(on)
 
 
+## Steam: BP_ToggleableLanternA_C
+## (extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func is_lit() -> bool:
 	return lit
 
 
+## Steam: BP_ToggleableLanternA_C
+## (extracted/json/Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json)
 func interact(_who: Node = null) -> void:
 	set_lit(not lit)
 	_play_toggle_cue()
@@ -254,6 +267,7 @@ func interact(_who: Node = null) -> void:
 ## it goes dark (BP CDO `OnSound` / `OffSound`). Best-effort like the stash
 ## hook (`loot_stash.gd` `_vo_stash`): a missing AudioManager never breaks
 ## the toggle itself, and the request is still recorded in `last_sfx_cue`.
+## Port-only: _play_toggle_cue() port audio-cue glue; authored cue names cited at call sites
 func _play_toggle_cue() -> void:
 	last_sfx_cue = SFX_TURN_ON if lit else SFX_TURN_OFF
 	var loop: MainLoop = Engine.get_main_loop()
@@ -271,6 +285,8 @@ func _play_toggle_cue() -> void:
 ## ST_Interactables PromptTurnOn/PromptTurnOff through InputGlyphs, the same
 ## `InputGlyphs.prompt("interact", ...)` routing the loot containers use, so
 ## glyph remapping applies instead of a hardcoded keycap.
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	if lit:
 		return InputGlyphs.prompt(
@@ -284,9 +300,13 @@ func get_interact_prompt() -> String:
 
 
 ## Readable interaction point: the lantern body, not the wall anchor.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3(0.0, FLAME_OFFSET_M, 0.0)
 
 
+## Port-only: interact-protocol seam (get_interact_hold_seconds) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_hold_seconds() -> float:
 	return 0.0

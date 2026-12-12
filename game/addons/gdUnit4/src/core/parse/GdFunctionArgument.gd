@@ -16,7 +16,13 @@ var _default_value: Variant
 var _parameter_sets: PackedStringArray = []
 
 
-func _init(p_name: String, p_type: int, value: Variant = UNDEFINED, p_type_hint: int = TYPE_NIL) -> void:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _init(
+	p_name: String,
+	p_type: int,
+	value: Variant = UNDEFINED,
+	p_type_hint: int = TYPE_NIL,
+) -> void:
 	_init_static_variables()
 	_name = p_name
 	_type = p_type
@@ -29,6 +35,7 @@ func _init(p_name: String, p_type: int, value: Variant = UNDEFINED, p_type_hint:
 		_type = GdObjects.TYPE_FUZZER
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init_static_variables() -> void:
 	if _fuzzer_regex == null:
 		_fuzzer_regex = GdUnitTools.to_regex("((?!(fuzzer_(seed|iterations)))fuzzer?\\w+)( ?+= ?+| ?+:= ?+| ?+:Fuzzer ?+= ?+|)")
@@ -40,12 +47,14 @@ func name() -> String:
 	return _name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func default() -> Variant:
 	return type_convert(_default_value, _type)
 
 
 func set_value(value: String) -> void:
-	# we onle need to apply default values for Objects, all others are provided by the method descriptor
+	# we onle need to apply default values for Objects, all others are provided by the method
+	# descriptor
 	if _type == GdObjects.TYPE_FUZZER:
 		_default_value = value
 		return
@@ -74,6 +83,7 @@ func set_value(value: String) -> void:
 		#prints("set default_value: ", _default_value, "with type %d" % _type, " from original: '%s'" % value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _extract_value_type(value: String) -> int:
 	if value != UNDEFINED:
 		if _fuzzer_regex.search(_name):
@@ -83,6 +93,7 @@ func _extract_value_type(value: String) -> int:
 	return _type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func value_as_string() -> String:
 	if has_default():
 		return GdDefaultValueDecoder.decode_typed(_type, _default_value)
@@ -93,6 +104,7 @@ func plain_value() -> Variant:
 	return _default_value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func type() -> int:
 	return _type
 
@@ -101,6 +113,7 @@ func type_hint() -> int:
 	return _type_hint
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func has_default() -> bool:
 	return not is_same(_default_value, UNDEFINED)
 
@@ -109,6 +122,7 @@ func is_typed_array() -> bool:
 	return _type == TYPE_ARRAY and _type_hint != TYPE_NIL
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_parameter_set() -> bool:
 	return _name in ARG_PARAMETERIZED_TEST
 
@@ -117,6 +131,7 @@ func parameter_sets() -> PackedStringArray:
 	return _parameter_sets
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func get_parameter_set(parameters: Array[GdFunctionArgument]) -> GdFunctionArgument:
 	for current in parameters:
 		if current != null and current.is_parameter_set():
@@ -135,6 +150,7 @@ func _to_string() -> String:
 	return s
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _parse_parameters(input: String) -> PackedStringArray:
 	if not input.contains("["):
 		return []
@@ -279,6 +295,7 @@ static func _parse_parameters(input: String) -> PackedStringArray:
 
 
 ## value converters
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func as_array(value: String) -> Array:
 	if value == "Array()" or value == "[]":
 		return []
@@ -290,6 +307,7 @@ func as_array(value: String) -> Array:
 	return []
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func as_dictionary(value: String) -> Dictionary:
 	if value == "Dictionary()":
 		return {}

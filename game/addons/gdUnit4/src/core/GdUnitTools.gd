@@ -3,6 +3,7 @@ extends RefCounted
 static var _richtext_normalize: RegEx
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func normalize_text(text: String) -> String:
 	return text.replace("\r", "")
 
@@ -13,6 +14,7 @@ static func richtext_normalize(input: String) -> String:
 	return _richtext_normalize.sub(input, "", true).replace("\r", "")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func to_regex(pattern: String) -> RegEx:
 	var regex := RegEx.new()
 	var err := regex.compile(pattern)
@@ -21,12 +23,17 @@ static func to_regex(pattern: String) -> RegEx:
 	return regex
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func prints_verbose(message: String) -> void:
 	if OS.is_stdout_verbose():
 		prints(message)
 
 
-static func free_instance(instance: Variant, use_call_deferred: bool = false, is_stdout_verbose := false) -> bool:
+static func free_instance(
+	instance: Variant,
+	use_call_deferred: bool = false,
+	is_stdout_verbose := false,
+) -> bool:
 	if instance is Array:
 		var as_array: Array = instance
 		for element: Variant in as_array:
@@ -84,6 +91,7 @@ static func free_instance(instance: Variant, use_call_deferred: bool = false, is
 	return not is_instance_valid(instance)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _release_connections(instance: Object) -> void:
 	if is_instance_valid(instance):
 		# disconnect from all connected signals to force freeing, otherwise it ends up in orphans
@@ -93,12 +101,14 @@ static func _release_connections(instance: Object) -> void:
 			#prints(instance, connection)
 			#prints("signal", connected_signal.get_name(), connected_signal.get_object())
 			#prints("callable", connected_callable.get_object())
-			if instance.has_signal(connected_signal.get_name()) and instance.is_connected(connected_signal.get_name(), connected_callable):
+			if (instance.has_signal(connected_signal.get_name())
+					and instance.is_connected(connected_signal.get_name(), connected_callable)):
 				#prints("disconnect signal", connected_signal.get_name(), connected_callable)
 				instance.disconnect(connected_signal.get_name(), connected_callable)
 	release_timers()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func release_timers() -> void:
 	# we go the new way to hold all gdunit timers in group 'GdUnitTimers'
 	var scene_tree := Engine.get_main_loop() as SceneTree
@@ -113,6 +123,7 @@ static func release_timers() -> void:
 
 
 # the finally cleaup unfreed resources and singletons
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func dispose_all(use_call_deferred: bool = false) -> void:
 	prints("Run dispose test resources")
 	release_timers()
@@ -121,12 +132,17 @@ static func dispose_all(use_call_deferred: bool = false) -> void:
 
 
 # if instance an mock or spy we need manually freeing the self reference
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func release_double(instance: Object) -> void:
 	if instance.has_method("__release_double"):
 		instance.call("__release_double")
 
 
-static func find_test_case(test_suite: Node, test_case_name: String, index := -1) -> GdUnitTestCaseImpl:
+static func find_test_case(
+	test_suite: Node,
+	test_case_name: String,
+	index := -1,
+) -> GdUnitTestCaseImpl:
 	for test_case: GdUnitTestCaseImpl in test_suite.get_children():
 		if test_case.test_name() == test_case_name:
 			if index != -1:
@@ -137,6 +153,7 @@ static func find_test_case(test_suite: Node, test_case_name: String, index := -1
 
 
 ## Discard the error message triggered by a timeout (interruption) of the current running test case.
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func discard_error_interrupted_by_timeout() -> void:
 	var test_case := GdUnitExecutionContext.current().test_case
 	if test_case:

@@ -2,7 +2,10 @@
 """
 Parse UE5 TAT Niagara systems into Godot-friendly structured VFX data.
 
-Reads every extracted `NS_*.json` under `extracted/json/` and writes:
+Reads every extracted `NS_*.json`/`NE_*.json` under `extracted/json/`
+(A1-L5-10: the 2 `NE_*` dumps carry `NiagaraSystem` exports — standalone
+emitters the consumer doc at `niagara_library.gd` already names) and
+writes:
   - `game/data/generated/vfx/systems.json`: one entry per system with
     emitters, renderers (with sprite textures resolved via materials.json),
     compiled variable names/types, exposed parameter names, curve LUT counts,
@@ -18,8 +21,10 @@ decoded from the plainly structured `ExposedParameters` store
 types in ``PLAIN_PARAM_TYPES``; reference/data-interface types (Object,
 MaterialInterface, Texture, StaticMesh, NiagaraDataInterface*) occupy no
 ParameterData bytes and are recorded with ``default`` null /
-``default_decoded`` false, never invented. Measured census (120 systems,
-287 offset entries): 269 decoded, 18 reference-typed undecodable.
+``default_decoded`` false, never invented. Measured census (122 systems =
+120 NS_ + 2 NE_, A1-L5-10; live evidence: extracted/json NS=120/NE=2,
+game/data/generated/vfx/systems.json system_count=122):
+295 offset entries: 277 decoded, 18 reference-typed undecodable.
 """
 
 import json
@@ -35,7 +40,7 @@ MATERIALS_JSON = ROOT / "game" / "data" / "generated" / "materials.json"
 OUT_DIR = ROOT / "game" / "data" / "generated" / "vfx"
 
 # Heuristic cutoffs for the `graph_heavy` class. Deduped per-system counts
-# across the 120 systems: scripts range 2-48 (bulk <= 16), LUTs range 0-586
+# across the 122 systems (120 NS_ + 2 NE_): scripts range 2-48 (bulk <= 16), LUTs range 0-586
 # (bulk <= 62). Cutoffs sit above the bulk at roughly the top decile.
 GRAPH_HEAVY_MIN_SCRIPTS = 18
 GRAPH_HEAVY_MIN_LUTS = 72
@@ -69,8 +74,8 @@ TEX_PREFERENCE = ("opacity", "albedo", "emissive", "normal", "orm")
 
 # Plain exposed-parameter types whose ParameterData layout is a fixed-size
 # little-endian scalar/vector at the SortedParameterOffsets byte offset.
-# Sizes are pinned by the census: every one of the 287 offset entries at
-# the measured tree either matches one of these sizes exactly or is a
+# Sizes are pinned by the census: every one of the 295 offset entries at
+# the measured tree (287 NS_ + 8 NE_) either matches one of these sizes exactly or is a
 # zero-byte reference/data-interface type (18 entries). A plain type at a
 # duplicated offset (two plain types sharing one offset) is NOT decoded:
 # the bytes cannot be attributed to both.
@@ -255,7 +260,49 @@ def _parse_renderer(export, materials):
     return rec
 
 
-def _parse_system(path, materials):
+def _net_cull_distances(ex_root):
+    """NET_* effect type -> authored cull distance in metres (or None).
+
+    Reads SystemScalabilitySettings.Settings[*].MaxDistance (UE centimetres)
+    for settings with bCullByDistance true. The FIRST such setting wins
+    (NET_MagicMarker_Footsteps authors a 500/1500/3000 ladder — recorded in
+    full as ``cull_distance_ladder_m``; the first rung is the near cull).
+    NET_Fireplace authors bCullByDistance=false everywhere -> None (no
+    distance culling authored). Never invented: absent NET dump -> absent key.
+    """
+    out = {}
+    if not ex_root.is_dir():
+        return out
+    for path in sorted(ex_root.rglob("NET_*.json")):
+        try:
+            exports = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        for e in exports:
+            if e.get("Type") != "NiagaraEffectType":
+                continue
+            name = e.get("Name") or ""
+            props = e.get("Properties") or {}
+            settings = (props.get("SystemScalabilitySettings") or {}).get(
+                "Settings"
+            ) or []
+            ladder_cm = [
+                float(s["MaxDistance"])
+                for s in settings
+                if isinstance(s, dict)
+                and s.get("bCullByDistance")
+                and isinstance(s.get("MaxDistance"), (int, float))
+            ]
+            out[name] = {
+                "cull_distance_m": (ladder_cm[0] / 100.0) if ladder_cm else None,
+                "cull_distance_ladder_m": [v / 100.0 for v in ladder_cm],
+                "update_frequency": props.get("UpdateFrequency"),
+                "cull_reaction": props.get("CullReaction"),
+            }
+    return out
+
+
+def _parse_system(path, materials, net_cull=None):
     exports = _dedupe(json.loads(path.read_text()))
     by_type = {}
     for e in exports:
@@ -457,6 +504,21 @@ def _parse_system(path, materials):
             "sprite renderer(s) only, no mesh/ribbon, no skeletal/vector-field deps"
         )
 
+    # NET_* effect type (authored Properties.EffectType) -> cull distance.
+    # Absent key stays absent (95/122 systems carry no EffectType); a NET
+    # with bCullByDistance=false everywhere yields null (no culling authored).
+    effect_path = _ref_path(props.get("EffectType"))
+    net_name = effect_path.split("/")[-1].split(".")[0] if effect_path else None
+    net_rec = (net_cull or {}).get(net_name) if net_name else None
+    # HDR light magnitude: first light renderer's authored ColorAdd verbatim
+    # (40000 flat for NS_KnockoutGas/NS_Stamina_Bomb/NS_AVAlarm; null authored
+    # for NE_Lightning_Projectile). Runtime surfaces it; no mapping invented.
+    light_color_add = None
+    for r in renderers:
+        if r.get("type") == "light":
+            light_color_add = r.get("color_add")
+            break
+
     rel = str(path.relative_to(ROOT))
     folder = str(path.parent.relative_to(EX_ROOT))
     return {
@@ -475,7 +537,7 @@ def _parse_system(path, materials):
         "compiled_variable_count": len(variables),
         "exposed_parameters": params,
         # ParameterData defaults: plain scalar/vector types decoded
-        # (269/287 offset entries at the measured census); reference and
+        # (277/295 offset entries at the measured census: 269 NS_ + 8 NE_); reference and
         # data-interface types carry no ParameterData bytes and stay
         # undecodable (18). Per-param values live on exposed_parameters[].
         "parameter_defaults": {
@@ -501,6 +563,12 @@ def _parse_system(path, materials):
         "complexity": complexity,
         "complexity_reasons": reasons,
         "empty_shell": empty_shell,
+        "effect_type": net_name,
+        "cull_distance_m": net_rec["cull_distance_m"] if net_rec else None,
+        "cull_distance_ladder_m": (
+            net_rec["cull_distance_ladder_m"] if net_rec else []
+        ),
+        "light_color_add": light_color_add,
     }
 
 
@@ -520,15 +588,20 @@ def _run(OUT_DIR: Path) -> int:
             f"parse_vfx: cannot read materials.json ({exc}) (A1-L5-13)"
         ) from exc
 
-    files = sorted(EX_ROOT.rglob("NS_*.json"))
+    # A1-L5-10: NE_*.json dumps (2) carry NiagaraSystem exports like the
+    # NS_* sweep; NET_*/NPC_* are effect-type/parameter-collection classes,
+    # never systems, and stay outside (cited in the emitted notes).
+    files = sorted(EX_ROOT.rglob("NS_*.json")) + sorted(EX_ROOT.rglob("NE_*.json"))
     if not files:
-        raise SystemExit("no NS_*.json found under %s" % EX_ROOT)
+        raise SystemExit("no NS_*.json/NE_*.json found under %s" % EX_ROOT)
+
+    net_cull = _net_cull_distances(EX_ROOT)
 
     systems = []
     dropped_system_files = []
     for path in files:
         try:
-            rec = _parse_system(path, materials)
+            rec = _parse_system(path, materials, net_cull)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             # FX-PARSE: fail closed -- counted in the emitted census below,
             # never silently dropped. A broken dump must surface as a
@@ -545,7 +618,7 @@ def _run(OUT_DIR: Path) -> int:
     print("Parsed %d Niagara systems" % len(systems))
 
     # P2-5 drift review: the GRAPH_HEAVY cutoffs are constants pinned by the
-    # suite (21/70/29), so they are NOT recomputed here. Instead each run
+    # suite (21/72/29), so they are NOT recomputed here. Instead each run
     # prints the live p90 of the bulk distribution and warns when the bulk
     # has drifted past the constants (re-extract changed the corpus shape).
     def _p90(vals: list) -> float:
@@ -561,7 +634,7 @@ def _run(OUT_DIR: Path) -> int:
     if p90_scripts > GRAPH_HEAVY_MIN_SCRIPTS or p90_luts > GRAPH_HEAVY_MIN_LUTS:
         print(
             "WARN: bulk distribution drifted past GRAPH_HEAVY constants; "
-            "review cutoffs (suite pins 21/70/29 — update both together)"
+            "review cutoffs (suite pins 21/72/29 — update both together)"
         )
 
     by_class = Counter(s["complexity"] for s in systems)
@@ -592,8 +665,8 @@ def _run(OUT_DIR: Path) -> int:
         "generated_by": "tools/parse_vfx.py",
         "system_count": len(systems),
         # FX-PARSE fail-closed census: dump files that produced no system
-        # record. Live census is 120 files -> 120 systems, 0 dropped; any
-        # future drop is counted here instead of vanishing silently.
+        # record. Live census is 122 files (120 NS_ + 2 NE_) -> 122 systems,
+        # 0 dropped; any future drop is counted here instead of vanishing.
         "dropped_systems": len(dropped_system_files),
         "dropped_system_files": sorted(dropped_system_files),
         "parameter_default_census": {
@@ -619,8 +692,12 @@ def _run(OUT_DIR: Path) -> int:
             "Vector2f/3f/4f, NiagaraPosition, LinearColor) read as "
             "little-endian values at their SortedParameterOffsets byte "
             "offsets in ParameterData; reference/data-interface types "
-            "(18 of 287 offset entries) have no ParameterData bytes and "
+            "(18 of 295 offset entries) have no ParameterData bytes and "
             "are left undecodable with default null.",
+            "Sweep covers NS_*.json and NE_*.json (both carry NiagaraSystem "
+            "exports). NET_*.json (NiagaraEffectType, 13 dumps) and NPC_*.json "
+            "(NiagaraParameterCollection, 8 dumps) are not systems and stay "
+            "outside this producer (A1-L5-10/R-13).",
             "Niagara compiled graphs are not translated; curve LUTs are counted, "
             "not resampled.",
             "complexity sprite_only means convertible to a plain sprite pipeline; "

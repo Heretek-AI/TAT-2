@@ -6,6 +6,7 @@ var _cb: Callable
 var _args: Array
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(instance: Object, func_name: String, args: Array = Array(), force_error := true) -> void:
 	_cb = Callable(instance, func_name)
 	_args = args
@@ -21,5 +22,6 @@ func get_value() -> Variant:
 	return await _cb.callv(_args)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func dispose() -> void:
 	_cb = Callable()

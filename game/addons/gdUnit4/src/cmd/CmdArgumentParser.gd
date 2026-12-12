@@ -6,6 +6,7 @@ var _tool_name: String
 var _parsed_commands: Dictionary = Dictionary()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(p_options: CmdOptions, p_tool_name: String) -> void:
 	_options = p_options
 	_tool_name = p_tool_name
@@ -36,6 +37,7 @@ func parse(args: Array, ignore_unknown_cmd := false) -> GdUnitResult:
 	return GdUnitResult.success(_parsed_commands.values())
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func options() -> CmdOptions:
 	return _options
 
@@ -56,6 +58,7 @@ func _parse_cmd_arguments(option: CmdOption, args: Array) -> int:
 	return 0
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _is_next_value_argument(args: PackedStringArray) -> bool:
 	if args.is_empty():
 		return false

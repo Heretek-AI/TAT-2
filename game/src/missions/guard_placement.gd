@@ -1,3 +1,4 @@
+class_name GuardPlacement
 extends RefCounted
 ## Pure guard placement rules (P0a). Kept engine-free so the standalone unit
 ## checks can exercise the same code the mission uses, with no world, no
@@ -28,7 +29,6 @@ extends RefCounted
 ## one-per-layer pick are deleted: every Always/ungrouped member spawns, in
 ## authored order. A row with missing authored spawn data is NOT a member
 ## (fail-closed; the caller counts the error -- never invented spawns).
-class_name GuardPlacement
 
 ## Authored guard buckets. The producer emits the asset name
 ## (`DA_SpawnBucket_` prefix included); `normalize_bucket()` strips both that
@@ -46,6 +46,9 @@ const GROUND_SKIP_M: float = 2.0
 
 ## Accept the producer's bare asset name and the authored object name/path.
 ## `DA_SpawnBucket_StandardGuards_Bouncers` -> `StandardGuards_Bouncers`.
+## Steam: BP_MissionSpawner_Character_C
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Character.json) /
+## UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678)
 static func normalize_bucket(bucket: String) -> String:
 	var b: String = bucket.strip_edges()
 	if b == "":
@@ -63,6 +66,9 @@ static func normalize_bucket(bucket: String) -> String:
 
 ## True only for an authored guard bucket. Hauntstable, civilians and
 ## SmartObject defensive posts are deliberately excluded.
+## Steam: BP_MissionSpawner_Character_C
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Character.json) /
+## UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678)
 static func is_guard_bucket(bucket: String) -> bool:
 	var b: String = normalize_bucket(bucket)
 	if b == "":
@@ -77,11 +83,20 @@ static func is_guard_bucket(bucket: String) -> bool:
 
 ## True when `grounded_y` is a real floor close enough to the authored marker.
 ## Non-finite values (no hit) are never acceptable.
-static func ground_delta_ok(marker_y: float, grounded_y: float, skip_m: float = GROUND_SKIP_M) -> bool:
+## Port-only: ground_delta_ok() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
+static func ground_delta_ok(
+	marker_y: float,
+	grounded_y: float,
+	skip_m: float = GROUND_SKIP_M,
+) -> bool:
 	return is_finite(grounded_y) and absf(grounded_y - marker_y) <= skip_m
 
 
 ## Eligibility is the authored 10-120 m annulus AND a guard SpawnBucket.
+## Steam: BP_MissionSpawner_Character_C
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Character.json) /
+## UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678)
 static func eligible_spawn(marker: Vector3, bucket: String, anchor: Vector3) -> bool:
 	if not is_guard_bucket(bucket):
 		return false
@@ -93,6 +108,8 @@ static func eligible_spawn(marker: Vector3, bucket: String, anchor: Vector3) -> 
 ## census shape: `SpawnType=Always`, `SpawnGroup=None`). Percent-chance and
 ## grouped spawners belong to the item-group machinery
 ## (`FTATSpawnGroup`, TAT.hpp:2754-2760), never to guard membership.
+## Port-only: is_always_ungrouped() port glue - no shipped UFunction counterpart verified; behaviour
+## anchor in file header
 static func is_always_ungrouped(row: Dictionary) -> bool:
 	var spawn_type: String = str(row.get("spawn_type", "")).strip_edges().to_lower()
 	var spawn_group: String = str(row.get("spawn_group", "")).strip_edges()
@@ -102,6 +119,9 @@ static func is_always_ungrouped(row: Dictionary) -> bool:
 ## Authored spawn-group membership selection: every `is_always_ungrouped`
 ## row, in authored order. No cap, no layer dedupe (Cycle-4 BC-72 strip).
 ## Rows missing authored spawn data are refused, never spawned.
+## Steam: BP_MissionSpawner_Character_C
+## (extracted/json/Missions/Spawners/BP_MissionSpawner_Character.json) /
+## UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678)
 static func pick(rows: Array) -> Array[Dictionary]:
 	var chosen: Array[Dictionary] = []
 	var ordered: Array = rows.duplicate()

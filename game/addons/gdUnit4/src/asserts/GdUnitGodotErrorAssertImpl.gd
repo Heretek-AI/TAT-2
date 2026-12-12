@@ -6,6 +6,7 @@ var _callable: Callable
 var _logger: GodotGdErrorMonitor.GdUnitLogger
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(callable: Callable) -> void:
 	# save the actual assert instance on the current thread context
 	GdUnitThreadManager.get_current_context().set_assert(self)
@@ -18,6 +19,7 @@ func _notification(what: int) -> void:
 		_logger.dispose()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute() -> Array[ErrorLogEntry]:
 	_logger = GodotGdErrorMonitor.GdUnitLogger.new(true, true)
 	await _callable.call()
@@ -30,15 +32,25 @@ func _report_success() -> GdUnitAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _report_error(error_message: String, failure_line_number: int = -1) -> GdUnitAssert:
 	var stack_trace := GdUnitStackTrace.new()
 	var line_number := failure_line_number if failure_line_number != -1 else stack_trace.get_line_number()
-	var failure_message := GdAssertMessages.build_failure_message(error_message, _additional_failure_message, _custom_failure_message)
+	var failure_message := GdAssertMessages.build_failure_message(
+		error_message,
+		_additional_failure_message,
+		_custom_failure_message,
+	)
 	GdAssertReports.report_error(GdUnitError.new(failure_message, line_number, stack_trace))
 	return self
 
 
-func _has_log_entry(log_entries: Array[ErrorLogEntry], type: ErrorLogEntry.Type, error: Variant) -> bool:
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
+func _has_log_entry(
+	log_entries: Array[ErrorLogEntry],
+	type: ErrorLogEntry.Type,
+	error: Variant,
+) -> bool:
 	for entry in log_entries:
 		if entry._type == type and GdObjects.equals(entry._message, error):
 			GdUnitExecutionContext.current().error_monitor.erase_log_entry(entry)
@@ -46,6 +58,7 @@ func _has_log_entry(log_entries: Array[ErrorLogEntry], type: ErrorLogEntry.Type,
 	return false
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _to_list(log_entries: Array[ErrorLogEntry]) -> String:
 	if log_entries.is_empty():
 		return "no errors"
@@ -56,6 +69,7 @@ func _to_list(log_entries: Array[ErrorLogEntry]) -> String:
 	return "\n".join(values)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_null() -> GdUnitGodotErrorAssert:
 	return _report_error("Not implemented")
 
@@ -64,6 +78,7 @@ func is_not_null() -> GdUnitGodotErrorAssert:
 	return _report_error("Not implemented")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_equal(_expected: Variant) -> GdUnitGodotErrorAssert:
 	return _report_error("Not implemented")
 
@@ -72,6 +87,7 @@ func is_not_equal(_expected: Variant) -> GdUnitGodotErrorAssert:
 	return _report_error("Not implemented")
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func override_failure_message(message: String) -> GdUnitGodotErrorAssert:
 	_custom_failure_message = message
 	return self
@@ -82,6 +98,7 @@ func append_failure_message(message: String) -> GdUnitGodotErrorAssert:
 	return self
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_success() -> GdUnitGodotErrorAssert:
 	if not _validate_callable():
 		return self
@@ -95,6 +112,7 @@ func is_success() -> GdUnitGodotErrorAssert:
 		""".dedent().trim_prefix("\n") % _to_list(log_entries))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_runtime_error(expected_error: Variant) -> GdUnitGodotErrorAssert:
 	if not _validate_callable():
 		return self
@@ -112,6 +130,7 @@ func is_runtime_error(expected_error: Variant) -> GdUnitGodotErrorAssert:
 		""".dedent().trim_prefix("\n") % [expected_error, _to_list(log_entries)])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_push_warning(expected_warning: Variant) -> GdUnitGodotErrorAssert:
 	if not _validate_callable():
 		return self
@@ -129,6 +148,7 @@ func is_push_warning(expected_warning: Variant) -> GdUnitGodotErrorAssert:
 		""".dedent().trim_prefix("\n") % [expected_warning, _to_list(log_entries)])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func is_push_error(expected_error: Variant) -> GdUnitGodotErrorAssert:
 	if not _validate_callable():
 		return self
@@ -146,6 +166,7 @@ func is_push_error(expected_error: Variant) -> GdUnitGodotErrorAssert:
 		""".dedent().trim_prefix("\n") % [expected_error, _to_list(log_entries)])
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _validate_callable() -> bool:
 	if _callable == null or not _callable.is_valid():
 		@warning_ignore("return_value_discarded")

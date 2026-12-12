@@ -53,6 +53,7 @@ var _spinner_cell_px: float = SPINNER_CELL_AUTHORED_PX
 var _spinner_frame: float = 0.0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -65,6 +66,7 @@ func _ready() -> void:
 		_poll_for_mission_ready()
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if not visible:
 		return
@@ -83,6 +85,7 @@ func _process(delta: float) -> void:
 		_spinner_rect.rotation = fposmod(_spinner_rect.rotation + delta * 3.2, TAU)
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
 		AudioManager.end_loading_silence(true)
@@ -117,6 +120,7 @@ var _poll_frames: int = 0
 var _mission_scene_frames: int = 0
 
 
+## Port-only: async mission-ready watcher glue
 func _watch_for_mission_ready() -> void:
 	if _watching_for_mission:
 		return
@@ -126,6 +130,7 @@ func _watch_for_mission_ready() -> void:
 	_poll_for_mission_ready()
 
 
+## Port-only: async poll glue
 func _poll_for_mission_ready() -> void:
 	# W5 live-playthrough race (2026-12-09): the menu calls
 	# _watch_for_mission_ready() one frame after a DEFERRED add_child; the
@@ -168,11 +173,13 @@ func _poll_for_mission_ready() -> void:
 		_poll_for_mission_ready()
 
 
+## Port-only: mission-ready callback glue
 func _on_mission_ready(_map_id: String, _stats: Dictionary) -> void:
 	_watching_for_mission = false
 	finish_loading()
 
 
+## Steam: BPUI_LoadingScreen (extracted/json/UI/BPUI_LoadingScreen.json)
 func _build_ui() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -290,6 +297,8 @@ func _build_ui() -> void:
 
 
 ## Show the overlay, reset the progress cache to 5%, keep full-brightness art.
+## Port-only: loading-API shim (authored BPUI_LoadingScreen has no progress/title widget; see
+## extracted/json/UI/BPUI_LoadingScreen.json)
 func start_loading(title: String, clue: String, map_id: String) -> void:
 	visible = true
 	# S02/S10: loading screens are explicit digital silence (no music, no
@@ -315,12 +324,14 @@ func start_loading(title: String, clue: String, map_id: String) -> void:
 
 ## Update progress: pct_0_to_1 in [0, 1] maps to the 0..100 value cache.
 ## No widget paints progress (02-24); the status string is cached unused.
+## Port-only: progress numeric cache shim (no authored ProgressBar element)
 func set_progress(pct_0_to_1: float, status_text: String) -> void:
 	_progress_value = clampf(pct_0_to_1, 0.0, 1.0) * 100.0
 	_status_text = status_text
 
 
 ## Set 100%, hide and free so the level is revealed.
+## Port-only: finish seam (Godot scene flow)
 func finish_loading() -> void:
 	_progress_value = 100.0
 	_status_text = ""
@@ -330,6 +341,7 @@ func finish_loading() -> void:
 	queue_free()
 
 
+## Steam: BPUI_LoadingScreen TextBlock_88 (extracted/json/UI/BPUI_LoadingScreen.json)
 func _update_splash(_map_id: String) -> void:
 	if _splash_rect == null:
 		return
@@ -344,6 +356,7 @@ func _update_splash(_map_id: String) -> void:
 		_splash_rect.visible = false
 
 
+## Port-only: splash texture loader glue (art authored; binding port-only)
 func _load_art(path: String) -> Texture2D:
 	if path == "":
 		return null

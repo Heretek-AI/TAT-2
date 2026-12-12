@@ -7,6 +7,7 @@ var _stage_after: IGdUnitExecutionStage = GdUnitTestCaseAfterStage.new()
 var _stage_test: IGdUnitExecutionStage = GdUnitTestCaseSingleTestStage.new()
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _execute(context: GdUnitExecutionContext) -> void:
 	fire_event(GdUnitEvent.new().test_before(context.test_case.id()))
 	while context.retry_execution():
@@ -27,6 +28,7 @@ func _execute(context: GdUnitExecutionContext) -> void:
 		fire_event(GdUnitEvent.new().test_after(context.test_case.id(), context.test_case.test_name(), statistics, reports))
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func set_debug_mode(debug_mode: bool = false) -> void:
 	super.set_debug_mode(debug_mode)
 	_stage_before.set_debug_mode(debug_mode)
@@ -48,5 +50,9 @@ func fire_test_skipped(context: GdUnitExecutionContext) -> void:
 		GdUnitEvent.SKIPPED_COUNT: 1,
 	}
 	var report := GdUnitReport.new() \
-		.create(GdUnitReport.SKIPPED, test_case.line_number(), GdAssertMessages.test_skipped(test_case.skip_info()))
+		.create(
+			GdUnitReport.SKIPPED,
+			test_case.line_number(),
+			GdAssertMessages.test_skipped(test_case.skip_info()),
+		)
 	fire_event(GdUnitEvent.new().test_after(test_case.id(), test_case.test_name(), statistics, [report]))

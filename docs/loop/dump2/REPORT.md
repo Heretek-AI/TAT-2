@@ -1,6 +1,6 @@
 # dump2 — Unattended in-game dumper for TAT-2 (Steam app 3341000)
 
-Branch `dump2` @ `a9876d0f` (forked from `origin/rewrite-2`). Date 2026-12-11.
+Branch `dump2` @ `595a0165` (current HEAD; forked from `origin/rewrite-2`). Date 2026-12-11.
 Driver: `tools/re/offline_dump/dump2/drive.sh` · census/teleport tool:
 `tools/re/offline_dump/dump2/live_actors.py` · dumps: `/tmp/opencode/dump2/`.
 No `game/` edits. No commits to `rewrite-2`/`main`; commit only on `dump2`.
@@ -62,6 +62,19 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E49 | nav run (flake) | mission loaded (`GU 128104`) but `path_polys=0` (start-poly selection) — recorded as flake, not a pass |
 | D2E64–D2E66 | Den, **contract-state write** | offsets fixed (`Contracts` @save`+0x110`, `LastActiveContract` @`+0x120`; entries `FTATContractWithStatus` tag@0x0/state@0x8 stride 0xC). D2E66 read the live save `0x414e200`: `Contract.Main.1 state 3 (Outro)` → write `2 (Objective)`, `write_bytes=1`, `set_active_bytes=8`. CityMap join still did not render (`GU 72593`, s160); `Contract.Main.1` has an **empty `Map`**, so it plausibly has no CityMap node — tutorial missions may be launched by the tutorial runner, not the map |
 | D2E80–D2E81 | FName pool scan | --find-fname walks pool blocks but finds **nothing** even for `Class`/`TATSaveGame` → scanner layout bug; discarded |
+| D2E89–D2E95 | CityMap join diagnostics | `--aim-zoff 40` makes the **`JOIN GAME` prompt appear reliably** (s120/s175); `TIMELINE_SLEEP=1` gives 1 s event granularity; keys are delivered (ESC opened the pause menu and later keys navigated to Return to Main Menu). `f` **tap and 2 s hold both fail to open the join modal** while the prompt is visible |
+| D2E97 | damaged-save confirmation | live save contract list is now **empty** (`num 0`), so no restore was possible; this explains every failed join after D2E66 |
+| D2E104 | door-aware aim + open | `path_polys=33`, 12 waypoints hit, `final 2452.2 cm`; door actors collected (class contains `Door`) and the walker now aims at the nearest door (<900 cm) before pressing `f`; no door event reached because the walker stalled before the door step |
+| D2E105 | door count + path flake | `doors_count=56` proves the door list works, but the path search returned **0** this run (start-poly flake), so the clue leg again produced no data |
+| D2E103 | path retry + cheap probe | join ok (`nav-wait numobj=128242`); path retry found `path_polys=31` (retries recorded); walker passed ~13 waypoints then wedged at `final_dist=2053.3 cm` — local probing still insufficient for interior geometry |
+| D2E102 | cheap two-direction probe | join ok (`nav-wait numobj=128125`), but `path_polys=0` — the reachable-target selection found no A* path from this run's start polys to any clue instance (flaky, as D2E98 succeeded with 24 polys) |
+| D2E101 | 4-direction probe steering | join ok (`nav-wait numobj=128304`); walker now probes w/a/d/s on stalls and commits to the best direction, but the probe cost overran the 240 s nav budget (`rc=124`) on the 27-poly clue route — implemented, not completed |
+| D2E100 | **double join ladder** | re-aim + f/space retry at +185 makes the join succeed (`nav-wait[1] numobj=128218`) after the first ladder's flake; clue nav `path_polys=27`, waypoint hits `[F,F,F,T,T,T,T,T,F,…]`, `final_dist=2687.4 cm` — alternating strafe still cannot pass doorways |
+| D2E99 | clean prefix, clue retry | ladder **missed the join** with the same timings that worked in D2E98 (`nav-wait numobj=72746` = Den) — the join is timing-flaky even on a pristine prefix; no clue data. Join success rate across attempts: D2E98 ok, D2E99 miss |
+| D2E98 | **clean Lane F prefix** | fresh copy `/tmp/opencode/tat2-dump2-prefix-clean`; join works again (`nav-wait[1] numobj=128283`); clue nav servo `path_polys=24`, waypoint hits mixed, `final_dist=876.5 cm` (not in range) |
+| D2E96 | contract restore attempt | poke at +60 read the **template** save (`data 0x0`, num 0) before the live save was available → no restore. Correlation noted: joins succeeded **before** the contract poke (D2E36–D2E61) and failed after it (D2E66+) |
+| D2E86–D2E87 | map soft-path discovery | `BP_MapNode` carries its map `TSoftObjectPtr<UWorld>` at **+0x460**: `/Game/Maps/OldManor/OldManor_P` (asset `OldManor_P`) and `/Game/Maps/Guildhall/Guildhall_P` decoded from the live object. This bypasses FName construction for known maps |
+| D2E88 | travel with a **valid** copied soft path | 40 bytes copied from `BP_MapNode+0x460` (`softpath 68b20e00…24880600…`), parms built (`parms_ok`), ProcessEvent issued; **no completion line and no world change** (`GU 72706`, Den; no Manor markers). The game survived; cleanup `leftover_game_procs: 0` |
 | D2E85 | Conv_StringToName (ParmsSize 24) | corrected: `KismetStringLibrary`, FString **by value** + FName at +16, static self = class CDO; the call **crashed the game** (`The program being debugged was signaled while in a function called from GDB`). Cleanup verified: `leftover_game_procs: 0`, `owner state unchanged`. Faking by-value FString parms through gdb is unsafe |
 | D2E82–D2E84 | `ServerInitiateTravelToWorld` (49 B) | UFunction found (`0x7fffde71e600`); FNames attempted via `KismetSystemLibrary::Conv_StringToName` (`const FString&` + FName return, static self = class CDO); call executes, but **both FNames return `0/0`**, so the travel parms carry null names and the call no-ops (world stays Den) |
 | D2E71–D2E72 | **in-process UFunction call** | `GetFtueState` UFunction located (`0x7fffde41a078`, ParmsSize 1); gdb `ProcessEvent@0x14135d0b0` call executed and returned (`ret_byte=0`, no crash) — first proven engine-side call capability |
@@ -96,6 +109,20 @@ Pre-flight `pgrep` showed no foreign TAT tree before each launch; the real
 Steam install was never launched against. D2E1 failed honestly: pid discovery
 grabbed the `steam.exe` wrapper → fixed (`cmdline[0]` must be the game exe),
 documented in `drive.sh` as the D2E1 root cause.
+
+Latest runs appended 2026-12-11 (dirs under `/tmp/opencode/dump2/`; each log
+ends `leftover_game_procs: 0`):
+
+| D2E90 | OldManor, clue alt-steer v2 | aim `116.0 cm`; nav servo `rc=5 path_polys=None final_dist=None` — negative |
+| D2E91 | OldManor, clue zoff | aim rc=2 (no readback); nav servo `rc=5` all-None — negative |
+| D2E92 | OldManor, clue zoff v2 | aim `116.2 cm`; nav servo `rc=5` all-None — negative |
+| D2E93 | CityMap join-modal read | servo `in_range=True 116.5 cm` (3 iters); keys `f,f,space,f,space`; no modal result in log |
+| D2E94 | CityMap join-focus test | servo `in_range=True 116.1 cm`; ESC then `f`×4 + centre click; `player_candidates []` at s235 |
+
+D2E85 was already recorded (§1 row + §6): `gdb-travel-world` crashed —
+`/tmp/opencode/dump2/D2E85/run_D2E85.log`: `Python Exception <class
+'gdb.error'>: The program being debugged was signaled while in a function
+called from GDB`.
 
 ## 2. Rung verdicts
 
@@ -217,6 +244,33 @@ Two Lane-A corrections proven live:
 Full tables: `docs/loop/dump2/missing107.md`, `docs/loop/dump2/unparsed86.md`,
 machine-readable `docs/loop/dump2/static_gaps.json`.
 
+**Poly-hop world-coordinate fix (D2E109–D2E111)**: the first hop
+implementation mixed nav centroids with world pawn coordinates (pawn walked the
+wrong way, dist grew to 6,425 cm). After converting every comparison/aim to
+world coordinates: hop index advances 0 → 1 → 3 → 9 of 22, then the pawn wedges
+365.7 cm from poly 9 (a wall/door) and exhausts the 160-step budget —
+`final_dist=1814.8 cm` (vs 2,452–2,849 before). Door-aware aim/`f` did not clear
+that obstacle (no door within 900 cm or the aim is not on it). The walker needs
+real collision-aware following, not feedback probing.
+
+**BLOCKED-BY-OTHER-TREE (D2E106–D2E107)**: during the live poly-hop test a
+foreign `TAT-Win64-Shipping.exe` tree (ref-build exe, `WINEPREFIX` pointing at
+`/tmp/opencode/tat2-dump2-prefix-clean/pfx`, ppid reparented to systemd) was
+alive; per the live rules the lane waited the full 10-minute budget and launched
+nothing (never killed another tree). D2E107's edge regeneration succeeded
+(`tlinks90` 1,487 + `doorlinks` 284 → merged 1,765 links) but the game runs for
+this round are blocked by that tree. Ghidra analysis (CPU-only) was relaunched
+on `/home/john/tat2_re_tools/ghidra_door` after the first project hit
+`Disk quota exceeded` on the 32 GB tmpfs `/tmp`.
+
+**Navmesh graph work (D2E46–D2E105)**: `nav_tlinks.py` adds Detour-style border
+links (OldManor 1,487 at 90 cm) and `nav_doorlinks.py` adds links through
+authored doorways (`doors=178 with_polys=63 links=284`), taking the graph from
+18,538 to 20,852 edges (components 765 → 733; A* clue 22 polys / 5,926 cm,
+purse 17 / 6,258 cm). The **poly-hop** servo (nearest path poly recomputed each
+step, next poly centroid targeted, entry ≤90 cm) is implemented but not yet
+live-tested.
+
 ## 4. Coverage matrix (exists-both / static-only / live-only / contradiction)
 
 Counting rule: EXISTS-BOTH only when the *same item* is proven in static bytes
@@ -244,6 +298,10 @@ match is recorded as class-only, never upgraded.
 BP-CDO (different objects), not a same-object contradiction.
 
 ## 5. Native legs — NEEDS-GHIDRA (0/2 queries used)
+
+Exact restore + the two read-only queries are written up in
+`docs/loop/dump2/GHIDRA_QUEUE.md` (anchors `0x14501d6b0`, `0x1411372c0`,
+`0x141137a60`, `0x141137ca0`; nothing run).
 
 `DoorProject.gpr` absent (find output empty; `/tmp/tat2_re_tools` absent), so
 no decompilation was attempted or claimed. Exact questions for the 2 budgeted
@@ -289,6 +347,58 @@ read-only queries once the project is rebuilt (steps in
    `(%rdi)`), `0x141137356`, `0x1411336cb`. Next step: derive the
    `FName::FName(const TCHAR*)` ABI from `0x1411372c0` + `0x141137a60` and call
    it directly (no FFrame, no by-value FString).
+
+   **Save-integrity finding (D2E96–D2E98)**: the `Contract.Main.1=Objective`
+   write eventually left the live save with an **empty contract list** (`num 0`),
+   and every join failed afterwards. A fresh copy of the Lane F prefix
+   (`tat2-dump2-prefix-clean`) restores joins (`nav-wait numobj=128283`) — so the
+   CityMap join itself is fine and our write was the cause. Rule for future
+   lanes: never contract-poke the only working prefix; keep a pristine copy.
+
+   **Input findings (D2E89–D2E96)**: the CityMap prompt only renders with the
+   crosshair on the building body (`--aim-zoff 40`); keys are delivered (ESC
+   opens the pause menu); `f` tap and hold both fail to open the join modal. The
+   failure correlates with the earlier `Contract.Main.1=Objective` write
+   (D2E64–D2E67): joins worked in D2E36–D2E61 and stopped afterwards. Restoring
+   the save requires poking after the Den's live save exists (a +60 poke read the
+   template, `data 0x0`).
+
+   **objdump follow-up (this run)**: `0x141137a60` is FNamePool **Store
+   internals** — it hashes (`and 0xe0000000`/`and 0x1fffffff`), walks buckets at
+   `+0x10`, compares `FNameEntry` headers and calls string compares
+   (`0x140fdbd60`/`0x140fdbf00`); it is **not** a callable
+   `FName(const TCHAR*)` ctor. The ctor wrapper's ABI cannot be derived safely
+   from these snippets alone; doing so needs a decompiler (Ghidra), which is
+   forbidden while `DoorProject.gpr` is absent. This leg is therefore
+   **BLOCKED-BY-TOOLING**, not by missing effort: every input/memory/call route
+   has been tried and evidenced. A **valid** soft path (copied from
+   `BP_MapNode+0x460`, D2E87–D2E88) was used for `ServerInitiateTravelToWorld`
+   and the call still neither completes nor travels — so the early-out is inside
+   the travel function/loading-screen path, and reading it needs Ghidra
+   (forbidden while `DoorProject.gpr` is absent).
+
+   **Ghidra queries executed (Q1+Q2, 2/2 authorized)**:
+   - `FUN_141137140` is the FName ctor: `FName(out, swappedDescriptor)` where
+     the descriptor is `{TCHAR* @0, len/bits @8, wide flag @0xC}` — wide path
+     via `FUN_141127010`/`FUN_141135630`, narrow via `FUN_141126f30` then the
+     found pool path (`FUN_141137a60(puVar5,&local_res8,&local_18)`, pool
+     `0x1493bf640`, init guard `DAT_1493bf3e7`).
+   - `FUN_14501d6b0` (ServerInitiateTravelToWorld Func) is the VM exec stub:
+     it reads FString/Map + enum locals via the frame helpers and ends with
+     `FUN_145018490(world+0x330, map, travelType)` where `world` comes from
+     `FUN_145141d50` (`vtable+0x198` → `+0x1d8`).
+   - `FUN_145018490` (323 B): if travelType 0/1 it calls `FUN_145010e60`
+     (loading screen), flips bit 0 of `*(GI+0x158)+0x330`, destroys the old
+     session's player controllers/possessed pawns whose world matches, then
+     `FUN_143e59330(world, map, 0, 0)` — the actual seamless-travel request —
+     and restores the bit. `FUN_141365720` is the FStrProperty class accessor,
+     `FUN_141368d90` the VM opcode dispatcher over `DAT_1494a20a0` (GNatives).
+   - Why the earlier call no-oped: `ServerInitiateTravelToWorld` takes
+     `(contextObj, TSoftObjectPtr<UWorld> Map, ETATTravelType)`; our parms set
+     Map from a **Den-context soft path** whose weak pointer resolves only
+     while its package is loaded, and `TravelType=0` shows the loading screen
+     + destroys controllers first — the handler needs the FTUE package loaded
+     (or a FName-built soft path) to resolve.
 
    **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
    row `Mission.Tutorial.Single` has only `QuestGraph:

@@ -13,10 +13,17 @@ extends RefCounted
 ##   * authored — the 645 lines, their `(speaker, verb, state, severity,
 ##     variant)` and whether a line carries media. The director never invents a
 ##     speaker, verb, state or line name.
-##   * PORT_DECISION — the mapping from a port cue ("SUSPICIOUS>ALERTED",
+##   * STILL_UNVERIFIED — the mapping from a port cue ("SUSPICIOUS>ALERTED",
 ##     "stash_deposit", ...) to one or more authored triples. Each mapping row
 ##     names an authored triple; a row whose triple does not exist for the
 ##     requested speaker is skipped, never rewritten.
+##   * REAP-AUDIO C-15: every row's `priority`/`cooldown_s` and `PRIORITY_HOLD_S`
+##     are NEUTRAL (0 / 0.0 s) - the shipped values live in
+##     DT_VoiceOverPriority (101-504) + DT_Audio_VoiceStateInfo CooldownMin/Max,
+##     which no producer here consumes yet (STILL_UNVERIFIED). Ties resolve by
+##     authored row order (first row wins), then round-robin variant rotation
+##     is the deterministic Port-only tie-break. Cue->(speaker,verb,state)
+##     mapping rows themselves are kept (they name authored triples only).
 ##
 ## Cooldowns / priority contract:
 ##   * a cooldown is per `(speaker, verb, state)` and starts when that exact
@@ -46,122 +53,122 @@ extends RefCounted
 ## 122 pins that gap by name; it is authored data, not a director defect.
 const GUARD_CUES: Dictionary = {
 	"NEUTRAL>SUSPICIOUS": [
-		{ "verb": "ThiefSeen", "state": "VisionStim", "priority": 20, "cooldown_s": 6.0 },
+		{ "verb": "ThiefSeen", "state": "VisionStim", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"NEUTRAL>SEARCH": [
-		{ "verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 15, "cooldown_s": 8.0 },
+		{ "verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 0, "cooldown_s": 0.0 },
 		{
 			"verb": "NoiseHeard",
 			"state": "LowSeverityNoiseSearching",
-			"priority": 10,
-			"cooldown_s": 8.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"SUSPICIOUS>NEUTRAL": [
 		{
 			"verb": "ThiefObserved",
 			"state": "LostTargetToPatrol",
-			"priority": 10,
-			"cooldown_s": 10.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"SUSPICIOUS>ALERTED": [
-		{ "verb": "CallForHelp", "state": "CallForGuards", "priority": 40, "cooldown_s": 8.0 },
-		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0 },
+		{ "verb": "CallForHelp", "state": "CallForGuards", "priority": 0, "cooldown_s": 0.0 },
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"SUSPICIOUS>SEARCH": [
-		{ "verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 15, "cooldown_s": 8.0 },
+		{ "verb": "IdleAloneOnPatrol", "state": "Searching", "priority": 0, "cooldown_s": 0.0 },
 		{
 			"verb": "NoiseHeard",
 			"state": "LowSeverityNoiseSearching",
-			"priority": 10,
-			"cooldown_s": 8.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"ALERTED>COMBAT": [
 		{
 			"verb": "ThiefObserved",
 			"state": "ChasingThiefFighting",
-			"priority": 50,
-			"cooldown_s": 8.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"ALERTED>SEARCH": [
 		{
 			"verb": "ThiefObserved",
 			"state": "ChasingThiefLostTargetSearching",
-			"priority": 25,
-			"cooldown_s": 8.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"ALERTED>NEUTRAL": [
 		{
 			"verb": "ThiefObserved",
 			"state": "LostTargetToPatrol",
-			"priority": 10,
-			"cooldown_s": 10.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"COMBAT>ALERTED": [
-		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0 },
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"COMBAT>SEARCH": [
 		{
 			"verb": "ThiefObserved",
 			"state": "ChasingThiefLostTargetSearching",
-			"priority": 25,
-			"cooldown_s": 8.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"COMBAT>NEUTRAL": [
 		{
 			"verb": "ThiefObserved",
 			"state": "LostTargetToPatrol",
-			"priority": 10,
-			"cooldown_s": 10.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"SEARCH>ALERTED": [
 		{
 			"verb": "ThiefObserved",
 			"state": "ChasingThiefLostTargetFound",
-			"priority": 35,
-			"cooldown_s": 8.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
-		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 8.0 },
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"SEARCH>NEUTRAL": [
 		{
 			"verb": "ThiefObserved",
 			"state": "LostTargetToPatrol",
-			"priority": 10,
-			"cooldown_s": 10.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"NEUTRAL>KNOCKED_OUT": [
-		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"SUSPICIOUS>KNOCKED_OUT": [
-		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"SEARCH>KNOCKED_OUT": [
-		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"ALERTED>KNOCKED_OUT": [
-		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"COMBAT>KNOCKED_OUT": [
-		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 60, "cooldown_s": 30.0 },
+		{ "verb": "ExertionCombat", "state": "KnockedOut", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"KNOCKED_OUT>NEUTRAL": [
-		{ "verb": "WakingUp", "state": "RevivedSelf", "priority": 15, "cooldown_s": 20.0 },
-		{ "verb": "IdleAloneOnPatrol", "state": "Idle", "priority": 5, "cooldown_s": 20.0 },
+		{ "verb": "WakingUp", "state": "RevivedSelf", "priority": 0, "cooldown_s": 0.0 },
+		{ "verb": "IdleAloneOnPatrol", "state": "Idle", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"KNOCKED_OUT>ALERTED": [
-		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 30, "cooldown_s": 10.0 },
+		{ "verb": "ThiefObserved", "state": "ChasingThief", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"KNOCKED_OUT>SUSPICIOUS": [
-		{ "verb": "ThiefSeen", "state": "VisionStim", "priority": 20, "cooldown_s": 10.0 },
+		{ "verb": "ThiefSeen", "state": "VisionStim", "priority": 0, "cooldown_s": 0.0 },
 	],
 }
 ## Guard exertion/attack barks, keyed by a port beat. The speaker is the guard's
@@ -180,42 +187,52 @@ const GUARD_CUES: Dictionary = {
 ##   * attacking     -> GuardAi._play_guard_attack(), the melee swing
 const GUARD_BEAT_CUES: Dictionary = {
 	"taking_damage": [
-		{ "verb": "ExertionCombat", "state": "TakingDamage", "priority": 55, "cooldown_s": 6.0 },
+		{ "verb": "ExertionCombat", "state": "TakingDamage", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"attacking": [
-		{ "verb": "ExertionCombat", "state": "Attacking", "priority": 45, "cooldown_s": 5.0 },
+		{ "verb": "ExertionCombat", "state": "Attacking", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"knocked_out_thief": [
 		{
 			"verb": "ThiefObserved",
 			"state": "ChasingThiefKnockOutThief",
-			"priority": 55,
-			"cooldown_s": 30.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# A5-19 (closable legs): caller GuardAi._hear() noise acquisition + the
 	# searching-failure fallthrough; severity split follows the authored
 	# High/Low stimulus rows. Hauntstable1 recorded all three states.
 	"noise_heard_quiet": [
-		{ "verb": "NoiseHeard", "state": "LowSeverityNoise", "priority": 18, "cooldown_s": 8.0 },
+		{ "verb": "NoiseHeard", "state": "LowSeverityNoise", "priority": 0, "cooldown_s": 0.0 },
 	],
 	"noise_heard_loud": [
-		{ "verb": "NoiseHeard", "state": "HighSeverityNoiseSearching", "priority": 22, "cooldown_s": 8.0 },
+		{
+			"verb": "NoiseHeard",
+			"state": "HighSeverityNoiseSearching",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	"noise_nothing_found": [
-		{ "verb": "NoiseHeard", "state": "NothingFoundLowSeverity", "priority": 12, "cooldown_s": 10.0 },
+		{
+			"verb": "NoiseHeard",
+			"state": "NothingFoundLowSeverity",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller GuardAi smoke block while a smoke cloud crosses LOS.
 	"smoke_cough": [
-		{ "verb": "SmokeGrenade", "state": "Cough", "priority": 20, "cooldown_s": 12.0 },
+		{ "verb": "SmokeGrenade", "state": "Cough", "priority": 0, "cooldown_s": 0.0 },
 	],
 	# caller GuardAi.play_slip() (MagicSlime slip onset).
 	"slipping": [
-		{ "verb": "SlippingLosingBalance", "state": "", "priority": 25, "cooldown_s": 10.0 },
+		{ "verb": "SlippingLosingBalance", "state": "", "priority": 0, "cooldown_s": 0.0 },
 	],
 	# caller: GuardAi.take_knockout() surviving-hit reaction.
 	"exertion_react": [
-		{ "verb": "ExertionCombat", "state": "React", "priority": 30, "cooldown_s": 6.0 },
+		{ "verb": "ExertionCombat", "state": "React", "priority": 0, "cooldown_s": 0.0 },
 	],
 }
 ## Port cue -> authored candidate triples for the player/quest beats. Speaker is
@@ -230,8 +247,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "PickupLoot",
 			"state": "Major",
-			"priority": 15,
-			"cooldown_s": 25.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: LootInventory.carry(), quest/contract relic (is_quest_item).
@@ -240,8 +257,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "TalkingLoot01",
 			"verb": "MatchLootIsPickedUp",
 			"state": "",
-			"priority": 15,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: LootInventory.carry(), first non-quest entry of a run.
@@ -250,8 +267,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "TalkingLoot01",
 			"verb": "PlayerIsCarryingLoot",
 			"state": "",
-			"priority": 10,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: none — the port has no drop-carried-loot action.
@@ -260,8 +277,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "TalkingLoot01",
 			"verb": "LootIsDropped",
 			"state": "",
-			"priority": 10,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: LootStash.deposit_all() success.
@@ -270,8 +287,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "StashInteract",
 			"state": "StoringLoot",
-			"priority": 15,
-			"cooldown_s": 20.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: GameState.phase_changed -> endgame.
@@ -280,8 +297,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "EscapePhaseStarted",
 			"state": "",
-			"priority": 30,
-			"cooldown_s": 30.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: none — the mission begin already plays the authored fairy intro pin
@@ -292,8 +309,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "MainQuestIntro",
 			"state": "Generic",
-			"priority": 20,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: AudioManager on the disguise_changed signal when integrity hits 0.
@@ -302,8 +319,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "DisguiseEnding",
 			"state": "",
-			"priority": 25,
-			"cooldown_s": 30.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: none — no authored new-objective pop-up hook exists yet.
@@ -312,8 +329,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "FairyTristan",
 			"verb": "PopUp",
 			"state": "NewObjective",
-			"priority": 20,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: VaultDoor opening path (vault_door.gd).
@@ -322,8 +339,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "OpeningVault",
 			"state": "",
-			"priority": 20,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: none — POI is a level/art term in this port, not a gameplay event.
@@ -332,8 +349,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "POI",
 			"state": "Entered",
-			"priority": 10,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: none — single-player build, no revive action.
@@ -342,8 +359,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "Reviving",
 			"state": "Teammate",
-			"priority": 20,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# caller: none — the port's loot tiers are minor/major, not mission/story.
@@ -352,8 +369,8 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "PickupLoot",
 			"state": "Mission",
-			"priority": 15,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	"pickup_loot_story": [
@@ -361,96 +378,318 @@ const EVENT_CUES: Dictionary = {
 			"speaker": "Player",
 			"verb": "PickupLoot",
 			"state": "Story",
-			"priority": 15,
-			"cooldown_s": 60.0,
+			"priority": 0,
+			"cooldown_s": 0.0,
 		},
 	],
 	# --- A5-19 closable rows (additive; each names a real authored triple) ---
 	# caller: GuardAi._hear() noise acquisition (quiet leg). Speaker is the
 	# hearing guard; both speakers recorded LowSeverityNoise.
 	"noise_heard_low": [
-		{ "speaker": "Enforcer1", "verb": "NoiseHeard", "state": "LowSeverityNoise", "priority": 18, "cooldown_s": 8.0 },
-		{ "speaker": "Hauntstable1", "verb": "NoiseHeard", "state": "LowSeverityNoise", "priority": 18, "cooldown_s": 8.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "NoiseHeard",
+			"state": "LowSeverityNoise",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "NoiseHeard",
+			"state": "LowSeverityNoise",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: GuardAi._hear() loud-stim acquisition / searching re-acquire.
 	"noise_heard_high_searching": [
-		{ "speaker": "Enforcer1", "verb": "NoiseHeard", "state": "HighSeverityNoiseSearching", "priority": 22, "cooldown_s": 8.0 },
-		{ "speaker": "Hauntstable1", "verb": "NoiseHeard", "state": "HighSeverityNoiseSearching", "priority": 22, "cooldown_s": 8.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "NoiseHeard",
+			"state": "HighSeverityNoiseSearching",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "NoiseHeard",
+			"state": "HighSeverityNoiseSearching",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: GuardAi._hear() searching fallthrough to NEUTRAL.
 	"noise_nothing_found": [
-		{ "speaker": "Enforcer1", "verb": "NoiseHeard", "state": "NothingFoundLowSeverity", "priority": 12, "cooldown_s": 10.0 },
-		{ "speaker": "Hauntstable1", "verb": "NoiseHeard", "state": "NothingFoundLowSeverity", "priority": 12, "cooldown_s": 10.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "NoiseHeard",
+			"state": "NothingFoundLowSeverity",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "NoiseHeard",
+			"state": "NothingFoundLowSeverity",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: LootContainer.break_container() (window variant has no port
 	# window-break actor; chest/door are the wired containers). Enforcer1 only.
 	"broken_window": [
-		{ "speaker": "Enforcer1", "verb": "BrokenObjectObserved", "state": "Window", "priority": 20, "cooldown_s": 15.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "BrokenObjectObserved",
+			"state": "Window",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	"broken_door": [
-		{ "speaker": "Enforcer1", "verb": "BrokenObjectObserved", "state": "Door", "priority": 20, "cooldown_s": 15.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "BrokenObjectObserved",
+			"state": "Door",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	"broken_chest": [
-		{ "speaker": "Enforcer1", "verb": "BrokenObjectObserved", "state": "Chest", "priority": 20, "cooldown_s": 15.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "BrokenObjectObserved",
+			"state": "Chest",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+	],
+	# caller: guard first sights a broken object (initial-sighting variants).
+	"broken_object_initial": [
+		{
+			"speaker": "Enforcer1",
+			"verb": "BrokenObjectObserved",
+			"state": "InitialSightingOfBrokenObject",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+	],
+	# caller: guard inspects a broken object already seen (general inspection).
+	"broken_object_inspection": [
+		{
+			"speaker": "Enforcer1",
+			"verb": "BrokenObjectObserved",
+			"state": "InspectionOfBrokenObjectGeneral",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: device reset/repair paths (door relock, fixture restore).
 	"incorrect_state": [
-		{ "speaker": "Enforcer1", "verb": "IncorrectStateObserved", "state": "General", "priority": 15, "cooldown_s": 15.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "IncorrectStateObserved",
+			"state": "General",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+	],
+	# caller: guard observes a previously wrong state now fixed.
+	"incorrect_state_fixed": [
+		{
+			"speaker": "Enforcer1",
+			"verb": "IncorrectStateObserved",
+			"state": "FixedGeneral",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+	],
+	# caller: GuardAi._hear() Heavy-stim acquisition (non-searching rows).
+	"noise_heard_high": [
+		{
+			"speaker": "Enforcer1",
+			"verb": "NoiseHeard",
+			"state": "HighSeverityNoise",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: GuardAi.take_knockout() non-lethal hit reaction (Enforcer1 only).
 	"exertion_react": [
-		{ "speaker": "Enforcer1", "verb": "ExertionCombat", "state": "React", "priority": 30, "cooldown_s": 6.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "ExertionCombat",
+			"state": "React",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: GuardAi smoke block (Enforcer1 SmokeGrenade/Cough).
 	"smoke_cough": [
-		{ "speaker": "Enforcer1", "verb": "SmokeGrenade", "state": "Cough", "priority": 20, "cooldown_s": 12.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "SmokeGrenade",
+			"state": "Cough",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: GuardAi.play_slip() (Enforcer1 SlippingLosingBalance).
 	"slipping": [
-		{ "speaker": "Enforcer1", "verb": "SlippingLosingBalance", "state": "", "priority": 25, "cooldown_s": 10.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "SlippingLosingBalance",
+			"state": "",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: Hauntstable1 GenericStim reaction beats (sound emitters/devices).
 	"generic_stim_react": [
-		{ "speaker": "Hauntstable1", "verb": "GenericStim", "state": "React", "priority": 20, "cooldown_s": 8.0 },
+		{
+			"speaker": "Hauntstable1",
+			"verb": "GenericStim",
+			"state": "React",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	"sound_emitter_affected": [
-		{ "speaker": "Hauntstable1", "verb": "Exertion", "state": "AffectedBySoundEmitter", "priority": 20, "cooldown_s": 8.0 },
+		{
+			"speaker": "Hauntstable1",
+			"verb": "Exertion",
+			"state": "AffectedBySoundEmitter",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: guard entering a private zone and seeing the thief there.
 	"inside_private_zone": [
-		{ "speaker": "Enforcer1", "verb": "ThiefObserved", "state": "InsidePrivateZoneFoundThief", "priority": 35, "cooldown_s": 15.0 },
-		{ "speaker": "Hauntstable1", "verb": "ThiefObserved", "state": "InsidePrivateZoneFoundThief", "priority": 35, "cooldown_s": 15.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "ThiefObserved",
+			"state": "InsidePrivateZoneFoundThief",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "ThiefObserved",
+			"state": "InsidePrivateZoneFoundThief",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+	],
+	# caller: guard_ai checks_thief_private_zone dwell (thief stays in a
+	# private zone past the too-long threshold). Enforcer1 rows are the
+	# *_Suspicious variants; Hauntstable1 authored both spellings.
+	"inside_private_zone_too_long": [
+		{
+			"speaker": "Enforcer1",
+			"verb": "ThiefObserved",
+			"state": "InsidePrivateZoneTooLongSuspicious",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "ThiefObserved",
+			"state": "InsidePrivateZoneTooLongSuspicious",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "ThiefObserved",
+			"state": "InsidePrivateZoneTooLong",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: two guards in proximity on patrol (cooldown-gated bark).
 	"near_other_guard": [
-		{ "speaker": "Enforcer1", "verb": "IdleAloneOnPatrol", "state": "NearOtherGuard", "priority": 8, "cooldown_s": 20.0 },
-		{ "speaker": "Hauntstable1", "verb": "IdleAloneOnPatrol", "state": "NearOtherGuard", "priority": 8, "cooldown_s": 20.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "IdleAloneOnPatrol",
+			"state": "NearOtherGuard",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "IdleAloneOnPatrol",
+			"state": "NearOtherGuard",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: guard transition into pursuit loss (target flees).
 	"chasing_flees": [
-		{ "speaker": "Enforcer1", "verb": "ThiefObserved", "state": "ChasingThiefFightingThenFlees", "priority": 25, "cooldown_s": 12.0 },
-		{ "speaker": "Hauntstable1", "verb": "ThiefObserved", "state": "ChasingThiefFightingThenFlees", "priority": 25, "cooldown_s": 12.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefFightingThenFlees",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefFightingThenFlees",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	"lost_target_evaded": [
-		{ "speaker": "Enforcer1", "verb": "ThiefObserved", "state": "ChasingThiefLostTargetEvaded", "priority": 20, "cooldown_s": 12.0 },
-		{ "speaker": "Hauntstable1", "verb": "ThiefObserved", "state": "ChasingThiefLostTargetEvaded", "priority": 20, "cooldown_s": 12.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefLostTargetEvaded",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
+		{
+			"speaker": "Hauntstable1",
+			"verb": "ThiefObserved",
+			"state": "ChasingThiefLostTargetEvaded",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: KNOCKED_OUT>NEUTRAL wake lead-in (revive progress threshold).
 	"about_to_wake": [
-		{ "speaker": "Enforcer1", "verb": "WakingUp", "state": "AboutToWakeUp", "priority": 12, "cooldown_s": 20.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "WakingUp",
+			"state": "AboutToWakeUp",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: ally revive completion (coop/revive path; single-player refuses
 	# cleanly through the director when no ally actor exists).
 	"revived_by_ally": [
-		{ "speaker": "Enforcer1", "verb": "WakingUp", "state": "RevivedByAlly", "priority": 15, "cooldown_s": 20.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "WakingUp",
+			"state": "RevivedByAlly",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 	# caller: guard first sees a quest container left open.
 	"container_seen_open": [
-		{ "speaker": "Enforcer1", "verb": "MainQuestLoot", "state": "ContainerSeenOpen", "priority": 18, "cooldown_s": 20.0 },
+		{
+			"speaker": "Enforcer1",
+			"verb": "MainQuestLoot",
+			"state": "ContainerSeenOpen",
+			"priority": 0,
+			"cooldown_s": 0.0,
+		},
 	],
 }
 ## A lower-priority line is suppressed for this long after a higher-priority one.
-const PRIORITY_HOLD_S: float = 2.0
+const PRIORITY_HOLD_S: float = 0.0  # REAP-AUDIO C-15: neutral (no invented hold); see header
 
 var _index: Dictionary = {}
 var _loaded: bool = false
@@ -464,10 +703,16 @@ var _last_pick: Dictionary = {}
 var _picks: int = 0
 var _refusals: int = 0
 var _zero_media_refusals: int = 0
+## REAP-AUDIO VO seam (section 5.3): injected knowledge provider (REAP-AI owns
+## the store). Callable(actor_id) -> Dictionary, or Dictionary actor_id ->
+## Dictionary. Null = no provider injected (knowledge_tags_for returns {}).
+var _knowledge_provider: Variant = null
 
 
 ## Loads the index `AudioWwise.vo_index()` produced. False (and a cleared
 ## index) when it is empty, so every getter stays neutral on a fresh clone.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func load_index(index: Dictionary) -> bool:
 	reset()
 	_index = index.duplicate(true)
@@ -475,11 +720,15 @@ func load_index(index: Dictionary) -> bool:
 	return _loaded
 
 
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func is_loaded() -> bool:
 	return _loaded
 
 
 ## Number of authored lines in the index (645 in the shipped extraction).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func line_count() -> int:
 	var total: int = 0
 	for speaker: Variant in _index.keys():
@@ -492,6 +741,8 @@ func line_count() -> int:
 
 
 ## Number of authored `(speaker, verb, state)` triples (76 shipped).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func triple_count() -> int:
 	var total: int = 0
 	for speaker: Variant in _index.keys():
@@ -505,21 +756,65 @@ func triple_count() -> int:
 ## Picks the authored line for a guard alertness transition.
 ## [param previous]/[param next] are the guard state names (`NEUTRAL`,
 ## `SUSPICIOUS`, `ALERTED`, `COMBAT`, `SEARCH`, `KNOCKED_OUT`).
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func vo_pick_transition(
 	previous: String,
 	next: String,
 	speaker: String,
 	now_s: float,
+	actor_id: String = "",
+	voice_line_tag: String = "",
+	conditional_assets: Dictionary = {},
 ) -> Dictionary:
 	var cue: String = "%s>%s" % [previous.strip_edges().to_upper(), next.strip_edges().to_upper()]
+	if not voice_line_tag.strip_edges().is_empty():
+		var seam: Dictionary = _seam_pick(
+			voice_line_tag,
+			speaker,
+			actor_id,
+			conditional_assets,
+			now_s,
+		)
+		if not seam.is_empty():
+			return seam
+		return _refuse(
+			cue,
+			"verb_unmapped",
+			"conditional resolution refused for '%s'" % voice_line_tag,
+		)
 	if not GUARD_CUES.has(cue):
 		return _refuse(cue, "unknown_cue", "no authored guard mapping for '%s'" % cue)
 	return _pick(cue, GUARD_CUES[cue] as Array, speaker, now_s)
 
 
 ## Picks the authored line for a player/quest cue (see [constant EVENT_CUES]).
-func vo_pick_event(cue: String, now_s: float) -> Dictionary:
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
+func vo_pick_event(
+	cue: String,
+	now_s: float,
+	actor_id: String = "",
+	voice_line_tag: String = "",
+	conditional_assets: Dictionary = {},
+	speaker: String = "",
+) -> Dictionary:
 	var key: String = cue.strip_edges().to_lower()
+	if not voice_line_tag.strip_edges().is_empty():
+		var seam: Dictionary = _seam_pick(
+			voice_line_tag,
+			speaker,
+			actor_id,
+			conditional_assets,
+			now_s,
+		)
+		if not seam.is_empty():
+			return seam
+		return _refuse(
+			key,
+			"verb_unmapped",
+			"conditional resolution refused for '%s'" % voice_line_tag,
+		)
 	if not EVENT_CUES.has(key):
 		return _refuse(key, "unknown_cue", "no authored event mapping for '%s'" % key)
 	return _pick(key, EVENT_CUES[key] as Array, "", now_s)
@@ -528,8 +823,32 @@ func vo_pick_event(cue: String, now_s: float) -> Dictionary:
 ## Picks the authored exertion/attack bark for a guard beat (see
 ## [constant GUARD_BEAT_CUES]). [param speaker] is the guard's authored speaker;
 ## a beat that speaker never recorded is refused, never borrowed.
-func vo_pick_guard_beat(cue: String, speaker: String, now_s: float) -> Dictionary:
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
+func vo_pick_guard_beat(
+	cue: String,
+	speaker: String,
+	now_s: float,
+	actor_id: String = "",
+	voice_line_tag: String = "",
+	conditional_assets: Dictionary = {},
+) -> Dictionary:
 	var key: String = cue.strip_edges().to_lower()
+	if not voice_line_tag.strip_edges().is_empty():
+		var seam: Dictionary = _seam_pick(
+			voice_line_tag,
+			speaker,
+			actor_id,
+			conditional_assets,
+			now_s,
+		)
+		if not seam.is_empty():
+			return seam
+		return _refuse(
+			key,
+			"verb_unmapped",
+			"conditional resolution refused for '%s'" % voice_line_tag,
+		)
 	if not GUARD_BEAT_CUES.has(key):
 		return _refuse(key, "unknown_cue", "no authored guard beat mapping for '%s'" % key)
 	return _pick(key, GUARD_BEAT_CUES[key] as Array, speaker, now_s)
@@ -540,11 +859,38 @@ func vo_pick_guard_beat(cue: String, speaker: String, now_s: float) -> Dictionar
 ## priority, media_count, cue, reason}`; `ok=false` carries a `reason`
 ## (`index_absent`, `unknown_cue`, `unknown_triple`, `zero_media`, `cooldown`,
 ## `priority`) and never an invented event.
-func vo_pick(cue: String, rows: Array, speaker: String, now_s: float) -> Dictionary:
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
+func vo_pick(
+	cue: String,
+	rows: Array,
+	speaker: String,
+	now_s: float,
+	actor_id: String = "",
+	voice_line_tag: String = "",
+	conditional_assets: Dictionary = {},
+) -> Dictionary:
+	if not voice_line_tag.strip_edges().is_empty():
+		var seam: Dictionary = _seam_pick(
+			voice_line_tag,
+			speaker,
+			actor_id,
+			conditional_assets,
+			now_s,
+		)
+		if not seam.is_empty():
+			return seam
+		return _refuse(
+			cue,
+			"verb_unmapped",
+			"conditional resolution refused for '%s'" % voice_line_tag,
+		)
 	return _pick(cue, rows, speaker, now_s)
 
 
 ## Seconds before the exact `(speaker, verb, state)` triple may play again.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func cooldown_remaining(
 	speaker: String,
 	verb: String,
@@ -560,6 +906,8 @@ func cooldown_remaining(
 
 
 ## Forgets every cooldown, rotation offset and the priority window.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func reset() -> void:
 	_index = {}
 	_loaded = false
@@ -571,11 +919,14 @@ func reset() -> void:
 	_picks = 0
 	_refusals = 0
 	_zero_media_refusals = 0
+	_knowledge_provider = null
 
 
 ## Forgets only the cooldowns, rotation cursors and priority window. The index
 ## stays loaded, so a scene change or a QA probe can start from a clean slate
 ## without re-reading the authored document.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func reset_cooldowns() -> void:
 	_cooldowns = {}
 	_rotation = {}
@@ -585,6 +936,8 @@ func reset_cooldowns() -> void:
 
 
 ## QA surface: what this director holds and what it refused.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func report() -> Dictionary:
 	return {
 		"loaded": _loaded,
@@ -604,6 +957,8 @@ func report() -> Dictionary:
 ## Authored line names this director can reach through a mapped cue (every
 ## candidate row that exists in the index). Used by suite 122 to prove the
 ## mapping never names a line outside the 645.
+## Port-only: port pure VO selector over the extracted Play_VO_* index; no shipped Script
+## director
 func mapped_events() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for cue: Variant in GUARD_CUES.keys():
@@ -628,10 +983,265 @@ func mapped_events() -> PackedStringArray:
 
 
 # =========================================================================
+# Knowledge seam (REAP-AUDIO section 5.3; REAP-AI owns the store)
+# =========================================================================
+
+
+## Injects the knowledge provider: a Callable(actor_id)->Dictionary or a
+## Dictionary actor_id->Dictionary. Mechanism only - the store is REAP-AI's
+## (STILL_UNVERIFIED). Pass null to clear.
+## Steam: OSEVoiceLineKnowledge.hpp:45-50 UOSEVoiceLineKnowledgeComponent
+## {_voiceLineDataMap, _individualKnowledgeComponent}
+## Port-only: port injection mechanism (Godot has no UE component lookup)
+func set_knowledge_provider(provider: Variant) -> void:
+	_knowledge_provider = provider
+
+
+## Knowledge tag container for [param actor_id] ({String: bool}), or {} when
+## no provider is injected / the store has no entry. Keys are TagName strings
+## from the VOLC vocabulary only (extracted/json/AI/VO/Conditional/VOLC_*.json
+## section 5.1); nothing is invented here.
+## Steam: OSEVoiceLineKnowledge.hpp:45-50; OSEVoiceLineKnowledge.hpp:37-43
+## Port-only: port store bridge; truth is owned by REAP-AI's store
+func knowledge_tags_for(actor_id: String) -> Dictionary:
+	if _knowledge_provider is Callable:
+		var cb: Callable = _knowledge_provider as Callable
+		if cb.is_valid():
+			var got: Variant = cb.call(actor_id)
+			return (got as Dictionary).duplicate(true) if got is Dictionary else {}
+	if _knowledge_provider is Dictionary:
+		var row: Variant = (_knowledge_provider as Dictionary).get(actor_id, null)
+		return (row as Dictionary).duplicate(true) if row is Dictionary else {}
+	return {}
+
+
+## Evaluates one VOLC `FGameplayTagQuery` against [param tags]. Parses the
+## authored AutoDescription ALL/NONE/AND/OR expansion (e.g.
+## "ALL(AI.Object.Broken.Door)" / "ALL(Status.Indoors) AND NONE(...)").
+## Unknown form (including any token-stream-only query) returns false.
+## Token-stream opcodes are UNKNOWN (documented): only AutoDescription
+## semantics are evaluated here.
+## Steam: OSEVoiceLineKnowledge.hpp:4-12 FVoiceLineWithCondition
+## {_tagConditionsToMeet}; extracted/json/AI/VO/Conditional/VOLC_*.json
+## Port-only: port AutoDescription parser (no UE query evaluator in Godot)
+func tag_query_matches(query: Dictionary, tags: Dictionary) -> bool:
+	var desc: String = str(query.get("AutoDescription", "")).strip_edges()
+	if desc.is_empty():
+		return false
+	return _eval_auto_description(desc, tags) == 1
+
+
+## Recursive-descent over the AutoDescription grammar:
+##   expr := term (("AND"|"OR") term)* ; term := ALL(tags) | NONE(tags) | tag
+## Returns 1 (true), 0 (false) or -1 (unknown form). Space-tolerant.
+## Port-only: port parser helper for tag_query_matches
+func _eval_auto_description(text: String, tags: Dictionary) -> int:
+	var holder: Dictionary = { "pos": 0 }
+	var result: int = -1
+	var pending_op: String = ""
+	var end: int = text.length()
+	while int(holder["pos"]) < end:
+		var pos: int = int(holder["pos"])
+		while pos < end and text[pos] == " ":
+			pos += 1
+		holder["pos"] = pos
+		if pos >= end:
+			break
+		if result >= 0:
+			if text.substr(pos, 4) == "AND ":
+				pending_op = "AND"
+				pos += 4
+			elif text.substr(pos, 3) == "OR ":
+				pending_op = "OR"
+				pos += 3
+			else:
+				return -1
+			while pos < end and text[pos] == " ":
+				pos += 1
+			holder["pos"] = pos
+			if pos >= end:
+				return -1
+		var term: int = _eval_term(text, tags, holder)
+		if term < 0:
+			return -1
+		if result < 0:
+			result = term
+		elif pending_op == "OR":
+			result = 1 if (result == 1 or term == 1) else 0
+		else:
+			result = 1 if (result == 1 and term == 1) else 0
+		pending_op = ""
+	return result
+
+
+## One ALL(...)/NONE(...)/bare-tag term. Returns 1/0, or -1 when unknown.
+## [param holder] carries {"pos": int} advanced past the eaten characters.
+## Port-only: port parser helper for _eval_auto_description
+func _eval_term(text: String, tags: Dictionary, holder: Dictionary) -> int:
+	var end: int = text.length()
+	var cur: int = int(holder["pos"])
+	if cur >= end:
+		return -1
+	var is_all: bool = text.substr(cur, 4) == "ALL("
+	var is_none: bool = text.substr(cur, 5) == "NONE("
+	if is_all or is_none:
+		cur += 4 if is_all else 5
+		var close: int = text.find(")", cur)
+		if close < 0:
+			return -1
+		var inside: String = text.substr(cur, close - cur)
+		holder["pos"] = close + 1
+		var acc: bool = true
+		for tok_v: Variant in inside.split(",", false):
+			var tok: String = str(tok_v).strip_edges()
+			if tok.is_empty():
+				continue
+			var present: bool = bool(tags.get(tok, false))
+			if is_all and not present:
+				acc = false
+			if is_none and present:
+				acc = false
+		return 1 if acc else 0
+	var stop: int = cur
+	while stop < end and text[stop] != " " and text[stop] != ")" and text[stop] != ",":
+		stop += 1
+	if stop == cur:
+		return -1
+	holder["pos"] = stop
+	var bare: String = text.substr(cur, stop - cur).strip_edges()
+	if bare == "AND" or bare == "OR":
+		return -1
+	return 1 if bool(tags.get(bare, false)) else 0
+
+
+## VOLC resolution over passed VOLC-shaped asset dicts: first matching
+## `_linesWithConditions` row -> `_tagToPlayIfConditionsMet`; weighted rows ->
+## deterministic weighted pick by [param rng_seed] over
+## `_tagsToPlayIfConditionsMetWithWeights`/`_totalWeight`; no match ->
+## `_defaultVoiceVerbTag`; unknown asset -> "". [param conditional_assets]
+## maps VoiceLine tag -> asset Dictionary (VOLC shape:
+## {_voiceLineTag, _defaultVoiceVerbTag, _linesWithConditions[]}). Token-stream
+## opcodes UNKNOWN (AutoDescription only - see tag_query_matches).
+## Steam: OSEVoiceLineKnowledge.hpp:29-35 UOSEConditionalVoiceLineDataAsset
+## {_voiceLineTag, _defaultVoiceVerbTag, _linesWithConditions};
+## OSEVoiceLineKnowledge.hpp:4-12,14-19 FVoiceLineWithCondition /
+## FVoiceLineWithWeight{TagToPlay, Weight};
+## extracted/json/AI/VO/Conditional/VOLC_*.json (8 assets)
+## Port-only: port resolver over caller-supplied asset dicts (REAP-AI owns loading)
+func resolve_conditional_verb(
+	voice_line_tag: String,
+	tags: Dictionary,
+	rng_seed: int = 0,
+	conditional_assets: Dictionary = {},
+) -> String:
+	var asset: Variant = conditional_assets.get(voice_line_tag.strip_edges(), null)
+	if not (asset is Dictionary):
+		return ""
+	var props: Dictionary = asset
+	if props.has("Properties") and props["Properties"] is Dictionary:
+		props = props["Properties"] as Dictionary
+	var lines: Array = props.get("_linesWithConditions", []) as Array
+	for row_v: Variant in lines:
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v as Dictionary
+		var query: Dictionary = row.get("_tagConditionsToMeet", {}) as Dictionary
+		if not tag_query_matches(query, tags):
+			continue
+		var weighted: Array = row.get("_tagsToPlayIfConditionsMetWithWeights", []) as Array
+		var total: int = int(row.get("_totalWeight", 0))
+		if not weighted.is_empty() and total > 0:
+			return _weighted_pick(weighted, total, rng_seed)
+		var single: String = str(row.get("_tagToPlayIfConditionsMet", ""))
+		if not single.is_empty() and single != "None":
+			return single
+		if not weighted.is_empty():
+			return _weighted_pick(weighted, total, rng_seed)
+		return ""
+	return str(props.get("_defaultVoiceVerbTag", ""))
+
+
+## Deterministic weighted pick: xorshift-style hash of [param rng_seed] mod
+## total, walked in authored order over {TagToPlay, Weight} rows. Never
+## unseeded randi() (shipped UE rand is not reproduced - documented Port-only
+## determinism).
+## Port-only: port deterministic seeded pick; no shipped Script equivalent
+func _weighted_pick(weighted: Array, total: int, rng_seed: int) -> String:
+	if weighted.is_empty() or total <= 0:
+		return ""
+	var h: int = (rng_seed * 1_103_515_245 + 12_345) & 0x7fffffff
+	var roll: int = h % total
+	var acc: int = 0
+	for row_v: Variant in weighted:
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v as Dictionary
+		var tag: String = str(row.get("TagToPlay", row.get("tag", "")))
+		var w: int = int(row.get("Weight", row.get("weight", 0)))
+		if tag.is_empty() or w <= 0:
+			continue
+		acc += w
+		if roll < acc:
+			return tag
+	return str(((weighted[weighted.size() - 1] as Dictionary).get("TagToPlay", "")))
+
+
+## Bridge VoiceVerb tag -> index triple. REFUSAL (REAP-AUDIO section 5.3):
+## VoiceVerb dotted hierarchies do not tokenise 1:1 onto
+## Play_VO_<Speaker>_<Line>_<Verb>_<State>_... names and NO producer mapping
+## them exists today, so this always returns {} with reason "verb_unmapped"
+## (STILL_UNVERIFIED). Never borrows another verb/speaker.
+## Steam: OSEVoiceLineKnowledge.hpp:37-43 (GetVoiceVerbFromKnowledge /
+## GetVoiceVerbFromConditionalLineWithTagContainer);
+## extracted/json/AI/VO/Conditional/VOLC_*.json (_defaultVoiceVerbTag values)
+## Port-only: port refusal bridge; mapping producer does not exist
+func triple_for_verb(_voice_verb_tag: String, _speaker: String) -> Dictionary:
+	return { "reason": "verb_unmapped" }
+
+
+## Seam-first pick used by vo_pick_*: resolves the conditional verb from the
+## speaker's knowledge tags, bridges via triple_for_verb, and only then
+## indexes. Returns {} (refusal, no borrow) whenever any leg refuses -
+## triple_for_verb currently always refuses (verb_unmapped).
+## Steam: OSEVoiceLineKnowledge.hpp:37-43,45-50; VOLC assets (section 5.1)
+## Port-only: port seam glue over the generated VO index
+func _seam_pick(
+	voice_line_tag: String,
+	speaker: String,
+	actor_id: String,
+	conditional_assets: Dictionary,
+	now_s: float,
+) -> Dictionary:
+	if not _loaded:
+		return {}
+	var tags: Dictionary = knowledge_tags_for(actor_id)
+	var verb: String = resolve_conditional_verb(
+		voice_line_tag,
+		tags,
+		int(now_s * 1000.0),
+		conditional_assets,
+	)
+	if verb.is_empty():
+		return {}
+	var triple: Dictionary = triple_for_verb(verb, speaker)
+	if triple.is_empty() or triple.has("reason"):
+		return {}
+	var rows: Array = [{
+		"speaker": speaker,
+		"verb": str(triple.get("verb", "")),
+		"state": str(triple.get("state", "")),
+		"priority": 0,
+		"cooldown_s": 0.0,
+	}]
+	return _pick(voice_line_tag, rows, speaker, now_s)
+
+
+# =========================================================================
 # Internals
 # =========================================================================
 
 
+## Port-only: _pick() port lookup/index helper; no shipped counterpart verified
 func _pick(cue: String, rows: Array, speaker_override: String, now_s: float) -> Dictionary:
 	if not _loaded:
 		return _refuse(cue, "index_absent", "audio_wwise.json VO index is absent")
@@ -721,6 +1331,7 @@ func _pick(cue: String, rows: Array, speaker_override: String, now_s: float) -> 
 	return _last_pick.duplicate(true)
 
 
+## Port-only: _refuse() port refusal-record helper; no shipped counterpart
 func _refuse(cue: String, reason: String, detail: String) -> Dictionary:
 	_refusals += 1
 	return {
@@ -732,10 +1343,12 @@ func _refuse(cue: String, reason: String, detail: String) -> Dictionary:
 	}
 
 
+## Port-only: _key() port lookup/index helper; no shipped counterpart verified
 func _key(speaker: String, verb: String, state: String) -> String:
 	return "%s\u001f%s\u001f%s" % [speaker, verb, state]
 
 
+## Port-only: _rows() port lookup/index helper; no shipped counterpart verified
 func _rows(speaker: String, verb: String, state: String) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	var by_verb: Variant = _index.get(speaker, null)
@@ -753,6 +1366,7 @@ func _rows(speaker: String, verb: String, state: String) -> PackedStringArray:
 	return out
 
 
+## Port-only: _media_count() port media-count helper over VO index; no shipped counterpart
 func _media_count(speaker: String, verb: String, state: String, event: String) -> int:
 	var by_verb: Variant = _index.get(speaker, null)
 	if not (by_verb is Dictionary):

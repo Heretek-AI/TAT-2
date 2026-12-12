@@ -33,6 +33,7 @@ var _dialogue: Node = null
 var _last_talk_frame: int = -1
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	super._ready()
 	add_to_group("interactables")
@@ -40,6 +41,7 @@ func _ready() -> void:
 
 
 ## Quest NPCs hold their pinned spot: gravity only, no wander, idle animation.
+## Port-only: _physics_process() Godot _physics_process glue; shipped tick is a UE actor tick
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
@@ -52,6 +54,8 @@ func _physics_process(delta: float) -> void:
 
 
 ## Must be called before add_child (CivilianNPC.setup contract).
+## Steam: CLS_Personal_Spider_03/04 clue sets
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/03/CLS_Personal_Spider_03.json)
 func setup_npc(
 	p_anchor_id: String,
 	p_thief_id: String,
@@ -65,6 +69,8 @@ func setup_npc(
 	set_meta("personal_quest_anchor", anchor_id)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt(
 		"interact",
@@ -72,6 +78,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * INTERACT_HEIGHT_M
 
@@ -81,6 +89,8 @@ func get_interact_point() -> Vector3:
 ##   {ok, first, text, stage, previous, granted}
 ## `text` is the authored first line on the beat transition and the authored
 ## follow-up on every later interaction.
+## Steam: CLS_Personal_Spider_03/04 clue sets
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/03/CLS_Personal_Spider_03.json)
 func resolve_talk() -> Dictionary:
 	var stage: String = PersonalQuestScript.stage_for(thief_id)
 	match anchor_id:
@@ -112,6 +122,7 @@ func resolve_talk() -> Dictionary:
 	}
 
 
+## Port-only: _payload() port dialogue-payload builder; no shipped counterpart
 func _payload(first: bool, beat_stage: String, advance: Dictionary) -> Dictionary:
 	var beat: Dictionary = PersonalQuestScript.beat_for(beat_stage)
 	var dialogue: Dictionary = beat.get("dialogue", {}) as Dictionary
@@ -126,6 +137,8 @@ func _payload(first: bool, beat_stage: String, advance: Dictionary) -> Dictionar
 	}
 
 
+## Steam: CLS_Personal_Spider_03/04 clue sets
+## (extracted/json/Gameplay/Clues/ClueSets/Character/Spider/03/CLS_Personal_Spider_03.json)
 func interact(_actor: Node) -> void:
 	if not is_inside_tree():
 		return
@@ -143,6 +156,7 @@ func interact(_actor: Node) -> void:
 		dialogue.call("open", host, str(payload.get("text", "")))
 
 
+## Port-only: _dialogue_open() port dialogue glue; shipped dialogue surface not verified
 func _dialogue_open() -> bool:
 	return _dialogue != null and is_instance_valid(_dialogue) and bool(_dialogue.call("is_open"))
 
@@ -150,6 +164,7 @@ func _dialogue_open() -> bool:
 ## Lazily create the modal under the HUD so it inherits the HUD CanvasLayer and
 ## process mode. Returns null when no HUD/host exists (headless mock calls can
 ## still resolve_talk() directly).
+## Port-only: _ensure_dialogue() port lazy-init glue; no shipped counterpart
 func _ensure_dialogue(host: Node) -> Node:
 	if _dialogue != null and is_instance_valid(_dialogue) and _dialogue.is_inside_tree():
 		return _dialogue
@@ -165,12 +180,14 @@ func _ensure_dialogue(host: Node) -> Node:
 
 ## The closing press must not re-enter the actor on the same frame even when
 ## the dialogue's _input happens to run before the player's.
+## Port-only: _on_dialogue_closed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_dialogue_closed() -> void:
 	_last_talk_frame = Engine.get_process_frames()
 
 
 ## Same HUD lookup the loot containers and doors use: mission.hud first, then
 ## the "hud" group.
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null

@@ -82,17 +82,21 @@ var _sample_calls: int = 0
 var _sample_computes: int = 0
 
 
+## Port-only: Godot Light3D registry add; shipped UE has no light-probe registry func
 func register_light(light: Light3D) -> void:
 	if not registered_lights.has(light):
 		registered_lights.append(light)
 
 
+## Port-only: Godot Light3D registry clear for the port probe; no shipped counterpart
 func clear_lights() -> void:
 	registered_lights.clear()
 	disabled_until.clear()
 	_clear_slots()
 
 
+## Port-only: Slithersap short-circuit toggles Godot Light3D.visible; no shipped func
+## (shipped game has no such light-toggle helper)
 func short_circuit_lights(
 	origin: Vector3,
 	radius: float,
@@ -113,6 +117,7 @@ func short_circuit_lights(
 	return count
 
 
+## Port-only: Godot _process-style re-enable of short-circuited lights; no shipped counterpart
 func tick(now_sec: float) -> void:
 	for l in registered_lights:
 		if not is_instance_valid(l):
@@ -125,6 +130,7 @@ func tick(now_sec: float) -> void:
 
 
 ## Returns how many times sampling actually recomputed (used by tests).
+## Port-only: test telemetry counter for the port sampler cache; no shipped counterpart
 func sample_compute_count() -> int:
 	return _sample_computes
 
@@ -132,6 +138,7 @@ func sample_compute_count() -> int:
 ## P2-D6: _sample_calls was write-only telemetry. Total sample_visibility
 ## invocations (including 80 ms / 0.75 m cache hits); compare against
 ## sample_compute_count() to see the throttle/cache hit rate.
+## Port-only: test telemetry for sampler invocations incl. cache hits; no shipped counterpart
 func sample_call_count() -> int:
 	return _sample_calls
 
@@ -140,6 +147,8 @@ func sample_call_count() -> int:
 ## multiplier 0.15..1.0. Guards multiply their fresh sight range by this value.
 ## Endpoints are the authored keys; between them the authored zero-tangent cubic
 ## is smoothstep. Output stays inside the unchanged clamp range.
+## Steam: CurveFloat /Game/AI/Data/C_LightIntensityToRangeMultiplier
+## (extracted/json/AI/Data/C_LightIntensityToRangeMultiplier.json)
 static func light_intensity_range_multiplier(intensity: float) -> float:
 	var t: float = clampf(intensity, 0.0, 1.0)
 	var v0: float = _curve_endpoint(LIGHT_INTENSITY_CURVE, 0.0, LIGHT_INTENSITY_RANGE_MIN)
@@ -154,6 +163,8 @@ static func light_intensity_range_multiplier(intensity: float) -> float:
 ## C_MovementSpeedToMinimumLightDetectionValue: movement speed in cm/s -> the
 ## minimum light-detection value (0..0.1) a moving player contributes even when
 ## the sampled light is darker. Callers take max(sampled_light, this value).
+## Steam: CurveFloat /Game/AI/Data/C_MovementSpeedToMinimumLightDetectionValue
+## (extracted/json/AI/Data/C_MovementSpeedToMinimumLightDetectionValue.json)
 static func minimum_light_detection_for_speed(speed_cm_s: float) -> float:
 	var clamped: float = clampf(speed_cm_s, 0.0, MOVEMENT_SPEED_LIGHT_MAX_CM_S)
 	var v0: float = _curve_endpoint(MOVEMENT_SPEED_LIGHT_CURVE, 0.0, MOVEMENT_SPEED_LIGHT_MIN_VALUE)
@@ -172,6 +183,8 @@ static func minimum_light_detection_for_speed(speed_cm_s: float) -> float:
 ## One authored key value of a light curve. `documented` is returned when the
 ## generated index/table is unreadable, so a producer-less boot keeps the exact
 ## constants this file shipped with.
+## Port-only: generated curves.json endpoint read with documented fallback
+## (no shipped func; CurveFloat assets are CURVE_LIGHT/CURVE_SPEED above)
 static func _curve_endpoint(curve_name: String, x: float, documented: float) -> float:
 	var gd: Node = _game_data_node()
 	if gd == null or not gd.has_method("eval_standalone_curve"):
@@ -180,6 +193,8 @@ static func _curve_endpoint(curve_name: String, x: float, documented: float) -> 
 	return documented if is_nan(got) else got
 
 
+## Port-only: Godot GameData autoload lookup so the static curve read tolerates
+## a producer-less tree; no shipped counterpart
 static func _game_data_node() -> Node:
 	if _game_data != null and is_instance_valid(_game_data):
 		return _game_data
@@ -195,10 +210,14 @@ static func _game_data_node() -> Node:
 ## and must read as the pre-lighting-wave 0.9 so fixing the render scale did not
 ## silently halve detection. Hand-placed Godot lights use the same energy space.
 ## Directional lights bypass this helper (0.25 factor in sample_visibility).
+## Port-only: energy-to-weight clamp restoring the pre-lighting-wave response
+## (no shipped UE helper with this clamp)
 static func light_visibility_weight(energy: float) -> float:
 	return clampf(energy * LIGHT_ENERGY_TO_VISIBILITY, LIGHT_VISIBILITY_MIN, LIGHT_VISIBILITY_MAX)
 
 
+## Port-only: Godot raycast light sampler (occlusion, spot cone, cache slots);
+## shipped detection is a BP/component flow, not this func
 func sample_visibility(
 	world_pos: Vector3,
 	space_state: PhysicsDirectSpaceState3D,
@@ -276,6 +295,8 @@ func sample_visibility(
 ## H1 helper: ray from the sample point toward the directional source.
 ## Returns true (occluded) on any blocking hit; fail-open (false) when the
 ## physics space is unusable so a bad query never reports full darkness.
+## Port-only: directional-light occlusion ray helper for sample_visibility
+## (no shipped counterpart)
 func _directional_occluded(
 	light: DirectionalLight3D,
 	world_pos: Vector3,
@@ -302,6 +323,7 @@ func _directional_occluded(
 
 ## H4: ring-store one computed value; two slots cover the player + guard
 ## sampler pair without thrash.
+## Port-only: two-slot sampler cache invalidation helper; no shipped counterpart
 func _clear_slots() -> void:
 	_slot_pos.clear()
 	_slot_val.clear()
@@ -314,6 +336,8 @@ func _clear_slots() -> void:
 ## every light; basis vectors matter for spots and directionals (a rotated
 ## omni is symmetric, so its basis is excluded to avoid false misses).
 ## Energy is included so a retuned light recomputes too.
+## Port-only: light-transform/energy signature keying the H4 cache slots
+## (no shipped counterpart)
 func _lights_signature() -> Array:
 	var sig: Array = []
 	sig.append(registered_lights.size())
@@ -332,6 +356,7 @@ func _lights_signature() -> Array:
 	return sig
 
 
+## Port-only: ring-store for one sampler cache slot; no shipped counterpart
 func _store_slot(world_pos: Vector3, value: float, now_ms: int, sig: Array) -> void:
 	if _slot_pos.size() < 2:
 		_slot_pos.append(world_pos)

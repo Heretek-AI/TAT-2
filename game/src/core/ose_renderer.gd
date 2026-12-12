@@ -31,6 +31,7 @@ var _last_view_size: Vector2 = Vector2.ZERO
 ## H-H06: the fullscreen NPR/SNN quad must track a camera FOV change (zoom,
 ## FOV kick, ADS). Poll the camera rather than wait for a signal Godot 4.7
 ## does not emit on Camera3D.
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(_delta: float) -> void:
 	if _camera == null or _quad == null:
 		return
@@ -40,6 +41,8 @@ func _process(_delta: float) -> void:
 		_resize()
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 static func attach(camera: Camera3D) -> OSERenderer:
 	var renderer := OSERenderer.new()
 	renderer.name = "OSERenderer"
@@ -49,6 +52,7 @@ static func attach(camera: Camera3D) -> OSERenderer:
 	return renderer
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = POST_SHADER
@@ -73,6 +77,7 @@ func _build() -> void:
 		vp.size_changed.connect(_resize)
 
 
+## Port-only: _resize() port viewport-resize glue; no shipped counterpart
 func _resize() -> void:
 	if _camera == null or _quad == null or _quad.mesh == null:
 		return
@@ -92,6 +97,8 @@ func _resize() -> void:
 	quad.size = Vector2(w, h)
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_npr(enabled: bool) -> void:
 	_npr = enabled
 	if _mat != null:
@@ -99,6 +106,8 @@ func set_npr(enabled: bool) -> void:
 	_refresh_visible()
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_snn(enabled: bool, intensity: float = 0.65) -> void:
 	_snn = enabled
 	_snn_effect = clampf(intensity, 0.0, 1.0) if enabled else 0.0
@@ -108,12 +117,16 @@ func set_snn(enabled: bool, intensity: float = 0.65) -> void:
 	_refresh_visible()
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_snn_effect(intensity: float) -> void:
 	_snn_effect = clampf(intensity, 0.0, 1.0)
 	if _mat != null:
 		_mat.set_shader_parameter("snn_effect", _snn_effect)
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func set_npr_strength(strength: float) -> void:
 	if _mat != null:
 		_mat.set_shader_parameter("ink_strength", clampf(strength, 0.0, 2.0))
@@ -124,13 +137,19 @@ func _refresh_visible() -> void:
 		_quad.visible = _npr or _snn
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func is_npr_active() -> bool:
 	return _npr
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func is_snn_active() -> bool:
 	return _snn
 
 
+## Port-only: port camera-quad NPR/SNN post pass; shipped OSE rendering is material/shader side,
+## no Script function
 func get_post_material() -> ShaderMaterial:
 	return _mat

@@ -8,6 +8,15 @@ const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
+## Authored UE pickup sounds (BP_ReadableClueActor_Base CDO): first read plays
+## _localInteractSound, re-read plays _localAlreadyReadInteractSound. Fired
+## best-effort via the events join (AudioManager.play_ui, A5-15): pinning the
+## cue name means even an audio-less headless run leaves the request visible.
+const SFX_FIRST_READ: String = "Play_Clues_ReadCluePopUp"
+const SFX_ALREADY_READ: String = "Play_Clues_ReadCluePopUp_PreviouslyRead"
+
+## Last requested authored cue (lantern last_sfx_cue pattern): empty until the
+## first interact, otherwise the SFX_* above.
 
 @export var clue_title: String = "Contract Clue"
 @export var clue_body: String = "Check the guard patrol schedule near the courtyard."
@@ -25,11 +34,13 @@ var fact_source: String = "clue"
 var fact_source_item_tag: String = ""
 var fact_source_index: int = -1
 var collected: bool = false
+var last_sfx_cue: String = ""
 var visual_root: Node3D
 var mesh_inst: MeshInstance3D
 var label: Label3D
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	# A5-01: BP_ReadableClueActor_Base authors LootGlint_GEN_VARIABLE =
@@ -78,6 +89,7 @@ func _ready() -> void:
 	add_child(label)
 
 
+## Port-only: _build_parchment_fallback() Godot node/visual construction glue; shipped
 func _build_parchment_fallback() -> void:
 	mesh_inst = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
@@ -92,12 +104,15 @@ func _build_parchment_fallback() -> void:
 	visual_root.add_child(mesh_inst)
 
 
+## Steam: BP_ReadableClueActor_Base_C
+## (extracted/json/Gameplay/Clues/Readable/BP_ReadableClueActor_Base.json)
 func interact(actor: Node) -> void:
 	# H-H15: the first read collects (facts once, signal once, noise once);
 	# later presses re-open the parchment reader + re-toast the title hint and
 	# stay silent otherwise: no fact re-grant, no clue_collected re-emit, no
 	# noise. `collected` keeps its loot/XP meaning.
 	if collected:
+		_play_read_cue(SFX_ALREADY_READ)
 		var hud_r: Node = _find_hud()
 		if hud_r != null and hud_r.has_method("show_clue_reader"):
 			hud_r.call(
@@ -113,6 +128,7 @@ func interact(actor: Node) -> void:
 			)
 		return
 	collected = true
+	_play_read_cue(SFX_FIRST_READ)
 	for fact_id: String in fact_ids:
 		GameState.grant_fact(
 			fact_id,
@@ -139,6 +155,8 @@ func interact(actor: Node) -> void:
 		fade_tween.tween_property(visual_root, "scale", Vector3(0.85, 0.85, 0.85), 0.25)
 
 
+## Port-only: interact-protocol seam (get_interact_prompt) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt(
 		"interact",
@@ -148,10 +166,14 @@ func get_interact_prompt() -> String:
 
 ## Interaction LOS point (W2): the note lies flat on its surface; +0.35 m puts
 ## the LOS target just above the paper instead of inside it.
+## Port-only: interact-protocol seam (get_interact_point) - Godot port contract, no shipped
+## UFunction counterpart
 func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 0.35
 
 
+## Port-only: interact-protocol seam (set_highlighted) - Godot port contract, no shipped UFunction
+## counterpart
 func set_highlighted(on: bool) -> void:
 	if label != null and not collected:
 		label.visible = on
@@ -161,10 +183,30 @@ func set_highlighted(on: bool) -> void:
 		XrayOverlay.set_xray_highlight(visual_root, on, "clue")
 
 
+## Port-only: interact-protocol seam (set_xray_highlight) - Godot port contract, no shipped
+## UFunction counterpart
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
 
 
+## Authored read sounds via the AudioManager events join (play_ui routes a
+## "Play_*" name straight to fire_event, A5-15). Best-effort like the lantern
+## hook: a missing AudioManager never breaks the read, and the request is
+## still recorded in `last_sfx_cue`. The cue may fail headless (no real bank
+## clip) without changing the assertion surface.
+## Port-only: _play_read_cue() port audio-cue glue; authored cue names cited at call sites
+func _play_read_cue(cue: String) -> void:
+	last_sfx_cue = cue
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am == null or not am.has_method("play_ui"):
+		return
+	am.call("play_ui", cue)
+
+
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null

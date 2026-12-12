@@ -5,6 +5,8 @@ extends Area3D
 var mission_ctrl: Node = null
 
 
+## Steam: BP_ContractJournalInteractable_C
+## (extracted/json/Gameplay/ThievesDen/BP_ContractJournalInteractable.json)
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt(
 		"interact",
@@ -12,6 +14,8 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Steam: BP_ContractJournalInteractable_C
+## (extracted/json/Gameplay/ThievesDen/BP_ContractJournalInteractable.json)
 func interact(_actor: Node) -> void:
 	if mission_ctrl != null and mission_ctrl.has_method("open_ledger_ui"):
 		mission_ctrl.open_ledger_ui()

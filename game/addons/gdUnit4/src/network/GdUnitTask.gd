@@ -8,6 +8,7 @@ var _task_name: String
 var _fref: Callable
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _init(task_name: String, instance: Object, func_name: String) -> void:
 	_task_name = task_name
 	if not instance.has_method(func_name):
@@ -19,6 +20,7 @@ func name() -> String:
 	return _task_name
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func execute(args: Array) -> GdUnitResult:
 	if args.is_empty():
 		return _fref.call()

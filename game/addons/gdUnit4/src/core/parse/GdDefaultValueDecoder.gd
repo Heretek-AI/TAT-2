@@ -45,6 +45,7 @@ var _decoders := {
 }
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _regex(pattern: String) -> RegEx:
 	var regex := RegEx.new()
 	var err := regex.compile(pattern)
@@ -54,6 +55,7 @@ static func _regex(pattern: String) -> RegEx:
 	return regex
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func get_decoder(type: int) -> Callable:
 	return _decoders.get(type, func(value: Variant) -> String: return "%s" % value)
 
@@ -64,6 +66,7 @@ func _on_type_string_name(value: StringName) -> String:
 	return 'StringName("%s")' % value
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_object(value: Variant, _type: int) -> String:
 	return str(value)
 
@@ -74,6 +77,7 @@ func _on_type_color(color: Color) -> String:
 	return "Color%s" % color
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_node_path(path: NodePath) -> String:
 	if path.is_empty():
 		return "NodePath()"
@@ -84,6 +88,7 @@ func _on_type_callable(_cb: Callable) -> String:
 	return "Callable()"
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_signal(_s: Signal) -> String:
 	return "Signal()"
 
@@ -94,6 +99,7 @@ func _on_type_dictionary(dict: Dictionary) -> String:
 	return str(dict)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_array(value: Variant, type: int) -> String:  # gdstyle:ignore=quality/max-returns
 	match type:
 		TYPE_ARRAY:
@@ -159,6 +165,7 @@ func _on_type_array(value: Variant, type: int) -> String:  # gdstyle:ignore=qual
 	return "unknown array type %d" % type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_vector(value: Variant, type: int) -> String:  # gdstyle:ignore=quality/max-returns
 	if typeof(value) != type:
 		push_error("Internal Error: type missmatch detected for value '%s', expects type %s" % [value, type_string(type)])
@@ -192,23 +199,41 @@ func _on_type_vector(value: Variant, type: int) -> String:  # gdstyle:ignore=qua
 	return "unknown vector type %d" % type
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_transform2d(transform: Transform2D) -> String:
 	if transform == Transform2D():
 		return "Transform2D()"
-	return "Transform2D(Vector2%s, Vector2%s, Vector2%s)" % [transform.x, transform.y, transform.origin]
+	return "Transform2D(Vector2%s, Vector2%s, Vector2%s)" % [
+		transform.x,
+		transform.y,
+		transform.origin,
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_transform3d(transform: Transform3D) -> String:
 	if transform == Transform3D():
 		return "Transform3D()"
-	return "Transform3D(Vector3%s, Vector3%s, Vector3%s, Vector3%s)" % [transform.basis.x, transform.basis.y, transform.basis.z, transform.origin]
+	return "Transform3D(Vector3%s, Vector3%s, Vector3%s, Vector3%s)" % [
+		transform.basis.x,
+		transform.basis.y,
+		transform.basis.z,
+		transform.origin,
+	]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_projection(projection: Projection) -> String:
-	return "Projection(Vector4%s, Vector4%s, Vector4%s, Vector4%s)" % [projection.x, projection.y, projection.z, projection.w]
+	return "Projection(Vector4%s, Vector4%s, Vector4%s, Vector4%s)" % [
+		projection.x,
+		projection.y,
+		projection.z,
+		projection.w,
+	]
 
 
 @warning_ignore("unused_parameter")
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_rid(_value: RID) -> String:
 	return "RID()"
 
@@ -219,6 +244,7 @@ func _on_type_rect2(rect: Rect2) -> String:
 	return "Rect2(Vector2%s, Vector2%s)" % [rect.position, rect.size]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_rect2i(rect: Variant) -> String:
 	if rect == Rect2i():
 		return "Rect2i()"
@@ -231,6 +257,7 @@ func _on_type_plane(plane: Plane) -> String:
 	return "Plane(%d, %d, %d, %d)" % [plane.x, plane.y, plane.z, plane.d]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_quaternion(quaternion: Quaternion) -> String:
 	if quaternion == Quaternion():
 		return "Quaternion()"
@@ -243,6 +270,7 @@ func _on_type_aabb(aabb: AABB) -> String:
 	return "AABB(Vector3%s, Vector3%s)" % [aabb.position, aabb.size]
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 func _on_type_basis(basis: Basis) -> String:
 	if basis == Basis():
 		return "Basis()"
@@ -266,6 +294,7 @@ static func decode(value: Variant) -> String:
 	return decoder.call(value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func decode_typed(type: int, value: Variant) -> String:
 	if value == null:
 		return "null"
@@ -281,6 +310,7 @@ static func decode_typed(type: int, value: Variant) -> String:
 	return decoder.call(value)
 
 
+## Port-only: vendored gdUnit4 (upstream test framework, not shipped game code)
 static func _get_value_decoder(type: int) -> Callable:
 	var decoder: GdDefaultValueDecoder = instance(
 		"GdUnitDefaultValueDecoders",

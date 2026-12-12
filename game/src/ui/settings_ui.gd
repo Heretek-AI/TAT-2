@@ -108,6 +108,7 @@ var _last_preset_applied: String = ""
 var _open_snapshot: Dictionary = {}
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	# Sentinel: theme is the single source — log it, refuse silent drift.
 	print("TAT-2 UI settings: theme=res://src/ui/art_nouveau_theme.gd strings=", ST_SETTINGS_PATH)
@@ -127,6 +128,7 @@ func _ready() -> void:
 	switch_tab(0)
 
 
+## Port-only: _unhandled_input() Godot _unhandled_input glue; shipped input is UE Enhanced Input
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -183,6 +185,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 
+## Port-only: generated StringTable loader glue (tables authored; loader port-only)
 func _load_string_table() -> void:
 	# Sentinel: log the cooked source; fail loudly (not silently) when absent.
 	if not FileAccess.file_exists(ST_SETTINGS_PATH):
@@ -202,11 +205,13 @@ func _load_string_table() -> void:
 ## read ST_Settings.json directly, so the 24 table-only settings labels were
 ## authored English but never translated. `UIStrings.st_text` reads the same row
 ## and then routes it through `Loc`, keeping the literal fallback as last resort.
+## Port-only: label factory glue
 func _label(key: String, fallback: String) -> String:
 	var v: String = UIStringsScript.st_text("ST_Settings", key, fallback).strip_edges()
 	return v if v != "" else fallback
 
 
+## Port-only: Godot CanvasLayer open seam (shipped page widgets anchored per-builder above)
 func open_settings() -> void:
 	# B2-11(glyph): sync from the actual hardware device (a pad user must
 	# see pad bindings on open, not a fresh Keyboard/Mouse default).
@@ -224,6 +229,7 @@ func open_settings() -> void:
 	FocusNavScript.install_and_focus(_modal_panel)
 
 
+## Port-only: Godot CanvasLayer close seam
 func close_settings() -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("back")
@@ -239,6 +245,7 @@ func close_settings() -> void:
 	queue_free()
 
 
+## Steam: BPUI_SettingsMenu TabList/TabSwitcher (extracted/json/UI/Settings/BPUI_SettingsMenu.json)
 func switch_tab(idx: int) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
@@ -247,6 +254,7 @@ func switch_tab(idx: int) -> void:
 	FocusNavScript.install(_modal_panel)
 
 
+## Steam: BPUI_SettingsMenu TabList (extracted/json/UI/Settings/BPUI_SettingsMenu.json)
 func _refresh_tabs() -> void:
 	for i: int in range(_tab_btns.size()):
 		var b: Button = _tab_btns[i]
@@ -259,6 +267,7 @@ func _refresh_tabs() -> void:
 			p.visible = (j == _tab_idx)
 
 
+## Port-only: SaveSystem settings accessor (persistence port-only; shipped has no DA settings asset)
 func _settings() -> Dictionary:
 	var data: Dictionary = SaveSystem.data
 	if not data.has("settings") or not (data["settings"] is Dictionary):
@@ -267,6 +276,7 @@ func _settings() -> Dictionary:
 	return s
 
 
+## Port-only: settings defaults materialisation (values/ranges partly authored; store port-only)
 func _ensure_settings() -> void:
 	var s: Dictionary = _settings()
 	# RE-H-08: the invented rad/px slider is replaced by the authored 5-step
@@ -323,6 +333,7 @@ func _ensure_settings() -> void:
 		s["locale"] = "en"
 
 
+## Port-only: reset-to-defaults seam over authored default keys
 func reset_defaults() -> void:
 	var s: Dictionary = _settings()
 	s["mouse_look_sensitivity"] = "Normal"
@@ -340,6 +351,13 @@ func reset_defaults() -> void:
 	s["music_volume"] = 1.0
 	s["sfx_volume"] = 1.0
 	s["dialogue_volume"] = 1.0
+	# Depth-2: schema-live keys with no UI row must also reset, or a
+	# hand-edited/poisoned save keeps them across a factory reset.
+	s["ambience_volume"] = 1.0
+	s["ui_volume"] = 1.0
+	s["display_monitor"] = -1
+	s["motion_blur"] = true # C10-3: authored MotionBlur=True; honest no-op key
+	s["gamepad_sensitivity"] = InputActions.MOUSE_RAD_PER_PX_BASE
 	s["fullscreen"] = false
 	s["window_mode"] = "windowed_fullscreen"  # H3-8: save-system factory default
 	s["resolution"] = DEFAULT_RESOLUTION
@@ -359,6 +377,7 @@ func reset_defaults() -> void:
 
 ## Audit 02 row 26: "Revert Changes" restores the settings exactly as the
 ## modal opened (snapshotted in open_settings), never a factory reset.
+## Port-only: revert-pending-changes seam
 func _revert_changes() -> void:
 	var s: Dictionary = _settings()
 	if _open_snapshot.is_empty():
@@ -388,6 +407,7 @@ func _revert_changes() -> void:
 	_apply_live(true)
 
 
+## Port-only: SaveSystem load glue
 func _load_from_save() -> void:
 	_loading_ui = true
 	var s: Dictionary = _settings()
@@ -437,6 +457,7 @@ func _load_from_save() -> void:
 	_refresh_value_labels()
 
 
+## Port-only: live-apply seam (Engine settings application is Godot-side)
 func _apply_live(persist: bool) -> void:
 	if _loading_ui or _fov_slider == null or _vol_slider == null:
 		return
@@ -521,6 +542,7 @@ func _apply_live(persist: bool) -> void:
 		SaveSystem.write_save()
 
 
+## Port-only: value-label refresh glue
 func _refresh_value_labels() -> void:
 	if _fov_val != null and _fov_slider != null:
 		_fov_val.text = "%d" % int(_horizontal_fov(float(_fov_slider.value)))
@@ -542,6 +564,7 @@ func _refresh_value_labels() -> void:
 # implementation (audit-ui P1-2). Group cards delegate likewise; this wrapper
 # only preserves the _group_cards test hook (run_tests.gd 35b needs >= 6).
 # Sentinel: fail loudly on empty titles instead of building blank cards.
+## Port-only: Art Nouveau card chrome (theme port-only; see art_nouveau_theme.gd)
 func _make_group_card(group_title: String) -> Dictionary:
 	if group_title.strip_edges() == "":
 		push_error("TAT-2 UI settings group_card: empty title (res://src/ui/settings_ui.gd); refusing silent blank card.")
@@ -551,6 +574,8 @@ func _make_group_card(group_title: String) -> Dictionary:
 	return out
 
 
+## Steam: BPUI_SettingsMenu tabs General/Video/Audio/Input
+## (extracted/json/UI/Settings/BPUI_SettingsMenu.json)
 func _build_ui() -> void:
 	# Lane C3: the keyboard tab/back shortcut line is device-aware ([Q]/[E] on
 	# KBM, [LB]/[RB] on pad; [ESC]/[B] back). The subtitle is owned here (not
@@ -738,6 +763,7 @@ func _build_ui() -> void:
 	back_row.add_child(esc)
 
 
+## Port-only: quality-cycle glue (ladder labels authored)
 func _cycle_quality() -> void:
 	var next_tier: int = (MobileProfile.current_tier() + 1) % MobileProfile.TIER_LABELS.size()
 	MobileProfile.set_tier(next_tier, SaveSystem)
@@ -749,6 +775,7 @@ func _cycle_quality() -> void:
 ## Desktop-only quality selector. It writes `graphics_quality` (never
 ## `mobile_quality`) and applies the WeatherProfile override immediately; the
 ## next mission load rebuilds its Environment with the selected post effects.
+## Steam: BPUI_Settings_Video quality row (extracted/json/UI/Settings/BPUI_Settings_Video.json)
 func _make_graphics_quality_row() -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -770,6 +797,7 @@ func _make_graphics_quality_row() -> HBoxContainer:
 	return row
 
 
+## Port-only: quality selection glue
 func _on_graphics_quality_selected(idx: int) -> void:
 	if _loading_ui or _graphics_quality_option == null:
 		return
@@ -785,6 +813,7 @@ func _on_graphics_quality_selected(idx: int) -> void:
 ## Language selector for the 8 shipped localization bundles. Loc owns the
 ## catalogue and the canonical code -> Translation-resource mapping; the save
 ## keeps the stable code so a later boot re-applies it.
+## Port-only: language row chrome (label authored in ST_Settings)
 func _make_language_row() -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -814,10 +843,12 @@ func _make_language_row() -> HBoxContainer:
 	return row
 
 
+## Port-only: locale node helper
 func _loc_node() -> Node:
 	return get_node_or_null("/root/Loc")
 
 
+## Port-only: language-list helper (rows authored in ST_Settings)
 func _loc_languages() -> Array:
 	var loc: Node = _loc_node()
 	if loc != null and loc.has_method("languages"):
@@ -827,6 +858,7 @@ func _loc_languages() -> Array:
 	return []
 
 
+## Port-only: language dropdown sync glue
 func _sync_language_option(code: String) -> void:
 	if _language_option == null:
 		return
@@ -840,6 +872,7 @@ func _sync_language_option(code: String) -> void:
 			return
 
 
+## Port-only: language selection -> SaveSystem glue
 func _on_language_selected(idx: int) -> void:
 	if _language_option == null or idx < 0 or idx >= _language_option.item_count:
 		return
@@ -858,6 +891,7 @@ func _on_language_selected(idx: int) -> void:
 ## Lane C3: device-aware tab/back shortcut line ([Q]/[E]/[ESC] on KBM,
 ## [LB]/[RB]/[B] on pad). Plain code, not a StringTable row: the glyphs come
 ## from InputGlyphs so the audit counts no invented string.
+## Port-only: tab-hint copy seam (ST_Settings sourced)
 func _tab_hint_text() -> String:
 	return "%s / %s SWITCH TAB   ·   %s BACK" % [
 		InputGlyphs.bracket("tab_prev"),
@@ -866,11 +900,13 @@ func _tab_hint_text() -> String:
 	]
 
 
+## Port-only: tab-hint refresh glue
 func _refresh_tab_hint() -> void:
 	if _tab_hint_lbl != null:
 		_tab_hint_lbl.text = _tab_hint_text()
 
 
+## Port-only: input-device watch glue (shipped device glyphs via BPUI_InputActionIcon)
 func _watch_device() -> void:
 	var ic: Node = get_node_or_null("/root/InputContext")
 	if (ic != null
@@ -879,10 +915,12 @@ func _watch_device() -> void:
 		ic.connect("device_changed", _on_input_device_changed)
 
 
+## Port-only: device-change handler glue
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_tab_hint()
 
 
+## Steam: BPUI_Setting_Input rows (extracted/json/UI/Settings/BPUI_Setting_Input.json)
 func _make_binding_row(key_text: String, action_text: String) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -902,10 +940,12 @@ func _make_binding_row(key_text: String, action_text: String) -> HBoxContainer:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: InputContext push helper
 func _input_context() -> Node:
 	return get_node_or_null("/root/InputContext")
 
 
+## Steam: BPUI_Settings_Input (extracted/json/UI/Settings/BPUI_Settings_Input.json)
 func _build_controls_tab(ctrl_vb: VBoxContainer) -> void:
 	_rebind_buttons.clear()
 	var dev_row: HBoxContainer = HBoxContainer.new()
@@ -958,6 +998,7 @@ func _build_controls_tab(ctrl_vb: VBoxContainer) -> void:
 	_refresh_rebind_buttons()
 
 
+## Steam: BPUI_InputRebindModal (extracted/json/UI/Settings/BPUI_InputRebindModal.json)
 func _make_rebind_row(action: String) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -985,6 +1026,8 @@ func _make_rebind_row(action: String) -> HBoxContainer:
 	return row
 
 
+## Steam: BPUI_Setting_Numeric_Curve rows
+## (extracted/json/UI/Settings/BPUI_Setting_Numeric_Curve.json)
 func _make_step_row(setting_key: String, label_text: String) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -1018,6 +1061,7 @@ func _make_step_row(setting_key: String, label_text: String) -> HBoxContainer:
 	return row
 
 
+## Port-only: sensitivity-step selector glue
 func _selected_step(opt: OptionButton, fallback: String) -> String:
 	if opt == null or opt.item_count == 0:
 		return fallback
@@ -1026,6 +1070,7 @@ func _selected_step(opt: OptionButton, fallback: String) -> String:
 	return str(meta) if meta != null else SENS_STEPS[idx]
 
 
+## Port-only: sensitivity-step apply glue
 func _select_step(opt: OptionButton, step_name: String) -> void:
 	if opt == null:
 		return
@@ -1036,6 +1081,7 @@ func _select_step(opt: OptionButton, step_name: String) -> void:
 ## Lane C3 (issue #338, KF026): authored dropdown row. Items are [label, key]
 ## pairs; the key is stored as item metadata and persisted, the label is
 ## display-only. Selection applies live via _apply_live(false).
+## Steam: BPUI_Setting_Discrete rows (extracted/json/UI/Settings/BPUI_Setting_Discrete.json)
 func _make_option_row(setting_key: String, label_text: String, items: Array) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -1074,10 +1120,13 @@ func _make_option_row(setting_key: String, label_text: String, items: Array) -> 
 
 
 ## Authored ST_Settings option items (single-line routed labels).
+## Steam: BPUI_Settings_Video WindowMode items (extracted/json/UI/Settings/BPUI_Settings_Video.json)
 func _window_mode_items() -> Array:
 	return [[_label("Settings.Display.WindowMode.Windowed", "Windowed"), "windowed"], [_label("Settings.Display.WindowMode.Fullscreen", "Fullscreen"), "fullscreen"], [_label("Settings.Display.WindowMode.WindowedFullscreen", "Windowed Fullscreen"), "windowed_fullscreen"]]
 
 
+## Steam: BPUI_Settings_Video ResolutionScale items
+## (extracted/json/UI/Settings/BPUI_Settings_Video.json)
 func _resolution_items() -> Array:
 	var out: Array = []
 	for res: Array in RESOLUTIONS:
@@ -1085,37 +1134,46 @@ func _resolution_items() -> Array:
 	return out
 
 
+## Steam: BPUI_Settings_Video FPS-limit items (extracted/json/UI/Settings/BPUI_Settings_Video.json)
 func _fps_items() -> Array:
 	return [[_label("Settings.FPSLimit.30", "30"), "30"], ["60", "60"], ["120", "120"], [_label("Settings.FPSLimit.Unlimited", "Unlimited"), "unlimited"]]
 
 
+## Steam: BPUI_Settings_Video quality-preset items
+## (extracted/json/UI/Settings/BPUI_Settings_Video.json)
 func _quality_preset_items() -> Array:
 	return [[DESKTOP_QUALITY_LABELS[0], "low"], [DESKTOP_QUALITY_LABELS[1], "medium"], [DESKTOP_QUALITY_LABELS[2], "high"], [_label("Settings.GraphicsQuality.QualityPreset.Custom", "Custom"), "custom"]]
 
 
 ## Persisted key of an option row (metadata), or the fallback.
+## Port-only: option-key mapping glue
 func _option_key(opt: OptionButton, fallback: String) -> String:
 	if opt == null or opt.item_count == 0:
 		return fallback
 	return str(opt.get_item_metadata(clampi(opt.selected, 0, opt.item_count - 1)))
 
 
+## Port-only: window-mode key mapping glue
 func _window_mode_key() -> String:
 	return _option_key(_window_mode_option, "windowed_fullscreen")  # H3-8
 
 
+## Port-only: resolution key mapping glue
 func _resolution_key() -> String:
 	return _option_key(_resolution_option, DEFAULT_RESOLUTION)
 
 
+## Port-only: fps key mapping glue
 func _fps_key() -> String:
 	return _option_key(_fps_option, "unlimited")
 
 
+## Port-only: preset key mapping glue
 func _preset_key() -> String:
 	return _option_key(_quality_preset_option, "high")
 
 
+## Port-only: option apply glue
 func _select_option_key(opt: OptionButton, key: String, fallback_idx: int) -> void:
 	if opt == null:
 		return
@@ -1129,6 +1187,7 @@ func _select_option_key(opt: OptionButton, key: String, fallback_idx: int) -> vo
 ## Effective window mode for a save: the authored fullscreen bool wins over the
 ## stale windowed_fullscreen default predating the row, so existing installs
 ## keep their exact current behavior until the user picks a mode.
+## Port-only: saved-mode read glue
 func _saved_window_mode(s: Dictionary) -> String:
 	if bool(s.get("fullscreen", false)):
 		return "fullscreen"
@@ -1138,6 +1197,7 @@ func _saved_window_mode(s: Dictionary) -> String:
 
 ## Applies the authored Video rows live. Headless-guarded: a gate run has no
 ## window to resize, and Engine.max_fps is process-global.
+## Port-only: Godot display-mode application glue
 func _apply_display_mode() -> void:
 	Engine.max_fps = 0 if _fps_key() == "unlimited" else maxi(1, int(_fps_key()))
 	if DisplayServer.get_name() == "headless":
@@ -1157,11 +1217,15 @@ func _apply_display_mode() -> void:
 ## Vertical slider value -> equivalent 16:9 horizontal FOV for the value label
 ## (KF026 reads 85 at the authored 54.54 default). Storage, slider, base_fov
 ## and cam.fov stay vertical (suite 54 / M2 / T3-14 / T4-01 contract).
+## Steam: BPUI_Settings_Video FOV row (extracted/json/UI/Settings/BPUI_Settings_Video.json; shipped
+## range 80-100)
 static func _horizontal_fov(vfov_deg: float) -> float:
 	return rad_to_deg(2.0 * atan(tan(deg_to_rad(vfov_deg) * 0.5) * (16.0 / 9.0)))
 
 
 ## Test/debug hook: select a ladder step by index (0 VeryLow .. 4 VeryFast).
+## Steam: BPUI_Setting_Numeric_Curve sensitivity rows
+## (extracted/json/UI/Settings/BPUI_Setting_Numeric_Curve.json)
 func set_look_sensitivity_step(device: String, index: int) -> void:
 	match device:
 		InputActions.DEVICE_PAD:
@@ -1172,12 +1236,14 @@ func set_look_sensitivity_step(device: String, index: int) -> void:
 		_apply_live(false)
 
 
+## Port-only: controls device toggle (mobile branch has no shipped page; see team09 T09-02)
 func _toggle_controls_device() -> void:
 	_controls_device = InputActions.DEVICE_PAD if _controls_device == InputActions.DEVICE_KB else InputActions.DEVICE_KB
 	InputGlyphs.set_device(_controls_device)
 	_refresh_rebind_buttons()
 
 
+## Port-only: rebind-button refresh glue
 func _refresh_rebind_buttons() -> void:
 	if _device_btn != null:
 		var dev_label: String = str(InputGlyphs.DEVICE_LABELS.get(_controls_device, _controls_device))
@@ -1209,18 +1275,21 @@ func _refresh_rebind_buttons() -> void:
 			btn.text += " *"
 
 
+## Steam: BPUI_InputRebindModal (extracted/json/UI/Settings/BPUI_InputRebindModal.json)
 func _begin_rebind(action: String) -> void:
 	_rebind_token = action + "|" + _controls_device
 	_status(UIStringsScript.loc("PRESS ANY KEY  ·  [ESC] CANCEL")) ## PORT COPY (no authored row)
 	_refresh_rebind_buttons()
 
 
+## Steam: BPUI_InputRebindModal cancel (extracted/json/UI/Settings/BPUI_InputRebindModal.json)
 func _cancel_rebind() -> void:
 	_rebind_token = ""
 	_status("")
 	_refresh_rebind_buttons()
 
 
+## Steam: BPUI_InputRebindModal confirm (extracted/json/UI/Settings/BPUI_InputRebindModal.json)
 func _commit_rebind(event: InputEvent) -> void:
 	var parts: PackedStringArray = _rebind_token.split("|")
 	if parts.size() != 2:
@@ -1258,6 +1327,7 @@ func _commit_rebind(event: InputEvent) -> void:
 		_save_quiet()
 
 
+## Steam: BPUI_Setting_Input reset (extracted/json/UI/Settings/BPUI_Setting_Input.json)
 func _reset_rebind(action: String) -> void:
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("rebind") and ctx.has_method("overrides"):
@@ -1275,6 +1345,7 @@ func _reset_rebind(action: String) -> void:
 	_refresh_rebind_buttons()
 
 
+## Steam: BPUI_Settings_Input reset-all (extracted/json/UI/Settings/BPUI_Settings_Input.json)
 func _reset_all_bindings() -> void:
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("reset_bindings"):
@@ -1290,6 +1361,7 @@ func _reset_all_bindings() -> void:
 	_save_quiet()
 
 
+## Port-only: InputMap override snapshot glue
 func _current_overrides() -> Dictionary:
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("overrides"):
@@ -1297,11 +1369,13 @@ func _current_overrides() -> Dictionary:
 	return InputRebinder.overrides_from_settings(_settings())
 
 
+## Port-only: status-text seam
 func _status(text: String) -> void:
 	if _rebind_status != null:
 		_rebind_status.text = text
 
 
+## Port-only: quiet-save glue
 func _save_quiet() -> void:
 	if SaveSystem != null and SaveSystem.has_method("write_save"):
 		var err: Error = int(SaveSystem.call("write_save")) as Error
@@ -1313,6 +1387,7 @@ func _save_quiet() -> void:
 			_status("Could not save settings (write refused, %d failures); changes are memory-only this boot." % failures)
 
 
+## Steam: BPUI_Setting_Numeric rows (extracted/json/UI/Settings/BPUI_Setting_Numeric.json)
 func _make_slider_row(
 	setting_key: String,
 	label_text: String,
@@ -1377,6 +1452,7 @@ func _make_slider_row(
 	return row
 
 
+## Steam: BPUI_Setting_Toggle rows (extracted/json/UI/Settings/BPUI_Setting_Toggle.json)
 func _make_check_row(setting_key: String, label_text: String) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	var check: CheckBox = CheckBox.new()

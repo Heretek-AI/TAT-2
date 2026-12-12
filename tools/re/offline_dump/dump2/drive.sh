@@ -54,6 +54,7 @@ GOTO_CITYMAP_AT="${GOTO_CITYMAP_AT:-}"
 SERVO_EVENTS="${SERVO_EVENTS:-}"
 SERVO_STOP_CM="${SERVO_STOP_CM:-200}"
 AIM_EVENTS="${AIM_EVENTS:-}"
+AIM_ZOFF="${AIM_ZOFF:-0}"
 NAV_FILE="${NAV_FILE:-}"
 NAV_EDGES="${NAV_EDGES:-}"
 NAV_WAIT_MISSION="${NAV_WAIT_MISSION:-0}"
@@ -69,11 +70,17 @@ GDB_CTRAVEL_URL="${GDB_CTRAVEL_URL:-/Game/Maps/FTUE/FTUE_P}"
 GDB_TRAVEL_WORLD_AT="${GDB_TRAVEL_WORLD_AT:-}"
 GDB_TW_PKG="${GDB_TW_PKG:-/Game/Maps/FTUE/FTUE_P}"
 GDB_TW_ASSET="${GDB_TW_ASSET:-FTUE_P}"
+GDB_FNAME_TRAVEL_AT="${GDB_FNAME_TRAVEL_AT:-}"
+READ_FNAME_OBJ_AT="${READ_FNAME_OBJ_AT:-}"
 GDB_UFN_NAME="${GDB_UFN_NAME:-GetFtueState}"
 LIST_UFN_AT="${LIST_UFN_AT:-}"
 LIST_UFN_SUBSTR="${LIST_UFN_SUBSTR:-}"
 FNAME_AT="${FNAME_AT:-}"
 FNAME_STRING="${FNAME_STRING:-}"
+MAPNODE_AT="${MAPNODE_AT:-}"
+FNAME_BYTES_AT="${FNAME_BYTES_AT:-}"
+FNAME_BYTES_STRING="${FNAME_BYTES_STRING:-}"
+GDB_TRAVEL_COPY_AT="${GDB_TRAVEL_COPY_AT:-}"
 CONTRACT_POKE_AT="${CONTRACT_POKE_AT:-}"
 CONTRACT_POKE_TAG="${CONTRACT_POKE_TAG:-}"
 CONTRACT_POKE_STATE="${CONTRACT_POKE_STATE:-}"
@@ -616,10 +623,62 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
       [[ -z "${fired_aim[$ev]:-}" && $now -ge $at ]] && {
         fired_aim[$ev]=1
         timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
-          "$EXE_PID" --aim-at "$sub" --cache "$OUT/pawn_cache.json" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
+          "$EXE_PID" --aim-at "$sub" --aim-zoff "${AIM_ZOFF:-0}" --cache "$OUT/pawn_cache.json" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
         say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
       }
     done
+  fi
+  # dump2 FNAME_BYTES_AT / GDB_TRAVEL_COPY_AT: byte-search FNames and call
+  # travel with a TSoftObjectPtr copied verbatim from a live BP_MapNode.
+  if [[ -n "$FNAME_BYTES_AT" && -n "$FNAME_BYTES_STRING" && -z "${fired_fnb:-}" && $now -ge $FNAME_BYTES_AT ]]; then
+    fired_fnb=1
+    timeout 180 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --fname-bytes "$FNAME_BYTES_STRING" >"$OUT/fnb_${FNAME_BYTES_AT}.json" 2>"$OUT/fnb_${FNAME_BYTES_AT}.log"
+    say "fname-bytes rc=$? $(head -c 200 "$OUT/fnb_${FNAME_BYTES_AT}.json" 2>/dev/null | tr '\n' ' ')"
+  fi
+  if [[ -n "$GDB_TRAVEL_COPY_AT" && -z "${fired_tc:-}" && $now -ge $GDB_TRAVEL_COPY_AT ]]; then
+    fired_tc=1
+    python3 - "$OUT/mapnode_${MAPNODE_AT:-0}.json" <<'PYX' >"$OUT/tc_src.env" 2>/dev/null || true
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+for r in d.get("rows") or []:
+    m=r.get("map") or {}
+    if m.get("offset"):
+        print(f"SRC={r['obj']}"); print(f"SOFF={m['offset']}"); break
+PYX
+    # locate the travel mgr + UFunction in THIS run (not a previous one)
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object TATTravelMgr >"$OUT/tw_mgr.json" 2>"$OUT/tw_mgr.log" || true
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction ServerInitiateTravelToWorld >"$OUT/tw_ufn_ServerInitiateTravelToWorld.json" 2>"$OUT/tw_ufn.log" || true
+    SRC=$(grep -m1 '^SRC=' "$OUT/tc_src.env" 2>/dev/null | cut -d= -f2-)
+    SOFF=$(grep -m1 '^SOFF=' "$OUT/tc_src.env" 2>/dev/null | cut -d= -f2-)
+    export SRC SOFF
+    mgr=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_mgr.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    tu=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_ufn_ServerInitiateTravelToWorld.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    if [[ -n "${SRC:-}" && -n "${SOFF:-}" && -n "$mgr" && -n "$tu" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_travel_copy.sh" \
+        "$EXE_PID" "$mgr" "$tu" "$SRC" "$SOFF" 0 >"$OUT/gdbtravelcopy.log" 2>&1 || true
+      say "gdb-travel-copy rc=$? $(grep -E 'softpath|travel_copy_done|error' "$OUT/gdbtravelcopy.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 MAPNODE_AT: locate the soft map path inside live BP_MapNode objects.
+  if [[ -n "$MAPNODE_AT" && -z "${fired_mapnode:-}" && $now -ge $MAPNODE_AT ]]; then
+    fired_mapnode=1
+    timeout 180 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --mapnode-map >"$OUT/mapnode_${MAPNODE_AT}.json" 2>"$OUT/mapnode_${MAPNODE_AT}.log"
+    say "mapnode rc=$? $(head -c 300 "$OUT/mapnode_${MAPNODE_AT}.json" 2>/dev/null | tr '\n' ' ')"
   fi
   # dump2 FNAME_AT: resolve a string to an FName pool index (for soft paths).
   if [[ -n "$FNAME_AT" && -n "$FNAME_STRING" && -z "${fired_fname:-}" && $now -ge $FNAME_AT ]]; then
@@ -669,6 +728,50 @@ print(r[0]['addr'] if r else '')" 2>/dev/null)
         "$EXE_PID" "$mgr" "$tu" "$cu" "$GDB_TW_PKG" "$GDB_TW_ASSET" 0 \
         >"$OUT/gdbtravelworld.log" 2>&1 || true
       say "gdb-travel-world rc=$? $(grep -E 'fnames|parms built|travel_world_done|error' "$OUT/gdbtravelworld.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 READ_FNAME_OBJ_AT: dump a live object's first 64 bytes (layout study).
+  if [[ -n "$READ_FNAME_OBJ_AT" && -z "${fired_rfo:-}" && $now -ge $READ_FNAME_OBJ_AT ]]; then
+    fired_rfo=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "GetFtueState" >"$OUT/rfo_ufn.json" 2>"$OUT/rfo_ufn.log" || true
+    ufn=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/rfo_ufn.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    if [[ -n "$ufn" ]]; then
+      timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+        "$EXE_PID" --read-fname-obj "$ufn" >"$OUT/rfo_dump.json" 2>"$OUT/rfo_dump.log" || true
+      say "rfo rc=$? ufn=$ufn"
+    fi
+  fi
+  # dump2 GDB_FNAME_TRAVEL_AT: construct FNames via FUN_141137140, then travel.
+  if [[ -n "$GDB_FNAME_TRAVEL_AT" && -z "${fired_ft:-}" && $now -ge $GDB_FNAME_TRAVEL_AT ]]; then
+    fired_ft=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object TATTravelMgr >"$OUT/ft_mgr.json" 2>"$OUT/ft_mgr.log" || true
+    mgr=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/ft_mgr.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "ServerInitiateTravelToWorld" >"$OUT/ft_ufn.json" 2>"$OUT/ft_ufn.log" || true
+    tu=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/ft_ufn.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    say "gdb-fname-travel mgr=${mgr:-?} ufn=${tu:-?} pkg=$GDB_TW_PKG asset=$GDB_TW_ASSET"
+    if [[ -n "$mgr" && -n "$tu" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_fname_travel.sh" \
+        "$EXE_PID" "$mgr" "$tu" 0x141137140 "$GDB_TW_PKG" "$GDB_TW_ASSET" 0 \
+        >"$OUT/gdbfnametravel.log" 2>&1 || true
+      say "gdb-fname-travel rc=$? $(grep -E 'fnames|travel_world_done|error|signaled' "$OUT/gdbfnametravel.log" | tr '\n' ' ')"
     fi
   fi
   # dump2 GDB_CTRAVEL_AT: ProcessEvent APlayerController::ClientTravel.
@@ -913,7 +1016,7 @@ PYEOF
     say "all $nsnap snapshots done"
     break
   }
-  sleep 5
+  sleep "${TIMELINE_SLEEP:-5}"
 done
 
 # --- UE log evidence ---------------------------------------------------------

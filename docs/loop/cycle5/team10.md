@@ -325,3 +325,57 @@ run exit 1 `scripts checked: 687, broken: 303` from missing `game/.godot` import
 cascade hits untouched files too); see coordinator note. Tests under `game/tests` still
 assert the old literal in ~8 exploratory checks — quarantined evidence per Wave-2 directive,
 not gating; a literal-sweep of tests is Wave-3 hygiene.
+
+## T10-A03 Wave-2 EXECUTION — Materials T-slot (`T` param) (2026-12-12, branch `cycle5-w2-t10`)
+
+**Verdict: NOT derivable from dumps — ledger disposition KEPT, no `texs` slot added.**
+`tools/parser_ignored_params.json:1278` (`T` → `[R5:carried-renderer]`, "28x cached_texture")
+stands unchanged (A10 owns disposition docs; this lane owns `parse_materials.py` + consumers
+and made **no code change** — an unproven slot would be invented art).
+
+Evidence (all from `extracted/json`, main-tree read-only):
+
+- `T` exists on exactly **one** master: `M_BasicCharSkinSSS_Profile`
+  (`MSM_SubsurfaceProfile`). Group-3 order `RuntimeEntries[3]` names
+  `[T, ORM, N, BaseColor, Mask, A, EyebrowMask]` ↔ `TextureValues[0..6]` =
+  `[_T, _ORM, _N, _D, _Ma, _A, _Eyebrows_A]` (master default
+  `T_GuardEnforcer_Head_02_T`). `M_BasicChar_Tintable` has **no** `T` param
+  (its group-3 is `Normal/ORM/Emissive/BaseColorOpacity/Source Color Texture/
+  Tint Mask/Pattern Alpha`), so `T` is SSS-master-specific, not a char-wide slot.
+- **27 MIs** bind `T` (all parented to that master; after full-corpus scan of the
+  2,565-entry `materials_index.json`), covering **15 distinct `_T` textures**
+  (CivF/CivM Base×3, GuardEnforcer Body/Head/Head_02/Head_03, GuardSecurity Head,
+  ThiefCotter Body/Head, ThiefNisha Body/Head). **Every one of the 27 also binds
+  `BaseColor`→`_D`, `N`, `ORM`** — so `T` is provably *not* albedo/normal/ORM;
+  the five defined `texs` slots (albedo/normal/orm/emissive/opacity) are already
+  spoken for, and no tint-mask slot exists in `level_loader.gd` consumers.
+- All 15 `_T` assets: `SRGB=False`, `TC_Grayscale` where authored (rest default),
+  512–2048², single-channel (some 4-ch exports), per-pixel values mid-grey-heavy
+  (e.g. `T_GuardEnforcer_Head_02_T` 1024² grey: modes 255/0/147) — i.e. a linear
+  auxiliary scalar map, consistent with **either** an SSS-thickness map **or** the
+  luma/blend input of the master's recolour chain (vectors `BaseColorReference/
+  Target/Add` × Secondary/Tertiary + Eyebrows colours; `CachedExpressionData.
+  FunctionInfos` = `MF_OSE_Color_Recolor`×2, `RGBToYCbCr`×3, `YCbCrToRGB`,
+  `MakeFloat3`×6). The dumps cannot separate these two readings.
+- **Missing evidence (exact):** the `UMaterialExpression` graph of
+  `M_BasicCharSkinSSS_Profile` — which output pin `TextureParameterValues[T]` /
+  group-3 `TextureValues[0]` feeds, and the internal wiring of
+  `MF_OSE_Color_Recolor` (570-byte stub dump, 0 expression nodes). Proof of
+  absence: 0 hits for `MaterialExpression`/`EditorOnlyData`/`"Expression"` in
+  both master dumps and the Recolor function dump; `CachedExpressionData`
+  carries only `ParameterInfoSet` names + flat values. Closer: a dump that
+  includes `EditorOnlyData.Expression`/material-graph nodes (or Ghidra/Recon
+  of the shipped `.uasset`), then re-test tint-luma vs thickness.
+
+Counts (auditor-verifiable): materials carrying a `T`-derived slot **before 0 →
+after 0** (no slot implemented). Before-state measured on the generated
+`materials.json` (gitignored, `.gitignore:6`): 1,632 materials, slots
+albedo 1377 / normal 1109 / orm 961 / emissive 219 / opacity 100, **0 with any
+`_T.png` in `texs`** — the 15 `_T` PNGs already sit under
+`game/assets/ue/Raw/Art/Character/**` in the main tree but bind to nothing.
+Ledger "28x" vs live scan (27 MI binds + 1 master default = 28 param
+occurrences): consistent; corpus scan found no other master defining `T`.
+
+Checks: `python3 -m py_compile tools/parse_materials.py` → OK (unchanged file);
+0 `.gd` files touched → gdstyle delta none (consumer files unmodified);
+`game/data/generated/materials.json` not regenerated (gitignored + no slot change).

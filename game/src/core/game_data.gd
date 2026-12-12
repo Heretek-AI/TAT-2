@@ -148,6 +148,8 @@ var _spawn_data: Dictionary = {}
 var _spawn_data_loaded: bool = false
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _ready() -> void:
 	_load_curves()
 	_load_curves_index()
@@ -169,6 +171,8 @@ func clear_difficulty_index() -> void:
 	current_difficulty_index = -1
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
@@ -182,6 +186,8 @@ func _load_json(path: String) -> Variant:
 ## #440: load the authored GA/GE CDO payload. Missing or malformed data leaves
 ## empty maps; callers must keep their documented fallback rather than invent a
 ## cost, cooldown or duration the extract never carried.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_abilities_runtime() -> void:
 	abilities_runtime = { "ga": {}, "ge": {} }
 	abilities_runtime_census = {}
@@ -220,6 +226,8 @@ func get_effect_record(cls: String) -> Dictionary:
 ## #439: load the authored TimelineTemplate payload. Missing or malformed data
 ## leaves `timelines` empty rather than inventing timings; callers must treat an
 ## empty record as "no authored timeline" and keep their documented fallback.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_timelines() -> void:
 	timelines = {}
 	timelines_census = {}
@@ -271,6 +279,8 @@ func get_timelines(bp_class: String) -> Array:
 	return v as Array if v is Array else []
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_curves() -> void:
 	_load_tables_from_dir("res://data/generated/tables/Gameplay/Tuning", false)
 	_load_tables_from_dir("res://data/generated/tables/Character/Player", false)
@@ -294,6 +304,8 @@ func _load_curves() -> void:
 		_load_tables_from_dir(dir_path, true)
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_curves_index() -> void:
 	if _curves_index_loaded:
 		return
@@ -318,6 +330,8 @@ func _load_curves_index() -> void:
 		standalone_curves[curve_name] = rec
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_tables_from_dir(base_dir: String, recursive: bool) -> void:
 	var dir: DirAccess = DirAccess.open(base_dir)
 	if dir == null:
@@ -338,6 +352,8 @@ func _load_tables_from_dir(base_dir: String, recursive: bool) -> void:
 	dir.list_dir_end()
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _store_table_file(full_path: String, fname: String) -> void:
 	var data: Variant = _load_json(full_path)
 	if not (data is Dictionary):
@@ -363,6 +379,8 @@ func _store_table_file(full_path: String, fname: String) -> void:
 			tables[tname] = rows
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _rows_look_like_curves(rows: Dictionary) -> bool:
 	for key: Variant in rows.keys():
 		var row: Variant = rows[key]
@@ -395,6 +413,8 @@ func eval_curve(table_name: String, row_name: String, x: float, fallback: float 
 
 ## Normalises an authored InterpMode token: standalone-curve keys carry the
 ## bare ``RCIM_*`` name, CurveTable rows carry ``ERichCurveInterpMode::RCIM_*``.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _interp_mode_name(raw: String) -> String:
 	var idx: int = raw.rfind("::")
 	return raw.substr(idx + 2) if idx >= 0 else raw
@@ -427,11 +447,15 @@ func _interp_mode_name(raw: String) -> String:
 ## per-key constant hold, the edges and the fallback paths;
 ## test_wave3_curves_interp pins the row-level hold and both cubic shapes
 ## against authored keys; test_cycle4_relabel_w1 pins the extrap bind.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _extrap_name(raw: String) -> String:
 	var idx: int = raw.rfind("::")
 	return raw.substr(idx + 2) if idx >= 0 else raw
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _eval_keys(
 	keys_v: Variant,
 	x: float,
@@ -489,6 +513,8 @@ func _eval_keys(
 ## UE RichCurve cubic segment: Hermite spline through (t0, v0) with the
 ## starting key's LeaveTangent and (t1, v1) with the ending key's
 ## ArriveTangent, tangents in value-per-time units.
+## Steam: FInterpCurvePointFloat (CoreUObject.hpp:436); ArriveTangent/LeaveTangent
+## (CoreUObject.hpp:440-441) are the authored cubic Hermite inputs
 func _eval_cubic_segment(
 	ka: Dictionary,
 	kb: Dictionary,
@@ -581,6 +607,8 @@ func eval_standalone_curve(
 ## Keys for one channel of a standalone curve: the emitted table first, the
 ## index record second (UI/Settings, Indicators and EyeLibrary tables live
 ## outside the scanned roots, so their only copy is the index's `rows`).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _standalone_keys(rec: Dictionary, channel: String) -> Array:
 	var table_path: String = str(rec.get("table", ""))
 	var table_name: String = table_path.get_file().get_basename() if table_path != "" else str(rec.get("name", ""))
@@ -601,6 +629,8 @@ func _standalone_keys(rec: Dictionary, channel: String) -> Array:
 	return []
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_surface_loudness() -> void:
 	_surface_loudness_loaded = true
 	var data: Variant = _load_json(SURFACE_LOUDNESS_PATH)
@@ -635,6 +665,8 @@ func get_surface_loudness(surface: String) -> float:
 
 ## Tolerant table lookup by name hint: the converter keys tables by their asset
 ## name, which is stable, but a suffix match keeps this resilient.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _table_by_hint(hint: String) -> Dictionary:
 	for key: Variant in tables.keys():
 		if str(key).find(hint) >= 0 and tables[key] is Dictionary:
@@ -642,6 +674,8 @@ func _table_by_hint(hint: String) -> Dictionary:
 	return {}
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _curve_by_hint(hint: String) -> Dictionary:
 	for key: Variant in curves.keys():
 		if str(key).find(hint) >= 0 and curves[key] is Dictionary:
@@ -694,6 +728,8 @@ func get_data_row(table_name: String, row_name: String) -> Dictionary:
 	return {}
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _sublevel_path_to_tag(asset_path: String) -> String:
 	var p: String = asset_path.strip_edges()
 	if p == "":
@@ -707,6 +743,8 @@ func _sublevel_path_to_tag(asset_path: String) -> String:
 	return p
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_contracts() -> void:
 	var data: Variant = _load_json("res://data/generated/tables/Gameplay/Quests/DT_Contracts_1_to_16.json")
 	if not (data is Dictionary) or not (data as Dictionary).has("rows"):
@@ -793,6 +831,8 @@ func get_ftue_sublevels() -> Array[String]:
 	]
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_contract_strings() -> void:
 	var dir: DirAccess = DirAccess.open("res://data/generated/tables/StringTables/Missions/Contracts")
 	if dir == null:
@@ -871,6 +911,8 @@ func contracts_source() -> String:
 ## contracts. Falls back cleanly: if contracts.json is missing, the contracts
 ## built by _load_contracts() from DT_Contracts_1_to_16.json stand as-is and
 ## mission_durations stays empty (get_match_duration returns 0 = unlimited).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_contracts_json() -> void:
 	var data: Variant = _load_json("res://data/generated/gameplay/contracts.json")
 	if not (data is Dictionary):
@@ -934,6 +976,8 @@ func _load_contracts_json() -> void:
 ## the `Maps/` prefix is stripped).
 ## e.g. /Game/Maps/Guildhall/Guildhall_Contract_02.Guildhall_Contract_02
 ##   -> res://data/generated/levels/Guildhall/Guildhall_Contract_02.tatlevel.json
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _ue_sublevel_to_res(asset_path: String) -> String:
 	var p: String = asset_path.strip_edges()
 	if p == "":
@@ -1165,6 +1209,8 @@ func get_mission_briefing_text(
 	return format_mission_briefing(str(rec.get("text", "")), match_s, endgame_s)
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_briefing_overrides() -> void:
 	briefing_overrides.clear()
 	if not ParityGovernance.record_allowed(BRIEFING_OVERRIDES_PATH):
@@ -1244,6 +1290,8 @@ func get_match_duration(map_id: String, difficulty: int) -> float:
 
 ## G1/G2 accounting: name the row, say why it fell back, count it. Cap the
 ## stored list at 64; the count stays exact.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _note_map_fallback(row_key: String, why: String) -> void:
 	map_fallback_count += 1
 	if map_fallback_rows.size() < MAP_FALLBACK_MAX_ROWS and not map_fallback_rows.has(row_key):
@@ -1337,6 +1385,8 @@ func get_contract_display(order: int) -> Dictionary:
 	return base
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _extract_ue_text(v: Variant) -> String:
 	if v is Dictionary:
 		var d: Dictionary = v as Dictionary
@@ -1349,6 +1399,8 @@ func _extract_ue_text(v: Variant) -> String:
 	return ""
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _ue_texture_to_res(asset_path: String) -> String:
 	var p: String = asset_path.strip_edges()
 	if p == "":
@@ -1387,6 +1439,8 @@ func _ue_texture_to_res(asset_path: String) -> String:
 	return ""
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _mission_map_id(row_key: String, row: Dictionary = {}) -> String:
 	var low: String = row_key.to_lower()
 	var graph: String = ""
@@ -1421,6 +1475,8 @@ func _mission_map_id(row_key: String, row: Dictionary = {}) -> String:
 ## read the scalar keys, so an Array-shaped row silently shared Novice
 ## across all difficulties. Array wins when valid; scalar keys next; d0
 ## fallback last (warned + counted, never silent).
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _match_durations_of(rv: Dictionary, rk: String) -> Array[float]:
 	var raw_arr: Variant = rv.get("MatchDurationsByDifficulty", null)
 	if raw_arr is Array and (raw_arr as Array).size() >= 3:
@@ -1434,6 +1490,8 @@ func _match_durations_of(rv: Dictionary, rk: String) -> Array[float]:
 	return [0.0, 0.0, 0.0]
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_missions() -> void:
 	missions.clear()
 	missions_by_id.clear()
@@ -1501,6 +1559,8 @@ func get_missions_for_map(p_map_id: String) -> Array[Dictionary]:
 # --- Authored clues (gameplay/clues.json) ---------------------------------
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_clues() -> void:
 	var data: Variant = _load_json("res://data/generated/gameplay/clues.json")
 	if not (data is Dictionary):
@@ -1546,6 +1606,8 @@ func _load_clues() -> void:
 		push_error("[game_data] clues.json validation is not ok; see gameplay/clues.json")
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _dict_array(value: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if value is Array:
@@ -1555,6 +1617,8 @@ func _dict_array(value: Variant) -> Array[Dictionary]:
 	return out
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _string_array(value: Variant) -> Array[String]:
 	var out: Array[String] = []
 	if value is Array:
@@ -1602,6 +1666,8 @@ func get_clue_set(name_or_asset: String) -> Dictionary:
 	return (clue_sets[key] as Dictionary).duplicate(true)
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _clue_set_key(name_or_asset: String) -> String:
 	var key: String = name_or_asset.strip_edges()
 	if key == "":
@@ -1752,6 +1818,8 @@ func get_pickup_clue(loot_row: String) -> Dictionary:
 # --- Authored quests (gameplay/quests.json) --------------------------------
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _load_quests() -> void:
 	var data: Variant = _load_json("res://data/generated/gameplay/quests.json")
 	if not (data is Dictionary):
@@ -1998,6 +2066,8 @@ func get_mission_plan(mission_id: String) -> Dictionary:
 ## in authored data must terminate). Returns {"nodes": [node dicts with
 ## a "_walk_graph" origin tag]}. CondenseNode children are ordinary
 ## edges, so they fan out naturally.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _walk_quest_graph(top_name: String, top_graph: Dictionary) -> Dictionary:
 	var out_nodes: Array = []
 	var visited_graphs: Dictionary = {}
@@ -2078,11 +2148,15 @@ func _walk_quest_graph(top_name: String, top_graph: Dictionary) -> Dictionary:
 	return { "nodes": out_nodes }
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _graph_for_walk(graph_name: String) -> Dictionary:
 	var g_v: Variant = quest_graphs.get(graph_name)
 	return g_v as Dictionary if g_v is Dictionary else {}
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _objective_seen(objectives: Array, candidate: Dictionary) -> bool:
 	for existing_v: Variant in objectives:
 		if existing_v is Dictionary:
@@ -2165,6 +2239,8 @@ func get_deploy_objective(
 	return { "source": "", "objective": {}, "plan": plan2 }
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _plan_objective_for_difficulty(plan: Dictionary, difficulty: int) -> Dictionary:
 	var objs_v: Variant = plan.get("objectives", [])
 	if not (objs_v is Array) or (objs_v as Array).is_empty():
@@ -2179,6 +2255,8 @@ func _plan_objective_for_difficulty(plan: Dictionary, difficulty: int) -> Dictio
 	return objs[0] as Dictionary if objs[0] is Dictionary else {}
 
 
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _plan_set_objective(plan: Dictionary, _difficulty: int) -> Dictionary:
 	for node_v: Variant in (plan.get("objectives", []) as Array):
 		if node_v is Dictionary and str((node_v as Dictionary).get("kind", "")) == "set":
@@ -2225,6 +2303,8 @@ func enrich_quest_objective(objective_in: Dictionary) -> Dictionary:
 
 ## Enrich one authored objective node: loot rows, display names, actor
 ## classes and the effective QuestLocation tag.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _enrich_plan_objective(node: Dictionary, graph: Dictionary) -> Dictionary:
 	var obj_v: Variant = node.get("objective", {})
 	var objective: Dictionary = enrich_quest_objective(obj_v as Dictionary if obj_v is Dictionary else {})
@@ -2235,6 +2315,8 @@ func _enrich_plan_objective(node: Dictionary, graph: Dictionary) -> Dictionary:
 
 ## Difficulty gate on the edge that enters an objective node (world tag
 ## query Difficulty.Novice / Thief / MasterThief). 0 = unconditional.
+## Port-only: port generated-table loader (res://data/generated/*); no shipped Script loader
+## counterpart
 func _objective_difficulty(graph: Dictionary, node_name: String) -> int:
 	var nodes_v: Variant = graph.get("nodes", {})
 	if not (nodes_v is Dictionary):

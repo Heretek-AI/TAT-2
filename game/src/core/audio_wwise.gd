@@ -449,6 +449,8 @@ func route_bus_to_reverb(bus: String, reverb_bus: String) -> bool:
 	return bool(_route_bus_detailed(bus, reverb_bus)["ok"])
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _route_bus_detailed(bus: String, reverb_bus: String) -> Dictionary:
 	var idx: int = AudioServer.get_bus_index(bus)
 	if idx < 0:
@@ -997,6 +999,8 @@ func event_radii_m() -> PackedFloat32Array:
 # =========================================================================
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _reset() -> void:
 	_loaded = false
 	_reason = ""
@@ -1030,6 +1034,8 @@ func _reset() -> void:
 	_report = {}
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_buses(rows: Array) -> void:
 	for raw: Variant in rows:
 		if not (raw is Dictionary):
@@ -1058,6 +1064,8 @@ func _parse_buses(rows: Array) -> void:
 			_bus_by_name[name] = entry
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_fx_refs(rows: Array) -> Array:
 	var out: Array = []
 	for raw: Variant in rows:
@@ -1068,6 +1076,8 @@ func _parse_fx_refs(rows: Array) -> Array:
 	return out
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_ids(rows: Array) -> Array:
 	var out: Array = []
 	for raw: Variant in rows:
@@ -1077,6 +1087,8 @@ func _parse_ids(rows: Array) -> Array:
 	return out
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_fx(rows: Array) -> void:
 	for raw: Variant in rows:
 		if not (raw is Dictionary):
@@ -1095,6 +1107,8 @@ func _parse_fx(rows: Array) -> void:
 			_fx_by_id[int(entry["id"])] = entry
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_attenuations(rows: Array) -> void:
 	for raw: Variant in rows:
 		if not (raw is Dictionary):
@@ -1128,6 +1142,8 @@ func _parse_attenuations(rows: Array) -> void:
 		}
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_events(rows: Array) -> void:
 	for raw: Variant in rows:
 		if not (raw is Dictionary):
@@ -1151,6 +1167,8 @@ func _parse_events(rows: Array) -> void:
 		}
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_transmission(rows: Array) -> void:
 	for raw: Variant in rows:
 		if not (raw is Dictionary):
@@ -1163,6 +1181,8 @@ func _parse_transmission(rows: Array) -> void:
 		})
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_reverb(assignments: Array, buses: Array) -> void:
 	for raw: Variant in assignments:
 		if not (raw is Dictionary):
@@ -1191,6 +1211,8 @@ func _parse_reverb(assignments: Array, buses: Array) -> void:
 			_reverb_by_name[name] = entry
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_music(music: Dictionary) -> void:
 	_music_play = _to_sorted_strings(_as_array(music.get("play_events")))
 	_music_stop = _to_sorted_strings(_as_array(music.get("stop_events")))
@@ -1200,6 +1222,8 @@ func _parse_music(music: Dictionary) -> void:
 	_music_tracks = int(_num(music.get("track_count"), 0.0))
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_ambience(ambience: Dictionary) -> void:
 	for raw: Variant in _as_array(ambience.get("emitters")):
 		if not (raw is Dictionary):
@@ -1227,6 +1251,8 @@ func _parse_ambience(ambience: Dictionary) -> void:
 		})
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _parse_vo(vo: Dictionary) -> void:
 	_vo_speakers = _as_dict(vo.get("speakers")).duplicate(true)
 	for raw: Variant in _as_array(vo.get("lines")):
@@ -1252,6 +1278,8 @@ func _parse_vo(vo: Dictionary) -> void:
 ## W11-A: `(speaker, verb, state) -> lines`. A line with an empty authored
 ## speaker/verb is skipped (it cannot be indexed by the three authored keys and
 ## no shipped row is like that — the count assertion would fail loudly).
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _build_vo_index() -> void:
 	_vo_index = {}
 	_vo_zero_media = PackedStringArray()
@@ -1301,6 +1329,8 @@ func _build_vo_index() -> void:
 # =========================================================================
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _empty_report() -> Dictionary:
 	return {
 		"built": false,
@@ -1321,15 +1351,21 @@ func _empty_report() -> Dictionary:
 	}
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _topology_text() -> String:
 	return "flat bus tree: %s -> %s -> %s; reverb buses are inserts (AudioEffectReverb dry=1.0 + wet=<decay-mapped>) so each carries both the dry and the wet path; Master is terminal" % [
 		"/".join(GAMEPLAY_BUSES), _default_exterior_bus(), MASTER_BUS]
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _send_limitation() -> String:
 	return "Godot buses have one output and no per-send gain: the send is a re-parent of the source bus output and the amount scales the reverb bus's shared wet level"
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _reverb_bus_names() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for bus: Dictionary in _buses:
@@ -1344,12 +1380,16 @@ func _reverb_bus_names() -> PackedStringArray:
 	return out
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _bus_kind(bus_name: String) -> String:
 	if _bus_by_name.has(bus_name):
 		return str((_bus_by_name[bus_name] as Dictionary)["kind"])
 	return "aux"
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _authored_bus_volume(bus_name: String) -> Variant:
 	if not _bus_by_name.has(bus_name):
 		return null
@@ -1357,6 +1397,8 @@ func _authored_bus_volume(bus_name: String) -> Variant:
 	return float(bus["volume_db"]) if bool(bus["has_volume"]) else null
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _decay_for(bus_name: String) -> float:
 	var best: float = -1.0
 	for row: Dictionary in _reverb_assignments:
@@ -1366,6 +1408,8 @@ func _decay_for(bus_name: String) -> float:
 	return best if best >= 0.0 else REVERB_DEFAULT_DECAY_S
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _ir_for(bus_name: String) -> String:
 	if _reverb_by_name.has(bus_name):
 		var ir: String = str((_reverb_by_name[bus_name] as Dictionary)["ir_name"])
@@ -1388,6 +1432,8 @@ func _ir_for(bus_name: String) -> String:
 	return ""
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _max_radius_m_for(bus_name: String) -> float:
 	if not _reverb_by_name.has(bus_name):
 		return -1.0
@@ -1395,12 +1441,16 @@ func _max_radius_m_for(bus_name: String) -> float:
 	return cm / 100.0 if cm > 0.0 else -1.0
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _distance_note(bus_name: String, radius_m: float) -> String:
 	if radius_m < 0.0:
 		return "no authored MaxAttenuationRadius for %s (informational only)" % bus_name
 	return "authored MaxAttenuationRadius %.1f m; Godot has no per-bus distance attenuation (informational only)" % radius_m
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _find_reverb_effect(bus_idx: int) -> AudioEffectReverb:
 	if bus_idx < 0:
 		return null
@@ -1411,6 +1461,8 @@ func _find_reverb_effect(bus_idx: int) -> AudioEffectReverb:
 	return null
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _find_effect_of_class(bus_idx: int, wanted: String) -> AudioEffect:
 	if bus_idx < 0:
 		return null
@@ -1421,6 +1473,8 @@ func _find_effect_of_class(bus_idx: int, wanted: String) -> AudioEffect:
 	return null
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _master_effect_classes() -> Array:
 	var out: Array = []
 	var master_idx: int = AudioServer.get_bus_index(MASTER_BUS)
@@ -1433,6 +1487,8 @@ func _master_effect_classes() -> Array:
 	return out
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _build_master_chain() -> Dictionary:
 	var idx: int = AudioServer.get_bus_index(MASTER_BUS)
 	if idx < 0:
@@ -1488,6 +1544,8 @@ func _build_master_chain() -> Dictionary:
 
 ## Looks for an authored ceiling in the first AkPeakLimiterFX/MasteringSuiteFX
 ## shareset that carries one. Reports which key/plugin was used, or "default".
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _authored_limiter_ceiling() -> Dictionary:
 	var plugins: Array = []
 	var keys: Array = []
@@ -1527,6 +1585,8 @@ func _authored_limiter_ceiling() -> Dictionary:
 	}
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _build_default_sends() -> Dictionary:
 	var sends: Dictionary = {}
 	var target: String = _default_exterior_bus()
@@ -1554,11 +1614,15 @@ func _build_default_sends() -> Dictionary:
 	return sends
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _default_exterior_bus() -> String:
 	var name: String = str(REVERB_DEFAULTS["exterior"])
 	return name if _is_named_reverb(name) else ""
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _is_named_reverb(bus_name: String) -> bool:
 	if bus_name.is_empty():
 		return false
@@ -1567,11 +1631,15 @@ func _is_named_reverb(bus_name: String) -> bool:
 	return _reverb_by_name.has(bus_name)
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _base_wet_for(bus_name: String) -> float:
 	var decay: float = _decay_for(bus_name)
 	return float(reverb_params_for_decay(decay)["wet"])
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _reverb_matches_kind(bus_name: String, kind: String) -> bool:
 	var low: String = bus_name.to_lower()
 	if kind == "interior":
@@ -1597,6 +1665,8 @@ func _reverb_matches_kind(bus_name: String, kind: String) -> bool:
 ## 0 -> -1 dB over 25 m gives unit 22.3 m, i.e. -0.99 dB at 25 m); a curve with
 ## a plateau and a -60 dB tail lands on the audible middle instead of vanishing
 ## half a metre from the source, which the endpoint rule did.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _unit_size_for(max_distance_m: float, curve: Array, is_2d: bool) -> float:
 	if is_2d or max_distance_m <= 0.0:
 		return UNIT_SIZE_MIN
@@ -1620,6 +1690,8 @@ func _unit_size_for(max_distance_m: float, curve: Array, is_2d: bool) -> float:
 	return clampf(unit, UNIT_SIZE_MIN, minf(max_distance_m, UNIT_SIZE_MAX))
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _map_basenames(map_id: String) -> PackedStringArray:
 	var key: String = map_id.to_lower().strip_edges().replace("-", "_").replace(" ", "_")
 	var out: PackedStringArray = PackedStringArray()
@@ -1635,6 +1707,8 @@ func _map_basenames(map_id: String) -> PackedStringArray:
 	return out
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _vo_format(record: Dictionary) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	for key: String in ["speaker", "verb", "state", "severity"]:
@@ -1650,6 +1724,8 @@ func _vo_format(record: Dictionary) -> String:
 
 ## Functional fallback: author-shaped `Play_VO_<speaker>_<line>_<verb>_<state>_
 ## <severity>_<variant>`. Returns "" when the name is not shaped like a VO line.
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _vo_label_from_name(event_name: String) -> String:
 	var low: String = event_name.to_lower()
 	var prefix_at: int = low.find("vo_")
@@ -1690,14 +1766,20 @@ func _vo_label_from_name(event_name: String) -> String:
 # =========================================================================
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _as_array(value: Variant) -> Array:
 	return value if value is Array else []
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _as_dict(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _num(value: Variant, fallback: float) -> float:
 	match typeof(value):
 		TYPE_FLOAT, TYPE_INT:
@@ -1705,6 +1787,8 @@ func _num(value: Variant, fallback: float) -> float:
 	return fallback
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _id(value: Variant) -> int:
 	match typeof(value):
 		TYPE_INT:
@@ -1714,18 +1798,26 @@ func _id(value: Variant) -> int:
 	return 0
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _str(value: Variant) -> String:
 	return "" if value == null else str(value)
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _truthy(value: Variant) -> bool:
 	return value == true
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _norm_key(text: String) -> String:
 	return text.to_lower().replace("_", "").replace(" ", "").replace("-", "")
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _to_sorted_strings(rows: Array) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for raw: Variant in rows:
@@ -1736,6 +1828,8 @@ func _to_sorted_strings(rows: Array) -> PackedStringArray:
 	return out
 
 
+## Port-only: port consumer of the generated Wwise bus graph (tools/parse_wwise.py); Godot
+## AudioServer has no UE counterpart
 func _vec3(value: Variant) -> Vector3:
 	if value is Array:
 		var rows: Array = value

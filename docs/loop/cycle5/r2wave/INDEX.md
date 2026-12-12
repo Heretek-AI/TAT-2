@@ -38,8 +38,41 @@ manually reverse-engineering, sharing knowledge via shards in this dir.
    honest negatives. No fabricated names/addresses — a wrong claim fails the shard.
 6. Return ≤10 lines: seeds covered, candidates added, best 3 anchors, shard path.
 
+## Coordinator-verified shared knowledge (wave 1, spot-checked in r2)
+
+- **`.pdata` census (primary boundary source):** 509,525 RUNTIME_FUNCTION
+  records, **509,492 nonzero begins** (coordinator `struct` parse; section
+  VA `0x149713000`, fileoff `0x936d200`, size `0x5d4c00`, 12-byte records
+  begin/end/unwind). The 848 `aa` seeds are entry + imports/exports only.
+  **Method update (supersedes rule 4 step 2):** enumerate `.pdata` begins in
+  your slice, then `af`+`pdf`/`pd`-verify candidates. Raw prologue
+  byte-scans alone produce thousands of mid-function false hits
+  (agent_011: 2,755 in-slice) — supplements only, never the table source.
+- **CVar registry cluster** (agents 011+012, independently corroborated):
+  console-manager singleton `[0x14937e3d0]`, lazy-init `0x140fdae60`,
+  post-register helper `0x140fa3100`; vcalls `+0x10` float / `+0x18` int /
+  `+0x38` int-ref / `+0x40` bool; shared tail `0x146e75dac`. Dense stub run
+  `0x140ce3920`… continues past agent_012 (3,057 CVar stubs aggregated).
+- **CPUID feature-tier detectors** share one shape (`cpuid`×N + `xgetbv`,
+  lazy cache global): `0x1404ffe80` (004), `0x14090d740` (008),
+  `0x1405bdb10` (005; byte-identical clone `0x140688e50`).
+- **UObjectGlobals registration cluster** at `0x14135d6e0` (017; literals
+  `ProcessNewlyLoadedUObjects` / `UObjectBaseInit`); neighbor guard
+  `0x141368d50`; travel-VM targets `0x141368d90/dc0` per R2_ANCHORS.
+- **FName const-init callee** `0x141135e50` (`movabs rdx,0x8000…; or rax,rdx`
+  pattern; 011) — same idiom family as R2_ANCHORS `0x141137140`.
+- **String caveat:** `strings.txt` is UTF-8 only; many registration stubs
+  reference UTF-16LE strings invisible there (012). r2 `pd` resolves wide
+  `.rdata` lea targets inline — that output is the evidence.
+- **No gameplay (`TAT.hpp`) names** were provable in slices 004–019 so far:
+  AVX/SIMD kernels, CPU helpers, libpng (`0x1415852f0`, 019), UE
+  registration machinery. Gameplay-dense text likely sits higher; unnamed
+  is the honest default.
+
 ## Waves
 
-- Wave 1: agents 000–019 — launched 2026-12-11 (coordinator).
-- Waves 2–5: agents 020–099 — launch as wave-1 returns verify.
+- Wave 1: agents 000–019 — launched 2026-12-11; shards 004/005/008/011/
+  012/016/017/019 returned, coordinator spot-verified, merged. Rest in flight.
+- Wave 2: agents 020–039 — launched 2026-12-11 with pdata-primary method.
+- Waves 3–5: agents 040–099 — launch as prior wave returns verify.
 - Coordinator merges shard tables into a master function ledger after each wave.

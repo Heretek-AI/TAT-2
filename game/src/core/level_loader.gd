@@ -899,14 +899,6 @@ func _enter_tree() -> void:
 	add_to_group("level_loader")
 
 
-## W7G: explicit teardown hook for probes/tests that hold a loader outside the
-## tree (they never get `_exit_tree`). Mirrors the other `cleanup_static_caches`.
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
-static func cleanup_roughness_cache() -> void:
-	_roughness_global_cache.clear()
-
-
 ## PG-1 teardown: release cached textures/materials/meshes when the loader
 ## leaves the tree (scene reload / quit-to-desktop) so their RIDs are freed
 ## in scene order instead of at global exit (exit-time RID-leak /
@@ -4092,8 +4084,8 @@ static func _sv_override_applies(
 	return false
 
 
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
+## Steam: UTATSceneSetAsset (TAT.hpp:12407); UTATSceneVariantConfig (TAT.hpp:12418) — variant
+## records port-side
 static func load_scene_variants() -> Array:
 	if not _scene_variants_loaded:
 		_scene_variants_loaded = true
@@ -4127,8 +4119,8 @@ static func select_scene_variants(
 ## `context["difficulty"]` names the same difficulty ("" means unknown and
 ## filters nothing). A non-empty `requested` list bypasses both the map
 ## filter and the trait gate: an explicit id always wins.
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
+## Steam: UTATSceneVariantUtils (TAT.hpp:12430); UTATSceneVariantConfig (TAT.hpp:12418) — selection
+## port-side
 static func select_scene_variants_from(
 	records: Array,
 	map_id: String,
@@ -4220,8 +4212,8 @@ static func select_scene_variants_from(
 ## payload) or that matches no actor is counted `unmapped`, exactly like an
 ## override. Flag matches share the `applied`/`categories` counters and report
 ## `flags_applied`/`flags_lifted` separately.
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
+## Steam: ATATSceneVariantActorSet (TAT.hpp:6037); UTATSceneVariantConfig (TAT.hpp:12418) —
+## overrides port-side
 func apply_scene_variant_overrides(
 	_map_id: String,
 	seed_value: int,
@@ -5025,8 +5017,7 @@ static func _merge_actor_report(dst: Dictionary, src: Dictionary) -> void:
 ## (game/tests/probe_render_t07.gd) so the count can never drift from the build.
 ## TATShadowFade* components are authored-off shadow proxies (intensity 0.0 in
 ## the CDO); intensity <= 0 and visible=false are authored-off too.
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
+## Steam: authored light records over extracted .tatlevel.json — light-record gate port-side
 static func light_record_accepted(l: Dictionary) -> bool:
 	if "TATShadowFade" in str(l.get("type", "")):
 		return false
@@ -5038,8 +5029,7 @@ static func light_record_accepted(l: Dictionary) -> bool:
 
 
 ## Integer-metre position key for the loader's cross-sublevel light dedupe.
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
+## Steam: authored light records over extracted .tatlevel.json — light-record key port-side
 static func light_record_key(l: Dictionary) -> String:
 	var p_v: Variant = l.get("pos", null)
 	if not (p_v is Array) or (p_v as Array).size() < 3:
@@ -6402,25 +6392,6 @@ func _is_den_window_wall(low_mp: String) -> bool:
 	if not is_den:
 		return false
 	return low_mp.find("window") >= 0 or low_mp.find("glass") >= 0 or low_mp.find("wall") >= 0
-
-
-## Test/contract surface for the Den split: gap stays 0.9-1.0 m, sill low,
-## lintel clears 2 m, and the 2 m marker gate is kept. The round-1 dead
-## vista_* keys are deleted, not consumed: vista geometry is MISSING-UPSTREAM
-## (ledger task-0 A8 — no MoonShape/view kit in extracted/filelist.txt, the
-## UE moons live only as in-level BP_MoonShape_C_0..C_7 actors), so the
-## procedural replica in mission_controller._spawn_den_window_vista stands
-## under the F5 precedent and no hand UE path may masquerade as a value.
-## Port-only: port UE5 level builder over extracted .tatlevel.json; shipped levels are cooked UE
-## worlds, no Script builder
-func den_window_gap_spec() -> Dictionary:
-	return {
-		"gap_m": DEN_WINDOW_GAP_M,
-		"sill_top_m": DEN_WINDOW_SILL_TOP_M,
-		"lintel_bottom_m": DEN_WINDOW_LINTEL_BOTTOM_M,
-		"marker_gate_kept": true,
-		"boxes": 4,
-	}
 
 
 ## F1 collider grounding for Den floor props. When a prop-scale Den collider
@@ -8775,18 +8746,6 @@ func plan_light_selection(
 		"selected_positions": selected_positions,
 	}
 	return { "selection": selection, "stats": stats }
-
-
-## Budget cut used by _add_lights and the perf tests. Thin wrapper over
-## plan_light_selection so the policy has exactly one implementation.
-## Port-only: port light-budget planner over extracted records; shipped lighting is baked/cooked
-func _select_lights(
-	ordered: Array,
-	max_lights: int,
-	map_hint: String,
-	wall_query: Callable = Callable(),
-) -> Array:
-	return plan_light_selection(ordered, max_lights, map_hint, wall_query)["selection"] as Array
 
 
 ## One line per load, printed only when the cap actually bites (the Guildhall),

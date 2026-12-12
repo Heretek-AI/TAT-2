@@ -1769,19 +1769,6 @@ func _apply_level_atmosphere(stats: Dictionary) -> void:
 		_apply_level_post_process(env, pp)
 
 
-## Accepts both 0-255 UE bytes and 0-1 floats (HeightFog inscattering is
-## already 0-1 while RectLight colours are 0-255).
-## Port-only: port environment/atmosphere seam over authored level data, no shipped UFunction
-## counterpart
-func _level_color(arr: Array) -> Color:
-	var r := float(arr[0])
-	var g := float(arr[1])
-	var b := float(arr[2])
-	if maxf(r, maxf(g, b)) > 1.0:
-		return Color(r / 255.0, g / 255.0, b / 255.0)
-	return Color(r, g, b)
-
-
 ## Maps only the post-process fields Godot supports (same scales as
 ## weather_profile). Lumen/UE-only fields — e.g. LumenSkylightLeaking,
 ## LumenFullSkylightLeakingDistance, LocalExposure* — have no Godot
@@ -2588,11 +2575,6 @@ func cycle_den_difficulty() -> void:
 func cycle_den_mode() -> void:
 	GameState.active_mission_mode = "Co-op" if GameState.active_mission_mode == "Solo" else "Solo"
 	_refresh_den_lookat_card(true)
-
-
-## Port-only: Den lookat-card accessor - port UI/camera seam, no shipped UFunction counterpart
-func get_den_lookat_card() -> Dictionary:
-	return _den_lookat_card.duplicate(true)
 
 
 ## W5C: the authored telescope view axis in world space (UE yaw 148 deg, pitch
@@ -3881,8 +3863,9 @@ func _resolve_deploy_mission_id(map_id: String, mission_id: String) -> String:
 	return str(canon.get("id", mission_id))
 
 
-## Port-only: port mission-controller helper - port seam over authored data, no shipped UFunction
-## counterpart
+## Steam: DT_LootInfo_Quest (extracted/json/Gameplay/Loot/Data/DT_LootInfo_Quest.json);
+## DT_Contracts_1_to_16 (extracted/json/Gameplay/Quests/DT_Contracts_1_to_16.json) — objectives
+## port-side
 func _setup_mission_objectives(map_id: String, _order: int) -> void:
 	_active_mission_row = {}
 	if map_id == "thieves_den":
@@ -4129,8 +4112,9 @@ func _contract_clue_text(info: Dictionary, fallback: String) -> String:
 ## mission QG's reachable clue nodes (a ClueSetNode spawns the whole set, a
 ## ClueSetForSpawnNode contributes one clue tied to its loot tag). A missing
 ## spawner is a loud error, never a generic parchment substitution.
-## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
-## counterpart
+## Steam: BP_Readable_ClueSpawner_Guildhall_C
+## (extracted/json/Gameplay/Clues/Spawners/BP_Readable_ClueSpawner_Guildhall.json) — clue spawn
+## port-side
 func _spawn_clues(_ue_spawns: Array, _anchor: Vector3) -> void:
 	var map_id: String = GameState.active_map_id
 	var requests: Array[Dictionary] = _active_clue_requests()
@@ -4730,8 +4714,7 @@ func _spawn_override_position() -> Variant:
 	return pos
 
 
-## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
-## counterpart
+## Steam: ATATPlayerStart (TAT.hpp:5561); ATATSafeRoomPlayerStart (TAT.hpp:6031) — spawn port-side
 func _spawn_player(
 	ue_spawns: Array,
 	ue_spawn_transforms: Array = [],
@@ -5392,8 +5375,8 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 ## band + guard SpawnBucket) is unchanged.
 
 
-## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
-## counterpart
+## Steam: ATATCharacterSpawner (TAT.hpp:4764); UTATSpawnerComponent (TAT.hpp:12715) — guard spawn
+## port-side
 func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) -> void:
 	# P0a authored eligibility: 10-120 m from the anchor and a guard SpawnBucket
 	# (StandardGuards_*, PrivateSecurity_*, KeyHolder). Hauntstable, civilians and
@@ -5856,8 +5839,8 @@ func _assign_authored_patrol(guard: Node, path: Dictionary) -> void:
 ## BP_QuestSpawner_Item_C transform (see _spawn_quest_items); the regular
 ## markers are never consumed for them. Escape gating, groups and the
 ## Thieves' Den skip in start_contract() are unchanged.
-## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
-## counterpart
+## Steam: UTATSpawnDataAsset::SpawnGroups (TAT.hpp:12678) / FTATSpawnGroup (TAT.hpp:2754) — loot
+## wave port-side
 func _spawn_loot_and_quest(stats: Dictionary, anchor: Vector3) -> void:
 	_load_loot_tables()
 	var minor: Array = []
@@ -6661,8 +6644,8 @@ func _ground_escape_position(raw: Vector3, world_override: World3D = null) -> Di
 ## 10, FTUE 1); each is floor-grounded, connected to the host-once extraction
 ## handler and recorded in GameState.escape_markers. They stay dormant until
 ## the objectives complete and _start_endgame() summons them.
-## Port-only: port mission spawn/objective seam over authored extracted data, no shipped UFunction
-## counterpart
+## Steam: BP_EscapePoint_C (extracted/json/Gameplay/Interactables/EscapePoints/BP_EscapePoint.json);
+## FTATEscapePointOpenState (TAT.hpp:1161) — escape spawn port-side
 func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D = null) -> int:
 	_escape_gates.clear()
 	GameState.escape_markers = []
@@ -7479,7 +7462,7 @@ func _on_extracted() -> void:
 ## Downed is a 10 s bleed-out window (GE_GrantPlayerDowned_Duration): show the
 ## countdown and arm the Steam 5 s respawn window (the loop opens when 5 s
 ## remain; `downed` firing at zero is only the safety net).
-## Port-only: port run-state seam, no shipped UFunction counterpart
+## Steam: ATATCharacter DownedTemporaryEffect (TAT.hpp:4580) — downed handling port-side
 func _on_player_downed_started(seconds: float) -> void:
 	if hud != null and hud.has_method("set_downed_display"):
 		hud.set_downed_display(true, seconds)

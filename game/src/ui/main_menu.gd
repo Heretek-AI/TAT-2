@@ -95,10 +95,11 @@ var _menu_logo: Control = null
 ## viewport fractions in apply_menu_responsive_for on every resize.
 var _menu_right_anchor: Control = null
 var _menu_spacer: Control = null
-## 02-30 two-step quit arm: first press relabels QUIT to the authored
-## ST_Screens Screen.MainMenu.Quit.Confirmation row; second press quits.
-var _quit_armed: bool = false
 var _quit_btn: Button = null
+## Steam: BPUI_TitleScreen Quit -> BPUI_ConfirmationWindow
+## (QuitConfirmationWindow, OnQuitGameConfirmed). Non-null while the authored
+## quit confirmation window is up; see _open_quit_confirmation().
+var _quit_layer: CanvasLayer = null
 ## C3-04: PLAY / PlayTutorial rows, stored so the decoded
 ## UpdatePlayButtonVisibility predicate can toggle them after build.
 var _play_btn: Button = null
@@ -170,6 +171,15 @@ func _process(delta: float) -> void:
 		)
 	if _shop_glow != null:
 		_shop_glow.light_energy = 1.55 + sin(_sway_t * 7.5) * 0.10 + cos(_sway_t * 17.0) * 0.05
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Steam: BPUI_ConfirmationWindow Cancel button carries GenericBack, so
+	# ui_cancel dismisses the quit confirmation exactly like its Cancel button.
+	if _quit_layer != null and is_instance_valid(_quit_layer) \
+			and event.is_action_pressed("ui_cancel"):
+		_close_quit_confirmation()
+		get_viewport().set_input_as_handled()
 
 
 ## True when `want` appears verbatim in user args (after `--`) or engine args.
@@ -835,10 +845,6 @@ func _build_ui() -> void:
 	)
 	_quit_btn = quit_btn
 	quit_btn.pressed.connect(_on_quit_pressed)
-	# Arm lives only while the pointer/focus stays on QUIT; leaving either
-	# disarms back to the plain QUIT label (02-30).
-	quit_btn.mouse_exited.connect(_disarm_quit)
-	quit_btn.focus_exited.connect(_disarm_quit)
 	menu_v.add_child(quit_btn)
 
 	# C3-04 (docs/re_validation/cycle3_hud_payout.md): the decoded
@@ -883,31 +889,90 @@ func _on_menu_resized() -> void:
 	_apply_menu_responsive()
 
 
-## 02-30: authored quit asks first. BPUI_TitleScreen Quit pushes
-## BPUI_ConfirmationWindow; the row is ST_Screens
-## Screen.MainMenu.Quit.Confirmation ("Quit and close the game?", verified in
-## game/data/generated/tables/StringTables/ST_Screens.json). No
-## ConfirmationWindow helper exists in game/src/ui, so the QUIT row itself
-## carries the confirmation: first press arms (relabel to the authored
-## row), second press quits. PORT_DECISION (no window widget built).
+## Steam: BPUI_TitleScreen Quit -> BPUI_ConfirmationWindow. The shipped
+## TitleScreen owns a `QuitConfirmationWindow` (BPUI_ConfirmationWindow_C)
+## pushed on Quit and an `OnQuitGameConfirmed` callback; the window widget
+## (`extracted/json/UI/Modal/BPUI_ConfirmationWindow.json`) carries a
+## ConfirmationText body plus Confirm/Cancel action buttons set through
+## SetConfirmationText / SetConfirmButtonText / SetCancelButtonText, with
+## OnConfirmButtonClicked / OnCancelButtonClicked delegates and
+## bAutoRestoreFocus=true on its CDO. Body copy is the authored ST_Screens row
+## Screen.MainMenu.Quit.Confirmation ("Quit and close the game?"). The
+## TitleScreen setter arguments are Blueprint graph bytecode absent from the
+## extracted property dumps, so the confirm label is the authored ST_GeneralUI
+## "Yes" row (BPUI_ConfirmationDialog's ConfirmButtonText default) and cancel
+## is the window's own authored "Cancel" default (its CDO CancelButtonText /
+## BPUI_Cancel_Button_Action ButtonText, routed via loc() like hud.gd) — no
+## other dialog copy is invented. The window has no title widget, so the modal
+## is built title-less, matching the shipped tree.
 func _on_quit_pressed() -> void:
-	if _quit_btn == null:
+	_open_quit_confirmation()
+
+
+## Steam: BPUI_ConfirmationWindow (SetConfirmationText / SetConfirmButtonText /
+## SetCancelButtonText; GenericAccept=Confirm slot 0, GenericBack=Cancel
+## slot 1 in HorizontalBox_0). Opens the authored quit confirmation window:
+## ST_Screens Screen.MainMenu.Quit.Confirmation body, ST_GeneralUI "Yes"
+## confirm, authored "Cancel" cancel.
+func _open_quit_confirmation() -> void:
+	if _quit_layer != null and is_instance_valid(_quit_layer):
 		return
-	if not _quit_armed:
-		_quit_armed = true
-		_quit_btn.text = UIStringsScript.st_upper(
-			"ST_Screens", "Screen.MainMenu.Quit.Confirmation", "Quit and close the game?"
-		)
-		return
+	FocusNavScript.remember()
+	var layer := CanvasLayer.new()
+	layer.name = "QuitConfirmationLayer"
+	layer.layer = 30
+	add_child(layer)
+	_quit_layer = layer
+	var modal: Dictionary = ArtNouveauTheme.make_modal(layer, Vector2(560, 0), "", "")
+	var vb: VBoxContainer = modal["vbox"] as VBoxContainer
+	var body := Label.new()
+	body.name = "QuitConfirmationText"
+	body.text = UIStringsScript.st_text(
+		"ST_Screens", "Screen.MainMenu.Quit.Confirmation", "Quit and close the game?"
+	)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", ArtNouveauTheme.PX_SESSION)
+	body.add_theme_color_override("font_color", ArtNouveauTheme.TEAL_TEXT)
+	var body_font: Font = ArtNouveauTheme.font_sans()
+	if body_font != null:
+		body.add_theme_font_override("font", body_font)
+	vb.add_child(body)
+	var btn_row := HBoxContainer.new()
+	btn_row.name = "QuitConfirmationButtons"
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vb.add_child(btn_row)
+	var confirm_btn := Button.new()
+	confirm_btn.name = "QuitConfirmButton"
+	confirm_btn.text = UIStringsScript.st_text("ST_GeneralUI", "Yes", "Yes")
+	confirm_btn.custom_minimum_size = Vector2(180, 42)
+	ArtNouveauTheme.style_teal_button(confirm_btn, true, ArtNouveauTheme.PX_BODY)
+	confirm_btn.pressed.connect(_on_quit_confirmed)
+	btn_row.add_child(confirm_btn)
+	var cancel_btn := Button.new()
+	cancel_btn.name = "QuitCancelButton"
+	cancel_btn.text = UIStringsScript.loc("Cancel")
+	cancel_btn.custom_minimum_size = Vector2(180, 42)
+	ArtNouveauTheme.style_teal_button(cancel_btn, false, ArtNouveauTheme.PX_BODY)
+	cancel_btn.pressed.connect(_close_quit_confirmation)
+	btn_row.add_child(cancel_btn)
+	FocusNavScript.install_and_focus(vb)
+
+
+## Steam: BPUI_ConfirmationWindow OnCancelButtonClicked (GenericBack). Dismisses
+## the window and hands pad focus back to the menu column.
+func _close_quit_confirmation() -> void:
+	if _quit_layer != null and is_instance_valid(_quit_layer):
+		_quit_layer.queue_free()
+	_quit_layer = null
+	_on_modal_closed()
+
+
+## Steam: BPUI_TitleScreen OnQuitGameConfirmed (confirmation accepted).
+func _on_quit_confirmed() -> void:
+	_quit_layer = null
 	get_tree().quit()
-
-
-func _disarm_quit() -> void:
-	if not _quit_armed:
-		return
-	_quit_armed = false
-	if _quit_btn != null:
-		_quit_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT")
 
 
 func _apply_menu_responsive() -> void:

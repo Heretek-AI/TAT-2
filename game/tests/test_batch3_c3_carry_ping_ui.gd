@@ -28,32 +28,9 @@ var HudScript: GDScript
 var SettingsUIScript: GDScript
 var LedgerUIScript: GDScript
 var GramophoneScript: GDScript
-
 var _fails: int = 0
 var _checks: int = 0
 var _finished: bool = false
-
-
-class CarryMockActor extends Node:
-	var charges: Dictionary = {"bottle": 0, "slithersap": 4, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4}
-	var health: float = 100.0
-	var max_health: float = 100.0
-	var taken: Node = null
-
-	func pickup_prop(prop: Node) -> bool:
-		taken = prop
-		return true
-
-
-class NoCarryMockActor extends Node:
-	var charges: Dictionary = {"bottle": 0, "slithersap": 4, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4}
-	var health: float = 100.0
-	var max_health: float = 100.0
-
-
-class VaultMock extends Node3D:
-	var family: String = "vault_door"
-	var is_open: bool = false
 
 
 func _check(ok: bool, name: String, detail: String = "") -> void:
@@ -117,11 +94,31 @@ func _run() -> void:
 	InputGlyphs.ensure_tab_actions()
 
 	# --- 1. Tab actions: Q/E on KBM, LB/RB on pad. ---
-	_check(InputMap.has_action("tab_prev") and InputMap.has_action("tab_next"), "tab_prev/tab_next actions registered", "")
-	_check(InputGlyphs.bracket("tab_prev", "kb") == "[Q]", "kb tab_prev is [Q]", InputGlyphs.bracket("tab_prev", "kb"))
-	_check(InputGlyphs.bracket("tab_next", "kb") == "[E]", "kb tab_next is [E]", InputGlyphs.bracket("tab_next", "kb"))
-	_check(InputGlyphs.bracket("tab_prev", "pad") == "[LB]", "pad tab_prev is [LB]", InputGlyphs.bracket("tab_prev", "pad"))
-	_check(InputGlyphs.bracket("tab_next", "pad") == "[RB]", "pad tab_next is [RB]", InputGlyphs.bracket("tab_next", "pad"))
+	_check(
+		InputMap.has_action("tab_prev") and InputMap.has_action("tab_next"),
+		"tab_prev/tab_next actions registered",
+		"",
+	)
+	_check(
+		InputGlyphs.bracket("tab_prev", "kb") == "[Q]",
+		"kb tab_prev is [Q]",
+		InputGlyphs.bracket("tab_prev", "kb"),
+	)
+	_check(
+		InputGlyphs.bracket("tab_next", "kb") == "[E]",
+		"kb tab_next is [E]",
+		InputGlyphs.bracket("tab_next", "kb"),
+	)
+	_check(
+		InputGlyphs.bracket("tab_prev", "pad") == "[LB]",
+		"pad tab_prev is [LB]",
+		InputGlyphs.bracket("tab_prev", "pad"),
+	)
+	_check(
+		InputGlyphs.bracket("tab_next", "pad") == "[RB]",
+		"pad tab_next is [RB]",
+		InputGlyphs.bracket("tab_next", "pad"),
+	)
 
 	# --- 2. Sprite glyphs. ---
 	var badge: Texture2D = InputGlyphs.icon_texture("interact", "pad")
@@ -137,7 +134,10 @@ func _run() -> void:
 	var badge_fallback_ok: bool = badge != null and badge.get_size() == Vector2(56, 56)
 	_check(atlas_ok or (badge_fallback_ok and not ResourceLoader.exists(InputGlyphs.XBOX_SHEET_PATH)),
 		"pad interact glyph is the authored Xbox X crop (256,0,128,128)",
-		"size=%s atlas=%s" % [str(badge.get_size()) if badge != null else "null", str(badge is AtlasTexture)])
+		"size=%s atlas=%s" % [
+			str(badge.get_size()) if badge != null else "null",
+			str(badge is AtlasTexture),
+		])
 	var lb_tex: Texture2D = InputGlyphs.icon_texture("tab_prev", "pad")
 	_check((lb_tex is AtlasTexture and (lb_tex as AtlasTexture).region == Rect2(512, 0, 128, 128))
 		or (lb_tex != null and lb_tex.get_size() == Vector2(56, 56)
@@ -145,31 +145,102 @@ func _run() -> void:
 		"pad tab_prev glyph is the authored Xbox LB crop (512,0,128,128)",
 		"size=%s region=%s" % [str(lb_tex.get_size()) if lb_tex != null else "null",
 			str((lb_tex as AtlasTexture).region) if lb_tex is AtlasTexture else "not-atlas"])
-	_check(InputGlyphs.icon_texture("no_such_action_xyz", "pad") == null, "unknown action yields null icon", "")
-	_check(InputGlyphs.icon_name("interact", "pad") == "S_Controller_Xbox_X", "pad interact sprite is S_Controller_Xbox_X", InputGlyphs.icon_name("interact", "pad"))
+	_check(
+		InputGlyphs.icon_texture("no_such_action_xyz", "pad") == null,
+		"unknown action yields null icon",
+		"",
+	)
+	_check(
+		InputGlyphs.icon_name("interact", "pad") == "S_Controller_Xbox_X",
+		"pad interact sprite is S_Controller_Xbox_X",
+		InputGlyphs.icon_name("interact", "pad"),
+	)
 
-	# --- 3. Ping wheel: 3 sectors, routed labels, cancel line, geometry. ---
-	_check(PingRadialUIRef.LABEL_COUNT == 3, "ping LABEL_COUNT == 3", str(PingRadialUIRef.LABEL_COUNT))
-	_check(PingRadialUIRef.sector_label(0) == "QUESTION", "sector 0 is QUESTION", PingRadialUIRef.sector_label(0))
-	_check(PingRadialUIRef.sector_label(1) == "X", "sector 1 is X", PingRadialUIRef.sector_label(1))
-	_check(PingRadialUIRef.sector_label(2) == "ALERT", "sector 2 is ALERT", PingRadialUIRef.sector_label(2))
+	# --- 3. Ping wheel (T09-05): 16 ShowInMenu DA sectors, routed labels,
+	# cancel line, equal-sector geometry, authored retraction deadzone. ---
+	_check(
+		PingRadialUIRef.sector_count() == 16,
+		"ping sector_count == 16 ShowInMenu contexts",
+		str(PingRadialUIRef.sector_count()),
+	)
+	_check(
+		PingRadialUIRef.LABEL_COUNT == 16,
+		"ping LABEL_COUNT legacy alias synced == 16",
+		str(PingRadialUIRef.LABEL_COUNT),
+	)
+	_check(
+		PingRadialUIRef.sector_label(0) == "HERE",
+		"sector 0 is HERE (PingSystem.Context.Go)",
+		PingRadialUIRef.sector_label(0),
+	)
+	_check(
+		PingRadialUIRef.sector_label(1) == "ENEMY",
+		"sector 1 is ENEMY (PingSystem.Context.Enemy)",
+		PingRadialUIRef.sector_label(1),
+	)
+	_check(
+		PingRadialUIRef.sector_label(4) == "ALERT",
+		"sector 4 is ALERT (PingSystem.Context.Going)",
+		PingRadialUIRef.sector_label(4),
+	)
+	_check(
+		PingRadialUIRef.sector_label(7) == "QUESTION",
+		"sector 7 is QUESTION (PingSystem.Context.Suspicion)",
+		PingRadialUIRef.sector_label(7),
+	)
+	_check(
+		PingRadialUIRef.sector_tag(4) == "PingSystem.Context.Going",
+		"sector 4 tag is Context.Going",
+		PingRadialUIRef.sector_tag(4),
+	)
+	_check(
+		absf(PingRadialUIRef.retraction_deadzone() - 0.25) < 0.001,
+		"retraction deadzone == DA 0.25",
+		str(PingRadialUIRef.retraction_deadzone()),
+	)
+	_check(
+		PingRadialUIRef.is_retracted(0.1) and not PingRadialUIRef.is_retracted(0.5),
+		"deadzone retracts below 0.25 only",
+		"",
+	)
 	var cancel_txt: String = PingRadialUIRef.cancel_text()
-	_check(cancel_txt == "[B] TO CANCEL" or cancel_txt == "[CTRL] TO CANCEL", "cancel line is [B]/[CTRL] TO CANCEL", cancel_txt)
-	_check(PingRadialUIRef.sector_for_angle(200.0) == 0, "angle 200 -> QUESTION", "")
-	_check(PingRadialUIRef.sector_for_angle(0.0) == 1 and PingRadialUIRef.sector_for_angle(300.0) == 1, "angles 0/300 -> X", "")
-	_check(PingRadialUIRef.sector_for_angle(90.0) == 2, "angle 90 -> ALERT", "")
+	_check(
+		cancel_txt == "[B] TO CANCEL" or cancel_txt == "[CTRL] TO CANCEL",
+		"cancel line is [B]/[CTRL] TO CANCEL",
+		cancel_txt,
+	)
+	# Equal 22.5-degree sectors: 200deg -> 8, 0deg -> 0, 300deg -> 13, 90deg -> 4 (ALERT).
+	_check(PingRadialUIRef.sector_for_angle(200.0) == 8, "angle 200 -> sector 8", "")
+	_check(
+		PingRadialUIRef.sector_for_angle(0.0) == 0 and PingRadialUIRef.sector_for_angle(300.0) == 13,
+		"angles 0/300 -> sectors 0/13",
+		"",
+	)
+	_check(PingRadialUIRef.sector_for_angle(90.0) == 4, "angle 90 -> ALERT sector 4", "")
 
 	# --- 4. HUD ping delegation: open/close/is_open/get_active_pings kept. ---
 	var hud: CanvasLayer = HudScript.new() as CanvasLayer
 	root.add_child(hud)
 	await process_frame
 	await process_frame
-	_check(hud.has_method("open_ping_radial") and hud.has_method("close_ping_radial") and hud.has_method("is_ping_radial_open") and hud.has_method("get_active_pings"), "ping delegation methods preserved", "")
-	_check(HudScript.ping_label_text(0) == "QUESTION" and HudScript.ping_label_text(2) == "ALERT", "hud ping labels delegate to wheel", HudScript.ping_label_text(0))
+	_check(
+		hud.has_method("open_ping_radial") and hud.has_method("close_ping_radial") and hud.has_method("is_ping_radial_open") and hud.has_method("get_active_pings"),
+		"ping delegation methods preserved",
+		"",
+	)
+	_check(
+		HudScript.ping_label_text(0) == "HERE" and HudScript.ping_label_text(4) == "ALERT",
+		"hud ping labels delegate to wheel",
+		HudScript.ping_label_text(0),
+	)
 	hud.call("open_ping_radial")
 	_check(bool(hud.call("is_ping_radial_open")), "open_ping_radial opens", "")
 	hud.call("close_ping_radial", false)
-	_check(not bool(hud.call("is_ping_radial_open")) and (hud.call("get_active_pings") as Array).is_empty(), "cancel close commits no ping", "")
+	_check(
+		not bool(hud.call("is_ping_radial_open")) and (hud.call("get_active_pings") as Array).is_empty(),
+		"cancel close commits no ping",
+		"",
+	)
 	hud.call("open_ping_radial")
 	hud.call("close_ping_radial", true)
 	_check((hud.call("get_active_pings") as Array).size() == 1, "commit close adds one ping", "")
@@ -201,13 +272,21 @@ func _run() -> void:
 	_check(not bool(pk_ammo.get("carryable")), "AMMO setup stays non-carryable", "")
 	var mock_plain: Node = NoCarryMockActor.new()
 	pk_throw.call("interact", mock_plain)
-	_check(int((mock_plain.get("charges") as Dictionary).get("bottle", -1)) == 1, "non-carry hands keep +1 bottle fallback", "")
+	_check(
+		int((mock_plain.get("charges") as Dictionary).get("bottle", -1)) == 1,
+		"non-carry hands keep +1 bottle fallback",
+		"",
+	)
 	var mock_carry: Node = CarryMockActor.new()
 	var pk_carry: Node = WorldPickupScript.new()
 	pk_carry.call("setup", 0, "")
 	pk_carry.call("interact", mock_carry)
 	_check(mock_carry.get("taken") == pk_carry, "carry hands take the prop", "")
-	_check(int((mock_carry.get("charges") as Dictionary).get("bottle", -1)) == 0, "carry path grants no +1 bottle", "")
+	_check(
+		int((mock_carry.get("charges") as Dictionary).get("bottle", -1)) == 0,
+		"carry path grants no +1 bottle",
+		"",
+	)
 	for n: Node in [pk_throw, pk_ammo, mock_plain, mock_carry, pk_carry]:
 		if is_instance_valid(n) and not n.is_queued_for_deletion():
 			n.free()
@@ -225,14 +304,30 @@ func _run() -> void:
 	_check(bool(thief.call("pickup_prop", prop)), "pickup_prop attaches", "")
 	_check(thief.get("carried_prop") == prop, "carried_prop set", "")
 	_check(thief.call("_is_carrying"), "_is_carrying true while holding", "")
-	_check(str(thief.call("get_look_secondary_prompt")) == "[RMB] DROP", "secondary prompt is [RMB] DROP", str(thief.call("get_look_secondary_prompt")))
+	_check(
+		str(thief.call("get_look_secondary_prompt")) == "[RMB] DROP",
+		"secondary prompt is [RMB] DROP",
+		str(thief.call("get_look_secondary_prompt")),
+	)
 	var anchor: Node = thief.get("_carry_anchor") as Node
-	_check(anchor != null and (anchor as Node3D).position == Vector3(0.0, -0.35, -0.75), "CarryAnchor at front-lower camera space", str((anchor as Node3D).position) if anchor != null else "null anchor")
+	_check(
+		anchor != null and (anchor as Node3D).position == Vector3(0.0, -0.35, -0.75),
+		"CarryAnchor at front-lower camera space",
+		str((anchor as Node3D).position) if anchor != null else "null anchor",
+	)
 	_check(not prop.is_in_group("interactables"), "held prop leaves interactables", "")
 	thief.call("drop_carried_prop")
-	_check(thief.get("carried_prop") == null and not thief.call("_is_carrying"), "drop clears carry state", "")
+	_check(
+		thief.get("carried_prop") == null and not thief.call("_is_carrying"),
+		"drop clears carry state",
+		"",
+	)
 	_check(prop.is_in_group("interactables"), "dropped prop rejoins interactables", "")
-	_check(int((prop as Area3D).collision_layer) == 0, "dropped prop collision restored", str((prop as Area3D).collision_layer))
+	_check(
+		int((prop as Area3D).collision_layer) == 0,
+		"dropped prop collision restored",
+		str((prop as Area3D).collision_layer),
+	)
 	thief.queue_free()
 	prop.queue_free()
 	await process_frame
@@ -242,33 +337,81 @@ func _run() -> void:
 	# Steam BREAKDOWN.md KF09 shows bare [F] TURN ON -> [F] TURN OFF, no Music noun).
 	var gram: Node = GramophoneScript.new()
 	gram.set("playing", false)
-	_check(str(gram.call("get_interact_prompt")) == "[X] TURN ON" or str(gram.call("get_interact_prompt")) == "[F] TURN ON", "gramophone prompt is bare Turn On", str(gram.call("get_interact_prompt")))
+	_check(
+		str(gram.call("get_interact_prompt")) == "[X] TURN ON" or str(gram.call("get_interact_prompt")) == "[F] TURN ON",
+		"gramophone prompt is bare Turn On",
+		str(gram.call("get_interact_prompt")),
+	)
 	gram.set("playing", true)
 	var gp_off: String = str(gram.call("get_interact_prompt"))
-	_check(gp_off.to_upper().find("MUSIC") < 0 and gp_off.to_upper().find("TURN OFF") >= 0, "gramophone off prompt is bare Turn Off", gp_off)
+	_check(
+		gp_off.to_upper().find("MUSIC") < 0 and gp_off.to_upper().find("TURN OFF") >= 0,
+		"gramophone off prompt is bare Turn Off",
+		gp_off,
+	)
 	gram.free()
 
 	# --- 9. Settings Video rows: vertical FOV preserved, horizontal label. ---
 	var sui: CanvasLayer = SettingsUIScript.new() as CanvasLayer
 	root.add_child(sui)
 	await process_frame
-	_check(sui.get("_window_mode_option") != null and (sui.get("_window_mode_option") as OptionButton).item_count == 3, "Window Mode row has 3 options", "")
-	_check(sui.get("_resolution_option") != null and (sui.get("_resolution_option") as OptionButton).item_count == 7, "Resolution row has 7 options", "")
-	_check(sui.get("_fps_option") != null and (sui.get("_fps_option") as OptionButton).item_count == 4, "FPS Limit row has 4 options", "")
-	_check(sui.get("_quality_preset_option") != null and (sui.get("_quality_preset_option") as OptionButton).item_count == 4, "Quality Preset row has 4 options", "")
+	_check(
+		sui.get("_window_mode_option") != null and (sui.get("_window_mode_option") as OptionButton).item_count == 3,
+		"Window Mode row has 3 options",
+		"",
+	)
+	_check(
+		sui.get("_resolution_option") != null and (sui.get("_resolution_option") as OptionButton).item_count == 7,
+		"Resolution row has 7 options",
+		"",
+	)
+	_check(
+		sui.get("_fps_option") != null and (sui.get("_fps_option") as OptionButton).item_count == 4,
+		"FPS Limit row has 4 options",
+		"",
+	)
+	_check(
+		sui.get("_quality_preset_option") != null and (sui.get("_quality_preset_option") as OptionButton).item_count == 4,
+		"Quality Preset row has 4 options",
+		"",
+	)
 	var fov_sl: HSlider = sui.get("_fov_slider") as HSlider
 	var fov_val: Label = sui.get("_fov_val") as Label
-	_check(fov_sl != null and fov_sl.value >= 50.0 and fov_sl.value <= 105.0, "FOV slider stays vertical", str(fov_sl.value) if fov_sl != null else "null")
-	_check(fov_val != null and fov_val.text == "%d" % int(SettingsUIScript._horizontal_fov(float(fov_sl.value))), "FOV label is horizontal equivalent", fov_val.text if fov_val != null else "null")
-	_check(absf(SettingsUIScript._horizontal_fov(54.54) - 85.0) < 0.6, "54.54 vertical renders ~85 horizontal", str(SettingsUIScript._horizontal_fov(54.54)))
+	_check(
+		fov_sl != null and fov_sl.value >= 50.0 and fov_sl.value <= 105.0,
+		"FOV slider stays vertical",
+		str(fov_sl.value) if fov_sl != null else "null",
+	)
+	_check(
+		fov_val != null and fov_val.text == "%d" % int(SettingsUIScript._horizontal_fov(float(fov_sl.value))),
+		"FOV label is horizontal equivalent",
+		fov_val.text if fov_val != null else "null",
+	)
+	_check(
+		absf(SettingsUIScript._horizontal_fov(54.54) - 85.0) < 0.6,
+		"54.54 vertical renders ~85 horizontal",
+		str(SettingsUIScript._horizontal_fov(54.54)),
+	)
 	var lang_opt: OptionButton = sui.get("_language_option") as OptionButton
-	_check(lang_opt != null and lang_opt.item_count == 8, "8-locale language option preserved", str(lang_opt.item_count) if lang_opt != null else "null")
+	_check(
+		lang_opt != null and lang_opt.item_count == 8,
+		"8-locale language option preserved",
+		str(lang_opt.item_count) if lang_opt != null else "null",
+	)
 	InputGlyphs.set_device("pad")
 	sui.call("_refresh_tab_hint")
-	_check(str((sui.get("_tab_hint_lbl") as Label).text).find("[LB]") >= 0, "settings tab hint flips to [LB] on pad", (sui.get("_tab_hint_lbl") as Label).text)
+	_check(
+		str((sui.get("_tab_hint_lbl") as Label).text).find("[LB]") >= 0,
+		"settings tab hint flips to [LB] on pad",
+		(sui.get("_tab_hint_lbl") as Label).text,
+	)
 	InputGlyphs.set_device("kb")
 	sui.call("_refresh_tab_hint")
-	_check(str((sui.get("_tab_hint_lbl") as Label).text).find("[Q]") >= 0, "settings tab hint back to [Q] on kb", "")
+	_check(
+		str((sui.get("_tab_hint_lbl") as Label).text).find("[Q]") >= 0,
+		"settings tab hint back to [Q] on kb",
+		"",
+	)
 	sui.queue_free()
 	await process_frame
 
@@ -278,10 +421,18 @@ func _run() -> void:
 	await process_frame
 	var jb: Button = lui.get("_journal_btn") as Button
 	var mb: Button = lui.get("_market_btn") as Button
-	_check(jb != null and str(jb.text).begins_with("[Q]"), "ledger journal tab is [Q] on kb", jb.text if jb != null else "null")
+	_check(
+		jb != null and str(jb.text).begins_with("[Q]"),
+		"ledger journal tab is [Q] on kb",
+		jb.text if jb != null else "null",
+	)
 	InputGlyphs.set_device("pad")
 	lui.call("_refresh_tab_hints")
-	_check(str(jb.text).begins_with("[LB]") and str(mb.text).ends_with("[RB]"), "ledger tabs flip to [LB]/[RB] on pad", jb.text + " / " + mb.text)
+	_check(
+		str(jb.text).begins_with("[LB]") and str(mb.text).ends_with("[RB]"),
+		"ledger tabs flip to [LB]/[RB] on pad",
+		jb.text + " / " + mb.text,
+	)
 	InputGlyphs.set_device("kb")
 	lui.call("_refresh_tab_hints")
 	lui.queue_free()
@@ -289,17 +440,37 @@ func _run() -> void:
 
 	# --- 11. Den card keycaps rebuild on device change (INF-M06). ---
 	InputGlyphs.set_device("kb")
-	hud.call("set_den_lookat_card", {"visible": true, "title": "Den", "lines": [{"key": "F", "label": "Prepare", "value": ""}], "bottom_hints": [{"key": "F", "label": "Prepare"}]})
+	hud.call(
+		"set_den_lookat_card",
+		{
+			"visible": true,
+			"title": "Den",
+			"lines": [{ "key": "F", "label": "Prepare", "value": "" }],
+			"bottom_hints": [{ "key": "F", "label": "Prepare" }],
+		},
+	)
 	await process_frame
 	var lines_box: VBoxContainer = hud.get("_den_card_lines_box") as VBoxContainer
-	_check(_den_keycap_text(lines_box) == "[F]", "den card keycap is [F] on kb", _den_keycap_text(lines_box))
+	_check(
+		_den_keycap_text(lines_box) == "[F]",
+		"den card keycap is [F] on kb",
+		_den_keycap_text(lines_box),
+	)
 	InputGlyphs.set_device("pad")
 	hud.call("_on_input_device_changed", "pad")
 	await process_frame
-	_check(_den_keycap_text(lines_box) == "[X]", "den card keycap refreshes to [X] on pad", _den_keycap_text(lines_box))
+	_check(
+		_den_keycap_text(lines_box) == "[X]",
+		"den card keycap refreshes to [X] on pad",
+		_den_keycap_text(lines_box),
+	)
 	InputGlyphs.set_device("kb")
 	hud.call("_on_input_device_changed", "kb")
-	_check(_den_keycap_text(lines_box) == "[F]", "den card keycap refreshes back to [F] on kb", _den_keycap_text(lines_box))
+	_check(
+		_den_keycap_text(lines_box) == "[F]",
+		"den card keycap refreshes back to [F] on kb",
+		_den_keycap_text(lines_box),
+	)
 
 	# --- 12. HUD pushes ??? vault markers to the parchment overlay (INF-H08). ---
 	var vault := VaultMock.new()
@@ -314,9 +485,17 @@ func _run() -> void:
 		hud.call("toggle_map_overlay")
 		await process_frame
 		var markers: Array = overlay.get("unknown_vault_markers") as Array
-		_check(markers.size() == 1, "HUD pushes one unknown vault marker on map open", str(markers.size()))
+		_check(
+			markers.size() == 1,
+			"HUD pushes one unknown vault marker on map open",
+			str(markers.size()),
+		)
 		if not markers.is_empty():
-			_check((markers[0].get("pos", Vector3.ZERO) as Vector3).is_equal_approx(vault.position), "unknown vault marker keeps the door world pos", str(markers[0].get("pos", Vector3.ZERO)))
+			_check(
+				(markers[0].get("pos", Vector3.ZERO) as Vector3).is_equal_approx(vault.position),
+				"unknown vault marker keeps the door world pos",
+				str(markers[0].get("pos", Vector3.ZERO)),
+			)
 		hud.call("toggle_map_overlay")
 		await process_frame
 	vault.queue_free()
@@ -327,14 +506,30 @@ func _run() -> void:
 	await process_frame
 	var lp: Label = hud.get("_lockpick_status_lbl") as Label
 	var lp_txt: String = lp.text if lp != null else ""
-	_check(lp_txt.contains("[SPACE]") and lp_txt.contains("[ESC]"), "KBM lockpick prompt uses [SPACE]/[ESC]", lp_txt)
-	_check(not lp_txt.contains("[F]") and not lp_txt.contains("[CTRL]"), "KBM lockpick prompt no longer prints [F]/[CTRL]", lp_txt)
+	_check(
+		lp_txt.contains("[SPACE]") and lp_txt.contains("[ESC]"),
+		"KBM lockpick prompt uses [SPACE]/[ESC]",
+		lp_txt,
+	)
+	_check(
+		not lp_txt.contains("[F]") and not lp_txt.contains("[CTRL]"),
+		"KBM lockpick prompt no longer prints [F]/[CTRL]",
+		lp_txt,
+	)
 	InputGlyphs.set_device("pad")
 	hud.call("_on_input_device_changed", "pad")
-	_check(lp != null and lp.text.contains("[X]") and lp.text.contains("[B]"), "pad lockpick prompt uses [X]/[B]", lp.text if lp != null else "null")
+	_check(
+		lp != null and lp.text.contains("[X]") and lp.text.contains("[B]"),
+		"pad lockpick prompt uses [X]/[B]",
+		lp.text if lp != null else "null",
+	)
 	InputGlyphs.set_device("kb")
 	hud.call("_on_input_device_changed", "kb")
-	_check(lp != null and lp.text.contains("[SPACE]") and lp.text.contains("[ESC]"), "lockpick prompt refreshes back to [SPACE]/[ESC]", lp.text if lp != null else "null")
+	_check(
+		lp != null and lp.text.contains("[SPACE]") and lp.text.contains("[ESC]"),
+		"lockpick prompt refreshes back to [SPACE]/[ESC]",
+		lp.text if lp != null else "null",
+	)
 	hud.call("_finish_lockpick", false)
 
 	# --- 14. SaveSystem applies boot Video settings (INF-M06). ---
@@ -361,7 +556,11 @@ func _run() -> void:
 	hud.call("_update_objectives_and_loot", false)
 	await process_frame
 	var live_face: Font = obj_lbl.get_theme_font("font") if obj_lbl != null else null
-	_check(obj_lbl != null and live_face != null and is_instance_valid(live_face) and not live_face.get_rids().is_empty(), "obj_lbl keeps a live fallback face when _sans/_italic are null", str(live_face))
+	_check(
+		obj_lbl != null and live_face != null and is_instance_valid(live_face) and not live_face.get_rids().is_empty(),
+		"obj_lbl keeps a live fallback face when _sans/_italic are null",
+		str(live_face),
+	)
 
 	hud.queue_free()
 	await process_frame
@@ -379,3 +578,37 @@ func _den_keycap_text(box: VBoxContainer) -> String:
 				if inner is Label:
 					return (inner as Label).text
 	return ""
+
+
+class CarryMockActor extends Node:
+	var charges: Dictionary = {
+		"bottle": 0,
+		"slithersap": 4,
+		"smoke_bomb": 1,
+		"pickpocket_fairy": 999,
+		"grapple": 4,
+	}
+	var health: float = 100.0
+	var max_health: float = 100.0
+	var taken: Node = null
+
+	func pickup_prop(prop: Node) -> bool:
+		taken = prop
+		return true
+
+
+class NoCarryMockActor extends Node:
+	var charges: Dictionary = {
+		"bottle": 0,
+		"slithersap": 4,
+		"smoke_bomb": 1,
+		"pickpocket_fairy": 999,
+		"grapple": 4,
+	}
+	var health: float = 100.0
+	var max_health: float = 100.0
+
+
+class VaultMock extends Node3D:
+	var family: String = "vault_door"
+	var is_open: bool = false

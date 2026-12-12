@@ -194,3 +194,70 @@ BP graph read (not verified).
 6. T09-09: wire-vs-retire decision for builder+probe+census as a set; BP_MapNode glob fix.
 7. T09-10: 3 bespoke LevelSequence recreations; fallback-literal drift sweep (176 sites).
 8. All: serialized `tools/godot_locked.sh` UI-suite rerun Wave 3 — **not verified** this wave.
+
+## Wave 2 (cycle5-w2-t09, 2026-12-12)
+
+Auditor-verified outcomes below; `not verified` = not run as proof this wave. Generated JSONs
+(`ping_system.json`, `radial_settings.json`, `ui_colors.json`, `post_match_tips.json`) are
+**gitignored build outputs** — producers committed; regenerate via Makefile `NORMALIZERS`.
+
+| Lane | Verdict | Outcome / residual |
+|---|---|---|
+| T09-05 ping/radial | LANDED, residuals | Producer + data-driven radial, colour-space fix; start-angle/DA-order open |
+| T09-07 UI colours | LANDED (partial) | 4 palettes, `semantic()`; 5 hud sites migrated; Light/Dark rule open |
+| T09-04 post-match tip | LANDED | Exactly 1 verbatim tip, rotation, fail-closed; sprite carried, not rendered |
+| T09-02 quit-confirm | LANDED | Confirmation window shipped-faithful; two-press deleted; graph-arg residual |
+| T09-02 PLAY | NO CHANGE (auditor AGREE) | Already data-driven; shipped delta unprovable from dumps |
+
+### T09-05 — ping/radial
+- `tools/parse_ping_system.py` → `ping_system.json` + `radial_settings.json`: contexts=19,
+  show_in_menu=16, deadzone=0.25 (`GamepadAnalogStickRetractionDeadzone` verbatim).
+  `ping_radial_ui.gd` rewritten data-driven: 16 ShowInMenu sectors in DA order, DA tags/
+  ST_Social names/colours; retraction strict `<0.25` ⇒ no-select.
+- Radii 98/34 Port-only (no DA field); start-angle/DA-order **STILL_UNVERIFIED** vs
+  `BPUI_PingSystemRadial_Ping`; A≈0/black presentation fallback documented.
+- Auditor: field-equality ERRORS:0; probe sector_count=16 deadzone=0.25 r24=true r25=false.
+- Colour-space defect (auditor-found, fixed): DA floats are UE-linear; construction now
+  Hex-first `Color.html` (8-char AARRGGBB rotated), fallback `.linear_to_srgb()`. Post-fix
+  probe: Enemy `c03d42ff`, Error light `ff8773ff` dark `af423aff`, Success `8bff92ff`.
+
+### T09-07 — UI colours
+- `tools/parse_ui_colors.py` → `ui_colors.json`: 4 palettes Light/Dark (8 hexes).
+  `art_nouveau_theme.gd` `semantic(tag, dark=false)`; Light/Dark selection rule
+  **STILL_UNVERIFIED** (DA has no selector), default Light.
+- Migrated `hud.gd` 5 sites: `:801` Error zipwire-deny, `:854` Success lockpick pips,
+  `:870` Error jam, `:1278` Error downed, `:3722` Error loot-lost.
+- `Color(` recount `game/src/ui`: HEAD 364 → 357 (ping 8→3, hud 136→133, theme 80→81).
+  Ping colours intentionally not semantic-mapped (own DA authored values).
+
+### T09-04 — post-match tip
+- `tools/parse_post_match_tips.py` → `post_match_tips.json`: exactly 1 tip verbatim (key
+  `21A42C9E...`, sprite `S_ToolAbility_Mask_BreakInvisibility` carried not rendered — no
+  verified port texture). `post_match_ui.gd`: `tips[match_index % len]`, fail-closed on
+  missing payload. Auditor PASS incl. 2-row rotation + empty-payload probes.
+
+### T09-02 — main menu
+- Quit-confirm **IMPLEMENTED** in `main_menu.gd`: UMG `BPUI_TitleScreen` QuitConfirmationWindow
+  push/pop + `OnQuitGameConfirmed`; `BPUI_ConfirmationWindow` CDO (Confirm GenericAccept
+  slot0, Cancel GenericBack slot1, bAutoRestoreFocus, no title); body=ST_Screens
+  `Screen.MainMenu.Quit.Confirmation` "Quit and close the game?", confirm=ST_GeneralUI Yes
+  (ConfirmationDialog authored default), cancel="Cancel".
+- Residual (documented in code): TitleScreen `SetConfirmButtonText`/`SetConfirmationText`
+  graph args absent from property dumps. Two-press `_quit_armed` deleted; sole PORT_DECISION
+  removed (file count 0).
+- PLAY: **NO CHANGE** — `contracts.json` `Contract.Main.1` map_id=thieves_den (parse_contracts
+  empty-path default), `_launch` already data-driven; shipped delta unprovable from dumps.
+
+### Verification
+- gdstyle check: 0 errors on touched files (warnings pre-existing; hud 395 vs HEAD 396);
+  gdstyle fmt --check clean on ping/theme/main_menu/post_match (hud pre-existing fmt debt,
+  untouched hunks). Compile scripts checked: 687, broken: 0.
+- Existing suites **NOT trusted / not verified** as proof (batch3 env fails pre-existing,
+  unrelated). Full UI suite rerun = Wave 3, **not verified**.
+
+### Closing residuals
+1. T09-05: start-angle/DA-order vs `BPUI_PingSystemRadial_Ping`; radii Port-only.
+2. T09-07: Light/Dark selection rule (DA has no selector; default Light).
+3. T09-02: TitleScreen confirmation-text graph args; PLAY delta unprovable from dumps.
+4. T09-04: bind `S_ToolAbility_Mask_BreakInvisibility` texture once verified.
+5. Wave 3: full UI suite rerun via `tools/godot_locked.sh` — **not verified**.

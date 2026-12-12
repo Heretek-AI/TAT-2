@@ -518,12 +518,14 @@ var _pip_tex_susp: AtlasTexture
 var _pip_tex_alert: AtlasTexture
 var _pip_tex_combat: AtlasTexture
 var _offscreen_tex: Texture2D
+
 # Lockpicking Timing Minigame (DA_LockpickMinigameVariations)
 ## A2-I02 (audit_gameplay §2.1 #2): counted opt-in for suites/tests that
 ## legitimately need the old headless auto-resolve. Default OFF: headless
 ## start_lockpick_minigame stays open. Every bypass ticks this counter and
 ## prints a line -- env-only bypass is counted/logged, never silent.
 static var _headless_lockpick_bypass_count: int = 0
+
 var _lockpick_db: Dictionary = {}
 var _lockpick_root: Control
 var _lockpick_dial: LockpickDialDraw
@@ -797,7 +799,9 @@ class ReticleDraw extends Control:
 			# zipwire ring while deny_flash is hot (failed anchor / no charges /
 			# cooldown); alpha follows the player's decay, no text involved.
 			if deny_flash > 0.001:
-				var dc: Color = Color(1.0, 0.30, 0.26, clampf(deny_flash, 0.0, 1.0) * 0.95)
+				# T09-07: failed launch is the shipped Error semantic palette.
+				var dc: Color = ThemeScript.semantic("UI.ColorPalettes.Error")
+				dc.a = clampf(deny_flash, 0.0, 1.0) * 0.95
 				var dx: float = 18.0
 				draw_line(c + Vector2(-dx, -dx), c + Vector2(dx, dx), dc, 3.0, true)
 				draw_line(c + Vector2(-dx, dx), c + Vector2(dx, -dx), dc, 3.0, true)
@@ -845,12 +849,14 @@ class LockpickDialDraw extends Control:
 		# Progress pips for multi-track locks.
 		for ti: int in range(track_total):
 			var pip_x: float = c.x + (float(ti) - float(track_total - 1) * 0.5) * 18.0
-			var pip_col: Color = Color(
-				0.35,
-				0.95,
-				0.75,
-				0.95,
-			) if ti < track_idx else (Color(0.55, 0.94, 0.96, 1.0) if ti == track_idx else Color(0.30, 0.40, 0.48, 0.65))
+			# T09-07: a completed track pip is the shipped Success palette;
+			# the active/upcoming pips keep their port teal/slate colours.
+			var pip_col: Color = Color(0.30, 0.40, 0.48, 0.65)
+			if ti < track_idx:
+				pip_col = ThemeScript.semantic("UI.ColorPalettes.Success")
+				pip_col.a = 0.95
+			elif ti == track_idx:
+				pip_col = Color(0.55, 0.94, 0.96, 1.0)
 			draw_circle(Vector2(pip_x, c.y + outer_r - 4.0), 4.5, pip_col)
 
 		var dur: float = maxf(0.2, float(track_data.get("duration_s", 1.8)))
@@ -859,12 +865,12 @@ class LockpickDialDraw extends Control:
 		var end_ang: float = start_ang + deg_to_rad(arc_deg)
 
 		# Base jammable track arc.
-		var base_col: Color = Color(
-			0.92,
-			0.24,
-			0.22,
-			0.90,
-		) if jam_flash > 0.0 else Color(0.55, 0.26, 0.24, 0.75)
+		# T09-07: the jam flash is the shipped Error semantic palette; the
+		# resting track keeps its port dusty-red base colour.
+		var base_col: Color = Color(0.55, 0.26, 0.24, 0.75)
+		if jam_flash > 0.0:
+			base_col = ThemeScript.semantic("UI.ColorPalettes.Error")
+			base_col.a = 0.90
 		draw_arc(c, track_r, start_ang, end_ang, 56, base_col, 14.0, true)
 
 		# Breakable sweet-spot sections from DA_LockpickMinigameVariations.
@@ -1146,8 +1152,10 @@ class TacticalMapDraw extends Control:
 		)
 
 
-## 3-sector Ping Wheel lives in ping_radial_ui.gd (issue #338, KF040); the HUD
-## keeps only ping delegation (open/close/is_open/get_active_pings).
+## Data-driven Ping Wheel lives in ping_radial_ui.gd (T09-05: ShowInMenu
+## sectors of DA_PingSystemInfo, retraction deadzone of
+## DA_TATRadialSettings); the HUD keeps only ping delegation
+## (open/close/is_open/get_active_pings).
 const PingRadialDraw := preload("res://src/ui/ping_radial_ui.gd")
 
 
@@ -1266,7 +1274,11 @@ func _ready() -> void:
 	downed_lbl.custom_minimum_size = Vector2(560, 44)
 	downed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	downed_lbl.add_theme_font_size_override("font_size", 26)
-	downed_lbl.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
+	# T09-07: downed state is the shipped Error semantic palette.
+	downed_lbl.add_theme_color_override(
+		"font_color",
+		ThemeScript.semantic("UI.ColorPalettes.Error"),
+	)
 	downed_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	downed_lbl.add_theme_constant_override("shadow_offset_x", 2)
 	downed_lbl.add_theme_constant_override("shadow_offset_y", 2)
@@ -2721,7 +2733,10 @@ func _build_tool_hotbar(root: Control) -> void:
 		# hardcoded digit — a rebind repaints it via _refresh_hotbar_keycap_text.
 		# Empty glyph (touch/unbound) falls back to the authored slot index so an
 		# empty slot 3 never renumbers slot 4.
-		var key_badge: PanelContainer = ThemeScript.white_keycap(_hotbar_slot_glyph(i, default_keys[i]), 11)
+		var key_badge: PanelContainer = ThemeScript.white_keycap(
+			_hotbar_slot_glyph(i, default_keys[i]),
+			11,
+		)
 		key_badge.position = Vector2(-2, 44)
 		key_badge.custom_minimum_size = Vector2(18, 18)
 		key_badge.visible = _slot_owned[i]
@@ -3109,19 +3124,20 @@ func _build_ping_radial(root: Control) -> void:
 	_ping_radial.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ping_root.add_child(_ping_radial)
 
-	var offsets: Array[Vector2] = [
-		Vector2(-84, -72),
-		Vector2(36, -72),
-		Vector2(-48, 56),
-	]
-	for i: int in range(PingRadialDraw.LABEL_COUNT):
+	# T09-05: one label per ShowInMenu sector, placed at the sector-centre
+	# angle just outside the port-only outer ring (R_OUT in ping_radial_ui).
+	var wheel_center: Vector2 = Vector2(120, 120)
+	var label_radius: float = PingRadialDraw.R_OUT + 16.0
+	for i: int in range(PingRadialDraw.sector_count()):
 		var lbl: Label = Label.new()
 		lbl.text = ping_label_text(i)
-		lbl.position = Vector2(120, 120) + offsets[i]
-		lbl.custom_minimum_size = Vector2(96, 20)
+		var ang: float = deg_to_rad(PingRadialDraw.sector_center_deg(i))
+		var at: Vector2 = wheel_center + Vector2(cos(ang), sin(ang)) * label_radius
+		lbl.position = at - Vector2(60, 10)
+		lbl.custom_minimum_size = Vector2(120, 20)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 12)
-		lbl.add_theme_color_override("font_color", PingRadialDraw.COLORS[i])
+		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.add_theme_color_override("font_color", PingRadialDraw.sector_color(i))
 		lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 		lbl.add_theme_constant_override("shadow_offset_x", 1)
 		lbl.add_theme_constant_override("shadow_offset_y", 1)
@@ -3458,13 +3474,21 @@ func _build_pause_menu(root: Control) -> void:
 	# toThievesDen. Both rows are built; _set_paused gates which one reads
 	# for the current map (hub vs mission) so exactly one shows at a time.
 	var main_menu_btn: Button = Button.new()
-	main_menu_btn.text = UIStringsScript.st_upper("ST_GeneralUI", "Escape.ToMainMenu", "Return to Main Menu")
+	main_menu_btn.text = UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Escape.ToMainMenu",
+		"Return to Main Menu",
+	)
 	ThemeScript.style_teal_button(main_menu_btn, false)
 	_pause_main_menu_btn = main_menu_btn
 	main_menu_btn.pressed.connect(func() -> void: _pause_return_to_main_menu())
 	vb.add_child(main_menu_btn)
 	var menu_btn: Button = Button.new()
-	menu_btn.text = UIStringsScript.st_upper("ST_GeneralUI", "Escape.toThievesDen", "Return to Thief's Den")
+	menu_btn.text = UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Escape.toThievesDen",
+		"Return to Thief's Den",
+	)
 	ThemeScript.style_teal_button(menu_btn, false)
 	# T05: this used to change_scene_to_file(main_menu.tscn) — the start screen,
 	# not the Den — and bypassed the payout outbox entirely (hud.gd:1839-1846).
@@ -3707,7 +3731,8 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 					"Screen.PostMatch.LootLost",
 					"Loot Lost: £{0}",
 				).replace("{0}", str(original - kept)),
-				ThemeScript.RED_INSUFFICIENT,
+				# T09-07: the loot-lost row is the shipped Error semantic palette.
+				ThemeScript.semantic("UI.ColorPalettes.Error"),
 				16,
 			)
 		var cash_label: String = UIStringsScript.st_text(
@@ -4662,7 +4687,16 @@ func _tick_ping_stick() -> void:
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y),
 	)
-	if raw.length() < 0.35:
+	# T09-05: authored retraction deadzone (DA_TATRadialSettings,
+	# 0.25): retracting the stick into it deselects (no-select), so a
+	# release-commit places no ping.
+	if PingRadialDraw.is_retracted(raw.length()):
+		if _ping_selected != -1:
+			_ping_selected = -1
+			if _ping_radial != null:
+				_ping_radial.selected_idx = _ping_selected
+				_ping_radial.queue_redraw()
+			_refresh_ping_center()
 		return
 	var next: int = PingRadialDraw.sector_for_angle(rad_to_deg(atan2(raw.y, raw.x)))
 	if next != _ping_selected:
@@ -6398,9 +6432,12 @@ static func ping_label_text(idx: int) -> String:
 
 
 func _commit_radial_ping(idx: int) -> void:
-	var ci: int = clampi(idx, 0, PingRadialDraw.LABEL_COUNT - 1)
+	# Retracted (-1) or stale indices place no ping (T09-05 deadzone).
+	if idx < 0 or idx >= PingRadialDraw.sector_count():
+		return
+	var ci: int = idx
 	var label: String = ping_label_text(ci)
-	var col: Color = PingRadialDraw.COLORS[ci]
+	var col: Color = PingRadialDraw.sector_color(ci)
 	var target_pos: Vector3 = Vector3.ZERO
 	var vp: Viewport = get_viewport()
 	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
@@ -6787,7 +6824,9 @@ func _settle_run_for_exit() -> Dictionary:
 	# proceed silently: surface it and keep the session for retry. (The
 	# one-store-survives case still persists via the staged outbox/profile
 	# and settles on next load.)
-	if not bool(out["persisted"]) and int(out["write_error"]) != OK and int(out["outbox_error"]) != OK:
+	if (not bool(out["persisted"])
+			and int(out["write_error"]) != OK
+			and int(out["outbox_error"]) != OK):
 		push_error("[hud] abandon settle not persisted: both stores failed (write_error=%d outbox_error=%d); payout NOT banked — staying in session, retry the exit once writes succeed" % [
 			int(out["write_error"]), int(out["outbox_error"])])
 		show_stacked_toast("Payout could not be saved — exit blocked. Free disk space / save access, then retry.")

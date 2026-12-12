@@ -53,6 +53,7 @@ class Instance:
 	var granted_abilities: Array = []
 	var expired: bool = false
 
+	## Port-only: tick port glue helper; no shipped UFunction counterpart verified
 	func tick(delta: float) -> bool:
 		## Returns true exactly on the tick that expires the instance.
 		if expired or policy != "has_duration":

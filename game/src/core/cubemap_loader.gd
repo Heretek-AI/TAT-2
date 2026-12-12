@@ -246,6 +246,7 @@ static func cell_solid_angle(x0: float, x1: float, y0: float, y1: float) -> floa
 	return _triangle_solid_angle(a, b, c) + _triangle_solid_angle(a, c, d)
 
 
+## Port-only: _triangle_solid_angle() port blendspace triangulation helper; UE BlendSp
 static func _triangle_solid_angle(a: Vector3, b: Vector3, c: Vector3) -> float:
 	var num: float = absf(a.dot(b.cross(c)))
 	var den: float = 1.0 + a.dot(b) + b.dot(c) + c.dot(a)
@@ -287,6 +288,7 @@ static func face_index(axis: Vector3) -> int:
 	return 4 if axis.z > 0.0 else 5
 
 
+## Port-only: _texel() port cubemap sampling helper; no shipped UFunction counterpart verified
 static func _texel(img: Image, u: float, v: float, transfer: String) -> Color:
 	var x: int = clampi(int(u * float(img.get_width())), 0, img.get_width() - 1)
 	var y: int = clampi(int(v * float(img.get_height())), 0, img.get_height() - 1)
@@ -298,6 +300,7 @@ static func _texel(img: Image, u: float, v: float, transfer: String) -> Color:
 
 ## Six face images from one generated record, or [] when anything is missing.
 ## A missing face is a data error, never filled with a guessed colour.
+## Port-only: _load_faces() port data-load glue; authored data read via Godot resources/JSON
 static func _load_faces(rec: Dictionary) -> Array:
 	var faces_v: Variant = rec.get("faces", {})
 	var faces: Dictionary = faces_v as Dictionary if faces_v is Dictionary else {}
@@ -315,6 +318,7 @@ static func _load_faces(rec: Dictionary) -> Array:
 	return out
 
 
+## Port-only: _load_image() port data-load glue; authored data read via Godot resources/JSON
 static func _load_image(res_path: String) -> Image:
 	if ResourceLoader.exists(res_path):
 		var tex: Texture2D = load(res_path) as Texture2D
@@ -325,6 +329,7 @@ static func _load_image(res_path: String) -> Image:
 	return img
 
 
+## Port-only: _warn_once() port diagnostic-note glue; no shipped counterpart
 static func _warn_once(msg: String, key: String) -> void:
 	if _load_warned.has(key):
 		return

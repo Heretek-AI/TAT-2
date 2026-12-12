@@ -53,6 +53,7 @@ var _t_missing: Dictionary = {}
 const MAX_MISSING_DIAGNOSTICS: int = 256
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Translations first: exported builds can load the .translation resources
@@ -164,6 +165,7 @@ func t(source: String) -> String:
 	return out
 
 
+## Port-only: _note_missing() port diagnostic-note glue; no shipped counterpart
 func _note_missing(source: String) -> void:
 	if _t_missing.size() >= MAX_MISSING_DIAGNOSTICS:
 		return
@@ -204,6 +206,7 @@ func reset_t_stats() -> void:
 	_t_missing.clear()
 
 
+## Port-only: _load_reverse_map() port data-load glue; authored data read via Godot resources/JSON
 func _load_reverse_map() -> void:
 	_source_to_key.clear()
 	_en_key_count = 0
@@ -252,6 +255,7 @@ func _load_reverse_map() -> void:
 
 ## Primary runtime source: parse_locres.py writes {guid: English} so Loc works
 ## identically in the editor and in an exported PCK (CSV imports are remapped).
+## Port-only: _load_reverse_map_from_json() port data-load glue; authored data read vi
 func _load_reverse_map_from_json() -> bool:
 	var path: String = LOCALE_DIR + "/sources.json"
 	if not FileAccess.file_exists(path):
@@ -277,6 +281,7 @@ func _load_reverse_map_from_json() -> bool:
 ## Exported-build fallback: the English .translation resource carries the same
 ## GUID -> English mapping as en.csv, and is a real imported resource. Build the
 ## reverse map from it so Loc works inside a PCK without the raw CSV.
+## Port-only: _load_reverse_map_from_translation() port data-load glue; authored data
 func _load_reverse_map_from_translation() -> bool:
 	var tr: Translation = TranslationServer.get_translation_object("en") as Translation
 	if tr == null:
@@ -298,6 +303,7 @@ func _load_reverse_map_from_translation() -> bool:
 	return false
 
 
+## Port-only: _load_translations() port data-load glue; authored data read via Godot resources/JSON
 func _load_translations() -> void:
 	_translation_count = 0
 	var dir: DirAccess = DirAccess.open(LOCALE_DIR)

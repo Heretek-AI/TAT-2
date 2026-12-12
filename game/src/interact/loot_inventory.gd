@@ -231,6 +231,7 @@ static func contract_reward(map_id: String) -> int:
 
 ## Authored Money for a contract order via GameData (C6-03); -1 when
 ## GameData is unavailable or the row authors no Money reward.
+## Port-only: _authored_contract_money_for_order() port authored-data accessor; values
 static func _authored_contract_money_for_order(order: int, map_id: String = "") -> int:
 	if order <= 0:
 		return -1
@@ -257,6 +258,7 @@ static func _authored_contract_money_for_order(order: int, map_id: String = "") 
 
 ## Authored Money total from the contract row(s) hosting `map_id`
 ## (0 when GameData is unavailable or the row authors no Money reward).
+## Port-only: _authored_contract_money() port authored-data accessor; values authored,
 static func _authored_contract_money(map_id: String) -> int:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -310,6 +312,7 @@ static func used_slots(items: Array = []) -> int:
 ## embedded harnesses). Static payout/carry helpers read run state
 ## through this seam instead of the bare `GameState` identifier, which
 ## is unbound in --script suites and silently nulls the haul legs.
+## Port-only: _live_carried_loot() port authored-data accessor; values authored, acces
 static func _live_carried_loot() -> Array:
 	var gs: Node = _game_state_node()
 	if gs == null:
@@ -318,6 +321,7 @@ static func _live_carried_loot() -> Array:
 	return carried_direct
 
 
+## Port-only: _game_state_node() port autoload lookup glue; UE has no Godot autoloads
 static func _game_state_node() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -576,6 +580,7 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 ## W11-A pickup cues. Static-friendly: resolves the AudioManager autoload from
 ## the main loop like smoke_projectile does, and tolerates its absence (tests
 ## that call carry() without a tree keep working).
+## Port-only: _vo_for_pickup() port VO-cue glue; cue keys cited at call sites
 static func _vo_for_pickup(tier: String, is_quest_item: bool, actor: Node) -> void:
 	var am: Node = _audio_manager()
 	if am == null or not am.has_method("play_vo_cue"):
@@ -592,6 +597,7 @@ static func _vo_for_pickup(tier: String, is_quest_item: bool, actor: Node) -> vo
 		am.call("play_vo_cue", "carrying_loot", pos)
 
 
+## Port-only: _audio_manager() port autoload lookup glue; UE has no Godot autoloads
 static func _audio_manager() -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -797,6 +803,7 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	}
 
 
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 static func _find_hud(actor: Node) -> Node:
 	var tree: SceneTree = null
 	if actor != null and actor.is_inside_tree():

@@ -61,6 +61,7 @@ var _honk_count: int = 0
 var _last_flash: float = 0.0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	add_to_group("street_car")
@@ -77,6 +78,7 @@ func _ready() -> void:
 	set_process(false)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if not _alarm_active:
 		return
@@ -270,6 +272,7 @@ func stop_alarm() -> void:
 	_apply_flash(0.0)
 
 
+## Port-only: _apply_flash() Godot state-application glue; no shipped UFunction counterpart verified
 func _apply_flash(value: float) -> void:
 	_last_flash = clampf(value, 0.0, 1.0)
 	for i: int in range(headlight_spots.size()):
@@ -279,6 +282,7 @@ func _apply_flash(value: float) -> void:
 	_set_lens_emission(LENS_EMISSION_AUTHORED * _last_flash)
 
 
+## Port-only: _set_lens_emission() port setter glue; no shipped counterpart
 func _set_lens_emission(energy: float) -> void:
 	for mat: BaseMaterial3D in _lens_materials:
 		if mat is StandardMaterial3D:

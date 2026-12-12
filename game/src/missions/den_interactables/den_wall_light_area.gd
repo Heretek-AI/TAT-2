@@ -28,6 +28,7 @@ var _glass_bind_ok: bool = false
 var _glass_bind_miss: int = 0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	_bind_authored_nodes()
 	_apply_lit_state()
@@ -146,6 +147,7 @@ func _bind_authored_nodes() -> void:
 		_bound = true
 
 
+## Port-only: _apply_lit_state() Godot state-application glue; no shipped UFunction co
 func _apply_lit_state() -> void:
 	if not _bound or not _glass_bind_ok or _emissive_shape == null:
 		_bind_authored_nodes()

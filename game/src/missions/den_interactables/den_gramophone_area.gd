@@ -15,10 +15,12 @@ var playing: bool = false
 var last_sfx_cue: String = ""
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(_delta: float) -> void:
 	_sync_playing_from_audio()
 
 
+## Port-only: _sync_playing_from_audio() port state-sync glue; no shipped UFunction co
 func _sync_playing_from_audio() -> void:
 	if not is_inside_tree():
 		return

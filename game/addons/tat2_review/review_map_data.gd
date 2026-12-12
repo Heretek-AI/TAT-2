@@ -113,6 +113,7 @@ const CORE_GUILDHALL_STEMS: Array[String] = [
 const CORE_EXCLUDE_TOKENS: Array[String] = ["periphery", "skyboxgeo", "clouds", "_audio"]
 
 
+## Port-only: resolve_sublevels() port review-map resolution; editor-only tooling over
 static func resolve_sublevels(map_id: String, contract_order: int = 0) -> Dictionary:
 	var out: Dictionary = {
 		"map": map_id,
@@ -168,10 +169,12 @@ static func resolve_sublevels(map_id: String, contract_order: int = 0) -> Dictio
 	return out
 
 
+## Port-only: bookmarks_for() port review-map resolution; editor-only tooling over generated data
 static func bookmarks_for(map_id: String) -> Array:
 	return (BOOKMARKS.get(map_id, []) as Array).duplicate(true)
 
 
+## Port-only: core_sublevels() port glue helper; no shipped UFunction counterpart verified
 static func core_sublevels(map_id: String, paths: Array) -> Array[String]:
 	var out: Array[String] = []
 	if map_id == "guildhall":
@@ -195,6 +198,7 @@ static func core_sublevels(map_id: String, paths: Array) -> Array[String]:
 	return out
 
 
+## Port-only: _first_contract_order_for() port level-directory scan glue; editor-only tooling
 static func _first_contract_order_for(map_id: String) -> int:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null:
@@ -208,6 +212,7 @@ static func _first_contract_order_for(map_id: String) -> int:
 	return 0
 
 
+## Port-only: _find_level_dir() port scene/autoload lookup glue; no shipped counterpart
 static func _find_level_dir(map_id: String) -> String:
 	var want: String = map_id.replace("_", "").to_lower()
 	var stack: Array[String] = [LEVELS_ROOT]
@@ -222,6 +227,7 @@ static func _find_level_dir(map_id: String) -> String:
 	return ""
 
 
+## Port-only: _sublevel_sort_key() port sublevel-check glue; editor-only tooling
 static func _sublevel_sort_key(path: String) -> String:
 	# Persistent level first (`*_P`), then the rest alphabetically. Prefixing
 	# with "0"/"1" keeps the comparator cheap and deterministic.

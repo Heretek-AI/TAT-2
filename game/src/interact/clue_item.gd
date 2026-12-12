@@ -40,6 +40,7 @@ var mesh_inst: MeshInstance3D
 var label: Label3D
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	# A5-01: BP_ReadableClueActor_Base authors LootGlint_GEN_VARIABLE =
@@ -88,6 +89,7 @@ func _ready() -> void:
 	add_child(label)
 
 
+## Port-only: _build_parchment_fallback() Godot node/visual construction glue; shipped
 func _build_parchment_fallback() -> void:
 	mesh_inst = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
@@ -192,6 +194,7 @@ func set_xray_highlight(on: bool, _category: String = "") -> void:
 ## hook: a missing AudioManager never breaks the read, and the request is
 ## still recorded in `last_sfx_cue`. The cue may fail headless (no real bank
 ## clip) without changing the assertion surface.
+## Port-only: _play_read_cue() port audio-cue glue; authored cue names cited at call sites
 func _play_read_cue(cue: String) -> void:
 	last_sfx_cue = cue
 	var loop: MainLoop = Engine.get_main_loop()
@@ -203,6 +206,7 @@ func _play_read_cue(cue: String) -> void:
 	am.call("play_ui", cue)
 
 
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null

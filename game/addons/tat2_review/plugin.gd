@@ -12,6 +12,7 @@ const DockScript: GDScript = preload("res://addons/tat2_review/dock.gd")
 var _dock: Control
 
 
+## Port-only: _enter_tree() Godot tree lifecycle glue; no shipped counterpart
 func _enter_tree() -> void:
 	if not Engine.is_editor_hint():
 		return
@@ -20,6 +21,7 @@ func _enter_tree() -> void:
 	add_control_to_dock(DOCK_SLOT_RIGHT_UL, _dock)
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	if _dock != null:
 		remove_control_from_docks(_dock)

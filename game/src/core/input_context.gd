@@ -117,6 +117,7 @@ var _lb_chord_held_s: float = 0.0
 var _lb_chord_engaged: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_table = InputActions.load_table()
@@ -127,6 +128,7 @@ func _ready() -> void:
 	_ready_done = true
 
 
+## Port-only: _input() Godot _input event glue; shipped input is UE Enhanced Input
 func _input(event: InputEvent) -> void:
 	InputGlyphs.note_event(event)
 	if InputGlyphs.current_device() != _device:
@@ -154,6 +156,7 @@ func _input(event: InputEvent) -> void:
 # ---------------------------------------------------------------------------
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
@@ -166,6 +169,7 @@ func _process(delta: float) -> void:
 	_tick_cancel_distance()
 
 
+## Port-only: _save_settings() port save/state seam (autoload); no shipped counterpart
 func _save_settings() -> Dictionary:
 	var ss: Node = get_node_or_null("/root/SaveSystem")
 	if ss == null:
@@ -364,6 +368,7 @@ func _disabled_actions() -> Array[String]:
 	return out
 
 
+## Port-only: _to_string_array() port glue helper; no shipped UFunction counterpart verified
 func _to_string_array(values: Array) -> Array[String]:
 	var out: Array[String] = []
 	for v: Variant in values:
@@ -373,6 +378,7 @@ func _to_string_array(values: Array) -> Array[String]:
 	return out
 
 
+## Port-only: _tick_gates() port tick glue; shipped cadence is a UE actor tick
 func _tick_gates() -> void:
 	if _modals.is_empty():
 		return
@@ -393,6 +399,7 @@ func _tick_gates() -> void:
 ## because IA_Move's pad mapping is a separate row from its kb rows; the
 ## port cannot distinguish sources inside one action, so the release is
 ## applied only while the pad device is active).
+## Steam: InputTriggerChordAction IA_ControllerLeftShoulder chord (header)
 func _tick_chords(delta: float) -> void:
 	if not InputMap.has_action("input_chord_lb"):
 		return
@@ -433,6 +440,7 @@ func _tick_chords(delta: float) -> void:
 ## attribution. A kb press flips the device to kb before the next
 ## _process tick runs, so kb rows stay live exactly as authored; a pad
 ## press while the chord is down is gated.
+## Steam: authored IA_Move pad/kb rows (header); chord source attribution
 func _pad_sourced(action: String) -> bool:
 	if not InputMap.has_action(action):
 		return false
@@ -459,6 +467,7 @@ func on_focus_lost() -> void:
 		player.call("reset_input_gesture_state")
 
 
+## Port-only: _tick_cancel_distance() port tick glue; shipped cadence is a UE actor tick
 func _tick_cancel_distance() -> void:
 	# H-M10: the cancel is decided during the walk but applied after it.
 	# pop_modal() mutates _modals, which must never happen mid-iteration
@@ -503,6 +512,7 @@ func _find_player() -> Node3D:
 	return null
 
 
+## Port-only: _sync_hud_modals() port state-sync glue; no shipped UFunction counterpart verified
 func _sync_hud_modals() -> void:
 	if not is_instance_valid(_hud):
 		_hud = _discover_hud()
@@ -534,6 +544,7 @@ func _sync_hud_modals() -> void:
 	)
 
 
+## Port-only: _sync_auto() port state-sync glue; no shipped UFunction counterpart verified
 func _sync_auto(id: String, active: bool, disabled: Array[String], cancel_cm: float) -> void:
 	if active and not is_modal(id):
 		push_modal(id, disabled, cancel_cm)
@@ -541,6 +552,7 @@ func _sync_auto(id: String, active: bool, disabled: Array[String], cancel_cm: fl
 		pop_modal(id)
 
 
+## Port-only: _discover_hud() port scene/autoload lookup glue; no shipped counterpart
 func _discover_hud() -> Node:
 	var tree: SceneTree = get_tree()
 	if tree == null:

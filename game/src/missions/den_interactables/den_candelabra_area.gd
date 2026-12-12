@@ -38,6 +38,7 @@ var _spot_bind_miss: int = 0
 var _fade_tween: Tween = null
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	_bind_authored_spot()
 	# Initial state is instant (the fixture boots lit); only player toggles
@@ -78,6 +79,7 @@ func interact(_actor: Node) -> void:
 ## authoritative). Mirrors toggleable_lantern.gd _play_toggle_cue: record
 ## the cue key, best-effort play_cue at the fixture position; a missing
 ## AudioManager never breaks the toggle.
+## Port-only: _play_toggle_cue() port audio-cue glue; authored cue names cited at call sites
 func _play_toggle_cue() -> void:
 	last_sfx_cue = "candelabra_on" if lit else "candelabra_off"
 	var loop: MainLoop = Engine.get_main_loop()
@@ -92,6 +94,7 @@ func _play_toggle_cue() -> void:
 	am.call("play_cue", last_sfx_cue, pos)
 
 
+## Port-only: _bind_authored_spot() port authored-node binding glue; no shipped counterpart
 func _bind_authored_spot() -> void:
 	if _spot != null and is_instance_valid(_spot):
 		return
@@ -123,6 +126,7 @@ func _bind_authored_spot() -> void:
 		)
 
 
+## Port-only: _apply_lit_state() Godot state-application glue; no shipped UFunction co
 func _apply_lit_state(initial: bool = false) -> void:
 	# 03-09: lazy retry instead of silent _spot==null split-brain.
 	if _spot == null or not is_instance_valid(_spot):

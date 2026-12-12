@@ -64,6 +64,7 @@ var _highlight_mat: StandardMaterial3D
 var label: Label3D
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("interactables")
 	# A personal-chain item is not loot: joining "loot" would feed the loot
@@ -141,6 +142,7 @@ func _ready() -> void:
 	add_child(label)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	# A collected actor lingers for the authored pickup beat; freeze its idle
 	# spin so the beat reads as a pickup, not as a still-live world item.
@@ -164,6 +166,7 @@ static func interactables() -> Dictionary:
 	return _interactables
 
 
+## Port-only: _loot_section() port loot-section accessor over generated data; no shipped counterpart
 static func _loot_section(tier: String) -> Dictionary:
 	var loot: Variant = interactables().get("loot", {})
 	if loot is Dictionary and (loot as Dictionary).has(tier):
@@ -284,6 +287,7 @@ static func quest_value_for_tag(tag: String, fallback: int = -1) -> int:
 ## Spawn label-visibility policy (H-M19): quest items, major relics and
 ## personal-quest items name themselves; ordinary minor loot stays silent.
 ## `set_highlighted` restores this instead of inventing visibility.
+## Port-only: _authored_label_visible() port authored-data accessor; values authored,
 func _authored_label_visible() -> bool:
 	return is_quest_item or loot_tier == "major" or personal_quest_id != ""
 
@@ -292,6 +296,7 @@ func _authored_label_visible() -> bool:
 ## already reads as a hand prop (max dimension >= 0.08 m); tiny props grow
 ## to the tier target (minor 0.35 m, major 0.55 m, quest 0.45 m). Large
 ## authored props are NEVER downscaled (W2 audit 07 #18).
+## Port-only: _fit_prop_scale() port prop-fit helper over imported meshes; no shipped counterpart
 func _fit_prop_scale(inst: Node) -> void:
 	var boxes: Array = []
 	_collect_mesh_boxes(inst, Transform3D.IDENTITY, boxes)
@@ -319,6 +324,7 @@ func _fit_prop_scale(inst: Node) -> void:
 		prop_scale_kept_large += 1
 
 
+## Port-only: _collect_mesh_boxes() port scene-walk helper; no shipped counterpart
 func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array) -> void:
 	var my_tr := parent_tr
 	if n is Node3D:
@@ -419,6 +425,7 @@ func interact(actor: Node) -> void:
 ## Theban Owl path: a personal item, not loot. Advance the chain through the
 ## controller only, then let the mission spawn the courier right away. No
 ## GameState.add_loot, no value, no quest_item_acquired, no objective/fact.
+## Port-only: _interact_personal_quest() port numeric/text coercion glue; no shipped counterpart
 func _interact_personal_quest() -> void:
 	var result: Dictionary = PersonalQuestScript.acquire_owl()
 	if not bool(result.get("ok", false)) or str(result.get("stage", "")) != "carrying":

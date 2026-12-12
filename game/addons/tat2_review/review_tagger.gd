@@ -33,6 +33,7 @@ const ROLE_TOKENS: Dictionary = {
 
 
 ## Tags one node and returns the tag dictionary it wrote (handy for tests).
+## Port-only: classify_node() port glue helper; no shipped UFunction counterpart verified
 static func classify_node(node: Node, sublevel: String = "") -> Dictionary:
 	var tags: Dictionary = {
 		"review_sublevel": sublevel,
@@ -73,6 +74,7 @@ static func classify_node(node: Node, sublevel: String = "") -> Dictionary:
 ## empty (single-call review load) each draw item's own loader provenance
 ## (`source_sublevel`) is used instead, so chunk groups with mixed sources stay
 ## untagged while their draw children keep the right sublevel.
+## Port-only: apply_tags() port glue helper; no shipped UFunction counterpart verified
 static func apply_tags(node: Node, sublevel: String = "") -> void:
 	var own: String = sublevel
 	if own == "" and node.has_meta("source_sublevel"):
@@ -104,6 +106,7 @@ static func apply_tags(node: Node, sublevel: String = "") -> void:
 ## Walks a tagged subtree and returns manifest-safe counts (no Node refs).
 ## `aabb` is merged from every GeometryInstance3D in world space; MultiMesh
 ## uses the loader's `custom_aabb`, which is already world-space.
+## Port-only: collect_stats() port glue helper; no shipped UFunction counterpart verified
 static func collect_stats(root: Node) -> Dictionary:
 	var stats: Dictionary = {
 		"nodes": 0,
@@ -220,6 +223,7 @@ static func collect_stats(root: Node) -> Dictionary:
 	return stats
 
 
+## Port-only: _merge_aabb() port aggregation helper; no shipped counterpart
 static func _merge_aabb(stats: Dictionary, gi: GeometryInstance3D, mesh: Mesh) -> bool:
 	var box: AABB
 	if gi is MultiMeshInstance3D:
@@ -238,6 +242,7 @@ static func _merge_aabb(stats: Dictionary, gi: GeometryInstance3D, mesh: Mesh) -
 	return true
 
 
+## Port-only: _kind_of() port review-classifier glue; editor tooling has no shipped counterpart
 static func _kind_of(node: Node) -> String:
 	if node is Label3D or node is Sprite3D:
 		return "mesh"
@@ -279,6 +284,7 @@ static func _kind_of(node: Node) -> String:
 	return "other"
 
 
+## Port-only: _is_world_label() port accessor/predicate glue; no shipped counterpart
 static func _is_world_label(node: Node) -> bool:
 	if node is Label3D:
 		return true
@@ -287,6 +293,7 @@ static func _is_world_label(node: Node) -> bool:
 	return false
 
 
+## Port-only: _is_beam() port accessor/predicate glue; no shipped counterpart
 static func _is_beam(node: Node, low_ue: String) -> bool:
 	if low_ue.find("lightbeam") >= 0:
 		return true
@@ -300,6 +307,7 @@ static func _is_beam(node: Node, low_ue: String) -> bool:
 	return false
 
 
+## Port-only: _is_emissive() port accessor/predicate glue; no shipped counterpart
 static func _is_emissive(node: Node) -> bool:
 	if not (node is GeometryInstance3D):
 		return false
@@ -324,6 +332,7 @@ static func _is_emissive(node: Node) -> bool:
 	return false
 
 
+## Port-only: _materials_of() port material-path helper; no shipped counterpart verified
 static func _materials_of(gi: GeometryInstance3D) -> Array:
 	var out: Array = []
 	if gi.material_override != null:
@@ -353,6 +362,7 @@ static func _materials_of(gi: GeometryInstance3D) -> Array:
 	return out
 
 
+## Port-only: _material_path() port material-path helper; no shipped counterpart verified
 static func _material_path(mat: Material) -> String:
 	if mat == null:
 		return ""

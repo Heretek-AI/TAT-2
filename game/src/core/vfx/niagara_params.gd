@@ -349,6 +349,7 @@ static func extraction_json_root() -> String:
 ## Load the versioned generated overrides once per process. Returns the
 ## `files` map (rel -> Array of comps with materialized Godot-typed params).
 ## Unknown type tags are skipped, never guessed.
+## Port-only: _load_overrides() port data-load glue; authored data read via Godot resources/JSON
 static func _load_overrides() -> Dictionary:
 	if _overrides_loaded:
 		return _overrides
@@ -411,6 +412,7 @@ static func _load_overrides() -> Dictionary:
 
 ## Convert one JSON-encoded override value back to its Godot type. Returns
 ## null for an unrecognized encoding (the caller skips it).
+## Port-only: _materialize_value() port material-path helper; no shipped counterpart verified
 static func _materialize_value(v: Variant) -> Variant:
 	if v is Dictionary:
 		var d: Dictionary = v as Dictionary
@@ -571,6 +573,7 @@ static func decode_override(props: Dictionary) -> Dictionary:
 	return out
 
 
+## Port-only: _decode_value() port Niagara-override decode glue; cooked values read, d
 static func _decode_value(name: String, tn: String, raw: PackedByteArray) -> Variant:
 	match tn:
 		"Vector4f", "Vector4", "LinearColor", "Color":
@@ -595,6 +598,7 @@ static func _decode_value(name: String, tn: String, raw: PackedByteArray) -> Var
 	return null
 
 
+## Port-only: _floats() port numeric/text coercion glue; no shipped counterpart
 static func _floats(raw: PackedByteArray, n: int) -> Array:
 	var out: Array = []
 	for i: int in range(n):
@@ -602,11 +606,13 @@ static func _floats(raw: PackedByteArray, n: int) -> Array:
 	return out
 
 
+## Port-only: _is_colour_name() port accessor/predicate glue; no shipped counterpart
 static func _is_colour_name(name: String) -> bool:
 	var n: String = name.to_lower()
 	return n.contains("color") or n.contains("colour") or n.contains("tint")
 
 
+## Port-only: _type_name() port Niagara-override decode glue; cooked values read, deco
 static func _type_name(td_v: Variant) -> String:
 	if not (td_v is Dictionary):
 		return ""
@@ -623,6 +629,7 @@ static func _type_name(td_v: Variant) -> String:
 
 
 ## Parse one Blueprint JSON and return its NiagaraComponent exports. Cached.
+## Port-only: _load_file() port data-load glue; authored data read via Godot resources/JSON
 static func _load_file(abs_path: String) -> Array:
 	if _files.has(abs_path):
 		return _files[abs_path] as Array

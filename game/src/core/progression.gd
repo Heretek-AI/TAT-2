@@ -77,6 +77,7 @@ static var _fallback_count: int = 0
 # --- load / diagnostics ----------------------------------------------------
 
 
+## Port-only: _ensure() port lazy-init glue; no shipped counterpart
 static func _ensure() -> void:
 	if _load_attempted:
 		return
@@ -106,6 +107,7 @@ static func _ensure() -> void:
 
 ## Record one fallback exactly once per reason (the getters are hot paths and
 ## several call the same missing key). Also warns once so a boot log names it.
+## Port-only: _note() port diagnostic-note glue; no shipped counterpart
 static func _note(reason: String) -> void:
 	_fallback_count += 1
 	if _diagnostics.has(reason):
@@ -169,6 +171,7 @@ static func _section(name: String) -> Dictionary:
 	return s as Dictionary if s is Dictionary else {}
 
 
+## Port-only: _number() port numeric/text coercion glue; no shipped counterpart
 static func _number(section: Dictionary, key: String, fallback: float, qualified: String) -> float:
 	var v: Variant = section.get(key, null)
 	if (v is float or v is int) and is_finite(float(v)):
@@ -177,10 +180,12 @@ static func _number(section: Dictionary, key: String, fallback: float, qualified
 	return fallback
 
 
+## Port-only: _int() port numeric/text coercion glue; no shipped counterpart
 static func _int(section: Dictionary, key: String, fallback: int, qualified: String) -> int:
 	return int(roundf(_number(section, key, float(fallback), qualified)))
 
 
+## Port-only: _string_list() port numeric/text coercion glue; no shipped counterpart
 static func _string_list(section: Dictionary, key: String, qualified: String) -> Array[String]:
 	var out: Array[String] = []
 	var v: Variant = section.get(key, null)
@@ -443,6 +448,7 @@ static func ftue_min_thieves_den_money() -> int:
 ## settings' raw string map under project.raw, e.g. "False"/"True").
 ## Handles a real bool or a "True"/"False" string; anything else records
 ## the shipped fallback (false) once, mirroring the bool getter above.
+## Steam: shipped project.raw string map (doc above); True/False bool read
 static func _project_raw_bool(key: String, qualified: String) -> bool:
 	var raw_v: Variant = _section("project").get("raw", null)
 	if raw_v is Dictionary:
@@ -608,6 +614,7 @@ static func escape_order_bonus(placement: int) -> float:
 ## One normalised map key: case, spaces, underscores and a "Map." tag prefix
 ## are ignored so the runtime id ("old_manor") matches the authored display
 ## name ("Old Manor") and tag ("Map.OldManor").
+## Port-only: _map_key() port glue helper; no shipped UFunction counterpart verified
 static func _map_key(name: String) -> String:
 	var key: String = name.strip_edges().to_lower().replace(" ", "").replace("_", "")
 	if key.begins_with("map."):

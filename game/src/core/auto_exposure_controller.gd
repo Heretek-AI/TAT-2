@@ -84,6 +84,7 @@ func setup(
 	return true
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if _meter_mode != AutoExposure.MODE_METER or model == null or env == null:
 		return
@@ -114,6 +115,7 @@ func _process(delta: float) -> void:
 	])
 
 
+## Port-only: _ensure_camera() port lazy-init glue; no shipped counterpart
 func _ensure_camera() -> bool:
 	if camera != null and is_instance_valid(camera):
 		# Explicit camera (menu own-world): attach here too — the early
@@ -130,6 +132,7 @@ func _ensure_camera() -> bool:
 	return true
 
 
+## Port-only: _attach_meter() port indexed-access helper; no shipped counterpart
 func _attach_meter() -> void:
 	if meter != null or camera == null:
 		return
@@ -148,6 +151,7 @@ func _attach_meter() -> void:
 	print("TAT-2 AEM meter: CompositorEffect attached to %s" % str(camera.name))
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	if _owns_compositor and camera != null:
 		if is_instance_valid(camera) and camera.compositor == _compositor:

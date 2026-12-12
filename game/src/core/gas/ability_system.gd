@@ -31,6 +31,7 @@ var _active: Array = [] ## active GameplayEffect.Instance list
 var _unknown_count: int = 0
 
 
+## Port-only: _init() Godot _init lifecycle glue; shipped construction is UE CDO/ctor
 func _init() -> void:
 	tags = TagsScript.new()
 	attributes = AttrScript.new()
@@ -133,6 +134,7 @@ func apply_effect(cls: String, duration_override: float = -1.0) -> RefCounted:
 	return inst
 
 
+## Port-only: _grant_ability() port grant glue over save/journal records; no shipped c
 func _grant_ability(cls: String) -> void:
 	if cls == "":
 		return

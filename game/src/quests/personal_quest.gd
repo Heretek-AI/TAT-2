@@ -129,6 +129,7 @@ static func next_stage(stage: String) -> String:
 # --- Autoload access -------------------------------------------------------
 
 
+## Port-only: _autoload() port autoload lookup glue; UE has no Godot autoloads
 static func _autoload(node_name: String) -> Node:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
@@ -136,14 +137,17 @@ static func _autoload(node_name: String) -> Node:
 	return tree.root.get_node_or_null("/root/" + node_name)
 
 
+## Port-only: _save() port save/state seam (autoload); no shipped counterpart
 static func _save() -> Node:
 	return _autoload("SaveSystem")
 
 
+## Port-only: _state() port save/state seam (autoload); no shipped counterpart
 static func _state() -> Node:
 	return _autoload("GameState")
 
 
+## Port-only: _thief_id() port thief-id normaliser; no shipped counterpart
 static func _thief_id(thief_id: String) -> String:
 	var clean: String = thief_id.strip_edges().to_lower()
 	return clean if clean != "" else THIEF_ID
@@ -313,6 +317,7 @@ static func on_hub_enter(thief_id: String = "") -> Dictionary:
 
 ## Grant one beat's facts to the journal and the save record. Returns the new
 ## ids this call actually added (idempotent: re-running a beat adds nothing).
+## Port-only: _grant_beat_facts() port grant glue over save/journal records; no shippe
 static func _grant_beat_facts(stage: String, thief_id: String) -> Array:
 	var granted: Array = []
 	var ss: Node = _save()
@@ -338,6 +343,7 @@ static func _grant_beat_facts(stage: String, thief_id: String) -> Array:
 
 ## Apply a beat's Owl state after its facts, in the one order normalization
 ## accepts (the stage must already be at/after the state it implies).
+## Port-only: _apply_beat_owl() Godot state-application glue; no shipped UFunction cou
 static func _apply_beat_owl(stage: String, thief_id: String) -> void:
 	var ss: Node = _save()
 	if ss == null or not ss.has_method("set_personal_quest_owl"):

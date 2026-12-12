@@ -44,6 +44,7 @@ static var deposit_feedback: Callable = Callable()
 static var deposit_count: int = 0
 
 
+## Port-only: _prompts() port prompts lookup glue; no shipped counterpart
 static func _prompts() -> Dictionary:
 	var prompts: Variant = LootInventoryScript.settings().get("prompts", {})
 	return prompts as Dictionary if prompts is Dictionary else {}
@@ -189,6 +190,7 @@ static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 
 ## Lane B2 (#335): drive the authored StashValueChanged toast on the live HUD.
 ## Best-effort like _vo_stash: a missing HUD (headless seams) is not an error.
+## Port-only: _drive_value_toast() port HUD-feedback glue; no shipped UFunction counterpart verified
 static func _drive_value_toast(host: Node, deposited_value: int, new_total: int) -> void:
 	var hud: Node = _find_hud(host)
 	if hud == null or not hud.has_method("show_stash_value_changed"):
@@ -198,6 +200,7 @@ static func _drive_value_toast(host: Node, deposited_value: int, new_total: int)
 
 ## HUD lookup for a RefCounted static: the deposit host (a loot_container in
 ## the tree) owns the scene tree; prefer the mission HUD, then the hud group.
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 static func _find_hud(host: Node) -> Node:
 	var tree: SceneTree = null
 	if host != null and host.is_inside_tree():
@@ -218,6 +221,7 @@ static func _find_hud(host: Node) -> Node:
 
 
 ## W11-A stash VO (see VoDirector.EVENT_CUES["stash_deposit"]).
+## Port-only: _vo_stash() port VO-cue glue; cue keys cited at call sites
 static func _vo_stash(host: Node) -> void:
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
@@ -234,6 +238,7 @@ static func _vo_stash(host: Node) -> void:
 ## SFX/VFX wiring point. No authored media resolves today, so the default
 ## implementation is deliberately silent; a later audio pass assigns
 ## loot_stash.deposit_feedback without touching gameplay code.
+## Port-only: _emit_feedback() port event-emit glue; no shipped UFunction counterpart verified
 static func _emit_feedback(host: Node, deposited: int) -> void:
 	if not deposit_feedback.is_valid():
 		return

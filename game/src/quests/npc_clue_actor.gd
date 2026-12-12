@@ -33,6 +33,7 @@ var _dialogue: Node = null
 var _last_talk_frame: int = -1
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	super._ready()
 	add_to_group("interactables")
@@ -40,6 +41,7 @@ func _ready() -> void:
 
 
 ## Quest NPCs hold their pinned spot: gravity only, no wander, idle animation.
+## Port-only: _physics_process() Godot _physics_process glue; shipped tick is a UE actor tick
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
@@ -120,6 +122,7 @@ func resolve_talk() -> Dictionary:
 	}
 
 
+## Port-only: _payload() port dialogue-payload builder; no shipped counterpart
 func _payload(first: bool, beat_stage: String, advance: Dictionary) -> Dictionary:
 	var beat: Dictionary = PersonalQuestScript.beat_for(beat_stage)
 	var dialogue: Dictionary = beat.get("dialogue", {}) as Dictionary
@@ -153,6 +156,7 @@ func interact(_actor: Node) -> void:
 		dialogue.call("open", host, str(payload.get("text", "")))
 
 
+## Port-only: _dialogue_open() port dialogue glue; shipped dialogue surface not verified
 func _dialogue_open() -> bool:
 	return _dialogue != null and is_instance_valid(_dialogue) and bool(_dialogue.call("is_open"))
 
@@ -160,6 +164,7 @@ func _dialogue_open() -> bool:
 ## Lazily create the modal under the HUD so it inherits the HUD CanvasLayer and
 ## process mode. Returns null when no HUD/host exists (headless mock calls can
 ## still resolve_talk() directly).
+## Port-only: _ensure_dialogue() port lazy-init glue; no shipped counterpart
 func _ensure_dialogue(host: Node) -> Node:
 	if _dialogue != null and is_instance_valid(_dialogue) and _dialogue.is_inside_tree():
 		return _dialogue
@@ -175,12 +180,14 @@ func _ensure_dialogue(host: Node) -> Node:
 
 ## The closing press must not re-enter the actor on the same frame even when
 ## the dialogue's _input happens to run before the player's.
+## Port-only: _on_dialogue_closed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_dialogue_closed() -> void:
 	_last_talk_frame = Engine.get_process_frames()
 
 
 ## Same HUD lookup the loot containers and doors use: mission.hud first, then
 ## the "hud" group.
+## Port-only: _find_hud() port scene/autoload lookup glue; no shipped counterpart
 func _find_hud() -> Node:
 	if not is_inside_tree():
 		return null

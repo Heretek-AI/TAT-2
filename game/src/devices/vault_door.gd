@@ -142,6 +142,7 @@ var last_vault_cue: String = ""
 ## #278: `configure()` runs before the device is added to the tree, so a
 ## Node.get_node() on an absolute path errors ("outside the active scene tree").
 ## Resolve the GameData autoload through the scene tree instead.
+## Port-only: _autoload() port autoload lookup glue; UE has no Godot autoloads
 static func _autoload(name: String) -> Node:
 	var loop: MainLoop = Engine.get_main_loop()
 	if loop is SceneTree:
@@ -181,6 +182,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		_apply_open_pose()
 
 
+## Steam: BP_VaultDoor_Sliding_C timeline (header/KF096); open/close seconds
 func _metric_seconds(
 	rec_params: Dictionary,
 	family_defaults: Dictionary,
@@ -210,6 +212,7 @@ func _metric_seconds(
 	return FALLBACK_SLIDE_SECONDS
 
 
+## Steam: BP_VaultDoor_Sliding_C (header); leaf slide distance from runtime params
 func _metric_distance(
 	rec_params: Dictionary,
 	family_defaults: Dictionary,
@@ -231,12 +234,14 @@ func _metric_distance(
 	return FALLBACK_SLIDE_SINGLE_M
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("interactables")
 	_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -291,6 +296,7 @@ func _build_leaf(
 	host.add_child(inst)
 
 
+## Port-only: _try_mesh() port mesh-binding glue via loader seam; no shipped counterpart
 func _try_mesh(glb: String, offset: Vector3, ue_path: String = "") -> Node3D:
 	if not ResourceLoader.exists(glb):
 		return null
@@ -309,6 +315,7 @@ func _try_mesh(glb: String, offset: Vector3, ue_path: String = "") -> Node3D:
 	return inst as Node3D
 
 
+## Port-only: _bound_mesh_for() port mesh-binding glue via loader seam; no shipped counterpart
 func _bound_mesh_for(ue_path: String) -> Mesh:
 	if ue_path == "" or not is_inside_tree():
 		return null
@@ -321,6 +328,7 @@ func _bound_mesh_for(ue_path: String) -> Mesh:
 	return null
 
 
+## Port-only: _apply_bound_mesh() Godot state-application glue; no shipped UFunction c
 func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
@@ -357,6 +365,7 @@ func _apply_open_pose() -> void:
 	_update_blocker()
 
 
+## Port-only: _update_blocker() port per-frame update glue; no shipped counterpart verified
 func _update_blocker() -> void:
 	if _blocker == null or not is_instance_valid(_blocker):
 		return
@@ -400,6 +409,7 @@ func _has_key() -> bool:
 	return key_tag != "" and GameState.has_matching_key(key_tag)
 
 
+## Port-only: _has_wrong_key() port accessor/predicate glue; no shipped counterpart
 func _has_wrong_key() -> bool:
 	return GameState.has_incorrect_vault_key(incorrect_key_tags)
 
@@ -434,12 +444,14 @@ func get_interact_prompt() -> String:
 	)
 
 
+## Port-only: _key_label() port lookup/index helper; no shipped counterpart verified
 func _key_label() -> String:
 	if key_tag == "":
 		return UIStringsScript.loc("Vault Key")
 	return GameState.key_display_name_for_tag(key_tag)
 
 
+## Port-only: _aperture_center() port vault-key/aperture helper over runtime params; n
 func _aperture_center() -> Vector3:
 	return DOUBLE_APERTURE_CENTER if variant_name_is_double() else SINGLE_APERTURE_OFFSET
 
@@ -487,6 +499,7 @@ func interact(actor: Node) -> void:
 ## Fire one authored vault mechanical event (#368). Recorded in
 ## `vault_cues` even when AudioManager has no clip/event loaded so the
 ## edge is probeable headlessly (turret cue precedent).
+## Port-only: _play_vault_cue() port audio-cue glue; authored cue names cited at call sites
 func _play_vault_cue(event_name: String) -> void:
 	last_vault_cue = event_name
 	vault_cues.append(event_name)

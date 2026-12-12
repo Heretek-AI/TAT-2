@@ -147,6 +147,7 @@ var _settings_btn: Button = null
 var _credits_btn: Button = null
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	# QA perf matrix: release export templates do not honour `--script`, so the
 	# exported client enters the same runner through this flag. The menu
@@ -184,6 +185,7 @@ func _ready() -> void:
 	_maybe_autostart_contract()
 
 
+## Port-only: _exit_tree() Godot tree lifecycle glue; no shipped counterpart
 func _exit_tree() -> void:
 	# Defensive: scene changes free the whole menu, but stop the emitter first
 	# so no particle system can outlive the Den transition.
@@ -195,6 +197,7 @@ func _exit_tree() -> void:
 	_menu_rain = null
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	## Steam: BP_PhysicalCloth_C TarpMesh TickInterval 0.04 @ TG_PostPhysics
 	## (extracted/json/ClothSimulation/BP_PhysicalCloth.json). Advances the
@@ -218,6 +221,7 @@ func _process(delta: float) -> void:
 		_shop_glow.light_energy = 1.55 + sin(_sway_t * 7.5) * 0.10 + cos(_sway_t * 17.0) * 0.05
 
 
+## Steam: BPUI_ConfirmationWindow Cancel/GenericBack (inline cite below)
 func _unhandled_input(event: InputEvent) -> void:
 	# Steam: BPUI_ConfirmationWindow Cancel button carries GenericBack, so
 	# ui_cancel dismisses the quit confirmation exactly like its Cancel button.

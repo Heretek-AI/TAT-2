@@ -182,6 +182,7 @@ static func set_tier(tier: int, save_system: Node) -> void:
 ## Environment override parser shared by the light budget and shadow count.
 ## Returns -1 when the variable is absent or not a valid non-negative integer,
 ## so callers can tell "no override" apart from an explicit 0.
+## Port-only: _env_int_override() port env-override parser; shipped has no such env seam
 static func _env_int_override(name: String, minimum: int) -> int:
 	var raw: String = OS.get_environment(name)
 	if raw.strip_edges() == "":
@@ -220,6 +221,7 @@ static func max_lights() -> int:
 	return light_budget(_mobile_max_lights())
 
 
+## Port-only: _mobile_max_lights() port mobile-tier helper; shipped targets desktop
 static func _mobile_max_lights() -> int:
 	match current_tier():
 		Tier.PERFORMANCE:
@@ -337,6 +339,7 @@ static func apply_environment(env: Environment) -> void:
 		env.glow_bloom = minf(env.glow_bloom, 0.12)
 
 
+## Port-only: _settings() port settings seam; no shipped counterpart
 static func _settings() -> Dictionary:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null:

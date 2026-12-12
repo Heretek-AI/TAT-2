@@ -23,6 +23,7 @@ var _last_scene_root: Node = null
 var _poll_frames: int = 0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	if not Engine.is_editor_hint():
 		return
@@ -34,6 +35,7 @@ func _ready() -> void:
 	set_process(true)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(_delta: float) -> void:
 	_poll_frames += 1
 	if _poll_frames % 20 != 0:
@@ -44,6 +46,7 @@ func _process(_delta: float) -> void:
 		_sync_from_scene(true)
 
 
+## Port-only: _build_ui() Godot node construction glue; shipped actors are UE/BP built
 func _build_ui() -> void:
 	var title: Label = Label.new()
 	title.text = "TAT-2 map review"
@@ -126,10 +129,12 @@ func _build_ui() -> void:
 	add_child(_status)
 
 
+## Port-only: _ei() port EditorInterface access glue; editor-only, no shipped counterpart
 func _ei() -> Object:
 	return Engine.get_singleton("EditorInterface")
 
 
+## Port-only: _edited_root() port EditorInterface access glue; editor-only, no shipped counterpart
 func _edited_root() -> Node:
 	var ei: Object = _ei()
 	if ei == null or not ei.has_method("get_edited_scene_root"):
@@ -137,6 +142,7 @@ func _edited_root() -> Node:
 	return ei.call("get_edited_scene_root") as Node
 
 
+## Port-only: _on_open_pressed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_open_pressed() -> void:
 	var path: String = _review_path()
 	var ei: Object = _ei()
@@ -149,11 +155,13 @@ func _on_open_pressed() -> void:
 	_set_status("Opened %s" % path)
 
 
+## Port-only: _on_bake_pressed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_bake_pressed() -> void:
 	var map_id: String = _selected_map()
 	_bake_and_open(map_id, [] as Array[String], "res://scenes/review/%s" % map_id, "review.tscn")
 
 
+## Port-only: _on_bake_core_pressed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_bake_core_pressed() -> void:
 	var map_id: String = _selected_map()
 	_bake_and_open(
@@ -164,6 +172,7 @@ func _on_bake_core_pressed() -> void:
 	)
 
 
+## Port-only: _bake_and_open() port review-bake glue; editor-only tooling, no shipped counterpart
 func _bake_and_open(
 	map_id: String,
 	extra: Array[String],
@@ -208,6 +217,7 @@ func _bake_and_open(
 		_set_status("Bake failed (exit=%d); see log. Output stays under %s." % [code, review_path.get_base_dir()])
 
 
+## Port-only: _on_toggle() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_toggle(pressed: bool, toggle: String) -> void:
 	var root: Node = _edited_root()
 	if root == null:
@@ -219,6 +229,7 @@ func _on_toggle(pressed: bool, toggle: String) -> void:
 	_update_counts(root)
 
 
+## Port-only: _on_bookmark() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_bookmark(i: int) -> void:
 	var root: Node = _edited_root()
 	if root == null:
@@ -254,6 +265,7 @@ func _on_bookmark(i: int) -> void:
 		_set_status("Selected %s — press F in the 3D viewport to frame it." % str(marker.get_meta("review_bookmark", marker.name)))
 
 
+## Port-only: _try_focus_selected() port glue helper; no shipped UFunction counterpart verified
 func _try_focus_selected() -> bool:
 	var ei: Object = _ei()
 	if ei == null or not ei.has_method("get_editor_viewport_3d"):
@@ -269,6 +281,7 @@ func _try_focus_selected() -> bool:
 	return false
 
 
+## Port-only: _sync_from_scene() port state-sync glue; no shipped UFunction counterpart verified
 func _sync_from_scene(apply_state: bool) -> void:
 	var root: Node = _edited_root()
 	if root == null:
@@ -285,6 +298,7 @@ func _sync_from_scene(apply_state: bool) -> void:
 	_update_counts(root)
 
 
+## Port-only: _read_state() port reader glue over Godot data; no shipped counterpart
 func _read_state(root: Node) -> Dictionary:
 	var state: Dictionary = {}
 	if root.has_meta("review_toggles") and root.get_meta("review_toggles") is Dictionary:
@@ -296,6 +310,7 @@ func _read_state(root: Node) -> Dictionary:
 	return state
 
 
+## Port-only: _apply_to_scene() Godot state-application glue; no shipped UFunction cou
 func _apply_to_scene(root: Node) -> void:
 	var state: Dictionary = _read_state(root)
 	var stack: Array[Node] = [root]
@@ -310,6 +325,7 @@ func _apply_to_scene(root: Node) -> void:
 		(n as Node3D).visible = Filters.visible_after_toggles(n, state)
 
 
+## Port-only: _update_counts() port per-frame update glue; no shipped counterpart verified
 func _update_counts(root: Node) -> void:
 	var nodes: int = 0
 	var kinds: Dictionary = {}
@@ -351,16 +367,19 @@ func _update_counts(root: Node) -> void:
 	]
 
 
+## Port-only: _selected_map() port review-dock path glue; editor-only tooling
 func _selected_map() -> String:
 	if _map_opt == null or _map_opt.selected < 0:
 		return "guildhall"
 	return MAPS[mini(_map_opt.selected, MAPS.size() - 1)]
 
 
+## Port-only: _review_path() port review-dock path glue; editor-only tooling
 func _review_path() -> String:
 	return "res://scenes/review/%s/review.tscn" % _selected_map()
 
 
+## Port-only: _set_status() port setter glue; no shipped counterpart
 func _set_status(text: String) -> void:
 	if _status != null:
 		_status.text = text

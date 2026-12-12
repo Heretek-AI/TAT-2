@@ -283,6 +283,7 @@ static var _fallback_active_total: int = 0
 ## P3: the old compensation divided up to 24x on pre-exposed dark presets
 ## and whited out the fog. Capped at FOG_ENERGY_COMP_MAX; anything above
 ## logs the preset so the authored value stays visible, never silently cut.
+## Port-only: _clamped_fog_compensation() port fog-compensation clamp (doc above); val
 static func _clamped_fog_compensation(
 	want_energy: float,
 	is_low_density: bool,
@@ -337,6 +338,7 @@ static func _finite_number(raw: Variant) -> Variant:
 
 
 ## Counted note for an invalid authored value (once per preset+field).
+## Port-only: _invalid_note() port diagnostic-note glue; no shipped counterpart
 static func _invalid_note(preset: Dictionary, field: String, value: Variant) -> void:
 	_invalid_value_total += 1
 	var pid: String = str(preset.get("preset", "?"))
@@ -412,6 +414,7 @@ static func quality_level() -> int:
 	return 2
 
 
+## Port-only: _load_json() port data-load glue; authored data read via Godot resources/JSON
 static func _load_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
@@ -627,6 +630,7 @@ static func sound_carry_multiplier_at(
 	return sound_carry_multiplier_for_map(map_id, is_indoors_at(space, world_pos, exclude))
 
 
+## Port-only: _section() port data-section accessor; no shipped counterpart
 static func _section(preset: Dictionary, key: String) -> Dictionary:
 	var s: Variant = preset.get(key)
 	if s is Dictionary:
@@ -634,6 +638,7 @@ static func _section(preset: Dictionary, key: String) -> Dictionary:
 	return {}
 
 
+## Port-only: _color_of() port value-conversion helper; no shipped counterpart
 static func _color_of(arr: Variant) -> Variant:
 	if arr is Array and (arr as Array).size() >= 3:
 		var r: Variant = _finite_number(arr[0])
@@ -644,6 +649,7 @@ static func _color_of(arr: Variant) -> Variant:
 	return null
 
 
+## Port-only: _has_color() port accessor/predicate glue; no shipped counterpart
 static func _has_color(arr: Variant) -> bool:
 	if not (arr is Array) or (arr as Array).size() < 3:
 		return false
@@ -1212,6 +1218,7 @@ static func rain_intensity_01(preset: Dictionary) -> Variant:
 
 
 ## Counts one out-of-domain rain intensity (and warns once per preset id).
+## Port-only: _rain_domain_note() port rain-domain diagnostic; no shipped counterpart
 static func _rain_domain_note(value: float, preset: Dictionary) -> void:
 	_rain_domain_total += 1
 	var pid: String = str(preset.get("preset", "?"))

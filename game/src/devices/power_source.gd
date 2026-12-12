@@ -145,6 +145,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 ## (wall _10 gets 10 s). Behaviour kept unchanged until the native default
 ## is dumped; `_shouldAutoReset=true` without a config time still picks
 ## the first positive producer option.
+## Port-only: _resolve_auto_reset() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_auto_reset(metric: Dictionary) -> float:
 	if params.has("_shouldAutoReset") and not bool(params.get("_shouldAutoReset")):
 		return 0.0
@@ -161,6 +162,7 @@ func _resolve_auto_reset(metric: Dictionary) -> float:
 	return 0.0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("power_source")
@@ -169,6 +171,7 @@ func _ready() -> void:
 	_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return

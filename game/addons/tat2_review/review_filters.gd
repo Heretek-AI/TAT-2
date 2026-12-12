@@ -23,6 +23,7 @@ const AUTHORED_HIDDEN_TOGGLE: String = "Hidden in game"
 
 ## The node's `visible` as the loader authored it, captured by the tagger.
 ## Nodes without the meta (synthetic fixtures, older bakes) count as visible.
+## Port-only: authored_visible() port glue helper; no shipped UFunction counterpart verified
 static func authored_visible(node: Node) -> bool:
 	if node.has_meta("review_authored_visible"):
 		return bool(node.get_meta("review_authored_visible"))
@@ -33,6 +34,7 @@ static func authored_visible(node: Node) -> bool:
 ##   visible = (authored_visible or HiddenInGame toggle) and not hidden_by_toggle
 ## `toggles` holds toggle name -> enabled. Missing keys mean enabled, except
 ## `Hidden in game`, which defaults off.
+## Port-only: visible_after_toggles() port glue helper; no shipped UFunction counterpart verified
 static func visible_after_toggles(node: Node, toggles: Dictionary) -> bool:
 	var visible: bool = authored_visible(node)
 	if not visible and bool(toggles.get(AUTHORED_HIDDEN_TOGGLE, false)):
@@ -49,6 +51,7 @@ static func visible_after_toggles(node: Node, toggles: Dictionary) -> bool:
 	return true
 
 
+## Port-only: matches port glue helper; no shipped UFunction counterpart verified
 static func matches(node: Node, toggle: String) -> bool:
 	var sublevel: String = str(node.get_meta("review_sublevel", "")).to_lower()
 	var kind: String = str(node.get_meta("review_kind", ""))
@@ -84,6 +87,7 @@ static func matches(node: Node, toggle: String) -> bool:
 	return false
 
 
+## Port-only: has_token() port glue helper; no shipped UFunction counterpart verified
 static func has_token(text: String, tokens: Array[String]) -> bool:
 	for t: String in tokens:
 		if text.find(t) >= 0:
@@ -95,6 +99,7 @@ static func has_token(text: String, tokens: Array[String]) -> bool:
 ## are role filters on individual nodes. `Hidden in game` is the authored
 ## visibility exception and is handled by `visible_after_toggles()`, not by
 ## `matches()`.
+## Port-only: all_toggles() port glue helper; no shipped UFunction counterpart verified
 static func all_toggles() -> Array[String]:
 	return [
 		"Periphery", "POI", "Gameplay", "Lighting", "Decals", "Collision",

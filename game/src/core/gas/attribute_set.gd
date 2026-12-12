@@ -97,6 +97,7 @@ func current_value(attr: String, modifiers: Array) -> float:
 	return result
 
 
+## Port-only: _has_modifier() port accessor/predicate glue; no shipped counterpart
 func _has_modifier(modifiers: Array, attr: String) -> bool:
 	for m in modifiers:
 		if str((m as Dictionary).get("attribute", "")) == attr:

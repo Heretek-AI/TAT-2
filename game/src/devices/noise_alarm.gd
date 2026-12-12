@@ -63,12 +63,14 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_build()
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_action")
 	_build()
 
 
+## Port-only: _build() Godot node construction glue; shipped actors are UE/BP built
 func _build() -> void:
 	if _built:
 		return
@@ -87,6 +89,7 @@ func set_power_source(src: Node) -> void:
 		_powered = true
 
 
+## Port-only: _on_power_changed() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
@@ -144,6 +147,7 @@ func tick(delta: float) -> void:
 		_emit_alarm()
 
 
+## Steam: BP_Trap_Action_NoiseAlarm (doc below); NS_NoiseAlarm_TargetEffect emit
 func _emit_alarm() -> void:
 	fires += 1
 	# A5-01: BP_Trap_Action_NoiseAlarm authors NS_NoiseAlarm_TargetEffect

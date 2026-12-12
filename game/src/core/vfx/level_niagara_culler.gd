@@ -37,10 +37,12 @@ var _last_switched: int = 0
 ## H-H02: the culler owns the level-Niagara activation state for one map, so
 ## register it with the VfxManager facade as soon as it enters the tree. The
 ## loader still keeps ctx["niagara_culler"]; devices can use either seam.
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	VfxManager.register_niagara_culler(self)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	_elapsed += delta
 	if _elapsed < TICK_S:
@@ -84,6 +86,7 @@ func add_chunk(node: Node3D, radius: float, system: String = "", source_actor: S
 		node.visible = false
 
 
+## Port-only: _key_for() port lookup/index helper; no shipped counterpart verified
 func _key_for(system_key: String, source_actor: String) -> String:
 	return "%s|%s" % [system_key, source_actor] if source_actor != "" else system_key
 

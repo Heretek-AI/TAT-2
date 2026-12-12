@@ -1131,6 +1131,7 @@ func state_name_for(group_id: int) -> String:
 ## ---------------------------------------------------------------------------
 ## Internals
 ## ---------------------------------------------------------------------------
+## Port-only: _find_switch_group() port scene/autoload lookup glue; no shipped counterpart
 func _find_switch_group(group: Variant) -> Dictionary:
 	if group is int:
 		var by_id: Variant = _switch_by_id.get(int(group), null)
@@ -1147,6 +1148,7 @@ func _find_switch_group(group: Variant) -> Dictionary:
 	return (by_name as Dictionary) if by_name is Dictionary else {}
 
 
+## Port-only: _find_state_group() port scene/autoload lookup glue; no shipped counterpart
 func _find_state_group(group: Variant) -> Dictionary:
 	if group is int:
 		var by_id: Variant = _state_by_id.get(int(group), null)
@@ -1163,6 +1165,7 @@ func _find_state_group(group: Variant) -> Dictionary:
 	return (by_name as Dictionary) if by_name is Dictionary else {}
 
 
+## Port-only: _find_rtpc() port scene/autoload lookup glue; no shipped counterpart
 func _find_rtpc(name: Variant) -> Dictionary:
 	if name is int:
 		var by_id: Variant = _rtpc_by_id.get(int(name), null)
@@ -1179,6 +1182,7 @@ func _find_rtpc(name: Variant) -> Dictionary:
 	return (by_name as Dictionary) if by_name is Dictionary else {}
 
 
+## Port-only: _resolve_switch_value() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_switch_value(block: Dictionary, value: Variant) -> int:
 	var gid: int = int(block.get("id", 0))
 	var names: Dictionary = _switch_values.get(gid, {})
@@ -1194,6 +1198,7 @@ func _resolve_switch_value(block: Dictionary, value: Variant) -> int:
 	return int(names.get(key.to_lower(), 0))
 
 
+## Port-only: _resolve_state_value() port resolver glue; no shipped UFunction counterpart verified
 func _resolve_state_value(block: Dictionary, value: Variant) -> int:
 	var gid: int = int(block.get("id", 0))
 	var names: Dictionary = _state_values.get(gid, {})
@@ -1211,6 +1216,7 @@ func _resolve_state_value(block: Dictionary, value: Variant) -> int:
 
 ## Best authored curve for (rtpc, param): the named node's curve when given,
 ## otherwise the curve carried by the most nodes (tie -> first authored row).
+## Port-only: _find_curve() port scene/autoload lookup glue; no shipped counterpart
 func _find_curve(name: Variant, param: String, node: String) -> Dictionary:
 	var row: Dictionary = _find_rtpc(name)
 	if row.is_empty():
@@ -1232,12 +1238,14 @@ func _find_curve(name: Variant, param: String, node: String) -> Dictionary:
 	return best
 
 
+## Port-only: _point_x() port curve-point accessor; no shipped counterpart
 func _point_x(point: Variant) -> float:
 	if point is Array and (point as Array).size() >= 2:
 		return float((point as Array)[0])
 	return 0.0
 
 
+## Port-only: _point_y() port curve-point accessor; no shipped counterpart
 func _point_y(point: Variant) -> float:
 	if point is Array and (point as Array).size() >= 2:
 		return float((point as Array)[1])

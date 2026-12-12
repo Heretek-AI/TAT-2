@@ -174,6 +174,7 @@ static func set_belt_key_icon(target: Node, enabled: bool) -> void:
 			icon.visible = false
 
 
+## Port-only: _belt_key_texture() port belt-icon texture lookup; no shipped counterpart
 static func _belt_key_texture() -> Texture2D:
 	for path: Variant in BELT_KEY_TEXTURES:
 		var p: String = str(path)
@@ -223,6 +224,7 @@ static func set_guard_silhouette(target: Node, enabled: bool) -> void:
 			gi.remove_meta("_xray_sil_prev_overlay")
 
 
+## Port-only: _get_silhouette_mat() port accessor/predicate glue; no shipped counterpart
 static func _get_silhouette_mat() -> StandardMaterial3D:
 	if _silhouette_mat != null:
 		return _silhouette_mat

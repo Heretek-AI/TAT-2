@@ -394,6 +394,7 @@ static func _load_materials() -> void:
 
 ## `materials.json` is keyed by UE package path, so the catalogue's material path
 ## is the join key. Values are authored material vectors; no value is invented.
+## Port-only: _pick_material_colour() port lookup/index helper; no shipped counterpart verified
 static func _pick_material_colour(m: Dictionary) -> Color:
 	var tint_v: Variant = m.get("tint", null)
 	if tint_v is Array and (tint_v as Array).size() >= 3:

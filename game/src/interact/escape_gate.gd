@@ -160,6 +160,7 @@ func apply_escape_config(cfg: Dictionary) -> void:
 		_apply_summon_box()
 
 
+## Port-only: _cfg_vec3_cm() port config-vector reader; authored values, reader is port glue
 static func _cfg_vec3_cm(cfg: Dictionary, key: String, fallback: Vector3) -> Vector3:
 	var v: Variant = cfg.get(key, null)
 	if v is Array and (v as Array).size() >= 3:
@@ -173,16 +174,19 @@ static func _cfg_vec3_cm(cfg: Dictionary, key: String, fallback: Vector3) -> Vec
 ## UE box (half-extents ex, ey, ez; offset ox, oy, oz) -> Godot metres under
 ## the (UE.x, UE.z, UE.y) map: size (2ex, 2ez, 2ey) * 0.01, centre mapped the
 ## same way. Gate-local space; rotates with the gate basis.
+## Port-only: _summon_box_size_m() port summon-box mapping glue (doc above); no shipped counterpart
 func _summon_box_size_m() -> Vector3:
 	var e: Vector3 = summon_box_extent_cm
 	return Vector3(2.0 * e.x * 0.01, 2.0 * e.z * 0.01, 2.0 * e.y * 0.01)
 
 
+## Port-only: _summon_box_position_m() port summon-box mapping glue (doc above); no sh
 func _summon_box_position_m() -> Vector3:
 	var o: Vector3 = summon_box_offset_cm
 	return Vector3(o.x * 0.01, o.z * 0.01, o.y * 0.01)
 
 
+## Port-only: _apply_summon_box() Godot state-application glue; no shipped UFunction c
 func _apply_summon_box() -> void:
 	if _summon_shape == null or not is_instance_valid(_summon_shape):
 		var col := CollisionShape3D.new()
@@ -197,6 +201,7 @@ func _apply_summon_box() -> void:
 	_summon_shape.position = _summon_box_position_m()
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	add_to_group("escape_points")
 	collision_mask = 2
@@ -266,6 +271,7 @@ func activate(duration_sec: float = -1.0) -> bool:
 ## Runs through the normal _on_body_entered gate (player group, playing
 ## state, available, endgame phase, objectives complete) so a dormant
 ## occupant extracts exactly like a fresh entry.
+## Port-only: _seed_occupants() port spawn-seed glue; shipped overlaps are UE physics
 func _seed_occupants() -> void:
 	if not is_instance_valid(self) or not is_available():
 		return
@@ -368,6 +374,7 @@ func cycle_spectate(dir: int) -> int:
 	return spectate_index
 
 
+## Port-only: _spectate_count() port spectate-count helper; no shipped counterpart
 func _spectate_count() -> int:
 	var n: int = 1
 	if is_inside_tree():
@@ -392,6 +399,7 @@ func _process(delta: float) -> void:
 		expire()
 
 
+## Port-only: _on_body_entered() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_body_entered(body: Node) -> void:
 	# 07-47 (TERMINAL): UE has a distinct summon state machine
 	# (_summonDuration/_summonState, native trigger body not in dumps), but

@@ -260,6 +260,7 @@ static func evaluate_2d(
 ## authored sample points when a caller supplies no triangulation: the
 ## centroid sample (last row) fans to consecutive hull pairs — the
 ## HitReactAdd diamond (R/B/L/F around Neutral) this evaluator ships.
+## Port-only: _diamond_triangles() port blendspace triangulation helper; UE BlendSpace
 static func _diamond_triangles(samples: Array) -> Array:
 	var n: int = samples.size()
 	if n < 3:
@@ -279,10 +280,12 @@ static func _diamond_triangles(samples: Array) -> Array:
 	return out
 
 
+## Port-only: _sample_xy() port blendspace triangulation helper; UE BlendSpace samplin
 static func _sample_xy(s: Dictionary) -> Vector2:
 	return Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0)))
 
 
+## Port-only: _tri_verts() port blendspace triangulation helper; UE BlendSpace samplin
 static func _tri_verts(tri: Dictionary) -> Array:
 	var verts: Array = tri.get("verts", []) as Array
 	if verts.size() == 3:
@@ -298,6 +301,7 @@ static func _tri_verts(tri: Dictionary) -> Array:
 	return out
 
 
+## Port-only: _tri_indices() port blendspace triangulation helper; UE BlendSpace sampl
 static func _tri_indices(tri: Dictionary) -> Array:
 	var idx: Variant = tri.get("indices", tri.get("sample_indices", null))
 	return idx as Array if idx is Array else []
@@ -306,6 +310,7 @@ static func _tri_indices(tri: Dictionary) -> Array:
 ## Barycentric weights {clip: w} for (x,y) over `tris` (evaluate_2d
 ## shape). Interior test per triangle via barycentric coords; falls back
 ## to the closest edge point of the nearest triangle (perimeter clamp).
+## Port-only: _barycentric_weights() port blendspace triangulation helper; UE BlendSpa
 static func _barycentric_weights(
 	samples: Array,
 	tris: Array,
@@ -334,6 +339,7 @@ static func _barycentric_weights(
 ## Resolved triangle geometry {idx, a, b, c} for one tri row, or {} when
 ## malformed. Index-only rows (HITREACT_TRIANGLES) derive UV verts from
 ## the samples (UV vertices mirror sample X/Y in the dump).
+## Port-only: _tri_geom() port blendspace triangulation helper; UE BlendSpace sampling
 static func _tri_geom(samples: Array, tri: Dictionary) -> Dictionary:
 	var idx: Array = _tri_indices(tri)
 	var verts: Array = _tri_verts(tri)
@@ -355,6 +361,7 @@ static func _tri_geom(samples: Array, tri: Dictionary) -> Dictionary:
 
 ## Closest perimeter point over all edges: {indices[2], t} of the edge
 ## whose closest point to `p` is nearest (UE perimeter clamp).
+## Port-only: _closest_edge() port blendspace triangulation helper; UE BlendSpace samp
 static func _closest_edge(samples: Array, tris: Array, p: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d2: float = INF
@@ -378,6 +385,7 @@ static func _closest_edge(samples: Array, tris: Array, p: Vector2) -> Dictionary
 	return best
 
 
+## Port-only: _barycentric() port blendspace triangulation helper; UE BlendSpace sampl
 static func _barycentric(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> Vector3:
 	var v0: Vector2 = b - a
 	var v1: Vector2 = c - a
@@ -390,6 +398,7 @@ static func _barycentric(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> Vect
 	return Vector3(1.0 - u - v, u, v)
 
 
+## Port-only: _closest_t() port blendspace triangulation helper; UE BlendSpace samplin
 static func _closest_t(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var ab: Vector2 = b - a
 	var len2: float = ab.length_squared()
@@ -398,6 +407,7 @@ static func _closest_t(p: Vector2, a: Vector2, b: Vector2) -> float:
 	return clampf((p - a).dot(ab) / len2, 0.0, 1.0)
 
 
+## Port-only: _weights_from() port blendspace triangulation helper; UE BlendSpace samp
 static func _weights_from(samples: Array, idx: Array, ws: Array) -> Dictionary:
 	var out: Dictionary = {}
 	for i in range(idx.size()):
@@ -479,6 +489,7 @@ static func evaluate_grid_2d(xs: Array, ys: Array, x: float, y: float) -> Dictio
 	return { "weights": weights, "rate_scale": 1.0 }
 
 
+## Steam: AimOffset SampleData (raw dump, see header); sample-name keying
 static func _aim_offset_names() -> Dictionary:
 	# Keyed by (yaw, pitch) sample coords from AimOffset.json SampleData:
 	# CC (0,0), CD (0,-90), CU (0,90), LC (-90,0), LD (-90,-90), LU (-90,90),

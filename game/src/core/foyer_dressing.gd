@@ -114,6 +114,7 @@ static func build(parent: Node3D, loader: Node, parts: Array = []) -> Node3D:
 	return dressing
 
 
+## Port-only: _repair_emitter_bulbs() port dressing-repair glue over authored items; n
 func _repair_emitter_bulbs(root: Node, loader: Node = null) -> void:
 	# Sprint Wave-3 W2 (audit 04 P1): bind the authored MI_LightBeam through
 	# the loader DB (fresnel/core falloff, authored emissive) instead of the
@@ -143,6 +144,7 @@ func _repair_emitter_bulbs(root: Node, loader: Node = null) -> void:
 	stats["bulb_db_bound"] = 1 if db_bound else 0
 
 
+## Port-only: _repair_cyan_node() port dressing-repair glue over authored items; no sh
 func _repair_cyan_node(root: Node, loader: Node) -> void:
 	# GAP-foyer_dressing-2: bind the authored MI_EmissiveShape (POI
 	# SM_Sphere2Count override_material, materials.json MSM_Unlit) through
@@ -205,6 +207,7 @@ func _repair_cyan_node(root: Node, loader: Node) -> void:
 	stats["node_created"] = 1
 
 
+## Port-only: _add_plaque_text() Godot node/visual construction glue; shipped build is UE actor data
 func _add_plaque_text(root: Node) -> void:
 	for rec_v: Variant in PLAQUES:
 		var rec: Dictionary = rec_v as Dictionary
@@ -240,6 +243,7 @@ func _add_plaque_text(root: Node) -> void:
 		stats["plaque_labels"] = int(stats["plaque_labels"]) + 1
 
 
+## Port-only: _add_floor_plate() Godot node/visual construction glue; shipped build is UE actor data
 func _add_floor_plate(root: Node, loader: Node) -> void:
 	if loader == null:
 		return
@@ -274,6 +278,7 @@ func _add_floor_plate(root: Node, loader: Node) -> void:
 	stats["floor_plate_approx"] = 1
 
 
+## Port-only: _loader_mesh() port loader-seam helper; no shipped counterpart
 static func _loader_mesh(loader: Node, ue_path: String) -> Mesh:
 	var info_v: Variant = loader.call("_get_mesh_and_shape", ue_path)
 	if not (info_v is Dictionary):
@@ -287,6 +292,7 @@ static func _loader_mesh(loader: Node, ue_path: String) -> Mesh:
 ## A negative `radius` accepts any placement; otherwise one instance origin
 ## must be within `radius` of `target` (so the foyer node is not confused with
 ## the other SM_Sphere2Count light modules in the POI).
+## Port-only: _find_ue_item() port scene/autoload lookup glue; no shipped counterpart
 static func _find_ue_item(
 	root: Node,
 	suffix: String,
@@ -309,6 +315,7 @@ static func _find_ue_item(
 
 ## Every GeometryInstance3D under `root` whose authored UE mesh path ends with
 ## `suffix` (all chunked MultiMesh items of one mesh, e.g. all emitter bulbs).
+## Port-only: _collect_ue_items() port scene-walk helper; no shipped counterpart
 static func _collect_ue_items(root: Node, suffix: String, out: Array[GeometryInstance3D]) -> void:
 	if root == null:
 		return
@@ -319,6 +326,7 @@ static func _collect_ue_items(root: Node, suffix: String, out: Array[GeometryIns
 		_collect_ue_items(child, suffix, out)
 
 
+## Port-only: _item_near() port overlap/geometry predicate; shipped tests are UE physics queries
 static func _item_near(item: GeometryInstance3D, target: Vector3, radius: float) -> bool:
 	var mmi := item as MultiMeshInstance3D
 	if mmi != null and mmi.multimesh != null:

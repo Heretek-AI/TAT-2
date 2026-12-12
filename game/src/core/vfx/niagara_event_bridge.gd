@@ -207,6 +207,7 @@ var _stats: Dictionary = {
 var _table_source: String = "fallback"
 
 
+## Port-only: _normalise_row() port key-normalisation glue; no shipped counterpart
 static func _normalise_row(raw: Dictionary) -> Dictionary:
 	return {
 		"system": str(raw.get("system", "")),
@@ -373,6 +374,7 @@ func unbind_all() -> void:
 	_bound_owners.clear()
 
 
+## Port-only: _on_owner_signal() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_owner_signal(
 	_a: Variant = null,
 	_b: Variant = null,
@@ -443,6 +445,7 @@ func notify_owner_state(owner: Node, state_name: String, on: bool = true) -> int
 	return switched
 
 
+## Port-only: _scope_for() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _scope_for(owner: Node) -> String:
 	if owner != null and is_instance_valid(owner):
 		var id: int = owner.get_instance_id()
@@ -455,6 +458,7 @@ func _scope_for(owner: Node) -> String:
 	return ""
 
 
+## Port-only: _apply_signal() Godot state-application glue; no shipped UFunction count
 func _apply_signal(signal_name: String, owner: Node, first_arg: Variant) -> int:
 	var scope: String = _scope_for(owner)
 	var switched: int = 0
@@ -480,6 +484,7 @@ func _apply_signal(signal_name: String, owner: Node, first_arg: Variant) -> int:
 	return switched
 
 
+## Port-only: _bool_arg() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _bool_arg(v: Variant, fallback: bool) -> bool:
 	if v is bool:
 		return bool(v)
@@ -487,6 +492,7 @@ func _bool_arg(v: Variant, fallback: bool) -> bool:
 
 
 ## One facade switch with counted misses. Returns chunks switched (0 on miss).
+## Port-only: _switch() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _switch(system: String, on: bool, scope: String, why: String) -> int:
 	var name: String = system.strip_edges()
 	if name == "" or not _known_system(name):
@@ -518,6 +524,7 @@ func _switch(system: String, on: bool, scope: String, why: String) -> int:
 	return switched
 
 
+## Port-only: _known_system() port Niagara event-bridge glue; shipped systems are cooked Niagara
 func _known_system(name: String) -> bool:
 	for row_v: Variant in _rows:
 		if str((row_v as Dictionary).get("system", "")) == name:

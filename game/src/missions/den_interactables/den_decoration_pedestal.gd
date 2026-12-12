@@ -35,6 +35,7 @@ var deco_index: int = 0
 var loader_miss_count: int = 0
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	# 03-04/L1-F08: independent per-pedestal key; hub stamps deco_index
 	# meta before add_child, so _ready can resolve it.
@@ -57,6 +58,7 @@ func _ready() -> void:
 	_rebuild_visual()
 
 
+## Port-only: _save_key() port save/state seam (autoload); no shipped counterpart
 func _save_key() -> String:
 	return "active_decoration_%d" % deco_index
 
@@ -81,6 +83,7 @@ func interact(_actor: Node) -> void:
 	_rebuild_visual()
 
 
+## Port-only: _rebuild_visual() Godot node construction glue; shipped actors are UE/BP built
 func _rebuild_visual() -> void:
 	var vis: Node3D = get_node_or_null("DecorationVisual") as Node3D
 	if vis == null:

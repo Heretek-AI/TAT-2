@@ -23,6 +23,7 @@ var thrower: Node = null
 var _impacted: bool = false
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	collision_layer = 0
 	# 1|4|8: world + guard + civilian layers, so body_entered (and the
@@ -76,10 +77,12 @@ static func throw_from(parent: Node, origin: Vector3, direction: Vector3, p_thro
 	return bottle
 
 
+## Port-only: _on_body_entered() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_body_entered(body: Node) -> void:
 	_impact(body)
 
 
+## Port-only: _on_expire() Godot signal-handler glue; shipped dispatch is UE delegate/BP
 func _on_expire() -> void:
 	# P2 mid-air failsafe: the 6 s timer used to _impact() mid-air (a loud
 	# 10 m noise from the sky). A bottle that never impacted despawns silently
@@ -89,6 +92,7 @@ func _on_expire() -> void:
 		queue_free()
 
 
+## Port-only: _impact() port impact glue; shipped overlap handling is UE physics/BP
 func _impact(body: Node = null) -> void:
 	if _impacted:
 		return

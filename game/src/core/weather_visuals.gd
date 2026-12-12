@@ -209,6 +209,7 @@ static var _tangent_default_total: int = 0
 static var _tangent_default_warned: Dictionary = {}
 
 
+## Port-only: _color3() port value-conversion helper; no shipped counterpart
 static func _color3(raw: Variant) -> Variant:
 	if raw is Array and (raw as Array).size() >= 3:
 		var a: Array = raw
@@ -216,6 +217,7 @@ static func _color3(raw: Variant) -> Variant:
 	return null
 
 
+## Port-only: _preset_id() port sky/preset helper over authored records; no shipped counterpart
 static func _preset_id(preset: Dictionary) -> String:
 	return str(preset.get("preset", "?"))
 
@@ -280,6 +282,7 @@ static func _note_tangent_default(preset: Dictionary) -> void:
 
 
 ## One authored tangent field, or 0.0 + counted note when missing/invalid.
+## Port-only: _tangent_value() port sky/preset helper over authored records; no shipped counterpart
 static func _tangent_value(key_dict: Dictionary, field: String, preset: Dictionary) -> float:
 	var raw: Variant = key_dict.get(field, null)
 	if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
@@ -304,6 +307,7 @@ static func moon_diameter_deg(size: float, distance_offset: float) -> float:
 ## APPROXIMATE tone-map for authored HDR sky colors when the preset carries no
 ## overall_color: normalise by the max channel so the shader's source_color
 ## vec3 keeps its hue instead of clipping.
+## Port-only: _tone_safe() port tone-safe colour helper (doc above); no shipped counterpart
 static func _tone_safe(c: Color) -> Color:
 	var m: float = maxf(c.r, maxf(c.g, c.b))
 	if m > 1.0:
@@ -321,6 +325,7 @@ static func _tone_safe(c: Color) -> Color:
 ## absolute colours ship verbatim (_tone_safe only when >1.0). Flat-branch
 ## presets keep the multiply (stmts 72-75). What the M_Sky graph does with
 ## Overall inside the material remains TERMINAL STILL_UNVERIFIED (04-50).
+## Steam: M_Sky gradient branch stmts 72-75 (doc above); curve-preset detection
 static func _has_sky_gradient(preset: Dictionary) -> bool:
 	var sky_v: Variant = preset.get("sky", {})
 	if not (sky_v is Dictionary):
@@ -332,6 +337,7 @@ static func _has_sky_gradient(preset: Dictionary) -> bool:
 	return ch is Array and (ch as Array).size() >= 3
 
 
+## Port-only: _authored_sky_color() port authored-data accessor; values authored, acce
 static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 	if overall != null:
 		return c * (overall as Color)
@@ -340,6 +346,7 @@ static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 
 ## Branch-aware authored colour: curve presets keep absolute colours
 ## (C2-04-5); flat presets take the Overall multiply (stmts 72-75).
+## Steam: M_Sky gradient branch stmts 72-75 (doc above); branch-aware authored colour
 static func _branch_sky_color(c: Color, preset: Dictionary, overall: Variant) -> Color:
 	if _has_sky_gradient(preset):
 		return _tone_safe(c)
@@ -400,6 +407,7 @@ static func zenith_color_of(preset: Dictionary) -> Color:
 
 ## W1 cached fetch: logs the UE path once on first decode (hit or miss),
 ## then serves the cache silently — one pano load per session, never per sky.
+## Port-only: _moon_panorama() port panorama-cache glue; no shipped counterpart
 static func _moon_panorama() -> Texture2D:
 	if _pano_cache != null:
 		return _pano_cache
@@ -429,6 +437,7 @@ static func _moon_panorama() -> Texture2D:
 ## whole calibration was scoped away from the map it was calibrated on (C1-04).
 ## T07 matches the authored night presets instead (WeatherProfile.is_night_preset)
 ## and keeps the indoor Den out of the outdoor sky treatment.
+## Port-only: _uses_night_sky_calibration() port calibration-scope predicate (doc abov
 static func _uses_night_sky_calibration(preset: Dictionary) -> bool:
 	if WeatherProfile.is_indoor_preset(preset):
 		return false

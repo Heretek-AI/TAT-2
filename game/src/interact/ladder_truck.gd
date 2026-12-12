@@ -98,6 +98,7 @@ func setup(p_actor_name: String, p_extension_m: float) -> void:
 	set_meta("timeline_alpha", timeline_alpha)
 
 
+## Port-only: _ready() Godot _ready lifecycle glue; no shipped UFunction counterpart
 func _ready() -> void:
 	# #278: prefer the authored TimelineComponent length over the constant.
 	var gd: Node = get_node_or_null("/root/GameData")
@@ -232,6 +233,7 @@ func interact(_actor: Node) -> void:
 	ladder_toggled.emit(extended)
 
 
+## Port-only: _process() Godot _process poll/tick glue; shipped ticks are UE actor ticks
 func _process(delta: float) -> void:
 	if _dir == 0:
 		return
@@ -265,6 +267,7 @@ func _process(delta: float) -> void:
 		set_meta("stop_loop_played", stop_played)
 
 
+## Port-only: _apply_alpha() Godot state-application glue; no shipped UFunction counterpart verified
 func _apply_alpha() -> void:
 	var keep: Array[Dictionary] = []
 	for rec: Dictionary in _tops:

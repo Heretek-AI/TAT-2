@@ -52,7 +52,22 @@ richer ones for these 71. No action; do not overwrite TAT-2 anims from Soruce.
 `T_ThiefNisha_{Body,Head}_T.png` — character base/albedo textures present in
 Soruce, absent in TAT-2 `assets/`. Copy candidates (content, not stubs).
 
-## Recommended actions (not yet executed)
+## Copy executed (2026-12-12, coordinator)
+
+Copied 12 JSONs + 6 PNGs from Soruce into `extracted/` (md5-verified,
+`cp -n` no-overwrite). `extracted/` is gitignored — files are local-extract
+only; census.json (12560/12453/107) not regenerated here.
+Verified contents on disk:
+- `BP_PhysicalCloth.json` 7 exports (SCS nodes, `TarpMesh` SkeletalMeshComponent).
+- `C_Ranking_EscapeOrderBonus.json` keys (0,100)(1,50)(2,25)(3,15),
+  `RCIM_Linear`, tangents all 0.0 — resolves T04-06 caveat.
+- `BP_CameraModifier_VelocityFOV.json` CDO `VelocityMin=350.0` — matches port hardcode.
+
+Leads alerted for integration: T05 (cloth producer/consumer),
+T01 (VelocityFOV producer bind), T04 (ranking curve verify vs producer),
+T10 (Exporter roots + census regen), T07/T08 (VFX thick/thin meshes).
+
+## Recommended actions (remaining)
 
 1. Copy the 9 real-content JSONs (Cloth×7, Camera×1, Ranking×1) +
    `Graphics/Performance/BP_PerfTest_Camera` + `VFX/Meshes/SM_{thick,thin}` +

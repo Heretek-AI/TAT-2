@@ -90,5 +90,6 @@ manually reverse-engineering, sharing knowledge via shards in this dir.
 - Wave 2: agents 020–039 — **COMPLETE 20/20** merged + spot-verified.
 - Wave 3: agents 040–059 — **COMPLETE 20/20** merged + spot-verified.
 - Wave 4: agents 060–079 — **COMPLETE 20/20** merged + spot-verified.
-- Wave 5: agents 080–099 — deployed 2026-12-11 (final wave, 100/100).
+- Wave 5: agents 080–099 — **COMPLETE 20/20** merged + spot-verified.
+  **Fleet complete: 100/100 shards.** Master merge: `LEDGER.md`.
 - Coordinator merges shard tables into a master function ledger after each wave.

@@ -21,7 +21,7 @@ signal peer_disconnected(id: int)
 signal connection_failed()
 ## C3-02: the server went away under a client (MultiplayerAPI
 ## server_disconnected). Gameplay listeners settle the live run once as a
-## capture (PORT_DECISION); the host's own peer_disconnected stays
+## capture (STILL_UNVERIFIED); the host's own peer_disconnected stays
 ## despawn-only and never emits this.
 signal server_disconnected()
 signal remote_state_updated(peer_id: int)

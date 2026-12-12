@@ -146,7 +146,7 @@ const GUARD_BODY_GROUP: String = "guard_bodies"
 ## the central HearingData.PORT_TAG_TO_STIM (single owner); the guard-local
 ## AUTHORED_EMITTER_TAGS duplicate is DELETED and the empty-stim re-resolve
 ## below routes through HearingData.resolve_port_tag. dash/dodge have no
-## authored row (0 DT rows, C2-06-19) and stay fail-closed: PORT_DECISION
+## authored row (0 DT rows, C2-06-19) and stay fail-closed: STILL_UNVERIFIED
 ## (invented port tags, never authored audibility).
 
 
@@ -395,7 +395,7 @@ var _role_prune_timer: float = 0.0
 ## 06-26 shout storm-breaker: guard_alert event_ids this guard already acted
 ## on (recipients never re-shout a shout), plus the last emission time so the
 ## sight path's ALERTED(14 m) -> COMBAT(12 m) pair cannot burst twice inside
-## the breaker window. PORT_DECISION shape; radii themselves are unchanged.
+## the breaker window. STILL_UNVERIFIED shape; radii themselves are unchanged.
 var _shout_seen: Dictionary = {}
 var _last_shout_emit_ms: int = -1_000_000
 
@@ -489,7 +489,7 @@ var _guard_mats_db: Dictionary = {}
 var _guard_mats_lower: Dictionary = {}
 
 ## Lane C1 (#337, KF026/KF047/KF050/KF052): guard VFX. The eye glow is an
-## additive emissive mesh pair (PORT_DECISION: authored MI_Eye_Base_Brown slot
+## additive emissive mesh pair (STILL_UNVERIFIED: authored MI_Eye_Base_Brown slot
 ## rescue above is never mutated — shared authored materials stay intact).
 ## The hip SpotLight3D + cone, the suspicion fill behind the billboarded
 ## alert icon, and the cyan baton glow are all siblings alongside the GLB so
@@ -2341,7 +2341,7 @@ func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
 	return false
 
 
-## Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception
+## Wave-2 Lane B: astral invisibility is a STILL_UNVERIFIED (no BP/GE/StateTree astral-perception
 ## source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Symmetric gate
 ## kept on both AI listeners.
 func _can_see_player(player: CharacterBody3D) -> bool:
@@ -3080,7 +3080,7 @@ func _register_lantern_with_probe() -> void:
 ## Lane C1 (#337, KF026): crimson emissive eye glow. Two small unshaded
 ## spheres ride the visual root at head height; the authored MI_Eye_Base_Brown
 ## slot rescue is preserved untouched (shared authored materials are never
-## mutated — the glow is an additive mesh pair, a PORT_DECISION).
+## mutated — the glow is an additive mesh pair, a STILL_UNVERIFIED).
 func _build_eye_glow() -> void:
 	if visual_root == null or not _eye_glow_nodes.is_empty():
 		return
@@ -3200,7 +3200,7 @@ func _update_alert_fill() -> void:
 
 ## Wave2 Lane B: three-bar alert fan above the head (billboarded quads
 ## stacked bottom-to-top over the Label3D at y=2.56 and the AlertFill).
-## PORT_DECISION mesh pair beside the retained Label3D glyphs: no authored
+## STILL_UNVERIFIED mesh pair beside the retained Label3D glyphs: no authored
 ## marker mesh exists in the dump (see `_update_indicator`), so the fan is
 ## plain unshaded quads, one shared material tinted per alertness.
 func _build_alert_fan() -> void:
@@ -3391,7 +3391,7 @@ func _rebuild_carried_visual() -> void:
 
 
 ## B1 #334: true when the carried pocket is a key the player already holds.
-## PORT_DECISION: the port's guard keys carry loot value (150 in
+## STILL_UNVERIFIED: the port's guard keys carry loot value (150 in
 ## `_key_pool_for_map`), so `value <= 0` alone would never trigger on a real
 ## guard key; a `kind == "key"` pocket whose id is already held (short id or
 ## authored `Item.Key.*` tag) is the duplicate, while value-bearing non-key

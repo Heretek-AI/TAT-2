@@ -9204,14 +9204,14 @@ func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 ##
 ## Precedence, authored first:
 ##   1. `User.Scale`  - UE centimetre pair (or vector) -> absolute size.
-##   2. `User.SpriteSize` - single float, UE centimetres (PORT_DECISION: the
+##   2. `User.SpriteSize` - single float, UE centimetres (STILL_UNVERIFIED: the
 ##      fairy fleet's 40 reads as 40 cm) -> absolute size. It MUST be consulted
 ##      before the complexity-class band, or a placement carrying it would be
 ##      sized by a guess.
 ##   3. `User.SpriteScaleMultiply` - dimensionless multiplier on whatever step 1
 ##      or 2 resolved; on its own it also marks the size absolute.
 ##   4. no user size -> `abs = false`, and the caller uses the catalogue's
-##      guessed base-size band (PORT_DECISION guessed size).
+##      guessed base-size band (STILL_UNVERIFIED guessed size).
 ## Pure so the precedence is testable rather than pinned by reading source.
 static func niagara_instance_size(params: Dictionary) -> Dictionary:
 	var user_scale := Vector2.ONE
@@ -9325,7 +9325,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# candle system (5, 10) -> 5 x 10 cm; clamp so a stray value cannot make a
 		# kilometre quad. Systems that carry it size absolute and skip the band.
 		# R1 (#279): `User.SpriteSize` (single float, fairy fleet 40) reads as
-		# UE centimetres like Scale when Scale is absent (PORT_DECISION), and
+		# UE centimetres like Scale when Scale is absent (STILL_UNVERIFIED), and
 		# `User.SpriteScaleMultiply` (dimensionless, loot glint 1.1) multiplies
 		# whatever the size resolved to. Both are enumerated in PARAM_STATUS.
 		var size_decision: Dictionary = niagara_instance_size(params)
@@ -9372,7 +9372,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# and generic planning later subtracts `niagara_light_count` — the two
 		# stages share one cap. A system that does not fit is counted in
 		# `niagara_light_budget_skipped`, never silently dropped.
-		# Energy/range are PORT_DECISION stand-ins: the cooked renderer serialises
+		# Energy/range are STILL_UNVERIFIED stand-ins: the cooked renderer serialises
 		# `color_add` (e.g. 40000,40000,40000) in an HDR unit with no Godot
 		# equivalent, so only the authored hue is carried.
 		if (kinds_v is Array
@@ -9498,7 +9498,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# the same MultiMesh path the billboard uses. The cooked renderer carries
 		# the mesh asset and its scale; the first mesh renderer is the shape.
 		# Unresolvable authored meshes stay a counted billboard fallback, never
-		# silent. PORT_DECISION: the mesh keeps the system tint material (the
+		# silent. STILL_UNVERIFIED: the mesh keeps the system tint material (the
 		# authored VFX material graph is not reproducible), so the shape is
 		# authored while the surface treatment stays the documented tint chain.
 		var mesh_choice: Mesh = null
@@ -9621,7 +9621,7 @@ const NIAGARA_ADDITIVE_ALPHA: float = 0.85
 ## #279: the `light` renderer kind is honoured as one budgeted OmniLight3D per
 ## system. The cooked renderer serialises `color_add` (e.g. 40000,40000,40000)
 ## in an HDR unit with no Godot equivalent, so energy and range are
-## PORT_DECISION stand-ins and the authored hue is the only authored value.
+## STILL_UNVERIFIED stand-ins and the authored hue is the only authored value.
 const NIAGARA_LIGHT_ENERGY: float = 1.6
 const NIAGARA_LIGHT_RANGE_M: float = 6.0
 

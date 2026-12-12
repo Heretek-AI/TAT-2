@@ -624,7 +624,7 @@ func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
 
 ## Authored civilian sight (AIC_Civilian Fresh: 15 m, 50 deg half-angle, POV
 ## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Wave-2 Lane B: astral invisibility is a
-## PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only
+## STILL_UNVERIFIED (no BP/GE/StateTree astral-perception source in the dumps; only
 ## GC_Ability_AstralProjection cue VFX reference Astral). Disguise non-recognition matches the
 ## port's lack of a civilian disguise-detection row. Astral and disguised
 ## thieves are not recognised: the civilian has no disguise detection row.
@@ -710,7 +710,7 @@ func _start_flee(threat: Vector3) -> void:
 	NoiseBus.emit_noise(global_position, 25.0, self, "npc_yelp")
 
 
-## Wave-2 Lane B: astral silence is a PORT_DECISION (same dump finding as sight above). Authored
+## Wave-2 Lane B: astral silence is a STILL_UNVERIFIED (same dump finding as sight above). Authored
 ## hearing: a Heavy stimulus inside its authored radius is enough to
 ## run. Light stimuli are ignored: the civilian has no investigation branch in
 ## this port. The radius is the authored stim MaxRange x the record surface
